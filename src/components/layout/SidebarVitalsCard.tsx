@@ -11,7 +11,7 @@ export function SidebarVitalsCard({ vitals }: { vitals: RouterVitals }) {
   const vitalsHot = isVitalsElevated(vitals);
 
   return (
-    <div className="mt-auto p-3">
+    <div className="p-3">
       <div className="space-y-3 rounded-card border border-hairline bg-surface p-3 shadow-card">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">

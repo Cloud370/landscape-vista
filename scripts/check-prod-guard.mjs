@@ -11,6 +11,8 @@ const forbiddenFiles = ["mockServiceWorker.js"];
 const forbiddenSubstrings = [
   "mockServiceWorker.js", "VISTA_DEV_PREVIEW_TOOLBAR", "landscape_vista_mock_scenario", "blocked.example",
   "/__vista/capture", "VISTA_CAPTURE_FILE",
+  "landscape_vista_mock_session", "vista-demo", "auth.fillDemo", "auth.demoConnection", "demo-fill",
+  "填入演示账号", "Fill demo credentials", "离线演示，仅在本机验证", "Offline demo · Verified in this browser",
 ];
 let hasAppearance = false;
 const errors = [];
@@ -26,6 +28,9 @@ function walk(dir) {
       errors.push(`Forbidden mock asset in production dist/web/: ${path.relative(distDir, full)}`);
     }
     if (entry.name.endsWith(".js") || entry.name.endsWith(".html")) {
+      if (entry.name.endsWith(".js") && fs.statSync(full).size >= 500_000) {
+        errors.push(`Production JS chunk must be below 500 kB: ${path.relative(distDir, full)}`);
+      }
       const text = fs.readFileSync(full, "utf8");
       if (text.includes("landscape_vista_appearance_v1")) hasAppearance = true;
       for (const token of forbiddenSubstrings) {

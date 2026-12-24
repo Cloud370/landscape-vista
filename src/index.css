@@ -23,6 +23,7 @@
   --palette-amber: #9c590e;
   --palette-red: #b63741;
   --palette-tint: 7%;
+  --vista-graticule-alpha: 55%;
   --vista-glass-filter: blur(12px) saturate(1.14);
 }
 
@@ -44,6 +45,7 @@
   --palette-amber: #efb667;
   --palette-red: #ff9296;
   --palette-tint: 13%;
+  --vista-graticule-alpha: 38%;
   --vista-glass-filter: blur(16px) saturate(1.08);
 }
 
@@ -159,6 +161,26 @@
   }
 }
 
+@utility vista-graticule {
+  @media not (prefers-reduced-transparency: reduce) {
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--vista-hairline) var(--vista-graticule-alpha), transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--vista-hairline) var(--vista-graticule-alpha), transparent) 1px,
+        transparent 1px
+      );
+    background-size: 32px 32px;
+    background-position: center top;
+    -webkit-mask-image: radial-gradient(ellipse 68% 58% at 50% 42%, black 20%, transparent 100%);
+    mask-image: radial-gradient(ellipse 68% 58% at 50% 42%, black 20%, transparent 100%);
+  }
+}
+
 /* Preserve the browser's preferred font size as the minimum on large displays. */
 @media (min-width: 112rem) {
   html {
@@ -175,7 +197,10 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .vista-guide:popover-open {
+  .vista-guide:popover-open,
+  [data-slot="toast"],
+  [data-slot="dialog"],
+  [data-slot="form-notice"] {
     transition: opacity 140ms ease, translate 140ms ease;
     @starting-style {
       opacity: 0;

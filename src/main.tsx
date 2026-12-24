@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./i18n";
 import { initApiClient } from "./lib/api/client";
+import { initializeSession } from "./lib/api/session";
 import { initializeAppearance } from "./lib/theme";
 import { App } from "./App";
 
@@ -12,7 +13,9 @@ async function bootstrap() {
 
   if (__VISTA_MOCK__) {
     const { startMockWorker } = await import("./mocks/browser");
-    await startMockWorker();
+    initializeSession(await startMockWorker());
+  } else {
+    initializeSession();
   }
 
   const rootElement = document.getElementById("root");

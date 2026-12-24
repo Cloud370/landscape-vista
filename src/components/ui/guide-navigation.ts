@@ -38,6 +38,10 @@ export function useGuideNavigation(): Destination | null {
 export function showGuide(trigger: HTMLElement, card: HTMLElement) {
   if (card.matches(":popover-open")) return;
   card.showPopover();
+  positionGuide(trigger, card);
+}
+
+export function positionGuide(trigger: HTMLElement, card: HTMLElement) {
   const rect = trigger.getBoundingClientRect();
   const above = rect.top - 20;
   const below = innerHeight - rect.bottom - 20;

@@ -1,21 +1,14 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createHashRouter, Navigate, RouterProvider, useLocation, type RouteObject } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/ui/toast";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { RequireAuth } from "@/features/auth/RequireAuth";
 import { OverviewPage } from "@/features/overview/OverviewPage";
 import { SectionPlaceholderPage } from "@/features/placeholder/SectionPlaceholderPage";
-import { ALL_SECTIONS } from "@/router/routes";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: true,
-    },
-    mutations: {
-      retry: false,
-    },
-  },
-});
+import { queryClient } from "@/lib/query-client";
+import { ALL_SECTIONS, LOGIN_ROUTE } from "@/router/routes";
 
 function RedirectPreservingSearch({ to }: { to: string }) {
   const { search } = useLocation();
@@ -51,9 +44,10 @@ for (const section of ALL_SECTIONS) {
 }
 
 const router = createHashRouter([
+  { ...LOGIN_ROUTE, Component: LoginPage },
   {
     path: "/",
-    Component: AppShell,
+    element: <RequireAuth><AppShell /></RequireAuth>,
     children: [{ index: true, Component: OverviewPage }, ...sectionRoutes],
   },
 ]);
@@ -62,7 +56,9 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <RouterProvider router={router} />
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

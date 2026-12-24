@@ -5,6 +5,7 @@ import { Compass, Search } from "lucide-react";
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
+import { SignOutControl } from "@/features/auth/SignOutControl";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
 import { guides } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
@@ -142,7 +143,10 @@ export function AppShell() {
               <span className="truncate">{t("sidebar.traceDomain")}</span>
             </button>
           </div>
-          {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+          <div className="mt-auto">
+            {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+            <SignOutControl variant="sidebar" />
+          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">

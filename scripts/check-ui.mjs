@@ -1,4 +1,5 @@
 /* global document, window, NodeFilter */
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -324,6 +325,76 @@ async function inspectPageInvariants(page, viewport) {
   }, viewport.width);
 }
 
+async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
+  const isMobile = viewportWidth < 768;
+  const target = "/network/flows?filter=work%20devices&tab=2";
+  await page.goto(`${baseUrl}/#${target}`);
+
+  async function openSignOutDialog() {
+    if (isMobile) {
+      await page.locator('button[popovertarget="vista-appearance"]:visible').first().click();
+      await page.locator('#vista-appearance [data-slot="account"]').click();
+    } else {
+      await page.locator('aside [data-slot="account"]').click();
+    }
+  }
+
+  await openSignOutDialog();
+  const dialog = page.locator('[data-slot="dialog"]');
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await openSignOutDialog();
+  await dialog.getByRole("button").last().click();
+  await page.locator('[data-slot="form-notice"]').waitFor();
+  await page.reload();
+  await page.goto(`${baseUrl}/#${target}`);
+  await page.locator('input[autocomplete="username"]').waitFor();
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("returnTo"), target);
+
+  const password = page.locator('input[autocomplete="current-password"]');
+  const toggle = page.locator('[data-slot="password-toggle"]');
+  await toggle.click();
+  assert.equal(await password.getAttribute("type"), "text");
+  await toggle.click();
+  assert.equal(await password.getAttribute("type"), "password");
+
+  async function submit(status) {
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => response.url() === `${baseUrl}/api/auth/login`),
+      password.press("Enter"),
+    ]);
+    assert.equal(response.fromServiceWorker(), true);
+    assert.equal(response.status(), status);
+    assert.equal(await response.request().headerValue("authorization"), null);
+  }
+
+  const fill = page.locator('[data-slot="demo-fill"]');
+  await fill.click();
+  await password.fill("incorrect");
+  await submit(401);
+  await page.getByRole("alert").waitFor();
+  await fill.click();
+  await submit(200);
+  await page.locator(isMobile ? 'button[popovertarget="vista-appearance"]:visible' : 'aside [data-slot="account"]').first().waitFor();
+  await page.locator('[data-slot="toast"]').waitFor();
+  assert.equal(new URL(page.url()).hash, `#${target}`);
+
+  if (checkThrottle) {
+    // Direct login previews stay interactive even with an active demo session.
+    // Matches Landscape's rate limiter: failures 1-5 return 401 and arm lockout; 6th returns 429.
+    await page.goto(`${baseUrl}/#/login`);
+    await fill.click();
+    await password.fill("incorrect");
+    for (const status of [401, 401, 401, 401, 401, 429]) {
+      await submit(status);
+      await page.getByRole("alert").waitFor();
+    }
+    await page.goto(`${baseUrl}/#/`);
+    await page.locator(isMobile ? 'button[popovertarget="vista-appearance"]:visible' : 'aside [data-slot="account"]').first().waitFor();
+  }
+}
+
 async function main() {
   if (!fs.existsSync(DIST_DEMO_DIR)) {
     console.error("dist/demo/ does not exist. Run `pnpm build:demo` before `pnpm check:ui`.");
@@ -331,6 +402,7 @@ async function main() {
   }
 
   const routes = discoverReachableRoutes();
+  assert.ok(routes.includes("/login"), "Missing /login in the route registry");
   const { server, baseUrl } = await startStaticServer(DIST_DEMO_DIR);
   const browser = await launchBrowser();
   const failures = [];
@@ -358,6 +430,8 @@ async function main() {
             await page.waitForSelector("main", { state: "visible" });
             if (route === "/") {
               await page.waitForSelector('[data-guide="cores"]', { state: "visible", timeout: 5000 });
+            } else if (route === "/login") {
+              await page.waitForSelector('form input[autocomplete="current-password"]', { timeout: 5000 });
             }
             await page.waitForTimeout(120);
 
@@ -377,6 +451,9 @@ async function main() {
               failures.push({ route, locale, viewport: viewport.name, issues, shotPath });
             }
           }
+          pageErrors.length = 0;
+          await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
+          assert.deepEqual(pageErrors, []);
         } finally {
           await context.close();
         }
@@ -399,7 +476,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus sign-in and sign-out flows).`,
   );
 }
 
