@@ -2,11 +2,11 @@ import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
-import vistaPlugin from "./eslint-plugin-vista/index.mjs";
+import vistaPlugin from "./scripts/eslint-plugin-vista.mjs";
 
 export default tseslint.config(
   {
-    ignores: ["dist", "public", "public-mock", "node_modules"],
+    ignores: ["dist", "public", "src/mocks/public", "node_modules"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -46,7 +46,7 @@ export default tseslint.config(
     rules: { "vista/no-raw-design-values": "error" },
   },
   {
-    files: ["scripts/**/*.mjs", "eslint-plugin-vista/**/*.mjs"],
+    files: ["scripts/**/*.mjs"],
     languageOptions: {
       globals: globals.node,
     },

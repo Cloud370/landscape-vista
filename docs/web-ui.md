@@ -65,7 +65,8 @@ To replay a sanitized `OverviewSnapshot` locally, set `VISTA_CAPTURE_FILE` in th
 - **Traffic attribution** uses current, online device rates from the snapshot. Show the leading download and upload contributors only for the combined WAN view. LAN totals come from the directory. Route shares use the active list and the guide explains their scope.
 - **Mobile (`< md`)**: Compact `48px` top bar (`VistaLogo` + search trigger + WAN badge), single-column flowing overview + mobile direct links to Connections and DNS Logs, and fixed bottom 5-tab bar with safe-area padding (`env(safe-area-inset-bottom)`).
 - **Secondary sub-navigation (`SectionSubNav`)**: Every multi-page section caps its sub-routes at **3–5 items (hard max 5)** and renders a shared top underline bar (`border-b border-hairline`, no gray capsule container or active shadows). Desktop (`sm+`) uses `40px` height with `13px` labels, quiet `14px` icons (`hidden sm:inline-block`), and a `2px` accent bottom line. Mobile (`< sm`, `390px`) uses a `44px` single-line horizontal scroll row with icons hidden, crisp short labels (`mobileLabelKey`), and auto-scrolls `[aria-current="page"]` into view. Never print raw backend capability identifiers on tabs or badges.
-- **Mock and demo controls**: Keep preview controls in the workspace header. On narrow screens, expose them on demand so they never cover charts, form controls or results while browsing.
+- **Mock and demo controls**: Keep preview controls in the workspace header on telemetry pages and omit them on non-telemetry routes. On narrow screens, expose them on demand so they never cover charts, form controls or results while browsing.
+- **Form validation & inline errors**: Render inline icon + danger text directly beneath the relevant fields rather than heavy red-filled alert boxes, keeping error states restrained and legible.
 - **Detail drawers**: `ResponsiveDrawer` (`src/components/ui/drawer.tsx`) renders as a crisp `400px` right slide-over panel on desktop (`md+`) and a bottom sheet with drag handle on mobile (`< md`).
 
 ## Primitives & Styling Rules
@@ -85,5 +86,5 @@ To replay a sanitized `OverviewSnapshot` locally, set `VISTA_CAPTURE_FILE` in th
 ## Benchmark Reference Pages
 
 1. **Overview (`src/features/overview/OverviewPage.tsx`)** — Adaptive WAN cards, synchronized traffic and latency plots, hardware details, an interface tree with DHCP state and device counts, Smart Route Distribution and DNS/Egress summary. Keep active devices, recent events and Quick Domain Trace in the right dock while scrolling on desktop. The page coordinates selection, layout and drawer transitions. Each card owns its local filters. The shell owns navigation, command search, guide routing and the sidebar summary.
-2. **Devices (`src/features/devices/DevicesPage.tsx`)** — Search + filter pills + pagination + dense hairline-divided device rows + responsive detail drawer/sheet.
-3. **System Settings (`src/features/system/SystemPage.tsx`)** — Shared top `SectionSubNav` (`General / Appearance / Security / Backup / About`) + focused single-column form + in-settings search + collapsible advanced section + optimistic hash conflict handling.
+2. **Devices (planned: `/devices`)** — Search + filter pills + pagination + dense hairline-divided device rows + responsive detail drawer/sheet.
+3. **System Settings (planned: `/system/*`)** — Shared top `SectionSubNav` (`General / Appearance / Security / Backup / About`) + focused single-column form + in-settings search + collapsible advanced section + optimistic hash conflict handling.

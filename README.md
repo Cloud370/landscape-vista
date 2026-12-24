@@ -12,7 +12,7 @@
 
 <p>
   <strong>English</strong> ·
-  <a href="./README.zh-CN.md">简体中文</a>
+  <a href="./docs/README.zh-CN.md">简体中文</a>
 </p>
 
 <p>
@@ -29,7 +29,7 @@
   <a href="#build--deployment-target">Build &amp; Deploy</a> ·
   <a href="#information-architecture">Architecture</a> ·
   <a href="https://github.com/Cloud370/landscape-vista/milestones">Roadmap</a> ·
-  <a href="./CONTRIBUTING.md">Contributing</a>
+  <a href="./.github/CONTRIBUTING.md">Contributing</a>
 </p>
 
 <br />
@@ -136,12 +136,14 @@ pnpm dev:mock
 ### Live router proxy (for API adapter development)
 
 ```bash
-cp .env.example .env.local
-# Set VITE_PROXY_ADDRESS and VITE_PROXY_PORT in .env.local
+cat <<'EOF' > .env.local
+VITE_PROXY_ADDRESS=192.168.1.1
+VITE_PROXY_PORT=6443
+EOF
 pnpm dev
 ```
 
-Vite serves locally on `127.0.0.1:5173` and proxies `/api` (HTTP + WebSocket) and `/scalar` to your router. Live overview data aggregation and login flow are still under active development.
+Vite serves locally on `127.0.0.1:5173` and proxies `/api` (HTTP + WebSocket) and `/scalar` to your router. Live router API wiring is tracked in [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones).
 
 ---
 
@@ -199,7 +201,7 @@ Every change is verified across static rules, production isolation, and real hea
 ```bash
 pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n parity + Knip
 pnpm build && pnpm check:prod-guard
-pnpm build:demo && pnpm check:ui   # 18 routes × 3 viewports (390/1366/1920) × EN/zh-CN
+pnpm build:demo && pnpm check:ui   # all registered routes × 3 viewports (390/1366/1920) × EN/zh-CN
 ```
 
 ---
@@ -208,7 +210,7 @@ pnpm build:demo && pnpm check:ui   # 18 routes × 3 viewports (390/1366/1920) ×
 
 Contributions from both humans and AI-assisted workflows are welcome. PR descriptions and issue discussions can be written in **English or 简体中文**; git commits follow **Conventional Commits** in English.
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before opening a pull request.
+Read [CONTRIBUTING.md](./.github/CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before opening a pull request.
 
 ## License
 

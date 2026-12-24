@@ -19,6 +19,14 @@ Before building a new page or structural redesign, answer three questions in the
 
 If an ideal flow needs a new backend endpoint, ship a clean fallback on existing `@landscape-router/types` endpoints plus Mock data today, and open an [Upstream API Proposal](.github/ISSUE_TEMPLATE/upstream_api_proposal.yml).
 
+## Pragmatic Upstream Boundary
+
+Landscape Router is an actively evolving, co-developed upstream — neither an immutable black box nor something to rewrite for every frontend preference. Weigh cost and cleanliness on both sides:
+
+- **Lightweight adaptation** (field normalization, nullable readings, composing a few existing endpoints): handle cleanly inside `src/lib/api/` without troubling upstream.
+- **Clear backend bugs or broken contracts** (wrong status codes, missing headers or validation, protocol flaws): do not stack brittle frontend workarounds. Fix the root cause upstream; if a bug currently blocks a core user flow, isolate only a minimal temporary shim inside `src/lib/api/` marked `// TODO(upstream): <reason or PR>` and never let it leak into `src/lib/domain/` or UI components.
+- **Invasive upstream changes**: when changing an upstream architectural choice would be disproportionately disruptive, respect Landscape's model and craft the cleanest UX around reality.
+
 ## Ways to Hurt Yourself
 
 1. **Leaking private captures or router credentials**: Never commit `.env.mock.local`, private router snapshots, real WAN/LAN IPs, domains, or tokens. Private capture replay (`VISTA_CAPTURE_FILE`) is loopback-only in `pnpm dev:mock` and must never enter `src/mocks/`, `dist/web/`, or `dist/demo/`.
@@ -77,6 +85,8 @@ Read the matching doc before editing an area:
 ## Living Documentation & Code Taste
 
 - **No numbered RFCs or scratch files**: Never commit `01-*.md`, agent plans, research dumps, or PR-only screenshots (curated README showcase `.webp`/`.svg` assets live exclusively in `.github/readme/`). Keep documentation clear, direct, and human-readable; rewrite affected sections in place instead of appending history.
-- **Primitives own their styling & overflow safety**: `vista/no-ui-primitive-restyle` blocks overriding colors, padding, height, radius, or borders on `src/components/ui/` exports. Shared primitives (`Button`, `CardHeader/Footer`, `SegmentedControl`, `Badge`, `ResponsiveDrawer`, `Tooltip`) own their wrapping and overflow boundaries so call sites cannot accidentally crush controls.
+- **Extract shared primitives first**: When introducing a cross-page control pattern (inputs, confirmation dialogs, notifications), define a clean `data-slot` primitive in `src/components/ui/` instead of hand-styling one-offs inside feature pages.
+- **Pragmatic code restraint**: Keep modules focused, small, and easy to read. Do not bloat a lightweight module into a heavy state machine for vanishingly rare theoretical edge cases.
+- **Primitives own their styling & overflow safety**: `vista/no-ui-primitive-restyle` blocks overriding colors, padding, height, radius, or borders on `src/components/ui/` exports. Shared primitives in `src/components/ui/` own their wrapping and overflow boundaries so call sites cannot accidentally crush controls (see [docs/web-ui.md](docs/web-ui.md)).
 - **Strict layer isolation**: `vista/no-raw-api-in-features` keeps raw SDK, Axios, `fetch`, and `WebSocket` inside `src/lib/api/`.
 - **Zero bare copy & zero AI slop**: `vista/no-untranslated-jsx-text`, `vista/no-em-dash-copy`, `vista/no-sparkles-icon`, `vista/no-native-title-tooltip`, `vista/no-raw-design-values`, and `vista/no-raw-capability-render` are enforced as lint errors.

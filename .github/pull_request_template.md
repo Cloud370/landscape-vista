@@ -1,5 +1,5 @@
 <!--
-Read CONTRIBUTING.md before opening a PR. Keep each PR focused on one problem.
+Read .github/CONTRIBUTING.md before opening a PR. Keep each PR focused on one problem.
 - PR body & discussion: English or 简体中文 welcome.
 - PR title & git commits: Standard English Conventional Commits, e.g. "feat(network): add logical topology view".
 -->

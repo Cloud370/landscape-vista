@@ -57,7 +57,21 @@
   },
   "msw": {
     "workerDirectory": [
-      "public-mock"
+      "src/mocks/public"
+    ]
+  },
+  "knip": {
+    "entry": [
+      "src/mocks/browser.ts",
+      "src/dev/PreviewToolbar.tsx",
+      "src/lib/api/ws.ts",
+      "scripts/*.mjs"
+    ],
+    "project": [
+      "src/**/*.{ts,tsx}"
+    ],
+    "ignoreDependencies": [
+      "tailwindcss"
     ]
   },
   "pnpm": {

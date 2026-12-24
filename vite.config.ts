@@ -26,7 +26,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
 
   return {
     base: isDemoBuild ? "./" : "/",
-    publicDir: isMockMode ? "public-mock" : "public",
+    publicDir: isMockMode ? "src/mocks/public" : "public",
     define: {
       __VISTA_MOCK__: JSON.stringify(isMockMode),
       __VISTA_HAS_CAPTURE__: JSON.stringify(Boolean(captureFile)),

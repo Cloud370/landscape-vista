@@ -25,7 +25,7 @@ Before writing code for a new page or structural change, answer three questions 
 2. **What is the user's real 90% goal here?**
 3. **Why this layout, and what better alternative did we consider?**
 
-If an ideal experience needs a new backend endpoint, ship a clean fallback using existing `@landscape-router/types` APIs plus Mock data today, and file an [Upstream API Proposal](.github/ISSUE_TEMPLATE/upstream_api_proposal.yml).
+If an ideal experience needs a new backend endpoint, ship a clean fallback using existing `@landscape-router/types` APIs plus Mock data today, and file an [Upstream API Proposal](./ISSUE_TEMPLATE/upstream_api_proposal.yml).
 
 ### 3. Show real verification evidence
 
@@ -37,9 +37,9 @@ pnpm build && pnpm check:prod-guard
 pnpm build:demo && pnpm check:ui
 ```
 
-- `pnpm check:ui` runs automated Playwright layout checks across all 18 routes, three viewports (`390x844`, `1366x650`, `1920x920`), and both locales (`zh-CN`, `en-US`).
+- `pnpm check:ui` runs automated Playwright layout checks across all registered routes, three viewports (`390x844`, `1366x650`, `1920x920`), and both locales (`zh-CN`, `en-US`).
 - For visual or interaction changes, attach before/after screenshots to your GitHub PR covering Desktop (`1920x920` or 2K), Mobile (`390px`), Light/Dark themes, and both languages.
-- Upload PR-only screenshots directly to GitHub comments — never commit temporary screenshots, scratch scripts, or private router captures into Git. (Only curated showcase assets for the repository README live in `.github/readme/`.)
+- Attach PR-only screenshots directly in the GitHub PR description or comments — never commit temporary screenshots, scratch scripts, or private router captures into Git. (Only curated showcase assets for the repository README live in `.github/readme/`.)
 
 ### 4. Agent & Review Provenance (AI-assisted work)
 
@@ -55,7 +55,7 @@ For AI-assisted issues, include the optional **AI Attribution** field at the bot
 ### 5. Living documentation discipline
 
 - Never commit numbered RFCs, agent plans, or scratch logs (`01-*.md`, `02-*.md`). Decisions live in issues and merged PRs.
-- Update [docs/architecture.md](docs/architecture.md), [docs/web-ui.md](docs/web-ui.md), [docs/glossary.md](docs/glossary.md), or [docs/i18n.md](docs/i18n.md) in place only when a cross-cutting decision, invariant, or shared term changes.
+- Update [docs/architecture.md](../docs/architecture.md), [docs/web-ui.md](../docs/web-ui.md), [docs/glossary.md](../docs/glossary.md), or [docs/i18n.md](../docs/i18n.md) in place only when a cross-cutting decision, invariant, or shared term changes.
 
 ## Local Setup
 
@@ -64,9 +64,9 @@ Requires **Node.js 22.13+** (or **24 LTS**) and **pnpm**.
 ```bash
 pnpm install
 pnpm dev:mock   # offline 4-scenario mock workbench
-pnpm dev        # live router proxy (copy .env.example to .env.local)
+pnpm dev        # live router proxy (set VITE_PROXY_ADDRESS and VITE_PROXY_PORT in .env.local)
 ```
 
 `pnpm check:ui` automatically reuses your installed Google Chrome, Microsoft Edge, or any cached Playwright Chromium across macOS, Windows, and Linux (only run `pnpm exec playwright install chromium` if no Chromium-based browser is available, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`).
 
-Read [AGENTS.md](AGENTS.md) before modifying shared primitives, tokens, or routing.
+Read [AGENTS.md](../AGENTS.md) before modifying shared primitives, tokens, or routing.

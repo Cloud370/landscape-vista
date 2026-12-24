@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/logo-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/logo-light.svg" />
-  <img src="./.github/readme/logo-light.svg" width="64" height="64" alt="Landscape Vista 图标" />
+  <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="../.github/readme/logo-light.svg" />
+  <img src="../.github/readme/logo-light.svg" width="64" height="64" alt="Landscape Vista 图标" />
 </picture>
 
 <h1>Landscape Vista</h1>
@@ -11,12 +11,12 @@
 <p><strong>为 <a href="https://github.com/ThisSeanZhang/landscape">Landscape Router</a> 打造的优雅现代 Web 控制台。</strong><br />从界面风格、交互细节到代码架构都追求克制与优雅，让普通人上手即懂，同时完整承接 Landscape 的全部高阶能力。</p>
 
 <p>
-  <a href="./README.md">English</a> ·
+  <a href="../README.md">English</a> ·
   <strong>简体中文</strong>
 </p>
 
 <p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-1d1d22?style=flat-square" alt="MIT 协议" /></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-1d1d22?style=flat-square" alt="MIT 协议" /></a>
   <img src="https://img.shields.io/badge/React-19-2454cf?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-108f89?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3474e2?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
@@ -29,15 +29,15 @@
   <a href="#构建与部署目标">构建与部署</a> ·
   <a href="#信息架构">信息架构</a> ·
   <a href="https://github.com/Cloud370/landscape-vista/milestones">开发进度</a> ·
-  <a href="./CONTRIBUTING.md">参与贡献</a>
+  <a href="../.github/CONTRIBUTING.md">参与贡献</a>
 </p>
 
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.webp" />
-  <img src="./.github/readme/hero-light.webp" width="100%" alt="Landscape Vista 桌面工作台与移动端实景" />
+  <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/hero-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="../.github/readme/hero-light.webp" />
+  <img src="../.github/readme/hero-light.webp" width="100%" alt="Landscape Vista 桌面工作台与移动端实景" />
 </picture>
 
 <sub>随 GitHub 浅色 / 深色模式自动切换。图片直采自脱敏离线 Demo 构建。</sub>
@@ -82,18 +82,18 @@
   <tr>
     <td width="50%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/appearance-dark.webp" />
-        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/appearance-light.webp" />
-        <img src="./.github/readme/appearance-light.webp" width="100%" alt="语义级自定义主题与毛玻璃面板" />
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/appearance-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/appearance-light.webp" />
+        <img src="../.github/readme/appearance-light.webp" width="100%" alt="语义级自定义主题与毛玻璃面板" />
       </picture>
       <br />
       <sub><strong>自定义外观工作室</strong> · 6 套预设、11 个语义颜色角色、对比度与毛玻璃调节</sub>
     </td>
     <td width="50%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/diagnostics-dark.webp" />
-        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/diagnostics-light.webp" />
-        <img src="./.github/readme/diagnostics-light.webp" width="100%" alt="克制故障态与完整域名分流诊断抽屉" />
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/diagnostics-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/diagnostics-light.webp" />
+        <img src="../.github/readme/diagnostics-light.webp" width="100%" alt="克制故障态与完整域名分流诊断抽屉" />
       </picture>
       <br />
       <sub><strong>故障排查与域名诊断</strong> · 单核 94% 热点定位 + 完整 DNS → Flow → 容器/WAN 出口链</sub>
@@ -106,9 +106,9 @@
 <br />
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/guide-dark.webp" />
-    <source media="(prefers-color-scheme: light)" srcset="./.github/readme/guide-light.webp" />
-    <img src="./.github/readme/guide-light.webp" width="88%" alt="通过深链打开 CPU 核心引导悬浮卡" />
+    <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/guide-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="../.github/readme/guide-light.webp" />
+    <img src="../.github/readme/guide-light.webp" width="88%" alt="通过深链打开 CPU 核心引导悬浮卡" />
   </picture>
   <br />
   <sub>访问 <code>#/?guide=cores</code> 即可自动滚动定位、聚光高亮控件并弹出毛玻璃说明卡，支持一键复制定位链接给文档引用。</sub>
@@ -136,12 +136,14 @@ pnpm dev:mock
 ### 真机代理模式（供后续 API 适配开发使用）
 
 ```bash
-cp .env.example .env.local
-# 在 .env.local 中填写 VITE_PROXY_ADDRESS 与 VITE_PROXY_PORT
+cat <<'EOF' > .env.local
+VITE_PROXY_ADDRESS=192.168.1.1
+VITE_PROXY_PORT=6443
+EOF
 pnpm dev
 ```
 
-Vite 默认监听 `127.0.0.1:5173`，并将 `/api`（HTTP 与 WebSocket）及 `/scalar` 代理至你的路由器。真机实时概览聚合与登录流程正在开发中。
+Vite 默认监听 `127.0.0.1:5173`，并将 `/api`（HTTP 与 WebSocket）及 `/scalar` 代理至你的路由器。真机 API 适配进度统一在 [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones) 追踪。
 
 ---
 
@@ -188,7 +190,7 @@ flowchart LR
 | **观测与诊断** | `/insights/*` | 实时与历史连接（接口/源/目的维度）、DNS 查询日志、内存自检、随时可呼出的域名分流诊断 |
 | **系统** | `/system/*` | 基础与全局服务、完整外观主题页、安全与密码、备份与恢复、关于 |
 
-完整的 100% 页面映射与高阶交互设计原则见 [docs/architecture.md](./docs/architecture.md)，各阶段推进进度请查看 [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones)。
+完整的 100% 页面映射与高阶交互设计原则见 [docs/architecture.md](./architecture.md)，各阶段推进进度请查看 [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones)。
 
 ---
 
@@ -199,7 +201,7 @@ flowchart LR
 ```bash
 pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语对齐 + Knip
 pnpm build && pnpm check:prod-guard
-pnpm build:demo && pnpm check:ui   # 18 路由 × 3 视口（390/1366/1920）× 中英文 = 108 项实测
+pnpm build:demo && pnpm check:ui   # 全部已注册路由 × 3 视口（390/1366/1920）× 中英文
 ```
 
 ---
@@ -208,8 +210,8 @@ pnpm build:demo && pnpm check:ui   # 18 路由 × 3 视口（390/1366/1920）× 
 
 欢迎个人开发者与 AI 辅助协作共同参与。**PR 说明与 Issue 讨论支持中文或英文**，按你最顺手的语言表达即可；**Git Commit 信息请使用标准英文 Conventional Commits 格式**。
 
-动手前请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [AGENTS.md](./AGENTS.md)。
+动手前请先阅读 [CONTRIBUTING.md](../.github/CONTRIBUTING.md) 与 [AGENTS.md](../AGENTS.md)。
 
 ## 开源协议
 
-基于 [MIT License](./LICENSE) 开源。
+基于 [MIT License](../LICENSE) 开源。
