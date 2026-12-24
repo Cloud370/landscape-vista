@@ -1,0 +1,48 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const distDir = path.resolve(process.cwd(), "dist/web");
+if (!fs.existsSync(distDir)) {
+  console.error("Production dist/web/ does not exist. Run `pnpm build` first.");
+  process.exit(1);
+}
+
+const forbiddenFiles = ["mockServiceWorker.js"];
+const forbiddenSubstrings = [
+  "mockServiceWorker.js", "VISTA_DEV_PREVIEW_TOOLBAR", "landscape_vista_mock_scenario", "blocked.example",
+  "/__vista/capture", "VISTA_CAPTURE_FILE",
+];
+let hasAppearance = false;
+const errors = [];
+
+function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(full);
+      continue;
+    }
+    if (forbiddenFiles.includes(entry.name)) {
+      errors.push(`Forbidden mock asset in production dist/web/: ${path.relative(distDir, full)}`);
+    }
+    if (entry.name.endsWith(".js") || entry.name.endsWith(".html")) {
+      const text = fs.readFileSync(full, "utf8");
+      if (text.includes("landscape_vista_appearance_v1")) hasAppearance = true;
+      for (const token of forbiddenSubstrings) {
+        if (text.includes(token)) {
+          errors.push(`Forbidden mock/dev marker "${token}" leaked into ${path.relative(distDir, full)}`);
+        }
+      }
+    }
+  }
+}
+
+walk(distDir);
+if (!hasAppearance) errors.push("The production appearance editor is missing from dist/web/.");
+
+if (errors.length > 0) {
+  console.error("Production build guard failed:\n" + errors.map((e) => `  - ${e}`).join("\n"));
+  process.exit(1);
+}
+
+console.log("Production build guard passed: dist/web/ is clean of mock/dev artifacts.");

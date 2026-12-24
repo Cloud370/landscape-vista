@@ -1,0 +1,215 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/logo-light.svg" />
+  <img src="./.github/readme/logo-light.svg" width="64" height="64" alt="Landscape Vista 图标" />
+</picture>
+
+<h1>Landscape Vista</h1>
+
+<p><strong>为 <a href="https://github.com/ThisSeanZhang/landscape">Landscape Router</a> 打造的优雅现代 Web 控制台。</strong><br />从界面风格、交互细节到代码架构都追求克制与优雅，让普通人上手即懂，同时完整承接 Landscape 的全部高阶能力。</p>
+
+<p>
+  <a href="./README.md">English</a> ·
+  <strong>简体中文</strong>
+</p>
+
+<p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-1d1d22?style=flat-square" alt="MIT 协议" /></a>
+  <img src="https://img.shields.io/badge/React-19-2454cf?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-108f89?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3474e2?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/i18n-EN_%7C_%E4%B8%AD%E6%96%87-63636d?style=flat-square" alt="中英双语" />
+</p>
+
+<p>
+  <a href="#核心特点">核心特点</a> ·
+  <a href="#快速体验">快速体验</a> ·
+  <a href="#构建与部署目标">构建与部署</a> ·
+  <a href="#信息架构">信息架构</a> ·
+  <a href="https://github.com/Cloud370/landscape-vista/milestones">开发进度</a> ·
+  <a href="./CONTRIBUTING.md">参与贡献</a>
+</p>
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.webp" />
+  <img src="./.github/readme/hero-light.webp" width="100%" alt="Landscape Vista 桌面工作台与移动端实景" />
+</picture>
+
+<sub>随 GitHub 浅色 / 深色模式自动切换。图片直采自脱敏离线 Demo 构建。</sub>
+
+</div>
+
+---
+
+> [!NOTE]
+> **早期预览阶段**：项目仍在持续开发中，推荐先用 `pnpm dev:mock` 在离线 Mock 模式下完整体验界面与交互；真机实时 API 适配尚未全部就绪，暂不建议覆盖正在运行的路由器 `web_root`。
+
+## 核心特点
+
+传统路由器后台往往走两个极端：要么简陋到只能看个假绿灯，要么把内核参数和几十张表格一股脑堆在脸上。Landscape Vista 从第一性原理出发，围绕“打开路由器 90% 的真实诉求”重新组织视觉与交互：
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>诚实直观的状态遥测</strong><br />
+      上下行网速与链路延迟同轴对照、一眼点出高占用设备、自适应 1～64 核 CPU 视图、真实 LAN 网口分布与 DNS 查询构成。未启用探测时诚实标明，绝不造假“全局健康”绿灯。
+    </td>
+    <td width="50%" valign="top">
+      <strong>小白也能看懂的引导体系</strong><br />
+      全站内置毛玻璃 <code>GuideHoverCard</code> 悬浮说明卡，把单核软中断、P95 延迟、Flow Mark 等概念讲成人话，支持 <code>⌘K</code> 全局索引搜索与 <code>#/?guide=&lt;topic&gt;</code> 深链聚光定位。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>三层语义主题与自定义外观</strong><br />
+      内置 6 套精选明暗色板，支持自由微调 11 个语义颜色角色、对比度与毛玻璃透明度，生产包开箱自带。
+    </td>
+    <td width="50%" valign="top">
+      <strong>桌面工作台 + 手机原生手感</strong><br />
+      宽屏桌面采用左固定侧栏（左下停靠路由器体征）+ 右侧实时诊断栏；手机端（<code>390px</code>）无缝切换为底部 5-Tab 栏与底弹抽屉。
+    </td>
+  </tr>
+</table>
+
+### 细节实拍
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/appearance-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/appearance-light.webp" />
+        <img src="./.github/readme/appearance-light.webp" width="100%" alt="语义级自定义主题与毛玻璃面板" />
+      </picture>
+      <br />
+      <sub><strong>自定义外观工作室</strong> · 6 套预设、11 个语义颜色角色、对比度与毛玻璃调节</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/diagnostics-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/diagnostics-light.webp" />
+        <img src="./.github/readme/diagnostics-light.webp" width="100%" alt="克制故障态与完整域名分流诊断抽屉" />
+      </picture>
+      <br />
+      <sub><strong>故障排查与域名诊断</strong> · 单核 94% 热点定位 + 完整 DNS → Flow → 容器/WAN 出口链</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>展开查看：可索引毛玻璃引导卡（深链自动聚光效果）</strong></summary>
+<br />
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/guide-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="./.github/readme/guide-light.webp" />
+    <img src="./.github/readme/guide-light.webp" width="88%" alt="通过深链打开 CPU 核心引导悬浮卡" />
+  </picture>
+  <br />
+  <sub>访问 <code>#/?guide=cores</code> 即可自动滚动定位、聚光高亮控件并弹出毛玻璃说明卡，支持一键复制定位链接给文档引用。</sub>
+</p>
+</details>
+
+---
+
+## 快速体验
+
+环境要求：**Node.js 22.13+**（推荐 **24 LTS**）与 **pnpm**。
+
+```bash
+pnpm install
+```
+
+### 离线 Mock 体验（内置 4 组典型场景）
+
+无需真实路由器，一键体验 `新手（2 核 ARM）`、`居家（4 核）`、`双线（16 核）` 与 `故障（8 核单核打满）`：
+
+```bash
+pnpm dev:mock
+```
+
+### 真机代理模式（供后续 API 适配开发使用）
+
+```bash
+cp .env.example .env.local
+# 在 .env.local 中填写 VITE_PROXY_ADDRESS 与 VITE_PROXY_PORT
+pnpm dev
+```
+
+Vite 默认监听 `127.0.0.1:5173`，并将 `/api`（HTTP 与 WebSocket）及 `/scalar` 代理至你的路由器。真机实时概览聚合与登录流程正在开发中。
+
+---
+
+## 构建与部署目标
+
+Vista 构建产物为纯静态 SPA，零 SSR，生产包（`dist/web/`）与离线 Demo（`dist/demo/`）物理隔离，且由自动守卫确保生产包不含任何 Mock 或开发工具：
+
+```bash
+pnpm build
+pnpm check:prod-guard
+```
+
+待真机 API 适配完成后，`dist/web/` 将可直接部署至 Landscape 路由器的 `web_root` 目录。
+
+> [!IMPORTANT]
+> 未来将 `dist/web/` 覆盖进 `web_root` 时请务必**保留原有的 `/scalar/*` 目录**，否则访问 `/api/docs` 会白屏。
+
+如需构建可离线试玩的独立 Demo 站到 `dist/demo/`（支持根目录或 GitHub Pages 子路径部署）：
+
+```bash
+pnpm build:demo
+```
+
+---
+
+## 信息架构
+
+Vista 将原版 Landscape 28+ 个页面按用户真实心智重组为 **「5 主板块 + 1 观测排障区」**，兼顾新手零门槛与 100% 高阶能力承接：
+
+```mermaid
+flowchart LR
+  API["Landscape OpenAPI SDK\n(@landscape-router/types)"] --> Adapter["src/lib/api\n解包 · 会话 · WS"]
+  Adapter --> Domain["src/lib/domain\n纯领域模型 · 诊断 · 遥测"]
+  Domain --> UI["src/features & src/components\n5+1 架构 · UI 原语 · 引导卡"]
+  Theme["src/lib/theme\n三层语义 Token"] --> UI
+```
+
+| 板块 | 路由 | 承接能力 |
+| :--- | :--- | :--- |
+| **概览** | `/` | WAN 链路、流量与延迟同轴图、1～64 核硬件性能、LAN 网口拓扑、分流分布、DNS 构成、实时侧栏与域名诊断 |
+| **设备** | `/devices` | 统一局域网发现、ARP 在线历史、固定绑定、DHCP 租约与单设备实时速率 |
+| **网络** | `/network/*` | 交互式逻辑/物理拓扑与快调网卡、智能分流（Flow + 整形）、DNS 解析、地区名单（Geo）、防火墙与端口映射 |
+| **服务** | `/services/*` | Docker 与原生容器（含 Web PTY 终端）、域名/DDNS/证书一站式配置、反向代理网关 |
+| **观测与诊断** | `/insights/*` | 实时与历史连接（接口/源/目的维度）、DNS 查询日志、内存自检、随时可呼出的域名分流诊断 |
+| **系统** | `/system/*` | 基础与全局服务、完整外观主题页、安全与密码、备份与恢复、关于 |
+
+完整的 100% 页面映射与高阶交互设计原则见 [docs/architecture.md](./docs/architecture.md)，各阶段推进进度请查看 [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones)。
+
+---
+
+## 工程校验与自动化门禁
+
+每次改动都经过静态检查、生产包防泄漏检查以及真实浏览器布局不变量检查：
+
+```bash
+pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语对齐 + Knip
+pnpm build && pnpm check:prod-guard
+pnpm build:demo && pnpm check:ui   # 18 路由 × 3 视口（390/1366/1920）× 中英文 = 108 项实测
+```
+
+---
+
+## 参与贡献
+
+欢迎个人开发者与 AI 辅助协作共同参与。**PR 说明与 Issue 讨论支持中文或英文**，按你最顺手的语言表达即可；**Git Commit 信息请使用标准英文 Conventional Commits 格式**。
+
+动手前请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [AGENTS.md](./AGENTS.md)。
+
+## 开源协议
+
+基于 [MIT License](./LICENSE) 开源。

@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant short (@media (height < 50rem));
+@custom-variant tall (@media (height >= 60rem));
+
+/* Palette values. Apply presets and role overrides here without styling components. */
+:where(:root, .vista-theme) {
+  color-scheme: light;
+  --palette-canvas: #fcfcfc;
+  --palette-rail: #fafafa;
+  --palette-paper: #ffffff;
+  --palette-well: #f3f3f5;
+  --palette-ink: #1d1d22;
+  --palette-muted: #63636d;
+  --palette-line: #e5e5e9;
+  --palette-contrast: black;
+  --palette-accent: #2454cf;
+  --palette-a: #3474e2;
+  --palette-b: #8b61cc;
+  --palette-c: #108f89;
+  --palette-green: #107658;
+  --palette-amber: #9c590e;
+  --palette-red: #b63741;
+  --palette-tint: 7%;
+  --vista-glass-filter: blur(12px) saturate(1.14);
+}
+
+.dark {
+  color-scheme: dark;
+  --palette-canvas: #0a0a0b;
+  --palette-rail: #111113;
+  --palette-paper: #151517;
+  --palette-well: #232326;
+  --palette-ink: #f1f1f3;
+  --palette-muted: #adadb7;
+  --palette-line: #2c2c30;
+  --palette-contrast: white;
+  --palette-accent: #98afff;
+  --palette-a: #7eabff;
+  --palette-b: #bc9afa;
+  --palette-c: #52c9bf;
+  --palette-green: #65d2ae;
+  --palette-amber: #efb667;
+  --palette-red: #ff9296;
+  --palette-tint: 13%;
+  --vista-glass-filter: blur(16px) saturate(1.08);
+}
+
+/* Semantic roles. Contrast affects type and rules independently of chart colors. */
+:root {
+  --vista-contrast: 100%;
+  --vista-glass-opacity: 80%;
+  --vista-veil-filter: blur(4px);
+  --vista-boost: max(0%, var(--vista-contrast) - 100%);
+  --vista-fade: max(0%, 100% - var(--vista-contrast));
+
+  --vista-canvas: var(--palette-canvas);
+  --vista-sidebar: var(--palette-rail);
+  --vista-surface: var(--palette-paper);
+  --vista-surface-subtle: var(--palette-well);
+  --vista-surface-overlay: var(--palette-paper);
+  --vista-glass: color-mix(in srgb, var(--vista-surface-overlay) var(--vista-glass-opacity), transparent);
+  --vista-veil: color-mix(in srgb, var(--vista-canvas) 58%, transparent);
+
+  --vista-text-primary: color-mix(in srgb,
+    color-mix(in srgb, var(--palette-ink), var(--vista-surface) calc(var(--vista-fade) / 2)),
+    var(--palette-contrast) var(--vista-boost));
+  --vista-text-secondary: color-mix(in srgb,
+    color-mix(in srgb, var(--palette-muted), var(--vista-surface) calc(var(--vista-fade) / 2)),
+    var(--palette-contrast) var(--vista-boost));
+  --vista-text-tertiary: color-mix(in srgb, var(--vista-text-secondary) 92%, var(--vista-surface));
+  --vista-hairline: color-mix(in srgb,
+    color-mix(in srgb, var(--palette-line), var(--vista-surface) var(--vista-fade)),
+    var(--vista-text-primary) calc(var(--vista-boost) / 4));
+
+  --vista-accent: var(--palette-accent);
+  --vista-accent-soft: color-mix(in srgb, var(--vista-accent) var(--palette-tint), var(--vista-surface));
+  --vista-download: var(--palette-a);
+  --vista-upload: var(--palette-b);
+  --vista-latency: color-mix(in srgb, var(--palette-c) 86%, var(--palette-muted));
+  --vista-cpu: var(--palette-a);
+  --vista-memory: var(--palette-c);
+  --vista-cache: var(--palette-c);
+  --vista-dns-miss: var(--palette-a);
+  --vista-dns-filter: var(--palette-b);
+  --vista-dns-block: var(--vista-text-secondary);
+  --vista-tcp: var(--palette-a);
+  --vista-udp: var(--palette-c);
+
+  --vista-healthy: var(--palette-green);
+  --vista-warn: var(--palette-amber);
+  --vista-danger: var(--palette-red);
+  --vista-healthy-soft: color-mix(in srgb, var(--vista-healthy) var(--palette-tint), var(--vista-surface));
+  --vista-warn-soft: color-mix(in srgb, var(--vista-warn) var(--palette-tint), var(--vista-surface));
+  --vista-danger-soft: color-mix(in srgb, var(--vista-danger) var(--palette-tint), var(--vista-surface));
+}
+
+/* Utility aliases keep component markup independent of the palette. */
+@theme {
+  --color-canvas: var(--vista-canvas);
+  --color-sidebar: var(--vista-sidebar);
+  --color-surface: var(--vista-surface);
+  --color-surface-subtle: var(--vista-surface-subtle);
+  --color-ink: var(--vista-text-primary);
+  --color-muted: var(--vista-text-secondary);
+  --color-hint: var(--vista-text-tertiary);
+  --color-hairline: var(--vista-hairline);
+  --color-accent: var(--vista-accent);
+  --color-accent-soft: var(--vista-accent-soft);
+  --color-download: var(--vista-download);
+  --color-upload: var(--vista-upload);
+  --color-latency: var(--vista-latency);
+  --color-cpu: var(--vista-cpu);
+  --color-memory: var(--vista-memory);
+  --color-cache: var(--vista-cache);
+  --color-dns-miss: var(--vista-dns-miss);
+  --color-dns-filter: var(--vista-dns-filter);
+  --color-dns-block: var(--vista-dns-block);
+  --color-tcp: var(--vista-tcp);
+  --color-udp: var(--vista-udp);
+  --color-healthy: var(--vista-healthy);
+  --color-healthy-soft: var(--vista-healthy-soft);
+  --color-warn: var(--vista-warn);
+  --color-warn-soft: var(--vista-warn-soft);
+  --color-danger: var(--vista-danger);
+  --color-danger-soft: var(--vista-danger-soft);
+
+  --radius-badge: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-drawer: 10px;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 2.5%);
+  --shadow-overlay: 0 20px 56px -20px rgb(0 0 0 / 33%), 0 4px 14px rgb(0 0 0 / 6%);
+  --shadow-float: 0 6px 20px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%);
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Keep the fallback opaque on devices that cannot blur a moving background. */
+@utility glass-surface {
+  background-color: var(--vista-surface-overlay);
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @media not (prefers-reduced-transparency: reduce) {
+      background-color: var(--vista-glass);
+      -webkit-backdrop-filter: var(--vista-glass-filter);
+      backdrop-filter: var(--vista-glass-filter);
+    }
+  }
+}
+
+@utility glass-veil {
+  background-color: var(--vista-veil);
+  @media not (prefers-reduced-transparency: reduce) {
+    -webkit-backdrop-filter: var(--vista-veil-filter);
+    backdrop-filter: var(--vista-veil-filter);
+  }
+}
+
+/* Preserve the browser's preferred font size as the minimum on large displays. */
+@media (min-width: 112rem) {
+  html {
+    font-size: clamp(100%, min(0.85vw, 1.5dvh), 112.5%);
+  }
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--vista-canvas);
+  color: var(--vista-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vista-guide:popover-open {
+    transition: opacity 140ms ease, translate 140ms ease;
+    @starting-style {
+      opacity: 0;
+      translate: 0 3px;
+    }
+  }
+}
+
+/* The guide anchor stays in its original layout while the popover uses the top layer. */
+[data-guide-spotlight] {
+  background: var(--vista-accent-soft);
+  box-shadow: 0 0 0 4px var(--vista-accent-soft), 0 0 0 5px color-mix(in srgb, var(--vista-accent) 40%, transparent);
+  outline: none;
+}

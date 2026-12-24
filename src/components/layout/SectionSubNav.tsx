@@ -1,0 +1,60 @@
+import { useEffect, useRef } from "react";
+import { NavLink, useLocation } from "react-router";
+import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
+import type { VistaSectionMeta } from "@/router/routes";
+
+export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement | null>(null);
+  const subRoutes = section.subRoutes;
+
+  useEffect(() => {
+    const activeLink = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    activeLink?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
+
+  if (!subRoutes || subRoutes.length === 0) return null;
+
+  return (
+    <div className="border-b border-hairline bg-surface/80">
+      <div className="mx-auto w-full max-w-[1440px] px-3 md:px-4 xl:px-6">
+        <nav
+          ref={navRef}
+          data-slot="section-subnav"
+          aria-label={t(section.labelKey)}
+          className="flex h-11 flex-nowrap items-center gap-1 overflow-x-auto sm:h-10 sm:gap-2"
+        >
+          {subRoutes.map((sub) => {
+            const Icon = sub.icon;
+            return (
+              <NavLink
+                key={sub.id}
+                to={sub.path}
+                className={({ isActive }) =>
+                  cn(
+                    "relative inline-flex h-full shrink-0 items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap transition-colors sm:px-2",
+                    isActive
+                      ? "font-medium text-accent after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent"
+                      : "text-muted hover:text-ink",
+                  )
+                }
+              >
+                <Icon className="hidden size-3.5 shrink-0 sm:inline-block" strokeWidth={1.6} />
+                {sub.mobileLabelKey ? (
+                  <>
+                    <span className="sm:hidden">{t(sub.mobileLabelKey)}</span>
+                    <span className="hidden sm:inline">{t(sub.labelKey)}</span>
+                  </>
+                ) : (
+                  <span>{t(sub.labelKey)}</span>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
+    </div>
+  );
+}

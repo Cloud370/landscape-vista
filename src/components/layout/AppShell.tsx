@@ -1,0 +1,200 @@
+import { useEffect, useLayoutEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
+import { Compass, Search } from "lucide-react";
+import { VistaLogo } from "@/components/icons/VistaLogo";
+import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
+import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
+import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
+import { guides } from "@/lib/guide/registry";
+import { cn } from "@/lib/utils";
+import { OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
+import { CommandPaletteDrawer } from "./CommandPaletteDrawer";
+import { SidebarVitalsCard } from "./SidebarVitalsCard";
+import { WorkspaceHeader } from "./WorkspaceHeader";
+
+export function AppShell() {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { data } = useOverviewQuery();
+
+  const [drawer, setDrawer] = useState<"command" | "trace" | null>(null);
+  const target = useGuideNavigation();
+  const traceGuide = target && guides[target.topic].surface === "trace" ? target : null;
+
+  useLayoutEffect(() => {
+    if (target) setDrawer(null);
+  }, [target]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setDrawer((prev) => (prev === "command" ? null : "command"));
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function openQuickTrace() {
+    setDrawer(data ? "trace" : "command");
+  }
+
+  return (
+    <GuideNavigation.Provider value={target}>
+      <div className="flex min-h-dvh bg-canvas text-ink">
+        {/* Desktop Fixed Left Sidebar */}
+        <aside className="sticky top-0 hidden h-dvh w-[14.25rem] shrink-0 flex-col overflow-y-auto border-r border-hairline bg-sidebar md:flex xl:w-[14.75rem]">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline px-4">
+            <NavLink to="/" className="flex min-w-0 items-center gap-2">
+              <VistaLogo className="h-5 w-5 shrink-0" />
+              <span className="truncate text-sm font-semibold tracking-tight text-ink">
+                {t("brand.name")}
+              </span>
+            </NavLink>
+          </div>
+
+          <div className="px-3 pt-4 pb-3">
+            <button
+              type="button"
+              onClick={() => setDrawer("command")}
+              className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-hairline bg-surface px-2.5 text-xs text-muted shadow-card transition-colors hover:text-ink"
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Search className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.6} />
+                <span className="truncate">{t("sidebar.searchPlaceholder")}</span>
+              </span>
+              <kbd className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted">
+                {t("command.shortcut")}
+              </kbd>
+            </button>
+          </div>
+
+          <nav aria-label={t("brand.name")} className="space-y-0.5 px-3 py-1">
+            {TOP_ROUTES.map((route) => {
+              const Icon = route.icon;
+              const isActive =
+                route.path === "/"
+                  ? location.pathname === "/"
+                  : location.pathname.startsWith(route.path);
+              return (
+                <NavLink
+                  key={route.id}
+                  to={route.path}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    isActive
+                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
+                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon
+                      className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                      strokeWidth={isActive ? 1.85 : 1.5}
+                    />
+                    <span className="truncate">{t(route.labelKey)}</span>
+                  </span>
+                  {route.id === "devices" && data ? (
+                    <span className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums">
+                      {data.lan.online}
+                    </span>
+                  ) : null}
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          <div className="mx-3 mt-3 space-y-0.5 border-t border-hairline pt-4">
+            <p className="px-2.5 pb-1.5 text-[0.6875rem] font-medium tracking-wide text-muted uppercase">
+              {t("sidebar.diagnostics")}
+            </p>
+            {OBSERVE_ROUTES.map((route) => {
+              const Icon = route.icon;
+              const isActive = location.pathname.startsWith(route.path);
+              return (
+                <NavLink
+                  key={route.id}
+                  to={route.path}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    isActive
+                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
+                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                  )}
+                >
+                  <Icon
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                    strokeWidth={isActive ? 1.85 : 1.5}
+                  />
+                  <span className="truncate">{t(route.labelKey)}</span>
+                </NavLink>
+              );
+            })}
+            <button
+              type="button"
+              onClick={openQuickTrace}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-2.5 py-2 text-left text-[0.8125rem] font-medium text-ink/75 transition-colors hover:bg-surface/60 hover:text-ink"
+            >
+              <Compass className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.6} />
+              <span className="truncate">{t("sidebar.traceDomain")}</span>
+            </button>
+          </div>
+          {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <WorkspaceHeader data={data} onCommand={() => setDrawer("command")} onTrace={openQuickTrace} />
+          <main className="min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+            <Outlet />
+          </main>
+        </div>
+
+        {/* Mobile Bottom 5-Tab Navigation */}
+        <nav
+          aria-label={t("brand.subtitle")}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline glass-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <div className="grid h-14 grid-cols-5">
+            {TOP_ROUTES.map((route) => {
+              const Icon = route.icon;
+              const isActive =
+                route.path === "/"
+                  ? location.pathname === "/"
+                  : location.pathname.startsWith(route.path);
+              return (
+                <NavLink
+                  key={route.id}
+                  to={route.path}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors",
+                    isActive ? "text-accent" : "text-muted",
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2 : 1.5} />
+                  <span className="truncate">{t(route.labelKey)}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+
+        {drawer === "command" ? <CommandPaletteDrawer data={data} onClose={() => setDrawer(null)} /> : null}
+        {data ? (
+          <DomainTraceDrawer
+            open={drawer === "trace" || !!traceGuide}
+            onOpenChange={(open) => {
+              setDrawer(open ? "trace" : null);
+              if (!open) traceGuide?.dismiss();
+            }}
+            snapshot={data}
+            initialDomain="netflix.com"
+            onManageNetwork={() => navigate("/network/flows")}
+          />
+        ) : null}
+      </div>
+    </GuideNavigation.Provider>
+  );
+}

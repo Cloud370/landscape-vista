@@ -1,0 +1,130 @@
+/* Derive preset surfaces from the preset hue, so editing the accent only changes actions. */
+[data-vista-palette="sea"] {
+  --palette-hue: #205eaf;
+  --palette-a: #3479cc;
+  --palette-b: #148888;
+  --palette-c: #6b76be;
+}
+
+.dark[data-vista-palette="sea"] {
+  --palette-hue: #8bbaff;
+  --palette-a: #76adff;
+  --palette-b: #51c4bd;
+  --palette-c: #a1aff3;
+}
+
+[data-vista-palette="pine"] {
+  --palette-hue: #166951;
+  --palette-a: #18835f;
+  --palette-b: #6178be;
+  --palette-c: #248a9b;
+}
+
+.dark[data-vista-palette="pine"] {
+  --palette-hue: #79d5ac;
+  --palette-a: #58cb98;
+  --palette-b: #a2aeff;
+  --palette-c: #6bccdb;
+}
+
+[data-vista-palette="iris"] {
+  --palette-hue: #6449b6;
+  --palette-a: #775bc7;
+  --palette-b: #2784a5;
+  --palette-c: #527cc6;
+}
+
+.dark[data-vista-palette="iris"] {
+  --palette-hue: #b7a3ff;
+  --palette-a: #b49bfc;
+  --palette-b: #63c0e2;
+  --palette-c: #87aaf3;
+}
+
+[data-vista-palette="rose"] {
+  --palette-hue: #a43771;
+  --palette-a: #b34c8b;
+  --palette-b: #626cc0;
+  --palette-c: #218988;
+}
+
+.dark[data-vista-palette="rose"] {
+  --palette-hue: #ff9ecb;
+  --palette-a: #f98ec2;
+  --palette-b: #abaaff;
+  --palette-c: #67cdc6;
+}
+
+[data-vista-palette="sand"] {
+  --palette-hue: #8d4a2c;
+  --palette-a: #a85d41;
+  --palette-b: #347d94;
+  --palette-c: #647eb6;
+}
+
+.dark[data-vista-palette="sand"] {
+  --palette-hue: #f2b18b;
+  --palette-a: #f1a37e;
+  --palette-b: #67c7db;
+  --palette-c: #9cabec;
+}
+
+[data-vista-palette]:not([data-vista-palette="vista"]) {
+  --palette-accent: var(--palette-hue);
+  --palette-canvas: color-mix(in srgb, var(--palette-hue) 3%, white);
+  --palette-rail: color-mix(in srgb, var(--palette-hue) 7%, white);
+  --palette-well: color-mix(in srgb, var(--palette-hue) 8%, white);
+  --palette-line: color-mix(in srgb, var(--palette-hue) 16%, white);
+  --palette-ink: color-mix(in srgb, var(--palette-hue) 26%, #19191b);
+  --palette-muted: color-mix(in srgb, var(--palette-hue) 16%, #63636c);
+}
+
+.dark[data-vista-palette]:not([data-vista-palette="vista"]) {
+  --palette-accent: var(--palette-hue);
+  --palette-canvas: color-mix(in srgb, var(--palette-hue) 6%, #060608);
+  --palette-rail: color-mix(in srgb, var(--palette-hue) 12%, #09090b);
+  --palette-paper: color-mix(in srgb, var(--palette-hue) 9%, #0b0b0d);
+  --palette-well: color-mix(in srgb, var(--palette-hue) 15%, #101014);
+  --palette-line: color-mix(in srgb, var(--palette-hue) 20%, #141416);
+  --palette-ink: color-mix(in srgb, var(--palette-hue) 14%, white);
+  --palette-muted: color-mix(in srgb, var(--palette-hue) 20%, #acacb3);
+}
+
+.vista-swatch {
+  background:
+    radial-gradient(ellipse at 74% 20%, var(--palette-a), transparent 65%),
+    radial-gradient(ellipse at 20% 90%, var(--palette-b), transparent 72%),
+    var(--palette-canvas);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--palette-ink) 9%, transparent),
+    inset 0 0 6px color-mix(in srgb, var(--palette-paper) 36%, transparent);
+}
+
+[data-vista-palette="vista"].vista-swatch {
+  background:
+    radial-gradient(ellipse at 0 100%, color-mix(in srgb, var(--palette-b) 66%, transparent), transparent 62%),
+    radial-gradient(ellipse at 100% 8%, color-mix(in srgb, var(--palette-a) 40%, transparent), transparent 58%),
+    var(--palette-canvas);
+}
+
+@media (forced-colors: none) {
+  .vista-slider {
+    appearance: none;
+    background: linear-gradient(to right, var(--vista-accent) var(--progress), var(--vista-hairline) var(--progress))
+      center / 100% 5px no-repeat;
+  }
+  .vista-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--vista-accent);
+    border-radius: 50%;
+    background: var(--vista-surface);
+  }
+  .vista-slider::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--vista-accent);
+    border-radius: 50%;
+    background: var(--vista-surface);
+  }
+}

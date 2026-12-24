@@ -1,0 +1,215 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/logo-light.svg" />
+  <img src="./.github/readme/logo-light.svg" width="64" height="64" alt="Landscape Vista logo" />
+</picture>
+
+<h1>Landscape Vista</h1>
+
+<p><strong>An elegant, clear web console for <a href="https://github.com/ThisSeanZhang/landscape">Landscape Router</a>.</strong><br />Effortless for everyday home use, engineered cleanly to carry 100% of Landscape's power underneath.</p>
+
+<p>
+  <strong>English</strong> ·
+  <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-1d1d22?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/React-19-2454cf?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-108f89?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3474e2?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/i18n-EN_%7C_%E4%B8%AD%E6%96%87-63636d?style=flat-square" alt="Bilingual EN and zh-CN" />
+</p>
+
+<p>
+  <a href="#highlights">Highlights</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#build--deployment-target">Build &amp; Deploy</a> ·
+  <a href="#information-architecture">Architecture</a> ·
+  <a href="https://github.com/Cloud370/landscape-vista/milestones">Roadmap</a> ·
+  <a href="./CONTRIBUTING.md">Contributing</a>
+</p>
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.webp" />
+  <img src="./.github/readme/hero-light.webp" width="100%" alt="Landscape Vista desktop workbench and mobile view" />
+</picture>
+
+<sub>Automatically adapts to your GitHub light or dark theme. Captured directly from the offline demo build.</sub>
+
+</div>
+
+---
+
+> [!NOTE]
+> **Early Preview**: Landscape Vista is currently in active development. You can try the full UI workbench offline with `pnpm dev:mock`; live Landscape Router API integration is still underway, so avoid overwriting an active router's `web_root` for now.
+
+## Highlights
+
+Most router panels either hide everything behind toy dashboards or dump raw kernel tables on screen. Landscape Vista is designed from first principles around how people actually check and tune their home network:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Honest telemetry at a glance</strong><br />
+      Real-time throughput synced with link latency, top bandwidth contributors, adaptive 1–64 core CPU views, LAN port distribution, and DNS query breakdowns. No fake "All Healthy" badges when probes are disabled.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Built to be understood</strong><br />
+      Frosted-glass <code>GuideHoverCard</code> popovers explain concepts like softirq hotspots, P95 latency, and Flow Marks in plain language, searchable via <code>⌘K</code> with shareable <code>#/?guide=&lt;topic&gt;</code> deep links.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Three-layer semantic themes</strong><br />
+      Six built-in light and dark palettes plus live custom overrides for 11 semantic color roles, contrast, and frosted-glass opacity. Ships directly in production builds.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Desktop workbench + native mobile feel</strong><br />
+      Full-viewport desktop shell with docked router vitals and a live inspection rail, paired cleanly with a 5-tab mobile bottom bar and bottom-sheet drawers on <code>390px</code> screens.
+    </td>
+  </tr>
+</table>
+
+### Closer Look
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/appearance-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/appearance-light.webp" />
+        <img src="./.github/readme/appearance-light.webp" width="100%" alt="Custom semantic theme studio and frosted glass panel" />
+      </picture>
+      <br />
+      <sub><strong>Custom Theme Studio</strong> · 6 palettes, 11 semantic color roles, contrast &amp; glass opacity</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/diagnostics-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/diagnostics-light.webp" />
+        <img src="./.github/readme/diagnostics-light.webp" width="100%" alt="Restrained incident view and full domain route trace drawer" />
+      </picture>
+      <br />
+      <sub><strong>Incident Triage &amp; Domain Trace</strong> · Single-core hotspot &amp; full DNS → Flow → Exit trace</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Preview indexable glass guide cards (deep-link spotlight)</strong></summary>
+<br />
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/guide-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="./.github/readme/guide-light.webp" />
+    <img src="./.github/readme/guide-light.webp" width="88%" alt="Deep-linked GuideHoverCard spotlighting CPU cores" />
+  </picture>
+  <br />
+  <sub>Opening <code>#/?guide=cores</code> scrolls directly to the control, spotlights it, and opens its contextual guide with a one-click copy link.</sub>
+</p>
+</details>
+
+---
+
+## Quick Start
+
+Requires **Node.js 22.13+** (or **24 LTS**) and **pnpm**.
+
+```bash
+pnpm install
+```
+
+### Try it offline (4 built-in mock scenarios)
+
+Explore `onboarding` (2-core ARM), `home` (4-core), `power` (16-core dual-WAN), and `incident` (8-core with a 94% hotspot) with no router required:
+
+```bash
+pnpm dev:mock
+```
+
+### Live router proxy (for API adapter development)
+
+```bash
+cp .env.example .env.local
+# Set VITE_PROXY_ADDRESS and VITE_PROXY_PORT in .env.local
+pnpm dev
+```
+
+Vite serves locally on `127.0.0.1:5173` and proxies `/api` (HTTP + WebSocket) and `/scalar` to your router. Live overview data aggregation and login flow are still under active development.
+
+---
+
+## Build & Deployment Target
+
+Landscape Vista compiles to a pure static SPA with zero SSR and zero mock/dev leakage:
+
+```bash
+pnpm build
+pnpm check:prod-guard
+```
+
+Once live router API wiring lands, `dist/web/` is designed to drop directly into Landscape Router's `web_root` directory.
+
+> [!IMPORTANT]
+> When deploying `dist/web/` into Landscape's `web_root`, always keep the existing `/scalar/*` files intact. Removing `/scalar/*` will cause `/api/docs` to render blank.
+
+To build a standalone offline demo into `dist/demo/` (works at root or sub-paths like GitHub Pages):
+
+```bash
+pnpm build:demo
+```
+
+---
+
+## Information Architecture
+
+Vista reorganizes Landscape's 28+ backend modules into a **5+1 Information Architecture** so beginners only see five familiar areas while power users retain 100% access to topology, Flow rules, containers, and live metrics.
+
+```mermaid
+flowchart LR
+  API["Landscape OpenAPI SDK\n(@landscape-router/types)"] --> Adapter["src/lib/api\nunwrap · auth · WS"]
+  Adapter --> Domain["src/lib/domain\npure models · trace · telemetry"]
+  Domain --> UI["src/features & src/components\n5+1 IA · UI primitives · GuideHoverCard"]
+  Theme["src/lib/theme\n3-layer semantic tokens"] --> UI
+```
+
+| Section | Route | Scope |
+| :--- | :--- | :--- |
+| **Overview** | `/` | WAN links, synced traffic & latency, adaptive 1–64 core hardware, LAN ports, route shares, DNS breakdown, live dock & domain trace |
+| **Devices** | `/devices` | Unified LAN discovery, ARP presence, MAC binding, DHCP leases, and per-device traffic |
+| **Network** | `/network/*` | Interactive logical/physical topology & NIC tuning, Smart Routes (Flow + Shaper), DNS, Region/Geo lists, Firewall & NAT |
+| **Services** | `/services/*` | Docker & native containers (with Web PTY), Domains/DDNS/Certs, HTTPS Reverse Proxy Gateway |
+| **Observe** | `/insights/*` | Live & historical connections (by iface/src/dst), DNS query logs, memory self-monitor, instant Domain Route Trace |
+| **System** | `/system/*` | General settings, full Appearance studio, Security & access, Backup & restore, About |
+
+See [docs/architecture.md](./docs/architecture.md) for the complete 100% page-by-page mapping and engineering invariants, and track active delivery milestones in [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones).
+
+---
+
+## Verification & Quality Gates
+
+Every change is verified across static rules, production isolation, and real headless browser layout invariants:
+
+```bash
+pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n parity + Knip
+pnpm build && pnpm check:prod-guard
+pnpm build:demo && pnpm check:ui   # 18 routes × 3 viewports (390/1366/1920) × EN/zh-CN
+```
+
+---
+
+## Contributing
+
+Contributions from both humans and AI-assisted workflows are welcome. PR descriptions and issue discussions can be written in **English or 简体中文**; git commits follow **Conventional Commits** in English.
+
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before opening a pull request.
+
+## License
+
+Released under the [MIT License](./LICENSE).

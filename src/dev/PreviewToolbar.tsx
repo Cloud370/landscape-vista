@@ -1,0 +1,26 @@
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { getMockScenario, scenarios, setMockScenario, subscribeMockScenario } from "@/mocks/scenarios";
+
+export function PreviewToolbar() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [scenario, setScenario] = useState(getMockScenario);
+  useEffect(() => subscribeMockScenario(setScenario), []);
+  return (
+    <div data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"
+      className="flex items-center justify-between gap-0.5 rounded-control border border-hairline bg-surface-subtle p-0.5">
+      {scenarios.map((id) => (
+        <button key={id} type="button" aria-pressed={scenario === id}
+          onClick={() => {
+            setMockScenario(id);
+            void queryClient.invalidateQueries({ queryKey: ["vista", "overview"] });
+          }}
+          className="flex-1 cursor-pointer rounded-badge px-1 py-1.5 text-nowrap max-[355px]:px-0.5 sm:px-2 text-muted hover:text-ink aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-card lg:py-1">
+          {t(`preview.${id}`)}
+        </button>
+      ))}
+    </div>
+  );
+}

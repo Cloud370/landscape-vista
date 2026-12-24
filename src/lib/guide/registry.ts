@@ -1,0 +1,100 @@
+import type { TFunction } from "i18next";
+import type { ReachableRoutePath } from "@/router/routes";
+
+interface GuideDefinition {
+  route: ReachableRoutePath;
+  category: "concept" | "metrics" | "routing";
+  keywords: readonly string[];
+  surface?: "trace";
+  docsUrl?: string;
+}
+
+// Topic IDs are public URL fragments. Keep labels and explanations in both locales.
+const docs = "https://landscape.whileaway.dev/";
+const topics = {
+  wan: {
+    route: "/", category: "concept", docsUrl: docs,
+    keywords: ["宽带", "外网", "主线", "备线", "线路", "WAN", "PPPoE", "uplink", "ISP"],
+  },
+  traffic: {
+    route: "/", category: "metrics",
+    keywords: ["流量", "网速", "下载", "上传", "带宽", "throughput", "bandwidth", "Mbps"],
+  },
+  latency: {
+    route: "/", category: "metrics",
+    keywords: ["延迟", "丢包", "探测", "ping", "packet loss", "RTT", "probe"],
+  },
+  cores: {
+    route: "/", category: "metrics",
+    keywords: ["软中断", "多核", "单核", "频率", "CPU", "softirq", "core usage", "MHz"],
+  },
+  load: {
+    route: "/", category: "metrics",
+    keywords: ["负载", "负载均值", "排队", "CPU", "load average", "loadavg"],
+  },
+  memory: {
+    route: "/", category: "metrics",
+    keywords: ["内存", "交换空间", "RAM", "swap", "memory"],
+  },
+  connections: {
+    route: "/", category: "concept",
+    keywords: ["连接", "会话", "连接跟踪", "TCP", "UDP", "conntrack", "sessions"],
+  },
+  lan: {
+    route: "/", category: "concept", docsUrl: docs,
+    keywords: ["DHCP", "ARP", "局域网", "网口", "设备", "LAN", "local network"],
+  },
+  flow: {
+    route: "/", category: "routing", docsUrl: docs,
+    keywords: ["分流", "通道", "容器", "出口", "netns", "flow", "smart route", "container"],
+  },
+  dns: {
+    route: "/", category: "metrics", docsUrl: docs,
+    keywords: ["解析", "缓存", "命中率", "DNS", "cache", "hit rate"],
+  },
+  filters: {
+    route: "/", category: "concept",
+    keywords: ["过滤", "拦截", "阻断", "DNS", "NXDOMAIN", "filter", "block"],
+  },
+  percentile: {
+    route: "/", category: "metrics",
+    keywords: ["P50", "P95", "P99", "尾延迟", "耗时", "DNS", "percentile", "tail latency"],
+  },
+  rule: {
+    route: "/", category: "routing", surface: "trace", docsUrl: docs,
+    keywords: ["域名规则", "解析规则", "上游", "DNS", "GeoSite", "upstream", "resolver"],
+  },
+  mark: {
+    route: "/", category: "routing", surface: "trace", docsUrl: docs,
+    keywords: ["分流", "分流动作", "标记", "重定向", "mark", "redirect", "flow id"],
+  },
+} satisfies Record<string, GuideDefinition>;
+
+export type GuideTopic = keyof typeof topics;
+export const guides: Readonly<Record<GuideTopic, GuideDefinition>> = topics;
+
+export function listGuideTopics() {
+  return Object.keys(guides) as GuideTopic[];
+}
+
+export function buildGuideLink(topic: GuideTopic) {
+  return `#${guides[topic].route}?guide=${topic}`;
+}
+
+function normalize(text: string) {
+  return text.normalize("NFKC").trim().toLowerCase();
+}
+
+export function searchGuideTopics(query: string, t: TFunction) {
+  const terms = normalize(query).split(/\s+/);
+  if (!terms[0]) return listGuideTopics();
+
+  return listGuideTopics().filter((topic) => {
+    const copy = ["zh-CN", "en-US"].flatMap((lng) => [
+      t(`guide.${topic}.title`, { lng }),
+      t(`guide.${topic}.description`, { lng }),
+    ]);
+    const index = normalize([topic, ...guides[topic].keywords, ...copy].join(" "));
+    return terms.every((term) => index.includes(term));
+  });
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Upstream Landscape Router
+    url: https://github.com/ThisSeanZhang/landscape
+    about: Report backend router bugs or core networking issues upstream.

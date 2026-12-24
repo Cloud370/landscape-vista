@@ -1,0 +1,66 @@
+# Architecture & 100% Feature Mapping
+
+Landscape Vista reorganizes Landscape Router's 28+ legacy screens into a **5+1 Information Architecture** designed around user intent: five primary sections in the main navigation (mirrored 1:1 on the mobile bottom 5-tab bar) plus a lightweight **Observe & Diagnostics** group in the desktop sidebar (and `⌘K` palette).
+
+## 5+1 Information Architecture & Original Page Mapping
+
+Every original `landscape-webui` route maps explicitly to a Vista route declared in [src/router/routes.ts](../src/router/routes.ts). Backend feature flags (`capability`) gate UI sections without breaking routers that disable optional modules.
+
+| Vista Section | Route | Original `landscape-webui` Modules Covered | Backend `capability` |
+| :--- | :--- | :--- | :--- |
+| **Overview** | `/` | `Dashboard` (WAN/LAN telemetry, hardware load, route shares, DNS summary, live dock & inline trace) | — |
+| **Devices** | `/devices` | `LAN Devices` (`/network/lan-devices`) + `MAC Binding / Enrolled Device` (`/mac-binding`) + `Src IP Live Traffic` (`/metrics/conn/src`) | — |
+| **Network** | `/network/topology` | `Topology (Logical & Physical)` (`/topology/logical`, `/topology/physical`) + `Route Status` (`/network/routes`) + `IPv6-PD` (`/network/ipv6-pd`) | — |
+| **Network** | `/network/flows` | `Flow` (`/flow`), Flow Match Rules, `WanShaperPanel`, and end-to-end `RouteTrace` | — |
+| **Network** | `/network/dns` | `DNS Upstream` (`/dns/upstream`) + `DNS Redirect` (`/dns/redirect`) + per-Flow DNS rules | — |
+| **Network** | `/network/geo` | `Geo Domain / GeoSite` (`/geo/domain`) + `Geo IP` (`/geo/ip`) | — |
+| **Network** | `/network/security` | `Firewall` (`/firewall-nat/firewall`) + `Static NAT v4` (`/firewall-nat/nat/v4`) + `Static NAT v6` (`/firewall-nat/nat/v6`) | — |
+| **Services** | `/services/containers` | `Docker` (`/docker`) + `Native Container` (`/container`) + Web PTY console (`/api/ws/pty`) | `container` (native tab) |
+| **Services** | `/services/domains` | `DNS Provider Profiles` (`/domains/dns-providers`) + `DDNS` (`/domains/ddns`) + `Cert Accounts` (`/domains/cert-accounts`) + `Cert Orders` (`/domains/certs`) | — |
+| **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
+| **Observe & Diagnostics** | `/insights/connections` | `Live Connections` (`/metrics/conn/live`) + `Iface Metric` (`/metrics/conn/iface`) + `Src/Dst IP` (`/metrics/conn/src`, `/metrics/conn/dst`) + `Connection History` (`/metrics/conn/history*`) | `metric_persistent` (history tabs) |
+| **Observe & Diagnostics** | `/insights/dns` | `DNS Metrics & Logs` (`/metrics/dns`) | — |
+| **Observe & Diagnostics** | `/insights/memory` | `Self Monitor Memory` (`/self-monitor/memory`) | `mem_track` |
+| **Observe & Diagnostics** | Drawer (`⌘K` / Trace) | Cross-page `Domain Route Trace` (DNS Rule -> Flow Mark -> WAN/Container Exit) | — |
+| **System** | `/system/general` | `Config` (`/config` — core services, UI/API defaults, time, logging) | — |
+| **System** | `/system/appearance` | Full-page theme & palette studio (backed by shared `src/lib/theme/` + `AppearancePanel`) | — |
+| **System** | `/system/security` | Auth & password management, session & API access controls | — |
+| **System** | `/system/backup` | Config export/import, snapshot restore, safe rollback | — |
+| **System** | `/system/about` | `About` (`/about` — router version, capabilities, OpenAPI `/scalar` docs link) | — |
+
+> Parent paths (`/network`, `/services`, `/insights`, `/system`) redirect immediately to their default sub-route so deep links and breadcrumbs remain canonical. Every multi-page section caps its secondary navigation (`SectionSubNav`) at **3–5 items (hard max 5)** using a unified top hairline-underline bar (desktop `40px` with `14px` icons; mobile `44px` single-line horizontal scroll with short labels). Raw backend capability flags (`gateway`, `mem_track`, `metric_persistent`, `container`) stay strictly in route metadata and `⌘K` search keywords, never rendered on tabs or badges.
+
+## Advanced Router Capability Design Principles
+
+Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions effortless while keeping 100% of power-user controls one click away.
+
+### 1. Interactive Network Topology & Quick Interface Tuning (`/network/topology`)
+
+- **Dual-mode switch**:
+  - **Logical Topology Canvas**: Interactive graph connecting `WAN Uplinks <-> Router Core <-> LAN Bridges / Ports <-> VLAN / PPPoE` sessions. Clicking any node opens a right frosted-glass detail drawer to adjust Zone assignment, bridge membership, PPPoE/DHCPv4/IPv6-PD, MSS clamping, health checks, bandwidth shaping (`HTB/Cake`), and CPU `RPS/XPS` softirq queue affinity without hunting across separate menus.
+  - **Physical NIC Port Matrix**: Hardware-oriented port layout showing physical link speed, duplex, carrier state, and offload settings, collapsing cleanly to a scannable vertical list on mobile (`390px`).
+- **Anti-lockout safety guard (`IfaceDisableGuard`)**: Disabling, unbridging, or changing the zone of the interface carrying the active admin session surfaces an explicit impact summary and confirmation step before committing, reducing accidental lockout.
+
+### 2. Overview & Custom Dashboard Evolution
+
+- The default Overview (`/`) stays a high-signal troubleshooting workbench: objective WAN cards, synchronized traffic/latency, hardware performance, LAN port tree, route distribution, DNS health, and the right live dock. Clicking any WAN or LAN node opens its detail drawer with quick actions and a direct link into `/network/topology`.
+- State persistence is designed to align with Landscape's `GET/PUT /api/v1/system/dashboard/{profile}` preference model so power users can later opt into pinning an interactive mini-topology widget or rearranging overview modules without bloating the default home screen.
+
+### 3. Progressive Disclosure (90% Clean Surface, 100% Underlying Power)
+
+- **Smart Routing (`/network/flows`)**: Visual lane cards map devices and domains to exits (`WAN`, `container netns`, or explicit `block`), pairing inline `WanShaperPanel` queue tuning with end-to-end `RouteTrace` verification.
+- **IPv6-PD Visual Prefix Planner**: Turns raw delegated prefixes and IAID/subnet math into a visual allocation view inside `/network/topology` while preserving exact raw parameters for advanced editing.
+- **Devices (`/devices`)**: Unifies discovered ARP/DHCP hosts, MAC bindings, and live per-device rates into one searchable list, folding DHCP Custom Options, static lease tuning, and custom device icons/tags inside a clean collapsible "Advanced" section of the device drawer.
+- **Unified Containers & Web PTY (`/services/containers`)**: Consolidates Docker and Landscape native containers (gated by `container` capability) into a single workbench with exit-route visibility and an integrated WebSocket PTY console (`/api/ws/pty`).
+- **End-to-End Domain Chain (`/services/domains` & `/services/gateway`)**: Links DNS Provider Profiles -> DDNS jobs -> ACME Cert Accounts & Orders -> HTTPS Reverse Proxy Gateway routes so users can trace why a public hostname is live or failing from a single flow.
+
+## Core Engineering Invariants
+
+1. **HashRouter for static `ServeDir` safety**: `src/App.tsx` uses `createHashRouter` so refreshing any deep link (`#/network/topology`, `#/?guide=cores`) never triggers a 404 from Landscape's static file server. Guide deep links always follow `#/<route>?guide=<topic>`.
+2. **Optimistic concurrency (`409 expected_hash`) & unknown-field passthrough**: All configuration editors (DNS, Flow, Gateway, System Config) must carry forward the backend's `expected_hash` token, handle HTTP `409` conflicts explicitly (reload vs. merge without silent overwrite), and preserve unknown JSON fields returned by newer router versions.
+3. **Three-tier build & data isolation**:
+   - **Live local capture replay**: Loopback-only in `pnpm dev:mock` via `VISTA_CAPTURE_FILE` in ignored `.env.mock.local`; never committed or bundled.
+   - **Public offline demo (`dist/demo/`)**: Uses sanitized static MSW scenarios (`onboarding`, `home`, `power`, `incident`) with relative `base: "./"`.
+   - **Production router bundle (`dist/web/`)**: Zero MSW workers, zero mock fixtures, zero dev scenario controls (`pnpm check:prod-guard` fails CI on any leak). All user-facing appearance controls (`src/lib/theme/` & `AppearancePanel`) ship in production.
+4. **Strict layer boundary**: Raw `@landscape-router/types`, `axios`, `fetch`, and `new WebSocket` are restricted to `src/lib/api/` and `src/lib/domain/` (`vista/no-raw-api-in-features`). Older API shapes are normalized at the adapter boundary rather than inside React components.
+5. **Upstream API wishlist & live-adapter boundary**: Today's Technical Preview renders Overview and Domain Trace against MSW mock handlers (`src/mocks/`) while live Landscape Router API aggregation and auth wiring are being implemented. Features that would benefit from new Landscape endpoints (aggregated overview snapshot, server-side device pagination/search, flow draft dry-run) will ship with client-side fallbacks over existing `@landscape-router/types` endpoints and are tracked via the [Upstream API Proposal](../.github/ISSUE_TEMPLATE/upstream_api_proposal.yml) issue template.

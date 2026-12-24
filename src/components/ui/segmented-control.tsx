@@ -1,0 +1,58 @@
+import { cn } from "@/lib/utils";
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+interface SegmentedControlProps<T extends string> {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (next: T) => void;
+  ariaLabel: string;
+  size?: "xs" | "sm";
+  className?: string;
+}
+
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  size = "xs",
+  className,
+}: SegmentedControlProps<T>) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      data-slot="segmented-control"
+      className={cn(
+        "inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] border border-hairline bg-surface-subtle p-0.5",
+        className,
+      )}
+    >
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "shrink-0 cursor-pointer rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
+              size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs",
+              active
+                ? "bg-surface text-ink shadow-card dark:ring-1 dark:ring-hairline"
+                : "text-muted hover:text-ink",
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

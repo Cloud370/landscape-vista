@@ -1,0 +1,87 @@
+import { Compass } from "lucide-react";
+import { useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
+import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ResponsiveDrawer } from "@/components/ui/drawer";
+import { KeyValueRow } from "@/components/ui/key-value-row";
+import type { TopDeviceSummary } from "@/lib/domain/overview";
+import { formatBitRateInline } from "@/lib/utils";
+
+export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
+  device: TopDeviceSummary;
+  capture: boolean;
+  onClose: () => void;
+  onTrace: () => void;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  return (
+    <ResponsiveDrawer
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      title={device.name}
+      subtitle={device.ip ?? device.ifaceName ?? undefined}
+      closeLabel={t("overview.deviceDrawer.close")}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => onClose()}>
+            {t("overview.deviceDrawer.close")}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              onClose();
+              navigate("/devices");
+            }}
+          >
+            {t("overview.deviceDrawer.openInDevices")}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere]">
+            <DeviceArtwork kind={device.kind} className="h-5 w-5 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-ink">{device.name}</p>
+              <Badge variant="accent">{device.routeLabel}</Badge>
+            </div>
+          </div>
+          {!capture ? (
+            <Button variant="secondary" size="xs" onClick={onTrace}>
+              <Compass className="h-3.5 w-3.5 text-accent" />
+              {t("overview.deviceDrawer.traceRoute")}
+            </Button>
+          ) : null}
+        </div>
+
+        <dl className="divide-y divide-hairline text-xs">
+          <KeyValueRow label={t("overview.deviceDrawer.liveSpeed")} mono>
+            ↓ {formatBitRateInline(device.downloadBps)} · ↑{" "}
+            {formatBitRateInline(device.uploadBps)}
+          </KeyValueRow>
+          <KeyValueRow label={t("overview.deviceDrawer.activeRoute")}>
+            {device.routeLabel}
+          </KeyValueRow>
+          <KeyValueRow label={t("overview.deviceDrawer.connection")}>
+            {device.ifaceName ?? t("overview.lan.unknown")}
+          </KeyValueRow>
+          <KeyValueRow label={t("overview.deviceDrawer.ipAddress")} mono>
+            {device.ip ?? t("overview.capture.hidden")}
+          </KeyValueRow>
+          <KeyValueRow label={t("overview.deviceDrawer.ipv6Address")} mono>
+            {device.ipv6 ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
+          </KeyValueRow>
+          <KeyValueRow label={t("overview.deviceDrawer.macAddress")} mono>
+            {device.mac ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
+          </KeyValueRow>
+        </dl>
+      </div>
+    </ResponsiveDrawer>
+  );
+}

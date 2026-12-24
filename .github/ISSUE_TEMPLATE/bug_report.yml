@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a UI defect, data mismatch, or runtime error in Landscape Vista (English or 简体中文 welcome).
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened? / 问题描述
+      description: Describe the actual behavior vs. expected behavior concisely (English or 简体中文).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the route, mock scenario (or live Landscape version), locale, and theme.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Environment / 运行环境
+      options:
+        - Live Landscape Router (production dist/web/)
+        - Local dev proxy (`pnpm dev`)
+        - Offline mock / demo (`pnpm dev:mock` or `dist/demo/`)
+    validations:
+      required: true
+  - type: input
+    id: viewport
+    attributes:
+      label: Viewport & browser / 视口与浏览器
+      placeholder: e.g. Chrome 134, 1920x920 desktop / 390px mobile
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or console output / 截图或报错日志
+      description: Attach screenshots or paste console errors (sanitize private IPs and domains).
+  - type: textarea
+    id: ai_attribution
+    attributes:
+      label: AI Attribution (Optional / 如由 AI 辅助填写)
+      description: Note `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)` and how the issue was reproduced or verified.
+      placeholder: e.g. T3 Code (Antigravity) · Gemini Neon (xhigh) — reproduced in pnpm dev:mock at 390x844

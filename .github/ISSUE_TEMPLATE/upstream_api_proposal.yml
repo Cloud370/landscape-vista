@@ -1,0 +1,36 @@
+name: Upstream API Proposal
+description: Propose a new or improved Landscape Router backend API needed for a cleaner Vista UX (English or 简体中文 welcome).
+labels: ["upstream-api"]
+body:
+  - type: textarea
+    id: ux_problem
+    attributes:
+      label: User experience limitation / 当前体验痛点
+      description: What user workflow is currently slow, fragmented, or forced to over-fetch? (English or 简体中文)
+    validations:
+      required: true
+  - type: textarea
+    id: current_fallback
+    attributes:
+      label: Current Vista fallback / 当前前端兜底方案
+      description: How does Vista handle this today with existing `@landscape-router/types` endpoints?
+    validations:
+      required: true
+  - type: textarea
+    id: proposed_api
+    attributes:
+      label: Proposed endpoint or schema change / 建议的后端接口或字段
+      description: Outline the minimal endpoint path, payload shape, capability flag (if any), and backward-compatibility notes.
+    validations:
+      required: true
+  - type: textarea
+    id: benefits
+    attributes:
+      label: Expected impact / 预期收益
+      description: What latency, request-count, or usability improvement does this unlock?
+  - type: textarea
+    id: ai_attribution
+    attributes:
+      label: AI Attribution (Optional / 如由 AI 辅助起草)
+      description: Note `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)` and what live router or OpenAPI checks backed the proposal.
+      placeholder: e.g. T3 Code (Codex) · GPT-6.3 Astra (max) — verified against @landscape-router/types 0.29.0
