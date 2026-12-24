@@ -51,6 +51,8 @@ export interface VistaSectionMeta {
   subRoutes?: readonly VistaSubRouteMeta[];
 }
 
+export const LOGIN_ROUTE = { path: "/login" } as const;
+
 export const TOP_ROUTES = [
   {
     id: "overview",

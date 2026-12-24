@@ -6,6 +6,7 @@ import { VistaLogo } from "@/components/icons/VistaLogo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppearancePanel } from "@/features/appearance/AppearancePanel";
+import { SignOutControl } from "@/features/auth/SignOutControl";
 import { summarizeWanLinkCounts, type OverviewSnapshot } from "@/lib/domain/overview";
 import { findRouteMatch } from "@/router/routes";
 
@@ -84,9 +85,12 @@ export function WorkspaceHeader({ data, onCommand, onTrace }: {
 
       {/* Right Actions */}
       <div className="flex shrink-0 items-center gap-2">
-        <AppearancePanel extra={PreviewToolbar ? (
-          <Suspense fallback={null}><PreviewToolbar /></Suspense>
-        ) : null} />
+        <AppearancePanel
+          account={<SignOutControl variant="menu" />}
+          extra={PreviewToolbar ? (
+            <Suspense fallback={null}><PreviewToolbar /></Suspense>
+          ) : null}
+        />
         <div className="flex items-center gap-2 md:hidden">
           <Button
             variant="secondary"

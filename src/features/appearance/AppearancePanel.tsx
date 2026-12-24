@@ -109,7 +109,11 @@ function PresetColors() {
   );
 }
 
-export function AppearancePanel({ extra }: { extra?: ReactNode }) {
+export function AppearancePanel({ extra, account, divider = true }: {
+  extra?: ReactNode;
+  account?: ReactNode;
+  divider?: boolean;
+}) {
   const { i18n, t } = useTranslation();
   const { palette, mode, custom } = useAppearance();
   const isZh = i18n.language === "zh-CN";
@@ -129,7 +133,7 @@ export function AppearancePanel({ extra }: { extra?: ReactNode }) {
 
   return (
     <div className="text-xs">
-      <div className="mr-1 hidden items-center gap-1 border-r border-hairline pr-2 lg:flex">
+      <div className={`hidden items-center gap-1 lg:flex ${divider ? "mr-1 border-r border-hairline pr-2" : ""}`}>
         {extra}
         <button type="button" popoverTarget="vista-appearance"
           className="flex h-8 cursor-pointer items-center gap-1.5 rounded-control px-2 text-muted hover:bg-surface-subtle hover:text-ink">
@@ -146,6 +150,7 @@ export function AppearancePanel({ extra }: { extra?: ReactNode }) {
       </div>
       <div id="vista-appearance" popover="auto" aria-label={t("appearance.title")}
         className="fixed inset-auto top-14 right-3 m-0 max-h-[calc(100dvh-5rem)] w-[min(23rem,100vw-1.5rem)] space-y-3 overflow-y-auto overscroll-contain rounded-drawer border border-hairline glass-surface p-3.5 text-ink shadow-overlay lg:right-5">
+        {account ? <div className="md:hidden">{account}</div> : null}
         <div className="flex items-center gap-1 border-b border-hairline pb-2 lg:hidden">
           <div className="min-w-0 flex-1">{extra}</div>
           {shortcuts}

@@ -2,7 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { setAxiosInstance } from "@landscape-router/types/mutator.ts";
 import { sessionManager } from "./session";
 
-interface NormalizedApiError {
+export interface NormalizedApiError {
   status: number | null;
   errorId: string | null;
   message: string;
@@ -18,9 +18,10 @@ export const apiHttp = axios.create({
 });
 
 apiHttp.interceptors.request.use((config: RequestWithGeneration) => {
+  if (!config.url?.startsWith("/api/v1/")) return config;
   const token = sessionManager.getToken();
-  config._vistaGeneration = sessionManager.getGeneration();
   if (token) {
+    config._vistaGeneration = sessionManager.getGeneration();
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -39,7 +40,7 @@ apiHttp.interceptors.response.use(
     const status = error.response?.status ?? null;
     const reqGen = (error.config as RequestWithGeneration | undefined)?._vistaGeneration;
     if (status === 401 && reqGen !== undefined) {
-      sessionManager.clearIfGenerationMatches(reqGen);
+      sessionManager.expire(reqGen, error.config?.headers.Authorization);
     }
     const payload = error.response?.data;
     const normalized: NormalizedApiError = {

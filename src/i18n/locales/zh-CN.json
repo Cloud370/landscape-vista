@@ -3,6 +3,38 @@
     "name": "Landscape Vista",
     "subtitle": "现代智能路由控制台"
   },
+  "forms": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "cancel": "取消",
+    "dismiss": "关闭提示"
+  },
+  "auth": {
+    "title": "登录路由器",
+    "username": "用户名",
+    "password": "密码",
+    "signIn": "登录",
+    "signingIn": "正在登录",
+    "account": "退出登录（{{username}}）",
+    "signOut": "退出登录",
+    "signOutTitle": "退出登录？",
+    "signOutDescription": "此浏览器的其他标签页也会退出登录。",
+    "welcome": "欢迎回来，{{username}}",
+    "help": "登录帮助",
+    "defaultAccount": "默认管理员账号为 root。",
+    "lockoutHelp": "5 分钟内连续输错 5 次，登录将暂停 30 秒，最长可达 15 分钟。",
+    "secure": "已通过 HTTPS 加密连接",
+    "localProxy": "通过本机开发代理连接",
+    "insecure": "当前连接未加密，建议使用 HTTPS",
+    "expired": "会话已过期，请重新登录。",
+    "signed_out": "已退出登录。",
+    "invalidCredentials": "用户名或密码不正确，请重试。",
+    "tooManyAttempts": "尝试次数过多，请稍后再登录。",
+    "invalidSession": "无法验证登录信息，请重新登录。",
+    "sessionFailed": "路由器未能建立会话，请稍后重试。",
+    "unreachable": "无法连接路由器，请检查网络和地址。",
+    "failed": "暂时无法登录，请稍后重试。"
+  },
   "preview": {
     "onboarding": "新手",
     "home": "居家",
