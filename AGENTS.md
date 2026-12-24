@@ -79,7 +79,7 @@ Read the matching doc before editing an area:
 
 - **Language**: PR descriptions and issue discussions may be written in **English or 简体中文** (contributor's choice).
 - **Commits & PR titles**: Always use standard English **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `refactor(ui): ...`, `docs: ...`).
-- **Agent & Review Provenance**: Any AI-authored or AI-reviewed PR must include the **Agent & Review Provenance** block at the bottom of the PR body listing Author (`<Harness / Agent> · <Model> (<Effort>)`), independent review rounds, Reviewer(s) + key findings resolved, and live verification evidence. AI-assisted issues include the optional **AI Attribution** footer.
+- **Agent & Review Provenance**: Any AI-authored or AI-reviewed PR must include the compact two-line **Agent & Review Provenance** block at the bottom of the PR body (`Author` and `Review` with `<Harness / Agent> · <Model> (<Effort>)`, review rounds, and key findings resolved). AI-assisted issues include the optional **AI Attribution** footer.
 - **Never commit without explicit sign-off** when the maintainer asks to review first.
 
 ## Living Documentation & Code Taste

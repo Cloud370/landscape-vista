@@ -43,12 +43,10 @@ pnpm build:demo && pnpm check:ui
 
 ### 4. Agent & Review Provenance (AI-assisted work)
 
-If an AI agent wrote, refactored, or reviewed a PR, fill in the **Agent & Review Provenance** section honestly so reviewers can see the rigor behind the change:
+If an AI agent wrote, refactored, or reviewed a PR, add the compact two-line **Agent & Review Provenance** block at the bottom of the PR body:
 
-- **Author / Implementation**: `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)`
-- **Review Rounds**: Number of independent review passes (`0 / self-checked` if none)
-- **Reviewer(s)**: `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)` + key findings resolved
-- **Verification Proof**: Commands run, routes/viewports inspected, and screenshots attached
+- **Author**: `<Harness / Agent> · <Model> (<Effort>)`
+- **Review**: `<N rounds or self-checked>` · `<Harness / Agent> · <Model> (<Effort>)` (key findings resolved)
 
 For AI-assisted issues, include the optional **AI Attribution** field at the bottom (`<Harness / Agent> · <Model> (<Effort>)` + how it was reproduced or verified). Purely human PRs and issues can omit these fields.
 

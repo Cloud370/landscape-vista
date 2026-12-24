@@ -42,7 +42,5 @@ Read .github/CONTRIBUTING.md before opening a PR. Keep each PR focused on one pr
 
 <!-- Required when an AI agent authored or reviewed this PR; omit for purely human PRs. -->
 
-- **Author / Implementation**: `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)`
-- **Review Rounds**: `0 (self-checked)` / `1` / `2`
-- **Reviewer(s)**: `<Harness / Agent> · <Model> (<Thinking / Reasoning Effort>)` · Key findings resolved:
-- **Verification Proof**: <!-- Commands run, routes/viewports visually inspected, screenshots attached -->
+- **Author**: `<Harness / Agent> · <Model> (<Effort>)`
+- **Review**: `<N rounds or self-checked>` · `<Harness / Agent> · <Model> (<Effort>)` (key findings resolved)
