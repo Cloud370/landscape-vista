@@ -298,7 +298,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.system",
     descriptionKey: "placeholder.systemDesc",
     icon: SlidersHorizontal,
-    status: "planned",
+    status: "shipped",
     searchKeywords: ["system", "settings", "config", "appearance", "password", "backup", "about", "系统", "设置"],
     subRoutes: [
       {
@@ -308,7 +308,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemGeneral",
         descriptionKey: "placeholder.sub.systemGeneralDesc",
         icon: SlidersHorizontal,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["config", "general", "settings", "time", "log", "service", "基础", "配置", "服务"],
       },
       {
@@ -318,7 +318,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemAppearance",
         descriptionKey: "placeholder.sub.systemAppearanceDesc",
         icon: Palette,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["appearance", "theme", "palette", "dark", "light", "color", "glass", "外观", "主题", "配色"],
       },
       {

@@ -335,7 +335,15 @@ async function capturePage(page, viewport, locale, name) {
 }
 
 async function checkMaintenancePage(page, route, viewport, locale) {
-  if (route === "/system/security") {
+  if (route === "/system/general") {
+    await page.locator('[data-slot="config-time"] [data-slot="time-sync-status"]').waitFor();
+    await page.locator('[data-slot="config-lan-hostname"] #lan-hostname-suffix').waitFor();
+    await page.locator('[data-slot="config-dns-cache"] #dns-cache-capacity').waitFor();
+    assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
+  } else if (route === "/system/appearance") {
+    await page.locator('[data-slot="appearance-preview"]').waitFor();
+    await page.locator('[data-slot="appearance-presets"] [data-palette="vista"]').waitFor();
+  } else if (route === "/system/security") {
     await page.locator('[data-slot="current-session"]').filter({ hasText: "root" }).waitFor();
     const form = page.locator('[data-slot="password-change"] form');
     assert.equal(await form.locator('input[type="password"]').count(), 3);
@@ -437,6 +445,130 @@ async function checkPasswordFlow(page, baseUrl, copy) {
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
   assert.equal(writes, 2);
   page.off("request", observe);
+}
+
+async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
+  // --- 1. /system/general: sync now, dirty/reset isolation, validation, save, 409 conflict & reload, capability gating ---
+  await page.goto(`${baseUrl}/#/system/general`);
+  const timeCard = page.locator('[data-slot="config-time"]');
+  const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const dnsCacheCard = page.locator('[data-slot="config-dns-cache"]');
+  await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
+  await lanCard.locator("#lan-hostname-suffix").waitFor();
+  await dnsCacheCard.locator("#dns-cache-ttl").waitFor();
+  await page.locator('[data-slot="config-self-monitor"]').waitFor();
+  await page.locator('[data-slot="config-gateway"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Trigger Sync Now
+  const [syncResponse] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/time/sync_now") && res.status() === 200),
+    timeCard.locator('[data-action="sync-time-now"]').click(),
+  ]);
+  assert.equal(syncResponse.status(), 200);
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+
+  // Independent dirty tracking + Reset
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
+  const originalSuffix = await lanInput.inputValue();
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+  assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
+  await lanInput.fill("office.lan");
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), false);
+  assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
+  await lanCard.locator('[data-action="reset-section"]').click();
+  assert.equal(await lanInput.inputValue(), originalSuffix);
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+
+  // Client-side validation blocks invalid DNS cache write without hitting the network, then valid save succeeds
+  let cacheWrites = 0;
+  const watchCache = (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/v1/system/config/edit/dns/cache")) cacheWrites++;
+  };
+  page.on("request", watchCache);
+  const ttlInput = dnsCacheCard.locator("#dns-cache-ttl");
+  await ttlInput.fill("-5");
+  await dnsCacheCard.locator('[data-action="save-section"]').click();
+  await dnsCacheCard.getByRole("alert").waitFor();
+  assert.equal(cacheWrites, 0);
+  await ttlInput.fill("720");
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    dnsCacheCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(cacheWrites, 1);
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  page.off("request", watchCache);
+
+  // HTTP 409 config.conflict: never auto-retries; shows inline conflict + explicit Reload
+  let lanWrites = 0;
+  const watchLan = (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/v1/system/config/edit/lan_hostname")) lanWrites++;
+  };
+  page.on("request", watchLan);
+  await page.goto(`${baseUrl}/#/system/general?mockConfigConflict=lan_hostname`);
+  await lanInput.waitFor();
+  await lanInput.fill("conflict.lan");
+  const [conflictResp] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 409),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(conflictResp.status(), 409);
+  await lanCard.locator('[data-slot="config-conflict"]').waitFor();
+  assert.equal(lanWrites, 1);
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname")),
+    lanCard.locator('[data-action="reload-config"]').click(),
+  ]);
+  await lanCard.locator('[data-slot="config-conflict"]').waitFor({ state: "hidden" });
+  await lanInput.fill("resolved.lan");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 200),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(lanWrites, 2);
+  page.off("request", watchLan);
+
+  // Capability gating: absent mem_track / gateway / metric_persistent hides optional cards & avoids probing them
+  const forbiddenProbes = [];
+  const watchOptional = (req) => {
+    if (req.url().endsWith("/config/edit/self_monitor") || req.url().endsWith("/config/edit/gateway")) {
+      forbiddenProbes.push(req.url());
+    }
+  };
+  page.on("request", watchOptional);
+  await page.goto(`${baseUrl}/?mockMemory=absent&mockGateway=absent&mockPersistent=absent#/system/general`);
+  await page.locator('[data-slot="config-connect-metric"]').filter({ hasText: copy.general.metrics.persistentUnavailable }).waitFor();
+  assert.equal(await page.locator('[data-slot="config-self-monitor"]').count(), 0);
+  assert.equal(await page.locator('[data-slot="config-gateway"]').count(), 0);
+  assert.deepEqual(forbiddenProbes, []);
+  assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  page.off("request", watchOptional);
+
+  // --- 2. /system/appearance: palette, mode, custom color, sliders & reset all ---
+  await page.goto(`${baseUrl}/#/system/appearance`);
+  await page.locator('[data-slot="appearance-preview"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await page.locator('[data-slot="appearance-presets"] [data-palette="pine"]').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "pine");
+
+  await page.locator('[data-slot="appearance-basics"]').getByRole("radio", { name: copy.appearance.dark, exact: true }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
+
+  const accentHexInput = page.locator('[data-slot="appearance-custom-colors"] [data-color-role="accent"] input:not([type="color"])');
+  await accentHexInput.fill("#2288ee");
+  assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--palette-accent")), "#2288ee");
+
+  await page.locator('[data-action="reset-appearance"]').click();
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "vista");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
 async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
@@ -817,6 +949,7 @@ async function main() {
           pageErrors.length = 0;
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);
+          await checkSystemPagesFlow(page, baseUrl, viewport, copy);
           await checkTrafficAttributionFlow(page, baseUrl, viewport, copy);
           await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
@@ -844,7 +977,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus backup, password, memory, compatibility, sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus general, appearance, backup, password, memory, compatibility, sign-in and sign-out flows).`,
   );
 }
 

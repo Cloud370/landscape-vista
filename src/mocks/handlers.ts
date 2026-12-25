@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from "msw";
 import { getOverviewForCurrentScenario } from "./scenarios";
+import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
 export const demoCredentials = { username: "root", password: "root" };
@@ -73,7 +74,9 @@ export const handlers = [
   })),
 
   http.get("/api/v1/system/info/capabilities", () => {
-    const data = ["gateway", "metric_persistent", "container"];
+    const data = ["container"];
+    if (mockOption("mockGateway") !== "absent") data.push("gateway");
+    if (mockOption("mockPersistent") !== "absent") data.push("metric_persistent");
     if (mockOption("mockMemory") !== "absent") data.push("mem_track");
     return HttpResponse.json({ data });
   }),
@@ -145,6 +148,8 @@ export const handlers = [
     });
     return HttpResponse.json({ data });
   }),
+
+  ...systemConfigMockHandlers,
 
   http.get("/api/v1/vista/overview", async () => {
     await delay(120);

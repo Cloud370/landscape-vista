@@ -44,6 +44,14 @@ const topics = {
     route: "/system/backup", category: "concept",
     keywords: ["备份", "恢复", "启动配置", "初始化锁", "TOML", "restore", "backup", "restart", "initialization"],
   },
+  timeSync: {
+    route: "/system/general", category: "concept",
+    keywords: ["时间", "校时", "时钟", "NTP", "同步", "偏差", "time", "clock", "sync", "offset"],
+  },
+  metricStorage: {
+    route: "/system/general", category: "metrics",
+    keywords: ["统计", "指标", "保留", "存储", "持久化", "SQLite", "metric", "retention", "storage", "metric_persistent"],
+  },
   connections: {
     route: "/", category: "concept",
     keywords: ["连接", "会话", "连接跟踪", "TCP", "UDP", "conntrack", "sessions"],

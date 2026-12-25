@@ -15,6 +15,8 @@ type SectionPageLoader = () => Promise<ComponentType<{ section: VistaSectionMeta
 const pageLoaders = new Map<string, SectionPageLoader>([
   ["insights-traffic", () => import("@/features/insights/TrafficInsightsPage").then((m) => m.TrafficInsightsPage)],
   ["insights-memory", () => import("@/features/insights/MemoryPage").then((m) => m.MemoryPage)],
+  ["system-general", () => import("@/features/system/GeneralPage").then((m) => m.GeneralPage)],
+  ["system-appearance", () => import("@/features/system/AppearancePage").then((m) => m.AppearancePage)],
   ["system-security", () => import("@/features/system/SecurityPage").then((m) => m.SecurityPage)],
   ["system-backup", () => import("@/features/system/BackupPage").then((m) => m.BackupPage)],
   ["system-about", () => import("@/features/system/AboutPage").then((m) => m.AboutPage)],
