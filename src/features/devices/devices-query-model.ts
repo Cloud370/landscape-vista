@@ -23,23 +23,42 @@ function matchesDeviceStatusNeedle(
   const clean = needle.trim().toLowerCase();
   if (!clean) return true;
 
-  const checks: ReadonlyArray<readonly [string, boolean]> = [
-    ["online", row.online],
-    ["offline", !row.online],
-    ["registered", row.bound],
-    ["bound", row.bound],
-    ["unregistered", !row.bound],
-    ["unbound", !row.bound],
-    ["static", row.hasStaticIp],
-    ["unnamed", row.identityKind === "unnamed"],
-    ["mismatch", row.identityKind === "registered-mismatch"],
-  ];
+  const canonical: Record<string, boolean> = {
+    online: row.online,
+    offline: !row.online,
+    registered: row.bound,
+    bound: row.bound,
+    unregistered: !row.bound,
+    unbound: !row.bound,
+    static: row.hasStaticIp,
+    pinned: row.hasStaticIp,
+    unnamed: row.identityKind === "unnamed",
+    mismatch: row.identityKind === "registered-mismatch",
+  };
 
-  for (const [key, matched] of checks) {
-    if (!matched) continue;
-    if (key === clean || key.startsWith(clean)) return true;
-    const label = statusLabels?.[key];
-    if (label && matchesText(label, clean)) return true;
+  // Resolve exact canonical status tokens first so `status:registered` never fuzzy-matches "Unregistered".
+  if (Object.hasOwn(canonical, clean)) {
+    return canonical[clean]!;
+  }
+
+  // Next, exact localized label match (e.g. `status:已登记` or `status:Registered`).
+  if (statusLabels) {
+    let matchedExactLabel = false;
+    for (const [key, label] of Object.entries(statusLabels)) {
+      if (label.trim().toLowerCase() === clean && Object.hasOwn(canonical, key)) {
+        matchedExactLabel = true;
+        if (canonical[key]) return true;
+      }
+    }
+    if (matchedExactLabel) return false;
+  }
+
+  // Fallback for partial prefixes typed mid-query (prefix match only, never mid-word substring).
+  for (const [key, active] of Object.entries(canonical)) {
+    if (!active) continue;
+    if (key.startsWith(clean)) return true;
+    const label = statusLabels?.[key]?.trim().toLowerCase();
+    if (label && label.startsWith(clean)) return true;
   }
   return false;
 }

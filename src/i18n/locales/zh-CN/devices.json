@@ -30,7 +30,7 @@
       "unnamed": "未命名",
       "mismatch": "名称不一致"
     },
-    "searchPlaceholder": "搜索名称、IP、MAC，或 iface: / source: / tag:",
+    "searchPlaceholder": "搜索设备名、IP、MAC 或 iface: / source:",
     "tokens": {
       "iface": "接口",
       "source": "来源",
@@ -199,7 +199,7 @@
         "fakeNamePlaceholder": "可选，开启隐私模式时展示",
         "showInTopology": "在拓扑图中默认显示该设备",
         "filterOptions": "过滤 DHCP 选项编号",
-        "filterOptionsPlaceholder": "输入编号（0-255），如 3 或 6",
+        "filterOptionsPlaceholder": "输入编号（0-255），如 15 或 66",
         "filterOptionsAdd": "添加",
         "filterOptionItem": "选项 {{code}}",
         "filterOptionRemove": "移除选项 {{code}}",
@@ -211,8 +211,10 @@
         "vendorExtensions": "厂商扩展十六进制（Option 43）",
         "vendorExtensionsPlaceholder": "例如：ff0001",
         "preservedOptions": "保留的高级选项（保存时原样保留）",
+        "preservedNtp": "Option 42 NTP 服务器",
         "preservedRelay": "Option 82 中继代理信息",
         "preservedDnr": "Option 162 DNR 解析器配置",
+        "preservedUnknown": "保留的自定义选项（{{key}}）",
         "removeOption": "移除此项"
       },
       "validation": {
@@ -222,12 +224,18 @@
         "ipv4": "请输入有效的 IPv4 地址（不能为 0.0.0.0）。",
         "ipv6": "请输入有效的 IPv6 地址或主机后缀。",
         "version": "设备版本信息缺失，请重新加载后再试。",
-        "filterCode": "请输入 0 到 255 之间的整数选项编号。"
+        "filterCode": "请输入 0 到 255 之间的整数选项编号。",
+        "filterCodeReserved": "选项 {{code}} 为 DHCP 协议保留编号（0 / 255），不能加入过滤列表。",
+        "filterCodeServerManaged": "选项 {{code}} 由 DHCP 服务自动下发（1 / 3 / 6 / 51 / 53 / 54），不能过滤。",
+        "customOptionAscii": "该选项仅支持 ASCII 字符，且不超过 255 字节。",
+        "vendorHex": "厂商扩展需为偶数位十六进制字符串（如 ff0001），且不超过 255 字节。"
       },
       "errors": {
         "stale": "该设备已在其他位置更新，请重新加载最新配置后再保存。",
         "reload": "重新加载",
         "conflict": "保存冲突：MAC 地址或固定 IP 已被其他设备占用。",
+        "validationFailed": "路由器拒绝了当前配置，请检查表单及高级 DHCP 选项后重试。",
+        "invalidHostname": "局域网 DNS 主机名格式无效，请检查后重试。",
         "saveFailed": "无法保存设备配置，请检查连接后重试。",
         "deleteFailed": "移除设备登记失败，请稍后重试。",
         "tagFailed": "标签操作失败，请稍后重试。",

@@ -4,7 +4,9 @@
  */
 
 import type {
+  CustomDhcpOption,
   DeviceRecord,
+  EnrolledDevice,
   LanDeviceIpv4Source,
   LanDeviceIpv6Source,
 } from "../../lib/domain/devices.ts";
@@ -268,4 +270,114 @@ export function formatRelativeTime(
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return { unit: "hours", count: hours };
   return { unit: "days", count: Math.floor(hours / 24) };
+}
+
+/**
+ * Preserves an existing enrolled device's exact `lan_network_id` (including unassigned `""`).
+ * Only infers a default LAN network from the live observation for new registrations.
+ */
+export function resolveInitialLanNetworkId(
+  binding: EnrolledDevice | null,
+  observedLanNetworkId: string | null,
+): string {
+  if (binding) return binding.lan_network_id ?? "";
+  return observedLanNetworkId ?? "";
+}
+
+const PROTOCOL_RESERVED_DHCP_OPTIONS = new Set([0, 255]);
+const SERVER_MANAGED_DHCP_OPTIONS = new Set([1, 3, 6, 51, 53, 54]);
+const MAX_CUSTOM_OPTION_BYTES = 255;
+
+type DhcpFilterCodeResult =
+  | { ok: true; code: number }
+  | { ok: false; reason: "range" | "protocol_reserved" | "server_managed"; code?: number };
+
+export function validateDhcpFilterCode(raw: string | number): DhcpFilterCodeResult {
+  const num =
+    typeof raw === "number"
+      ? raw
+      : /^\d{1,3}$/.test(raw.trim())
+        ? Number(raw.trim())
+        : Number.NaN;
+  if (!Number.isInteger(num) || num < 0 || num > 255) {
+    return { ok: false, reason: "range" };
+  }
+  if (PROTOCOL_RESERVED_DHCP_OPTIONS.has(num)) {
+    return { ok: false, reason: "protocol_reserved", code: num };
+  }
+  if (SERVER_MANAGED_DHCP_OPTIONS.has(num)) {
+    return { ok: false, reason: "server_managed", code: num };
+  }
+  return { ok: true, code: num };
+}
+
+function isAsciiWithinLimit(value: string): boolean {
+  if (value.length > MAX_CUSTOM_OPTION_BYTES) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+function isValidVendorExtensionsHex(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.length % 2 !== 0) return false;
+  if (trimmed.length / 2 > MAX_CUSTOM_OPTION_BYTES) return false;
+  return /^[0-9a-fA-F]+$/.test(trimmed);
+}
+
+export function validateAdvancedDhcpFields(input: {
+  tftpServer: string;
+  bootfileName: string;
+  vendorExtensions: string;
+  filterOptions: readonly number[];
+}): Partial<Record<"tftpServer" | "bootfileName" | "vendorExtensions" | "filterOptions", { reason: string; code?: number }>> {
+  const errors: Partial<
+    Record<"tftpServer" | "bootfileName" | "vendorExtensions" | "filterOptions", { reason: string; code?: number }>
+  > = {};
+  const tftp = input.tftpServer.trim();
+  if (tftp && !isAsciiWithinLimit(tftp)) {
+    errors.tftpServer = { reason: "customOptionAscii" };
+  }
+  const bootfile = input.bootfileName.trim();
+  if (bootfile && !isAsciiWithinLimit(bootfile)) {
+    errors.bootfileName = { reason: "customOptionAscii" };
+  }
+  const vendor = input.vendorExtensions.trim();
+  if (vendor && !isValidVendorExtensionsHex(vendor)) {
+    errors.vendorExtensions = { reason: "vendorHex" };
+  }
+  for (const code of input.filterOptions) {
+    const res = validateDhcpFilterCode(code);
+    if (!res.ok) {
+      errors.filterOptions = {
+        reason:
+          res.reason === "protocol_reserved"
+            ? "filterCodeReserved"
+            : res.reason === "server_managed"
+              ? "filterCodeServerManaged"
+              : "filterCode",
+        code: res.code,
+      };
+      break;
+    }
+  }
+  return errors;
+}
+
+type PreservedDhcpOptionKind =
+  | { kind: "ntp" }
+  | { kind: "relay" }
+  | { kind: "dnr" }
+  | { kind: "unknown"; key: string };
+
+export function classifyPreservedDhcpOption(
+  opt: CustomDhcpOption | Record<string, unknown>,
+): PreservedDhcpOptionKind {
+  if ("NtpServers" in opt) return { kind: "ntp" };
+  if ("RelayAgentInformation" in opt) return { kind: "relay" };
+  if ("Dnr" in opt) return { kind: "dnr" };
+  const key = Object.keys(opt)[0] ?? "unknown";
+  return { kind: "unknown", key };
 }

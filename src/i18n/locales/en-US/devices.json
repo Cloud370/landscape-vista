@@ -30,7 +30,7 @@
       "unnamed": "Unnamed",
       "mismatch": "Name mismatch"
     },
-    "searchPlaceholder": "Search name, IP, MAC, or iface: / source: / tag:",
+    "searchPlaceholder": "Search name, IP, MAC, or source:",
     "tokens": {
       "iface": "Interface",
       "source": "Source",
@@ -199,7 +199,7 @@
         "fakeNamePlaceholder": "Optional alias shown in private mode",
         "showInTopology": "Show this device by default in topology",
         "filterOptions": "Filtered DHCP option codes",
-        "filterOptionsPlaceholder": "Option code (0-255), e.g. 3 or 6",
+        "filterOptionsPlaceholder": "Option code (0-255), e.g. 15 or 66",
         "filterOptionsAdd": "Add",
         "filterOptionItem": "Option {{code}}",
         "filterOptionRemove": "Remove option {{code}}",
@@ -211,8 +211,10 @@
         "vendorExtensions": "Vendor extensions hex (Option 43)",
         "vendorExtensionsPlaceholder": "e.g. ff0001",
         "preservedOptions": "Preserved advanced options (kept intact on save)",
+        "preservedNtp": "Option 42 NTP Servers",
         "preservedRelay": "Option 82 Relay Agent Info",
         "preservedDnr": "Option 162 DNR Resolver Config",
+        "preservedUnknown": "Preserved custom option ({{key}})",
         "removeOption": "Remove option"
       },
       "validation": {
@@ -222,12 +224,18 @@
         "ipv4": "Enter a valid IPv4 address (not 0.0.0.0).",
         "ipv6": "Enter a valid IPv6 address or host suffix.",
         "version": "Device version is missing. Reload and try again.",
-        "filterCode": "Enter an integer option code between 0 and 255."
+        "filterCode": "Enter an integer option code between 0 and 255.",
+        "filterCodeReserved": "Option {{code}} is DHCP protocol-reserved (0 / 255) and cannot be filtered.",
+        "filterCodeServerManaged": "Option {{code}} is server-managed (1 / 3 / 6 / 51 / 53 / 54) and cannot be filtered.",
+        "customOptionAscii": "Must be ASCII text up to 255 bytes.",
+        "vendorHex": "Enter an even-length hex string (e.g. ff0001), up to 255 bytes."
       },
       "errors": {
         "stale": "This device was updated elsewhere. Reload the latest data before saving.",
         "reload": "Reload",
         "conflict": "Conflict: MAC address or static IP is already assigned to another device.",
+        "validationFailed": "The router rejected these settings. Review the form and advanced DHCP options.",
+        "invalidHostname": "Invalid LAN DNS hostname format.",
         "saveFailed": "Could not save device settings. Check your connection and try again.",
         "deleteFailed": "Could not remove device registration. Try again later.",
         "tagFailed": "Tag update failed. Try again later.",

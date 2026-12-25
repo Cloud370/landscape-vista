@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import type { CustomDhcpOption } from "@/lib/domain/devices";
 import { cn } from "@/lib/utils";
+import { classifyPreservedDhcpOption, validateDhcpFilterCode } from "./devices-model";
 
 export interface AdvancedDhcpDraft {
   mac: string;
@@ -71,11 +72,20 @@ export function buildCustomDhcpOptions(draft: AdvancedDhcpDraft): CustomDhcpOpti
   return out;
 }
 
+interface AdvancedDhcpErrors {
+  mac?: string;
+  ipv6?: string;
+  tftpServer?: string;
+  bootfileName?: string;
+  vendorExtensions?: string;
+  filterOptions?: string;
+}
+
 interface DeviceAdvancedDhcpSectionProps {
   draft: AdvancedDhcpDraft;
   onChange: (patch: Partial<AdvancedDhcpDraft>) => void;
   showMacField: boolean;
-  errors: Partial<Record<"mac" | "ipv6", string>>;
+  errors: AdvancedDhcpErrors;
   disabled?: boolean;
 }
 
@@ -102,25 +112,36 @@ export function DeviceAdvancedDhcpSection({
           ? t("devices.modal.advanced.summaryFilterOnly", { filter: filterCount })
           : null;
 
-  const isExpanded = expanded || Boolean(errors.ipv6 || (showMacField && errors.mac));
+  const hasAdvancedError = Boolean(
+    errors.ipv6
+    || errors.tftpServer
+    || errors.bootfileName
+    || errors.vendorExtensions
+    || errors.filterOptions
+    || (showMacField && errors.mac),
+  );
+  const isExpanded = expanded || hasAdvancedError;
 
   const handleAddFilterCode = () => {
-    const trimmed = newFilterCode.trim();
-    if (!/^\d{1,3}$/.test(trimmed)) {
-      setFilterCodeError(t("devices.modal.validation.filterCode"));
-      return;
-    }
-    const parsed = Number(trimmed);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 255) {
-      setFilterCodeError(t("devices.modal.validation.filterCode"));
+    const res = validateDhcpFilterCode(newFilterCode);
+    if (!res.ok) {
+      if (res.reason === "protocol_reserved") {
+        setFilterCodeError(t("devices.modal.validation.filterCodeReserved", { code: res.code }));
+      } else if (res.reason === "server_managed") {
+        setFilterCodeError(t("devices.modal.validation.filterCodeServerManaged", { code: res.code }));
+      } else {
+        setFilterCodeError(t("devices.modal.validation.filterCode"));
+      }
       return;
     }
     setFilterCodeError(null);
-    if (!draft.filterOptions.includes(parsed)) {
-      onChange({ filterOptions: [...draft.filterOptions, parsed].sort((a, b) => a - b) });
+    if (!draft.filterOptions.includes(res.code)) {
+      onChange({ filterOptions: [...draft.filterOptions, res.code].sort((a, b) => a - b) });
     }
     setNewFilterCode("");
   };
+
+  const effectiveFilterError = filterCodeError ?? errors.filterOptions ?? null;
 
   return (
     <div
@@ -258,6 +279,7 @@ export function DeviceAdvancedDhcpSection({
             ) : null}
             <div className="flex items-center gap-2">
               <Input
+                id="device-dhcp-filter-code"
                 inputMode="numeric"
                 value={newFilterCode}
                 onChange={(event) => {
@@ -272,6 +294,7 @@ export function DeviceAdvancedDhcpSection({
                 }}
                 placeholder={t("devices.modal.advanced.filterOptionsPlaceholder")}
                 aria-label={t("devices.modal.advanced.filterOptions")}
+                aria-invalid={Boolean(effectiveFilterError)}
                 disabled={disabled}
                 className="flex-1 font-mono"
               />
@@ -279,6 +302,7 @@ export function DeviceAdvancedDhcpSection({
                 type="button"
                 variant="secondary"
                 size="sm"
+                data-action="add-dhcp-filter"
                 disabled={disabled}
                 onClick={handleAddFilterCode}
               >
@@ -286,7 +310,7 @@ export function DeviceAdvancedDhcpSection({
                 <span>{t("devices.modal.advanced.filterOptionsAdd")}</span>
               </Button>
             </div>
-            {filterCodeError ? <FormError>{filterCodeError}</FormError> : null}
+            {effectiveFilterError ? <FormError>{effectiveFilterError}</FormError> : null}
           </div>
 
           <div className="space-y-3 border-t border-hairline pt-3">
@@ -297,6 +321,7 @@ export function DeviceAdvancedDhcpSection({
               <FormField
                 htmlFor="device-dhcp-tftp"
                 label={t("devices.modal.advanced.tftpServer")}
+                error={errors.tftpServer}
               >
                 <Input
                   id="device-dhcp-tftp"
@@ -304,6 +329,8 @@ export function DeviceAdvancedDhcpSection({
                   onChange={(event) => onChange({ tftpServer: event.target.value })}
                   placeholder={t("devices.modal.advanced.tftpServerPlaceholder")}
                   disabled={disabled}
+                  aria-invalid={Boolean(errors.tftpServer)}
+                  aria-describedby={errors.tftpServer ? "device-dhcp-tftp-error" : undefined}
                   className="font-mono"
                 />
               </FormField>
@@ -311,6 +338,7 @@ export function DeviceAdvancedDhcpSection({
               <FormField
                 htmlFor="device-dhcp-bootfile"
                 label={t("devices.modal.advanced.bootfileName")}
+                error={errors.bootfileName}
               >
                 <Input
                   id="device-dhcp-bootfile"
@@ -318,6 +346,8 @@ export function DeviceAdvancedDhcpSection({
                   onChange={(event) => onChange({ bootfileName: event.target.value })}
                   placeholder={t("devices.modal.advanced.bootfileNamePlaceholder")}
                   disabled={disabled}
+                  aria-invalid={Boolean(errors.bootfileName)}
+                  aria-describedby={errors.bootfileName ? "device-dhcp-bootfile-error" : undefined}
                   className="font-mono"
                 />
               </FormField>
@@ -326,6 +356,7 @@ export function DeviceAdvancedDhcpSection({
                 <FormField
                   htmlFor="device-dhcp-vendor"
                   label={t("devices.modal.advanced.vendorExtensions")}
+                  error={errors.vendorExtensions}
                 >
                   <Input
                     id="device-dhcp-vendor"
@@ -333,6 +364,8 @@ export function DeviceAdvancedDhcpSection({
                     onChange={(event) => onChange({ vendorExtensions: event.target.value })}
                     placeholder={t("devices.modal.advanced.vendorExtensionsPlaceholder")}
                     disabled={disabled}
+                    aria-invalid={Boolean(errors.vendorExtensions)}
+                    aria-describedby={errors.vendorExtensions ? "device-dhcp-vendor-error" : undefined}
                     className="font-mono"
                   />
                 </FormField>
@@ -346,10 +379,15 @@ export function DeviceAdvancedDhcpSection({
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {draft.preservedCustomOptions.map((opt, index) => {
+                    const kind = classifyPreservedDhcpOption(opt);
                     const label =
-                      "RelayAgentInformation" in opt
-                        ? t("devices.modal.advanced.preservedRelay")
-                        : t("devices.modal.advanced.preservedDnr");
+                      kind.kind === "ntp"
+                        ? t("devices.modal.advanced.preservedNtp")
+                        : kind.kind === "relay"
+                          ? t("devices.modal.advanced.preservedRelay")
+                          : kind.kind === "dnr"
+                            ? t("devices.modal.advanced.preservedDnr")
+                            : t("devices.modal.advanced.preservedUnknown", { key: kind.key });
                     return (
                       <span
                         key={index}

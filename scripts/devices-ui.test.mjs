@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildDeviceRows,
+  classifyPreservedDhcpOption,
   formatLeaseDuration,
   formatMacTail,
   formatRelativeTime,
   resolveDeviceIdentity,
   resolveDeviceIpSource,
+  resolveInitialLanNetworkId,
   summarizePresence,
+  validateAdvancedDhcpFields,
+  validateDhcpFilterCode,
 } from "../src/features/devices/devices-model.ts";
 import {
   buildDeviceSuggestionGroups,
@@ -17,7 +21,7 @@ import {
   matchesDeviceToken,
 } from "../src/features/devices/devices-query-model.ts";
 import { sortCollectionItems } from "../src/lib/domain/collection/index.ts";
-import { buildDeviceInventory } from "../src/lib/domain/devices.ts";
+import { buildDeviceInventory, prepareDeviceBinding } from "../src/lib/domain/devices.ts";
 
 const NOW = 1_735_000_000_000;
 const LAN_HOME = "10000000-aaaa-4ddd-bbbb-000000000001";
@@ -237,4 +241,98 @@ test("MAC tail, lease duration, and relative time formatting helpers cover edge 
   assert.deepEqual(formatRelativeTime(NOW - 12 * 60_000, NOW), { unit: "minutes", count: 12 });
   assert.deepEqual(formatRelativeTime(NOW - 3 * 3_600_000, NOW), { unit: "hours", count: 3 });
   assert.deepEqual(formatRelativeTime(NOW - 48 * 3_600_000, NOW), { unit: "days", count: 2 });
+});
+
+test("regression: prepareDeviceBinding omits empty hostname and resolveInitialLanNetworkId preserves unassigned LAN", () => {
+  const existing = {
+    id: "dev-1",
+    name: "Living Room TV",
+    mac: "02:aa:bb:00:01:02",
+    tag_ids: [],
+    update_at: 1735000001.5,
+  };
+  const renamed = prepareDeviceBinding(existing, { name: "Lounge TV", hostname: "   " }).device;
+  assert.equal(Object.hasOwn(renamed, "hostname"), false);
+
+  const cleared = prepareDeviceBinding({ ...existing, hostname: "old-host" }, { hostname: "" }).device;
+  assert.equal(Object.hasOwn(cleared, "hostname"), false);
+
+  const kept = prepareDeviceBinding(existing, { hostname: "  lounge-tv  " }).device;
+  assert.equal(kept.hostname, "lounge-tv");
+
+  // Existing enrolled device without lan_network_id must stay unassigned (""), never infer from observation
+  assert.equal(resolveInitialLanNetworkId(existing, LAN_HOME), "");
+  assert.equal(resolveInitialLanNetworkId({ ...existing, lan_network_id: LAN_GUEST }, LAN_HOME), LAN_GUEST);
+  // New registration (no binding) infers observed LAN network as default
+  assert.equal(resolveInitialLanNetworkId(null, LAN_HOME), LAN_HOME);
+  assert.equal(resolveInitialLanNetworkId(null, null), "");
+});
+
+test("regression: status:registered never matches Unregistered in English and supports pinned alias", () => {
+  const { devices, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  const enStatusLabels = {
+    online: "Online",
+    offline: "Offline",
+    registered: "Registered",
+    unregistered: "Unregistered",
+    static: "Static IP",
+    unnamed: "Unnamed",
+    mismatch: "Name mismatch",
+  };
+
+  const registered = rows.filter((r) => matchesDeviceToken(r, "status", "registered", { statusLabels: enStatusLabels }));
+  assert.equal(registered.length, 3);
+  assert.ok(registered.every((r) => r.bound));
+
+  const unregistered = rows.filter((r) => matchesDeviceToken(r, "status", "unregistered", { statusLabels: enStatusLabels }));
+  assert.equal(unregistered.length, 2);
+  assert.ok(unregistered.every((r) => !r.bound));
+
+  const prefixReg = rows.filter((r) => matchesDeviceToken(r, "status", "reg", { statusLabels: enStatusLabels }));
+  assert.equal(prefixReg.length, 3);
+  assert.ok(prefixReg.every((r) => r.bound));
+
+  const pinned = rows.filter((r) => matchesDeviceToken(r, "status", "pinned", { statusLabels: enStatusLabels }));
+  assert.equal(pinned.length, 2);
+  assert.ok(pinned.every((r) => r.hasStaticIp));
+});
+
+test("regression: DHCP filter/vendor validation and Option 42 NTP vs Option 162 DNR classification", () => {
+  for (const code of [0, 255]) {
+    const res = validateDhcpFilterCode(code);
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, "protocol_reserved");
+  }
+  for (const code of [1, 3, 6, 51, 53, 54]) {
+    const res = validateDhcpFilterCode(code);
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, "server_managed");
+  }
+  assert.deepEqual(validateDhcpFilterCode("15"), { ok: true, code: 15 });
+  assert.deepEqual(validateDhcpFilterCode("256"), { ok: false, reason: "range" });
+
+  const invalidAdv = validateAdvancedDhcpFields({
+    tftpServer: "非法中文",
+    bootfileName: "a".repeat(256),
+    vendorExtensions: "abc",
+    filterOptions: [3],
+  });
+  assert.equal(invalidAdv.tftpServer?.reason, "customOptionAscii");
+  assert.equal(invalidAdv.bootfileName?.reason, "customOptionAscii");
+  assert.equal(invalidAdv.vendorExtensions?.reason, "vendorHex");
+  assert.equal(invalidAdv.filterOptions?.reason, "filterCodeServerManaged");
+
+  const validAdv = validateAdvancedDhcpFields({
+    tftpServer: "192.0.2.5",
+    bootfileName: "ipxe.kpxe",
+    vendorExtensions: "ff0001",
+    filterOptions: [15, 66],
+  });
+  assert.deepEqual(validAdv, {});
+
+  assert.deepEqual(classifyPreservedDhcpOption({ NtpServers: { mode: "local" } }), { kind: "ntp" });
+  assert.deepEqual(classifyPreservedDhcpOption({ RelayAgentInformation: {} }), { kind: "relay" });
+  assert.deepEqual(classifyPreservedDhcpOption({ Dnr: { mode: "local" } }), { kind: "dnr" });
+  assert.deepEqual(classifyPreservedDhcpOption({ FutureCustomOpt: "v1" }), { kind: "unknown", key: "FutureCustomOpt" });
 });

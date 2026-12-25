@@ -30,6 +30,7 @@ export interface DeviceFormDraft {
 }
 
 interface DeviceModalFormFieldsProps {
+  sessionId: number;
   draft: DeviceFormDraft;
   isCreate: boolean;
   needsPrimaryMacField: boolean;
@@ -42,12 +43,16 @@ interface DeviceModalFormFieldsProps {
   disabled: boolean;
   reloading: boolean;
   onChangeDraft: (updater: (prev: DeviceFormDraft) => DeviceFormDraft) => void;
+  onToggleTag: (tagId: string) => void;
+  onSelectTagForSession: (tagId: string, sessionId: number) => void;
+  onDeselectTagForSession: (tagId: string, sessionId: number) => void;
   onClearFieldError: (field: string) => void;
   onClearPinNotice: () => void;
   onReloadFresh: () => void;
 }
 
 export function DeviceModalFormFields({
+  sessionId,
   draft,
   isCreate,
   needsPrimaryMacField,
@@ -60,6 +65,9 @@ export function DeviceModalFormFields({
   disabled,
   reloading,
   onChangeDraft,
+  onToggleTag,
+  onSelectTagForSession,
+  onDeselectTagForSession,
   onClearFieldError,
   onClearPinNotice,
   onReloadFresh,
@@ -240,16 +248,26 @@ export function DeviceModalFormFields({
       </div>
 
       <DeviceTagsField
+        sessionId={sessionId}
         tags={tags}
         selectedTagIds={draft.tagIds}
         disabled={disabled}
-        onChange={(nextTagIds) => onChangeDraft((prev) => ({ ...prev, tagIds: nextTagIds }))}
+        onToggleTag={onToggleTag}
+        onSelectTagForSession={onSelectTagForSession}
+        onDeselectTagForSession={onDeselectTagForSession}
       />
 
       <DeviceAdvancedDhcpSection
         draft={draft.advanced}
         showMacField={!needsPrimaryMacField}
-        errors={{ mac: fieldErrors.mac, ipv6: fieldErrors.ipv6 }}
+        errors={{
+          mac: fieldErrors.mac,
+          ipv6: fieldErrors.ipv6,
+          tftpServer: fieldErrors.tftpServer,
+          bootfileName: fieldErrors.bootfileName,
+          vendorExtensions: fieldErrors.vendorExtensions,
+          filterOptions: fieldErrors.filterOptions,
+        }}
         disabled={disabled}
         onChange={(patch) => {
           onChangeDraft((prev) => ({
@@ -258,6 +276,10 @@ export function DeviceModalFormFields({
           }));
           if (patch.mac !== undefined && fieldErrors.mac) onClearFieldError("mac");
           if (patch.ipv6 !== undefined && fieldErrors.ipv6) onClearFieldError("ipv6");
+          if (patch.tftpServer !== undefined && fieldErrors.tftpServer) onClearFieldError("tftpServer");
+          if (patch.bootfileName !== undefined && fieldErrors.bootfileName) onClearFieldError("bootfileName");
+          if (patch.vendorExtensions !== undefined && fieldErrors.vendorExtensions) onClearFieldError("vendorExtensions");
+          if (patch.filterOptions !== undefined && fieldErrors.filterOptions) onClearFieldError("filterOptions");
         }}
       />
     </>

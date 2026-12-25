@@ -36,7 +36,7 @@ import { useDevicesQuery } from "./useDevicesQuery";
 type ModalState =
   | { open: false }
   | { open: true; mode: "create" }
-  | { open: true; mode: "inspect"; deviceId: string; autoFocusName: boolean };
+  | { open: true; mode: "inspect"; deviceId: string; autoFocusName: boolean; openedFromUrl: boolean };
 
 export function DevicesWorkbench() {
   const { t } = useTranslation();
@@ -67,19 +67,28 @@ export function DevicesWorkbench() {
     setAutoLock("modal", modal.open);
   }, [modal.open, setAutoLock]);
 
-  // Support `?device=<id|mac|ip>` deep links cleanly without re-open loops.
+  // Support `?device=<id|mac|ip>` deep links and close URL-opened modal cleanly on browser Back.
   const deviceParam = searchParams.get("device")?.trim() || null;
   const handledDeepLinkRef = useRef<string | null>(null);
   useEffect(() => {
     if (!deviceParam) {
       handledDeepLinkRef.current = null;
+      setModal((prev) =>
+        prev.open && prev.mode === "inspect" && prev.openedFromUrl ? { open: false } : prev,
+      );
       return;
     }
     if (handledDeepLinkRef.current === deviceParam || rows.length === 0) return;
     const target = findDeepLinkedDevice(rows, deviceParam);
     if (target) {
       handledDeepLinkRef.current = deviceParam;
-      setModal({ open: true, mode: "inspect", deviceId: target.id, autoFocusName: false });
+      setModal({
+        open: true,
+        mode: "inspect",
+        deviceId: target.id,
+        autoFocusName: false,
+        openedFromUrl: true,
+      });
     }
   }, [deviceParam, rows]);
 
@@ -97,11 +106,11 @@ export function DevicesWorkbench() {
   );
 
   const openDeviceModal = useCallback((row: DeviceRowView, autoFocusName = false) => {
-    setModal({ open: true, mode: "inspect", deviceId: row.id, autoFocusName });
+    setModal({ open: true, mode: "inspect", deviceId: row.id, autoFocusName, openedFromUrl: false });
   }, []);
 
   const handleQuickName = useCallback((row: DeviceRowView) => {
-    setModal({ open: true, mode: "inspect", deviceId: row.id, autoFocusName: true });
+    setModal({ open: true, mode: "inspect", deviceId: row.id, autoFocusName: true, openedFromUrl: false });
   }, []);
 
   const handleSearchFocusChange = useCallback(
@@ -414,6 +423,7 @@ export function DevicesWorkbench() {
             sort={collection.sort}
             onToggleSort={collection.toggleSort}
             onRowActivate={(row) => openDeviceModal(row, false)}
+            onRowClick={(row) => openDeviceModal(row, false)}
             onTableHoverChange={handleTableHoverChange}
             onFocusLockChange={handleFocusLockChange}
           />

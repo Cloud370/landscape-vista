@@ -584,8 +584,9 @@ async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await workbench.locator('[data-slot="query-search"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  // ViewPresets filter strip: click Static IP, Unnamed, Name mismatch, then back to All
+  // ViewPresets filter strip with group divider: click Static IP, Unnamed, Name mismatch, then back to All
   const presets = workbench.locator('[data-slot="view-presets"]');
+  assert.equal(await presets.locator('[data-slot="view-preset-divider"]').count(), 1);
   for (const label of [
     copy.devices.presets.static,
     copy.devices.presets.unnamed,
@@ -596,11 +597,18 @@ async function checkDevicesFlow(page, baseUrl, viewport, copy) {
     assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   }
 
-  // Tokenized search + empty state recovery
+  // Tokenized search (`status:registered` must exclude unregistered hosts even in English) + empty recovery
   const searchInput = workbench.locator('[data-slot="query-search"] input');
-  await searchInput.fill("source:static");
+  await searchInput.fill("status:registered");
   await searchInput.blur();
   const activeBar = workbench.locator('[data-slot="active-filter-bar"]');
+  await activeBar.waitFor();
+  assert.ok(!(await workbench.innerText()).includes("android-9f8e7d6c5b4a3210-pixel"));
+  await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
+  await activeBar.waitFor({ state: "hidden" });
+
+  await searchInput.fill("source:static");
+  await searchInput.blur();
   await activeBar.waitFor();
   await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
   await activeBar.waitFor({ state: "hidden" });
@@ -648,14 +656,20 @@ async function checkDevicesFlow(page, baseUrl, viewport, copy) {
     await drawer.waitFor({ state: "hidden" });
   }
 
-  // Open centered wide modal for Living Room TV (lease IP, not yet static) -> pin IP, inline tag, advanced DHCP, save
-  const tvTrigger = isMobile
-    ? workbench.locator('[data-row-id="device:dev-tv"]')
-    : workbench.locator('tbody tr[data-row-id="device:dev-tv"] button').first();
-  await tvTrigger.click();
+  // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
   const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
+  if (!isMobile) {
+    const tvRow = workbench.locator('tbody tr[data-row-id="device:dev-tv"]');
+    await tvRow.locator('[data-slot="copy-chip"]').first().click();
+    assert.equal(await dialog.count(), 0);
+    await tvRow.locator("td").nth(2).click();
+  } else {
+    await workbench.locator('[data-row-id="device:dev-tv"]').click();
+  }
   await dialog.waitFor();
   await dialog.locator('[data-slot="presence-ribbon"]').waitFor();
+  const dialogHeaderText = await dialog.innerText();
+  assert.ok(!dialogHeaderText.includes(`${copy.status.online} · ${copy.status.online}`));
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Context deep links present
@@ -667,11 +681,14 @@ async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await dialog.locator('[data-slot="pin-ip-notice"]').waitFor();
   assert.equal(await dialog.locator("#device-static-ipv4").inputValue(), "192.0.2.30");
 
-  // Collapsible Advanced DHCP toggles open cleanly
+  // Collapsible Advanced DHCP toggles open cleanly and rejects server-managed filter option 3 locally
   const advBtn = dialog.locator('[data-action="toggle-advanced-dhcp"]');
   assert.equal(await advBtn.getAttribute("aria-expanded"), "false");
   await advBtn.click();
   assert.equal(await advBtn.getAttribute("aria-expanded"), "true");
+  await dialog.locator("#device-dhcp-filter-code").fill("3");
+  await dialog.locator('[data-action="add-dhcp-filter"]').click();
+  await dialog.locator('[data-slot="device-advanced-dhcp"] [data-slot="form-error"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Create a new tag inline inside the modal
@@ -708,14 +725,23 @@ async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await searchInput.fill("");
   await searchInput.blur();
 
-  // Deep link `?ip=192.0.2.20` and `?device=dev-nas`
+  // Deep link `?ip=192.0.2.20` and `?device=dev-nas` (browser Back closes URL-opened modal cleanly)
   await page.goto(`${baseUrl}/#/devices?ip=192.0.2.20`);
   await activeBar.filter({ hasText: "192.0.2.20" }).waitFor();
   assert.ok((await workbench.innerText()).includes("Home NAS"));
 
+  await page.goto(`${baseUrl}/#/devices`);
+  await workbench.waitFor();
   await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
   await dialog.waitFor();
   assert.ok((await dialog.innerText()).includes("Home NAS"));
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#/devices");
+
+  // Closing a URL-opened modal via Escape also clears `?device=` in-place
+  await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
+  await dialog.waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert.ok(!page.url().includes("device="));

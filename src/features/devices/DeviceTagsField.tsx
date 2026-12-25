@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -19,16 +19,22 @@ const TAG_COLOR_SWATCHES = [
 ] as const;
 
 interface DeviceTagsFieldProps {
+  sessionId: number;
   tags: readonly DeviceTag[];
   selectedTagIds: readonly string[];
-  onChange: (nextIds: string[]) => void;
+  onToggleTag: (tagId: string) => void;
+  onSelectTagForSession: (tagId: string, sessionId: number) => void;
+  onDeselectTagForSession: (tagId: string, sessionId: number) => void;
   disabled?: boolean;
 }
 
 export function DeviceTagsField({
+  sessionId,
   tags,
   selectedTagIds,
-  onChange,
+  onToggleTag,
+  onSelectTagForSession,
+  onDeselectTagForSession,
   disabled = false,
 }: DeviceTagsFieldProps) {
   const { t } = useTranslation();
@@ -42,14 +48,26 @@ export function DeviceTagsField({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const toggleTag = (tagId: string) => {
-    if (disabled) return;
-    if (selectedTagIds.includes(tagId)) {
-      onChange(selectedTagIds.filter((id) => id !== tagId));
-    } else {
-      onChange([...selectedTagIds, tagId]);
-    }
-  };
+  const mountedRef = useRef(true);
+  const activeSessionRef = useRef(sessionId);
+  activeSessionRef.current = sessionId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Reset inline editor state whenever the parent modal switches entity or reopens.
+  useEffect(() => {
+    setCreating(false);
+    setManaging(false);
+    setEditingTag(null);
+    setDraftName("");
+    setError(null);
+    setBusy(false);
+  }, [sessionId]);
 
   const openCreator = () => {
     setEditingTag(null);
@@ -80,11 +98,13 @@ export function DeviceTagsField({
       setError(t("devices.modal.errors.tagNameRequired"));
       return;
     }
+    const callSession = activeSessionRef.current;
     setBusy(true);
     setError(null);
 
     if (editingTag) {
       const result = await updateTag(editingTag, { name: cleanName, color: draftColor });
+      if (!mountedRef.current || activeSessionRef.current !== callSession) return;
       setBusy(false);
       if (result.kind === "success") {
         notify(t("devices.modal.toast.tagUpdated", { name: cleanName }), "success");
@@ -98,11 +118,12 @@ export function DeviceTagsField({
     }
 
     const result = await createTag({ name: cleanName, color: draftColor });
+    if (!mountedRef.current || activeSessionRef.current !== callSession) return;
     setBusy(false);
     if (result.kind === "success") {
       const createdId = result.data?.id;
-      if (createdId && !selectedTagIds.includes(createdId)) {
-        onChange([...selectedTagIds, createdId]);
+      if (createdId) {
+        onSelectTagForSession(createdId, callSession);
       }
       notify(t("devices.modal.toast.tagCreated", { name: cleanName }), "success");
       closeEditor();
@@ -114,14 +135,14 @@ export function DeviceTagsField({
   };
 
   const handleDeleteTag = async (tag: DeviceTag) => {
+    const callSession = activeSessionRef.current;
     setBusy(true);
     setError(null);
     const result = await removeTag(tag.id);
+    if (!mountedRef.current || activeSessionRef.current !== callSession) return;
     setBusy(false);
     if (result.kind === "success") {
-      if (selectedTagIds.includes(tag.id)) {
-        onChange(selectedTagIds.filter((id) => id !== tag.id));
-      }
+      onDeselectTagForSession(tag.id, callSession);
       if (editingTag?.id === tag.id) closeEditor();
       notify(t("devices.modal.toast.tagDeleted", { name: tag.name }), "success");
     } else {
@@ -186,7 +207,7 @@ export function DeviceTagsField({
                   type="button"
                   aria-pressed={selected}
                   disabled={disabled || busy}
-                  onClick={() => toggleTag(tag.id)}
+                  onClick={() => onToggleTag(tag.id)}
                   className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 px-2.5 py-1 font-medium focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed"
                 >
                   <span

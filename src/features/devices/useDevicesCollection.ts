@@ -261,6 +261,7 @@ export function useDevicesCollection(rows: readonly DeviceRowView[], tags: reado
           label: preset.label,
           count,
           disabled: secondary && count === 0,
+          dividerBefore: preset.id === "static",
         };
       }),
     [presets, collection.presetCounts],

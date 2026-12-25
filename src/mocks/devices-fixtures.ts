@@ -327,7 +327,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioDeviceStore {
         { TFTPServerName: "192.0.2.5" },
         { BootfileName: "ipxe.kpxe" },
       ],
-      dhcp_filter_options: [3, 6],
+      dhcp_filter_options: [15, 66],
       update_at: 1735001003.25,
     },
     {
@@ -593,6 +593,28 @@ function mockId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${mockSeq++}`;
 }
 
+const DISALLOWED_DHCP_FILTER_CODES = new Set([0, 1, 3, 6, 51, 53, 54, 255]);
+
+function validateMockEnrolledPayload(payload: EnrolledDevice): string | null {
+  if (typeof payload.hostname === "string" && payload.hostname.trim().length === 0) {
+    return "enrolled_device.empty_hostname";
+  }
+  for (const code of payload.dhcp_filter_options ?? []) {
+    if (!Number.isInteger(code) || code < 0 || code > 255 || DISALLOWED_DHCP_FILTER_CODES.has(code)) {
+      return "dhcp.disallowed_filter_option";
+    }
+  }
+  for (const opt of payload.dhcp_custom_options ?? []) {
+    if ("VendorExtensions" in opt) {
+      const hex = opt.VendorExtensions.trim();
+      if (!hex || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+        return "dhcp.invalid_vendor_hex";
+      }
+    }
+  }
+  return null;
+}
+
 function syncDiscoveryLink(store: ScenarioDeviceStore, device: EnrolledDevice) {
   const normMac = normalizeMac(device.mac);
   const entry = store.discovered.find(
@@ -621,6 +643,10 @@ export const deviceMockHandlers = [
     await delay(120);
     const store = currentStore();
     const payload = (await request.json()) as EnrolledDevice;
+    const validationError = validateMockEnrolledPayload(payload);
+    if (validationError) {
+      return HttpResponse.json({ error_id: validationError }, { status: 422 });
+    }
     const normMac = normalizeMac(payload.mac ?? "");
     if (store.enrolled.some((item) => normalizeMac(item.mac) === normMac)) {
       return HttpResponse.json({ error_id: "device.mac_exists" }, { status: 409 });
@@ -742,6 +768,10 @@ export const deviceMockHandlers = [
     }
     const existing = store.enrolled[index]!;
     const payload = (await request.json()) as EnrolledDevice;
+    const validationError = validateMockEnrolledPayload(payload);
+    if (validationError) {
+      return HttpResponse.json({ error_id: validationError }, { status: 422 });
+    }
     if (payload.update_at !== existing.update_at) {
       return HttpResponse.json({ error_id: "config.conflict" }, { status: 409 });
     }
