@@ -2,8 +2,8 @@
   "guide": {
     "connectionsLive": {
       "title": "Live connections",
-      "description": "Snapshot of active sessions from Landscape’s WAN-side eBPF conntrack table (refreshed every 5s by default), covering LAN-to-WAN and router outbound sessions while excluding pure LAN-to-LAN traffic. Row order starts locked so rates update calmly in place.",
-      "tip": "Use the lock button in the toolbar to resume live sorting or apply pending reorders. Click any row for the full 5-tuple, flow assignment, and traffic links."
+      "description": "Snapshot of active sessions from Landscape’s WAN-side eBPF conntrack table (refreshed every 5s by default), covering LAN-to-WAN and router outbound sessions while excluding pure LAN-to-LAN traffic. Header active count, protocol breakdown, and throughput strictly measure active sessions, while row order starts locked so rates update calmly in place.",
+      "tip": "Click any measurement quadrant or the zero-rate band to filter sessions below. Hovering dots and table rows highlights both; click any row for the full 5-tuple and traffic links."
     },
     "connectionHistory": {
       "title": "Connection history",
@@ -12,8 +12,8 @@
     },
     "dnsLogStatus": {
       "title": "DNS query logs and outcomes",
-      "description": "Records queries handled by Landscape’s built-in DNS resolver with client IP, domain, record type, latency, and outcome. Cache hits answer locally; filtered and blocked reflect your DNS rules; only errors or NXDOMAIN indicate lookup faults or missing names.",
-      "tip": "Start with Slow >200ms or Errors to isolate lagging upstreams, then open any row to run Domain Route Trace against current rules."
+      "description": "Records queries handled by Landscape’s built-in DNS resolver with client IP, domain, record type, latency, and outcome. Cache hit rate uses effective queries as the denominator; filtered and blocked reflect your DNS rules; only errors indicate lookup faults.",
+      "tip": "Start with the header Error/Blocked badges or Slow ≥200ms to isolate lagging upstreams, then open any row to run Domain Route Trace against current rules."
     }
   },
   "connections": {
@@ -35,8 +35,11 @@
     "loadErrorDesc": "Check the router connection and refresh to try again.",
     "stats": {
       "active": "Active",
+      "snapshotTotal": "Snapshot total",
+      "inactiveNote": "+{{count}} closed",
       "throughput": "Live throughput",
       "tcpUdp": "TCP {{tcp}} · UDP {{udp}}",
+      "otherProto": "Other {{count}}",
       "persistedTotal": "{{count}} stored",
       "persistedVolume": "Stored volume",
       "lastCalculated": "Updated {{time}}",
@@ -60,8 +63,46 @@
       "ingress": "Ingress",
       "egress": "Egress"
     },
+    "scatter": {
+      "title": "Rate & duration field",
+      "ariaLabel": "Logarithmic live connections scatter plot and zero-rate density band",
+      "thresholdNote": "Cutoffs 1 Mbps · 5m",
+      "axisLegend": "Positive {{positive}} · Zero-rate {{zero}}",
+      "protoOther": "Other {{count}}",
+      "otherShort": "Other",
+      "zeroAxis": "0 bps",
+      "zeroBandLabel": "Zero-rate",
+      "zeroBandShort": "Zero-rate",
+      "filterRegionLabel": "Region",
+      "filterRegionZero": "Zero-rate (0 bps)",
+      "quadrants": {
+        "short-high": "Short · High rate",
+        "long-high": "Long · High rate",
+        "short-low": "Short · Low rate",
+        "long-low": "Long · Low rate"
+      },
+      "filterRegions": {
+        "short-high": "Short · High (<5m · ≥1M)",
+        "long-high": "Long · High (≥5m · ≥1M)",
+        "short-low": "Short · Low (<5m · <1M)",
+        "long-low": "Long · Low (≥5m · <1M)"
+      },
+      "buckets": {
+        "lt1m": "<1m",
+        "1m-5m": "1–5m",
+        "5m-30m": "5–30m",
+        "30m-2h": "30m–2h",
+        "gt2h": ">2h"
+      },
+      "mobileDurationTitle": "Session duration",
+      "mobileCounts": "Active rate {{active}} · Zero-rate {{zero}}",
+      "tooltipClusterTitle": "{{count}} clustered sessions",
+      "tooltipZeroTitle": "{{count}} zero-rate sessions",
+      "tooltipZeroHint": "Click bottom band to filter 0 bps sessions"
+    },
     "live": {
       "searchPlaceholder": "Search IP, device, or proto: / flow:",
+      "orderLocked": "Order locked",
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
       "facetProto": "Protocol",
@@ -74,6 +115,9 @@
       "tokenFlow": "Flow",
       "tokenPort": "Port",
       "tokenStatus": "Status",
+      "colPath": "Connection path",
+      "colRouteIface": "Flow & interface",
+      "colPackets": "Packets",
       "colSource": "Source",
       "colDestination": "Destination",
       "colProto": "Proto",
@@ -91,6 +135,10 @@
       "unavailableTitle": "Connection history isn’t available",
       "unavailableDesc": "This router doesn’t have persistent connection storage enabled (either built without persistence or running in memory-only mode). Live connections, IP stats, and interface metrics remain available.",
       "rangeLabel": "History range",
+      "windowBadge": "Last {{range}}",
+      "matchedSummary": "{{count}} matched",
+      "persistedCountLabel": "Stored connections",
+      "globalScopeNote": "Router-wide stored totals (separate from current page)",
       "ranges": {
         "15m": "15m",
         "1h": "1h",
@@ -141,6 +189,8 @@
       "history": "History bytes",
       "historyUnavailableTip": "Persistent history isn’t enabled on this router",
       "unavailableTitle": "IP stats endpoint unavailable",
+      "stageTopSourceTitle": "Top {{count}} source IPs (click to filter connections)",
+      "stageTopDestTitle": "Top {{count}} destination IPs (click to filter connections)",
       "colIp": "IP address",
       "colConns": "Conns",
       "colDownload": "Download",
@@ -155,6 +205,12 @@
       "totalSummary": "{{count}} IPs · {{conns}} connections"
     },
     "iface": {
+      "sortLabel": "Sort interfaces",
+      "sortTotal": "Total",
+      "relativePeakLabel": "Scaled relative to busiest interface",
+      "relativePeakCaption": "Relative to peak interface ({{peak}})",
+      "relativePeakRatio": "{{pct}}% of peak",
+      "activeConnsInline": "{{count}} active conns",
       "colIface": "Interface",
       "colRole": "Zone",
       "colConns": "Active conns",
@@ -227,24 +283,59 @@
       "unavailable": "This router didn’t expose the DNS summary endpoint for this window.",
       "totalQueries": "Total queries",
       "effectiveQueries": "Effective {{count}}",
+      "effectiveDenom": "{{count}} effective",
       "cacheHitRate": "Cache hit rate",
       "cacheHits": "Hits {{count}}",
+      "p95Short": "P95",
       "latency": "Latency (P50 / P95)",
       "latencyDetail": "Avg {{avg}} · P99 {{p99}}",
       "failuresAndBlocks": "Errors / Blocked",
+      "errorPill": "Errors {{count}}",
       "blockedLabel": "Blocked {{count}}",
+      "filteredPill": "Filtered {{count}}",
       "composition": "Query outcomes",
       "cached": "Cache hit",
-      "forwarded": "Forwarded",
+      "forwarded": "Cache miss",
       "filtered": "Filtered",
       "blocked": "Blocked",
       "failures": "Errors",
       "nxdomain": "NXDOMAIN"
     },
+    "stage": {
+      "riverTitle": "Resolution flow",
+      "riverHint": "Proportional bands · click any branch to filter logs",
+      "minutePulseLabel": "5-min pulse",
+      "minutePulseTooltip": "{{time}} · {{queries}} queries · {{hits}} hits · {{errors}} errors",
+      "windowAggregateNote": "Window aggregate",
+      "branches": {
+        "cached": "Cache hit",
+        "uncached": "Cache miss",
+        "filtered": "Filtered",
+        "blocked": "Blocked",
+        "failures": "Errors"
+      },
+      "uncachedMenuTitle": "Filter uncached outcome",
+      "latencyLiveTitle": "Latency buckets & percentiles",
+      "latencyHistoryTitle": "Latency scale & slowest domains",
+      "rulerTitle": "Percentile ruler",
+      "avgShort": "Avg",
+      "maxLabel": "Max",
+      "logScaleTag": "Log scale",
+      "slowestDomainsTitle": "Slowest domains",
+      "clickToFilter": "Click to filter logs",
+      "noSlowestDomains": "No slow domain samples in this window.",
+      "mobileSwitchLabel": "Switch metrics view",
+      "mobileTabRiver": "Flow",
+      "mobileTabLatency": "Latency",
+      "quickCrossLabel": "Quick summary chips",
+      "topDomainsTab": "Top domains",
+      "topClientsTab": "Top clients",
+      "quickScopeNote": "Window summary · separate from log filters"
+    },
     "presetsLabel": "Quick filters",
     "presets": {
       "all": "All",
-      "slow": "Slow >200ms",
+      "slow": "Slow ≥200ms",
       "block": "Blocked",
       "filter": "Filtered",
       "error": "Errors",
@@ -257,7 +348,7 @@
     "tokenFlow": "Flow",
     "tokenStatus": "Outcome",
     "tokenSlow": "Latency",
-    "slowValue": ">{{ms}}ms",
+    "slowValue": "≥{{ms}}ms",
     "outcomes": {
       "hit": "Cache hit",
       "local": "Local",

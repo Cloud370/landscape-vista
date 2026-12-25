@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -19,9 +19,10 @@ import {
   type SortDirection,
   type SortSpec,
 } from "@/lib/domain/collection";
-import { useCollectionView } from "@/lib/hooks/useCollectionView";
+import { useCollectionView, type ExternalCollectionFilter } from "@/lib/hooks/useCollectionView";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatProtoLabel } from "./ConnectionDetailModal";
+import { ConnectionsScatterStage } from "./ConnectionsScatterStage";
 import { buildLiveConnectionColumns, LiveConnectionMobileRow } from "./LiveConnectionCells";
 import {
   getLiveConnectionHysteresisMetric,
@@ -30,6 +31,12 @@ import {
   type FlowDisplayMeta,
   type LiveConnectionRow,
 } from "./model";
+import {
+  matchesDurationBucket,
+  matchesScatterRegion,
+  type MobileDurationBucketId,
+  type ScatterRegionId,
+} from "./scatter-model";
 
 const INITIAL_PAGE_SIZE = 30;
 const PAGE_STEP = 50;
@@ -66,6 +73,11 @@ export function LiveConnectionsView({
 }: LiveConnectionsViewProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
+
+  const [regionFilter, setRegionFilter] = useState<ScatterRegionId | null>(null);
+  const [durationBucket, setDurationBucket] = useState<MobileDurationBucketId | null>(null);
+  const [hoveredTableRowId, setHoveredTableRowId] = useState<string | null>(null);
+  const [hoveredScatterRowIds, setHoveredScatterRowIds] = useState<ReadonlySet<string> | null>(null);
 
   const protoLabelByKey = useCallback(
     (key: string): string => {
@@ -171,6 +183,34 @@ export function LiveConnectionsView({
     [flows, t],
   );
 
+  const externalFilters = useMemo<ExternalCollectionFilter<LiveConnectionRow>[]>(() => {
+    const list: ExternalCollectionFilter<LiveConnectionRow>[] = [];
+    if (regionFilter) {
+      list.push({
+        id: `scatter-region:${regionFilter}`,
+        key: "scatterRegion",
+        label: t("connections.scatter.filterRegionLabel"),
+        valueLabel:
+          regionFilter === "zero"
+            ? t("connections.scatter.filterRegionZero")
+            : t(`connections.scatter.filterRegions.${regionFilter}`),
+        predicate: (row) => matchesScatterRegion(row, regionFilter),
+        onRemove: () => setRegionFilter(null),
+      });
+    }
+    if (durationBucket) {
+      list.push({
+        id: `scatter-duration:${durationBucket}`,
+        key: "scatterDuration",
+        label: t("connections.live.colDuration"),
+        valueLabel: t(`connections.scatter.buckets.${durationBucket}`),
+        predicate: (row) => matchesDurationBucket(row, durationBucket),
+        onRemove: () => setDurationBucket(null),
+      });
+    }
+    return list;
+  }, [regionFilter, durationBucket, t]);
+
   // CRITICAL UX: Start order-frozen by default (`defaultFrozen: true`) so 600+ rows stay readable.
   const view = useCollectionView<LiveConnectionRow>({
     items: rows,
@@ -192,7 +232,18 @@ export function LiveConnectionsView({
       enabled: true,
       externalTokenParams: EXTERNAL_URL_TOKENS,
     },
+    externalFilters,
   });
+
+  // Shared rate scale across visible rows so download/upload micro-bars are directly comparable.
+  const maxRateBps = useMemo(() => {
+    let max = 0;
+    for (const row of view.visibleItems) {
+      if (row.ingressBps > max) max = row.ingressBps;
+      if (row.egressBps > max) max = row.egressBps;
+    }
+    return max;
+  }, [view.visibleItems]);
 
   const suggestionGroups = useMemo<QuerySuggestionGroup[]>(() => {
     const protoFacet = view.computedFacets.find((f) => f.id === "fproto");
@@ -252,8 +303,13 @@ export function LiveConnectionsView({
   );
 
   const columns = useMemo(
-    () => buildLiveConnectionColumns(t, (flowId) => view.upsertToken("flow", String(flowId))),
-    [t, view],
+    () =>
+      buildLiveConnectionColumns(t, {
+        maxRateBps,
+        highlightedRowIds: hoveredScatterRowIds,
+        onFilterFlow: (flowId) => view.upsertToken("flow", String(flowId)),
+      }),
+    [t, maxRateBps, hoveredScatterRowIds, view],
   );
 
   const liveLockTooltip = view.liveLock.pendingReorderCount > 0 && view.liveLock.isFrozen
@@ -268,6 +324,21 @@ export function LiveConnectionsView({
       : hint.condition.label;
     return t("collection.recoverRemove", { label, count: hint.recoveredCount });
   };
+
+  const handleToggleRegion = useCallback((region: ScatterRegionId) => {
+    setRegionFilter((prev) => (prev === region ? null : region));
+  }, []);
+
+  const handleToggleDurationBucket = useCallback((bucket: MobileDurationBucketId) => {
+    setDurationBucket((prev) => (prev === bucket ? null : bucket));
+  }, []);
+
+  const handleToggleProto = useCallback(
+    (protoKey: string) => {
+      view.toggleFacetValue("fproto", protoKey);
+    },
+    [view],
+  );
 
   if (isLoading) {
     return <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
@@ -300,115 +371,132 @@ export function LiveConnectionsView({
   }
 
   return (
-    <DataView
-      variant="embedded"
-      dataSlot="connections-live-view"
-      toolbar={
-        <DataToolbar
-          search={
-            <QuerySearch
-              value={view.rawQuery}
-              onChange={view.setQuery}
-              placeholder={t("connections.live.searchPlaceholder")}
-              clearLabel={t("collection.searchClear")}
-              suggestionsLabel={t("collection.suggestionsLabel")}
-              suggestions={suggestionGroups}
-              onSelectToken={view.upsertToken}
-              onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
-            />
-          }
-          facets={view.computedFacets}
-          onToggleFacet={view.toggleFacetValue}
-          onClearFacet={view.clearFacet}
-          onClearAllFacets={view.clearAllFacets}
-          onPopoverOpenChange={(open) => view.liveLock.setAutoLock("popover", open)}
-          sort={view.sort}
-          sortOptions={sortOptions}
-          onToggleSort={view.toggleSort}
-          trailing={
-            <LiveLock
-              isFrozen={view.liveLock.isFrozen}
-              manualPaused={view.liveLock.manualPaused}
-              pendingReorderCount={view.liveLock.pendingReorderCount}
-              liveLabel={t("collection.live")}
-              frozenLabel={t("collection.frozen")}
-              pendingLabel={t("collection.pendingUpdates", { count: view.liveLock.pendingReorderCount })}
-              tooltip={liveLockTooltip}
-              onToggleManual={view.liveLock.toggleManualLock}
-              onApplyOrder={view.liveLock.applyPendingOrder}
-            />
-          }
-          labels={{
-            facetSearchPlaceholder: t("collection.facetSearch"),
-            facetClear: t("collection.facetClear"),
-            facetEmpty: t("collection.facetEmpty"),
-            mobileFilterButton: t("collection.filterAndSort"),
-            mobileDrawerTitle: t("collection.mobileDrawerTitle"),
-            mobileDrawerClose: t("collection.mobileDrawerClose"),
-            mobileSortTitle: t("collection.mobileSortTitle"),
-            mobileClearAll: t("collection.mobileClearAll"),
-            mobileDone: t("collection.mobileDone"),
-          }}
-        />
-      }
-      activeFilters={
-        <ActiveFilterBar
-          conditions={view.activeConditions}
-          resultSummary={t("collection.resultCount", { count: view.totalMatchedCount })}
-          clearAllLabel={t("collection.clearAll")}
-          removeLabel={(label) => t("collection.removeCondition", { label })}
-          onRemove={view.removeCondition}
-          onClearAll={view.clearAllFilters}
-        />
-      }
-      footer={
-        <LoadMoreBar
-          summary={t("collection.showingSummary", {
-            shown: view.visibleItems.length,
-            total: view.totalMatchedCount,
-          })}
-          remainingCount={view.remainingCount}
-          canCollapse={view.visibleItems.length > INITIAL_PAGE_SIZE}
-          loadMoreLabel={t("connections.live.showMoreBatch", {
-            next: view.nextBatchCount,
-            total: view.totalMatchedCount,
-          })}
-          collapseLabel={t("connections.live.showLess")}
-          onLoadMore={view.loadMore}
-          onCollapse={view.resetPagination}
-        />
-      }
-    >
-      {view.visibleItems.length === 0 ? (
-        <EmptyResult
-          kind={view.activeConditions.length > 0 ? "filtered" : "empty"}
-          title={t(view.activeConditions.length > 0 ? "connections.live.emptyFiltered" : "connections.live.empty")}
-          description={view.activeConditions.length > 0 ? t("collection.emptyFilteredDesc") : undefined}
-          recoveryHints={view.recoveryHints}
-          formatRecoveryLabel={formatRecovery}
-          clearAllLabel={t("collection.clearAllFilters")}
-          onRemoveCondition={view.removeCondition}
-          onClearAll={view.clearAllFilters}
-        />
-      ) : isDesktop ? (
-        <DataTable
-          columns={columns}
-          rows={view.visibleItems}
-          getRowId={(row) => row.id}
-          sort={view.sort}
-          onToggleSort={view.toggleSort}
-          onRowActivate={onSelectRow}
-          onRowClick={onSelectRow}
-          onTableHoverChange={(hovered) => view.liveLock.setAutoLock("hover", hovered)}
-          onFocusLockChange={(focused) => view.liveLock.setAutoLock("focus", focused)}
-        />
-      ) : (
-        <DataList
-          rows={view.visibleItems}
-          getRowId={(row) => row.id}
-          renderItem={(row) => <LiveConnectionMobileRow row={row} t={t} onSelect={onSelectRow} />}
-        />
-      )}
-    </DataView>
+    <>
+      <ConnectionsScatterStage
+        rows={rows}
+        isDesktop={isDesktop}
+        activeRegion={regionFilter}
+        activeDurationBucket={durationBucket}
+        selectedProtos={view.selectedFacets.fproto ?? []}
+        hoveredTableRowId={hoveredTableRowId}
+        onToggleRegion={handleToggleRegion}
+        onToggleDurationBucket={handleToggleDurationBucket}
+        onToggleProto={handleToggleProto}
+        onHoverRowIds={setHoveredScatterRowIds}
+        onSelectRow={onSelectRow}
+      />
+
+      <DataView
+        variant="embedded"
+        dataSlot="connections-live-view"
+        toolbar={
+          <DataToolbar
+            search={
+              <QuerySearch
+                value={view.rawQuery}
+                onChange={view.setQuery}
+                placeholder={t("connections.live.searchPlaceholder")}
+                clearLabel={t("collection.searchClear")}
+                suggestionsLabel={t("collection.suggestionsLabel")}
+                suggestions={suggestionGroups}
+                onSelectToken={view.upsertToken}
+                onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
+              />
+            }
+            facets={view.computedFacets}
+            onToggleFacet={view.toggleFacetValue}
+            onClearFacet={view.clearFacet}
+            onClearAllFacets={view.clearAllFacets}
+            onPopoverOpenChange={(open) => view.liveLock.setAutoLock("popover", open)}
+            sort={view.sort}
+            sortOptions={sortOptions}
+            onToggleSort={view.toggleSort}
+            trailing={
+              <LiveLock
+                isFrozen={view.liveLock.isFrozen}
+                manualPaused={view.liveLock.manualPaused}
+                pendingReorderCount={view.liveLock.pendingReorderCount}
+                liveLabel={t("collection.live")}
+                frozenLabel={t("connections.live.orderLocked")}
+                pendingLabel={t("collection.pendingUpdates", { count: view.liveLock.pendingReorderCount })}
+                tooltip={liveLockTooltip}
+                onToggleManual={view.liveLock.toggleManualLock}
+                onApplyOrder={view.liveLock.applyPendingOrder}
+              />
+            }
+            labels={{
+              facetSearchPlaceholder: t("collection.facetSearch"),
+              facetClear: t("collection.facetClear"),
+              facetEmpty: t("collection.facetEmpty"),
+              mobileFilterButton: t("collection.filterAndSort"),
+              mobileDrawerTitle: t("collection.mobileDrawerTitle"),
+              mobileDrawerClose: t("collection.mobileDrawerClose"),
+              mobileSortTitle: t("collection.mobileSortTitle"),
+              mobileClearAll: t("collection.mobileClearAll"),
+              mobileDone: t("collection.mobileDone"),
+            }}
+          />
+        }
+        activeFilters={
+          <ActiveFilterBar
+            conditions={view.activeConditions}
+            resultSummary={t("collection.resultCount", { count: view.totalMatchedCount })}
+            clearAllLabel={t("collection.clearAll")}
+            removeLabel={(label) => t("collection.removeCondition", { label })}
+            onRemove={view.removeCondition}
+            onClearAll={view.clearAllFilters}
+          />
+        }
+        footer={
+          <LoadMoreBar
+            summary={t("collection.showingSummary", {
+              shown: view.visibleItems.length,
+              total: view.totalMatchedCount,
+            })}
+            remainingCount={view.remainingCount}
+            canCollapse={view.visibleItems.length > INITIAL_PAGE_SIZE}
+            loadMoreLabel={t("connections.live.showMoreBatch", {
+              next: view.nextBatchCount,
+              total: view.totalMatchedCount,
+            })}
+            collapseLabel={t("connections.live.showLess")}
+            onLoadMore={view.loadMore}
+            onCollapse={view.resetPagination}
+          />
+        }
+      >
+        {view.visibleItems.length === 0 ? (
+          <EmptyResult
+            kind={view.activeConditions.length > 0 ? "filtered" : "empty"}
+            title={t(view.activeConditions.length > 0 ? "connections.live.emptyFiltered" : "connections.live.empty")}
+            description={view.activeConditions.length > 0 ? t("collection.emptyFilteredDesc") : undefined}
+            recoveryHints={view.recoveryHints}
+            formatRecoveryLabel={formatRecovery}
+            clearAllLabel={t("collection.clearAllFilters")}
+            onRemoveCondition={view.removeCondition}
+            onClearAll={view.clearAllFilters}
+          />
+        ) : isDesktop ? (
+          <DataTable
+            columns={columns}
+            rows={view.visibleItems}
+            getRowId={(row) => row.id}
+            sort={view.sort}
+            onToggleSort={view.toggleSort}
+            onRowActivate={onSelectRow}
+            onRowClick={onSelectRow}
+            onRowHoverChange={(row) => setHoveredTableRowId(row?.id ?? null)}
+            onTableHoverChange={(hovered) => view.liveLock.setAutoLock("hover", hovered)}
+            onFocusLockChange={(focused) => view.liveLock.setAutoLock("focus", focused)}
+          />
+        ) : (
+          <DataList
+            rows={view.visibleItems}
+            getRowId={(row) => row.id}
+            renderItem={(row) => <LiveConnectionMobileRow row={row} t={t} onSelect={onSelectRow} />}
+          />
+        )}
+      </DataView>
+    </>
   );
 }

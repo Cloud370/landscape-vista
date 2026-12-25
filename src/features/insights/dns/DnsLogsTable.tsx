@@ -13,7 +13,7 @@ import { DataList } from "@/components/ui/data-view/list";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
 import { ViewPresets, type ViewPresetItem } from "@/components/ui/data-view/view-presets";
-import type { DnsLogItem, DnsSortKey, SortOrder } from "@/lib/api/insights-meta";
+import type { DnsLogItem, DnsOutcome, DnsSortKey, SortOrder } from "@/lib/api/insights-meta";
 import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -26,6 +26,53 @@ import { SLOW_QUERY_THRESHOLD_MS, type DnsPresetId } from "./model";
 function formatLogTime(ms: number, locale: string): string {
   if (!Number.isFinite(ms) || ms <= 0) return "--";
   return new Date(ms).toLocaleTimeString(locale, { hour12: false });
+}
+
+function rowStripeClass(outcome: DnsOutcome): string | null {
+  if (outcome === "error") return "bg-danger";
+  if (outcome === "block") return "bg-dns-block";
+  if (outcome === "filter") return "bg-dns-filter";
+  return null;
+}
+
+function latencyMicroBarPct(ms: number): number {
+  if (ms < 20) return 0;
+  // Log scale from 20ms..1000ms for restrained inline visual priority on elevated rows.
+  const norm = Math.log1p(ms) / Math.log1p(1000);
+  return Math.max(14, Math.min(100, Math.round(norm * 100)));
+}
+
+function DnsTableOutcome({ outcome, label }: { outcome: DnsOutcome; label: string }) {
+  // Keep quiet inline dot+text for high-frequency normal/cache-hit rows to cut visual noise;
+  // reserve full tinted pills for notable policy/error outcomes.
+  if (outcome === "hit") {
+    return (
+      <span
+        data-slot="dns-outcome"
+        data-outcome={outcome}
+        className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted"
+      >
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-cache" />
+        <span>{label}</span>
+      </span>
+    );
+  }
+  if (outcome === "normal" || outcome === "local") {
+    return (
+      <span
+        data-slot="dns-outcome"
+        data-outcome={outcome}
+        className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted"
+      >
+        <span
+          aria-hidden="true"
+          className={cn("size-1.5 shrink-0 rounded-full", outcome === "local" ? "bg-cache/70" : "bg-dns-miss")}
+        />
+        <span>{label}</span>
+      </span>
+    );
+  }
+  return <DnsOutcomePill outcome={outcome} label={label} />;
 }
 
 interface IndexedDnsLogRow {
@@ -105,9 +152,20 @@ export function DnsLogsTable({
         label: t("dnsLogs.table.colTime"),
         sortKey: "time",
         priority: 1,
-        renderCell: ({ item }) => (
-          <span className="font-mono text-xs text-muted">{formatLogTime(item.timestampMs, i18n.language)}</span>
-        ),
+        renderCell: ({ item }) => {
+          const stripe = rowStripeClass(item.outcome);
+          return (
+            <>
+              {stripe ? (
+                <span
+                  aria-hidden="true"
+                  className={cn("pointer-events-none absolute inset-y-1 left-0 w-[3px] rounded-r-full", stripe)}
+                />
+              ) : null}
+              <span className="font-mono text-xs text-muted">{formatLogTime(item.timestampMs, i18n.language)}</span>
+            </>
+          );
+        },
       },
       {
         id: "domain",
@@ -152,7 +210,7 @@ export function DnsLogsTable({
         priority: 0,
         renderCell: ({ item }) => (
           <div className="inline-flex items-center gap-1.5">
-            <DnsOutcomePill outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+            <DnsTableOutcome outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
             {item.responseCode && item.responseCode !== "NOERROR" ? (
               <span className="font-mono text-[0.6875rem] text-hint">{item.responseCode}</span>
             ) : null}
@@ -167,10 +225,30 @@ export function DnsLogsTable({
         priority: 0,
         renderCell: ({ item }) => {
           const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
+          const severe = item.durationMs >= 500 || item.outcome === "error";
+          const barPct = latencyMicroBarPct(item.durationMs);
           return (
-            <span className={cn("text-xs whitespace-nowrap", slow ? "font-semibold text-warn" : "text-ink")}>
-              {formatLatency(item.durationMs)}
-            </span>
+            <div className="inline-flex items-center justify-end gap-2">
+              {barPct > 0 ? (
+                <span aria-hidden="true" className="hidden h-1 w-10 overflow-hidden rounded-full bg-surface-subtle sm:block">
+                  <span
+                    className={cn(
+                      "ml-auto block h-full rounded-full",
+                      severe ? "bg-danger" : slow ? "bg-warn" : "bg-latency/75",
+                    )}
+                    style={{ width: `${barPct}%` }}
+                  />
+                </span>
+              ) : null}
+              <span
+                className={cn(
+                  "font-mono text-xs whitespace-nowrap",
+                  severe && slow ? "font-semibold text-danger" : slow ? "font-semibold text-warn" : "text-ink",
+                )}
+              >
+                {formatLatency(item.durationMs)}
+              </span>
+            </div>
           );
         },
       },
@@ -334,19 +412,29 @@ export function DnsLogsTable({
           getRowId={(r) => r.rowId}
           renderItem={({ item }) => {
             const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
+            const stripe = rowStripeClass(item.outcome);
             return (
               <button
                 type="button"
                 onClick={() => onSelectRow(item)}
-                className="flex w-full cursor-pointer flex-col gap-1.5 text-left"
+                className={cn(
+                  "relative flex w-full cursor-pointer flex-col gap-1.5 text-left",
+                  stripe && "pl-2.5",
+                )}
               >
+                {stripe ? (
+                  <span
+                    aria-hidden="true"
+                    className={cn("pointer-events-none absolute inset-y-0.5 left-0 w-[3px] rounded-full", stripe)}
+                  />
+                ) : null}
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 flex-1 text-xs font-medium">
                     <TruncateMiddle value={item.domain} maxLen={28} mono tone="ink" />
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 text-xs tabular-nums",
+                      "shrink-0 font-mono text-xs tabular-nums",
                       slow ? "font-semibold text-warn" : "text-muted",
                     )}
                   >
@@ -355,7 +443,7 @@ export function DnsLogsTable({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5">
-                    <DnsOutcomePill outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+                    <DnsTableOutcome outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
                     <Badge variant="neutral" size="sm">
                       <span className="font-mono">{item.queryType}</span>
                     </Badge>

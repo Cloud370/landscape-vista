@@ -202,6 +202,8 @@ export function useDnsLogsData(options: {
   const summary = isLiveSummary
     ? (liveDashboardQuery.data?.summary ?? null)
     : (summaryQuery.data ?? null);
+  const liveMinutes = isLiveSummary ? (liveDashboardQuery.data?.minutes ?? null) : null;
+  const liveLatencyBuckets = isLiveSummary ? (liveDashboardQuery.data?.latency ?? null) : null;
   const summaryUnavailable = isLiveSummary
     ? (liveDashboardQuery.isSuccess && liveDashboardQuery.data === null)
     : (summaryQuery.isSuccess && summaryQuery.data === null);
@@ -248,6 +250,8 @@ export function useDnsLogsData(options: {
     deviceByIp,
     parsedFilters,
     summary,
+    liveMinutes,
+    liveLatencyBuckets,
     summaryUnavailable,
     summaryLoading,
     summaryError,

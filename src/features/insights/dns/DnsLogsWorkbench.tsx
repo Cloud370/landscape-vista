@@ -323,13 +323,22 @@ export function DnsLogsWorkbench() {
           <>
             <DnsSummaryStrip
               summary={vm.summary}
+              liveMinutes={vm.liveMinutes}
+              liveLatencyBuckets={vm.liveLatencyBuckets}
               window={vm.effectiveWindow}
               historyAvailable={vm.dnsHistoryAvailable}
+              activePreset={preset}
+              activeStatusToken={vm.parsedFilters.status}
+              activeDomainFilter={vm.parsedFilters.domain}
+              activeClientFilter={vm.parsedFilters.srcIp}
+              deviceByIp={vm.deviceByIp}
               isLoading={vm.summaryLoading}
               isUnavailable={vm.summaryUnavailable}
               isFetching={vm.isFetching}
               isError={vm.summaryError}
               onWindowChange={handleWindowChange}
+              onSelectPreset={handlePresetChange}
+              onSelectToken={handleSelectToken}
               onRefresh={() => {
                 setWindowAnchorMs(Date.now());
                 vm.refreshAll();

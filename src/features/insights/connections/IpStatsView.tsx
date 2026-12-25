@@ -10,6 +10,8 @@ import { DataList } from "@/components/ui/data-view/list";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
 import { MetricValue } from "@/components/ui/metric-value";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { IpRankingItem, IpRankingResult, SortOrder } from "@/lib/api/insights-meta";
 import type { SortSpec } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
@@ -189,7 +191,12 @@ export function IpStatsView({
     [deviceByIp, direction, formatMetric, onFilterConnections, onInspectTraffic, t, unitMode],
   );
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const topRanking = useMemo(() => {
+    const slice = items.slice(0, 8);
+    const maxCombined = slice.reduce((max, row) => Math.max(max, row.ingress + row.egress), 0);
+    return { rows: slice, maxCombined };
+  }, [items]);
 
   return (
     <DataView
@@ -242,63 +249,168 @@ export function IpStatsView({
         </div>
       ) : items.length === 0 ? (
         <EmptyResult kind="empty" title={t("connections.ip.empty")} />
-      ) : isDesktop ? (
-        <DataTable
-          columns={columns}
-          rows={items}
-          getRowId={(row) => row.ip}
-          sort={sortSpec}
-          onToggleSort={handleToggleSort}
-        />
       ) : (
-        <DataList
-          rows={items}
-          getRowId={(row) => row.ip}
-          renderItem={(row) => {
-            const devName = deviceByIp.get(normalizeIp(row.ip));
-            return (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <CopyChip
-                      value={row.ip}
-                      size="sm"
-                      copyLabel={t("collection.copyValue", { value: row.ip })}
-                      copiedLabel={t("collection.copied")}
-                    />
-                    {devName ? <p className="truncate pl-1 text-[0.6875rem] text-hint">{devName}</p> : null}
-                  </div>
-                  <span className="shrink-0 text-xs text-muted">
-                    {t("insights.traffic.connectionsCount", { count: row.count })}
+        <>
+          {/* Top 8 Shared-Scale Bidirectional Ranking Stage */}
+          {topRanking.rows.length > 0 ? (
+            <div
+              data-slot="ip-ranking-stage"
+              className="border-t border-hairline px-4 py-3 sm:px-5 lg:px-6 tabular-nums"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-ink">
+                  {t(
+                    direction === "source"
+                      ? "connections.ip.stageTopSourceTitle"
+                      : "connections.ip.stageTopDestTitle",
+                    { count: topRanking.rows.length },
+                  )}
+                </span>
+                <div className="flex items-center gap-3 text-[0.6875rem] text-hint">
+                  <span className="inline-flex items-center gap-1">
+                    <StatusDot tone="download" size="sm" />
+                    <span>{t("connections.ip.colDownload")}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <StatusDot tone="upload" size="sm" />
+                    <span>{t("connections.ip.colUpload")}</span>
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <RateStack download={row.ingress} upload={row.egress} unitMode={unitMode} />
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => onFilterConnections(row.ip, direction)}
-                    >
-                      {t("connections.ip.filterConnections")}
-                    </Button>
-                    {direction === "source" ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => onInspectTraffic(row.ip)}
-                      >
-                        {t("connections.ip.openTraffic")}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
               </div>
-            );
-          }}
-        />
+
+              <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2 lg:gap-x-6">
+                {topRanking.rows.map((row, idx) => {
+                  const devName = deviceByIp.get(normalizeIp(row.ip));
+                  const total = row.ingress + row.egress;
+                  const scaleBase = topRanking.maxCombined > 0 ? topRanking.maxCombined : 1;
+                  const dlPct = total > 0 ? (row.ingress / scaleBase) * 100 : 0;
+                  const ulPct = total > 0 ? (row.egress / scaleBase) * 100 : 0;
+                  const dl = formatMetric(row.ingress);
+                  const ul = formatMetric(row.egress);
+
+                  return (
+                    <div
+                      key={row.ip}
+                      className="group/bar flex items-center gap-2 rounded-control px-2 py-1.5 transition-colors hover:bg-surface-subtle/75"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onFilterConnections(row.ip, direction)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        <span className="w-4 shrink-0 text-right font-mono text-[0.6875rem] text-hint">
+                          {idx + 1}
+                        </span>
+                        <div className="w-28 shrink-0 sm:w-36">
+                          <p className="truncate text-xs font-medium text-ink">
+                            {devName ?? row.ip}
+                          </p>
+                          <p className="truncate font-mono text-[0.6875rem] text-hint">
+                            {devName ? row.ip : t("insights.traffic.connectionsCount", { count: row.count })}
+                          </p>
+                        </div>
+
+                        {/* Shared-scale dual-tone horizontal bar */}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                            {dlPct > 0 ? (
+                              <span
+                                className="vista-smooth-bar h-full bg-download"
+                                style={{ width: `${Math.max(1.5, dlPct)}%` }}
+                              />
+                            ) : null}
+                            {ulPct > 0 ? (
+                              <span
+                                className="vista-smooth-bar h-full border-l border-surface bg-upload"
+                                style={{ width: `${Math.max(1.5, ulPct)}%` }}
+                              />
+                            ) : null}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[0.6875rem]">
+                            <span className="font-mono text-ink">{`↓ ${dl.value} ${dl.unit}`}</span>
+                            <span className="font-mono text-muted">{`↑ ${ul.value} ${ul.unit}`}</span>
+                          </div>
+                        </div>
+                      </button>
+
+                      {direction === "source" ? (
+                        <Tooltip content={t("connections.ip.openTraffic")}>
+                          <button
+                            type="button"
+                            aria-label={t("connections.ip.openTraffic")}
+                            onClick={() => onInspectTraffic(row.ip)}
+                            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-hint transition-colors hover:bg-surface hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <ArrowUpRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+                          </button>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {isDesktop ? (
+            <DataTable
+              columns={columns}
+              rows={items}
+              getRowId={(row) => row.ip}
+              sort={sortSpec}
+              onToggleSort={handleToggleSort}
+            />
+          ) : (
+            <DataList
+              rows={items}
+              getRowId={(row) => row.ip}
+              renderItem={(row) => {
+                const devName = deviceByIp.get(normalizeIp(row.ip));
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <CopyChip
+                          value={row.ip}
+                          size="sm"
+                          copyLabel={t("collection.copyValue", { value: row.ip })}
+                          copiedLabel={t("collection.copied")}
+                        />
+                        {devName ? <p className="truncate pl-1 text-[0.6875rem] text-hint">{devName}</p> : null}
+                      </div>
+                      <span className="shrink-0 text-xs text-muted">
+                        {t("insights.traffic.connectionsCount", { count: row.count })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <RateStack download={row.ingress} upload={row.egress} unitMode={unitMode} />
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => onFilterConnections(row.ip, direction)}
+                        >
+                          {t("connections.ip.filterConnections")}
+                        </Button>
+                        {direction === "source" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => onInspectTraffic(row.ip)}
+                          >
+                            {t("connections.ip.openTraffic")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }}
+            />
+          )}
+        </>
       )}
     </DataView>
   );

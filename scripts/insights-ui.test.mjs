@@ -28,6 +28,18 @@ import {
   summarizeLiveConnections,
 } from "../src/features/insights/connections/model.ts";
 import {
+  buildConnectionsScatterModel,
+  classifyDurationBucket,
+  classifyScatterRegion,
+  findNearestScatterCluster,
+  matchesDurationBucket,
+  matchesScatterRegion,
+  projectLogCoord,
+  protoShape,
+  SCATTER_HIGH_BPS_THRESHOLD,
+  SCATTER_LONG_DURATION_MS,
+} from "../src/features/insights/connections/scatter-model.ts";
+import {
   buildDnsCompositionSegments,
   buildDnsHistoryServerParams,
   extractManagedDnsSearchSlice,
@@ -43,6 +55,13 @@ import {
   stripStatusTokens,
   writeDnsStateToSearchParams,
 } from "../src/features/insights/dns/model.ts";
+import {
+  buildDnsMinutePulses,
+  buildDnsRiverModel,
+  buildLatencyRuler,
+  normalizeLatencyBuckets,
+  positionOnLogRuler,
+} from "../src/features/insights/dns/stage-model.ts";
 import { dnsSummary } from "../src/lib/domain/insights.ts";
 
 const sampleOverview = {
@@ -160,6 +179,13 @@ test("live and history connection mapping preserves 64-bit IDs, computes global 
         key: keyB, trace_id: 11, create_time_ms: 2000, last_report_time: 5000,
         src_ip: "192.0.2.20", src_port: 53000, dst_ip: "198.51.100.21", dst_port: 3478,
         l3_proto: 0, l4_proto: 17, flow_id: 0, ifindex: 2, gress: 0, status: "disabled",
+        ingress_bps: 999_000, egress_bps: 111_000, ingress_pps: 10, egress_pps: 2,
+      },
+      {
+        key: { cpu_id: 3, create_time: "18446744073709551612" }, trace_id: 12,
+        create_time_ms: 1000, last_report_time: 7000,
+        src_ip: "192.0.2.20", src_port: 54000, dst_ip: "198.51.100.88", dst_port: 443,
+        l3_proto: 0, l4_proto: 17, flow_id: 0, ifindex: 2, gress: 1, status: "active",
         ingress_bps: 0, egress_bps: 0, ingress_pps: 0, egress_pps: 0,
       },
     ],
@@ -175,11 +201,20 @@ test("live and history connection mapping preserves 64-bit IDs, computes global 
   assert.equal(getLiveConnectionHysteresisMetric(live[0], "src"), null);
   assert.ok(LIVE_CONNECTION_COMPARATORS.ingress(live[0], live[1]) > 0);
 
+  // Disabled/closed rows never pollute active protocol counts or active throughput.
   const summary = summarizeLiveConnections(live);
   assert.deepEqual(summary, {
-    activeCount: 1, totalCount: 2, tcpCount: 1, udpCount: 1, otherCount: 0,
-    totalDownloadBps: 12_000_000, totalUploadBps: 800_000,
+    activeCount: 2,
+    inactiveCount: 1,
+    totalCount: 3,
+    tcpCount: 1,
+    udpCount: 1,
+    otherCount: 0,
+    zeroRateCount: 1,
+    totalDownloadBps: 12_000_000,
+    totalUploadBps: 800_000,
   });
+  assert.equal(summary.tcpCount + summary.udpCount + summary.otherCount, summary.activeCount);
   assert.equal(summarizeLiveConnections(null), null);
 
   const hist = mapHistoryConnections(
@@ -402,4 +437,234 @@ test("collector isolation, persistence probe states, server offset capping, and 
   const sliceA = extractManagedDnsSearchSlice(new URLSearchParams("guide=dnsLogStatus&preset=block&q=foo"));
   const sliceB = extractManagedDnsSearchSlice(new URLSearchParams("mockCaps=503&preset=block&q=foo"));
   assert.equal(sliceA, sliceB);
+});
+
+test("live connections scatter projection, grid clustering, zero-rate separation, and quadrant/bucket filters", () => {
+  assert.equal(protoShape(6), "circle");
+  assert.equal(protoShape(17), "square");
+  assert.equal(protoShape(1), "triangle");
+  assert.equal(protoShape(58), "triangle");
+  assert.equal(protoShape(47), "diamond");
+
+  // Strict fixed-threshold quadrant boundaries (1 Mbps, 5 min) + zero-rate isolation.
+  assert.equal(classifyScatterRegion({ totalBps: 0, durationMs: 600_000 }), "zero");
+  assert.equal(classifyScatterRegion({ totalBps: SCATTER_HIGH_BPS_THRESHOLD, durationMs: SCATTER_LONG_DURATION_MS - 1 }), "short-high");
+  assert.equal(classifyScatterRegion({ totalBps: SCATTER_HIGH_BPS_THRESHOLD, durationMs: SCATTER_LONG_DURATION_MS }), "long-high");
+  assert.equal(classifyScatterRegion({ totalBps: SCATTER_HIGH_BPS_THRESHOLD - 1, durationMs: SCATTER_LONG_DURATION_MS - 1 }), "short-low");
+  assert.equal(classifyScatterRegion({ totalBps: SCATTER_HIGH_BPS_THRESHOLD - 1, durationMs: SCATTER_LONG_DURATION_MS }), "long-low");
+  assert.equal(matchesScatterRegion({ totalBps: 0, durationMs: 1000 }, "zero"), true);
+  assert.equal(matchesScatterRegion({ totalBps: 500, durationMs: 1000 }, "zero"), false);
+
+  assert.equal(classifyDurationBucket(12_000), "lt1m");
+  assert.equal(classifyDurationBucket(180_000), "1m-5m");
+  assert.equal(classifyDurationBucket(900_000), "5m-30m");
+  assert.equal(classifyDurationBucket(3_600_000), "30m-2h");
+  assert.equal(classifyDurationBucket(10_800_000), "gt2h");
+  assert.equal(matchesDurationBucket({ durationMs: 180_000 }, "1m-5m"), true);
+
+  // Monotonic log1p projection bounded to [0, 1].
+  assert.equal(projectLogCoord(0, 1000, 100_000), 0);
+  assert.equal(projectLogCoord(100_000, 1000, 100_000), 1);
+  assert.ok(projectLogCoord(10_000, 1000, 100_000) > projectLogCoord(2_000, 1000, 100_000));
+
+  const flows = buildFlowDirectory({}, sampleOverview, "Default");
+  const ifaces = buildIfaceDirectory({}, sampleOverview, true);
+  const deviceByIp = buildDeviceNameByIp(sampleOverview);
+  const ctx = { flows, ifaces, deviceByIp, defaultFlowLabel: "Default" };
+
+  const mkRow = (id, durationMs, bps, flowId, l4Proto) => ({
+    key: { cpu_id: 0, create_time: String(1_000_000 + id) },
+    trace_id: id,
+    create_time_ms: 10_000_000 - durationMs,
+    last_report_time: 10_000_000,
+    src_ip: "192.0.2.30",
+    src_port: 40_000 + id,
+    dst_ip: "203.0.113.27",
+    dst_port: 443,
+    l3_proto: 0,
+    l4_proto: l4Proto,
+    flow_id: flowId,
+    ifindex: 2,
+    gress: 1,
+    status: "active",
+    ingress_bps: bps,
+    egress_bps: 0,
+    ingress_pps: bps > 0 ? 10 : 0,
+    egress_pps: 0,
+  });
+
+  // Two overlapping points with different flows cluster into one neutral-slate bubble;
+  // zero-rate sessions separate cleanly into bottom density bins without being dropped.
+  const rows = mapLiveConnections(
+    [
+      mkRow(1, 30_000, 5_000_000, 102, 6), // short-high (flow 102)
+      mkRow(2, 31_000, 5_100_000, 104, 17), // overlaps #1 with flow 104 -> mixedFlow neutral slate
+      mkRow(3, 600_000, 8_000_000, 102, 6), // long-high (single flow 102)
+      mkRow(4, 25_000, 40_000, 0, 6), // short-low
+      mkRow(5, 900_000, 50_000, 0, 1), // long-low (ICMP triangle)
+      mkRow(6, 45_000, 0, 0, 6), // zero-rate
+      mkRow(7, 1_200_000, 0, 102, 17), // zero-rate
+    ],
+    ctx,
+  );
+
+  const model = buildConnectionsScatterModel(rows, { width: 640, height: 180, cellPx: 14 });
+  assert.equal(model.positiveCount, 5);
+  assert.equal(model.zeroRateCount, 2);
+  assert.deepEqual(model.quadrantCounts, {
+    "short-high": 2,
+    "long-high": 1,
+    "short-low": 1,
+    "long-low": 1,
+    zero: 2,
+  });
+
+  // Zero-rate rows are preserved in zeroBins (total count matches zeroRateCount).
+  assert.equal(model.zeroBins.reduce((sum, b) => sum + b.count, 0), 2);
+  assert.equal(model.clusters.reduce((sum, c) => sum + c.count, 0), 5);
+
+  const mixedCluster = model.clusters.find((c) => c.count === 2);
+  assert.ok(mixedCluster, "Expected overlapping short-high points to aggregate into a cluster");
+  assert.equal(mixedCluster.mixedFlow, true);
+  assert.equal(mixedCluster.color, "var(--vista-flow-slate)");
+  assert.ok(mixedCluster.radius > 3.2, "Cluster radius should scale above single-point radius");
+  assert.equal(mixedCluster.protoBreakdown.tcp, 1);
+  assert.equal(mixedCluster.protoBreakdown.udp, 1);
+
+  const singleFlowPoint = model.clusters.find((c) => c.count === 1 && c.region === "long-high");
+  assert.ok(singleFlowPoint);
+  assert.equal(singleFlowPoint.mixedFlow, false);
+  assert.notEqual(singleFlowPoint.color, "var(--vista-flow-slate)");
+
+  // Pointer hit-test returns nearest cluster cleanly.
+  const hit = findNearestScatterCluster(model.clusters, mixedCluster.x + 1, mixedCluster.y - 1);
+  assert.equal(hit?.id, mixedCluster.id);
+  assert.equal(findNearestScatterCluster(model.clusters, -200, -200), null);
+});
+
+test("DNS 5-branch river proportions, tiny-stream guide strokes, 5m pulses, latency buckets, and log ruler", () => {
+  const realWorldSummary = dnsSummary({
+    total_queries: 37_805,
+    total_effective_queries: 37_000,
+    cache_hit_count: 25_160,
+    block_count: 186,
+    filter_count: 614,
+    nxdomain_count: 123,
+    error_count: 5,
+    avg_duration_ms: 4,
+    max_duration_ms: 620,
+    p50_duration_ms: 2,
+    p95_duration_ms: 11,
+    p99_duration_ms: 32,
+    total_v4: 24_000,
+    total_v6: 10_000,
+    total_other: 3_805,
+    hit_count_v4: 16_000,
+    hit_count_v6: 7_000,
+    hit_count_other: 2_160,
+    top_clients: [],
+    top_domains: [],
+    top_blocked: [],
+    slowest_domains: [],
+  });
+
+  const river = buildDnsRiverModel(realWorldSummary, { width: 200, height: 196 });
+  assert.equal(river.branches.length, 5);
+  assert.deepEqual(
+    river.branches.map((b) => [b.key, b.value]),
+    [
+      ["cached", 25_160],
+      ["uncached", 11_840],
+      ["filtered", 614],
+      ["blocked", 186],
+      ["failures", 5],
+    ],
+  );
+
+  // 5 / 37,805 stays strictly proportional in ribbon thickness while carrying an honest 1.5px guide stroke.
+  const failureBranch = river.branches.find((b) => b.key === "failures");
+  const cachedBranch = river.branches.find((b) => b.key === "cached");
+  assert.ok(failureBranch && cachedBranch);
+  assert.equal(failureBranch.hasGuideStroke, true);
+  assert.ok(failureBranch.ribbonThickness < 0.25, "Tiny error branch must stay proportional, never artificially inflated");
+  assert.ok(cachedBranch.ribbonThickness > failureBranch.ribbonThickness * 1000);
+
+  // Zero-value error branch keeps hasGuideStroke=false so it stays quiet gray.
+  const zeroErrSummary = dnsSummary({
+    total_queries: 100,
+    total_effective_queries: 100,
+    cache_hit_count: 60,
+    block_count: 0,
+    filter_count: 0,
+    nxdomain_count: 0,
+    error_count: 0,
+    avg_duration_ms: 5,
+    max_duration_ms: 25,
+    p50_duration_ms: 3,
+    p95_duration_ms: 14,
+    p99_duration_ms: 22,
+    total_v4: 100,
+    total_v6: 0,
+    total_other: 0,
+    hit_count_v4: 60,
+    hit_count_v6: 0,
+    hit_count_other: 0,
+    top_clients: [],
+    top_domains: [],
+    top_blocked: [],
+    slowest_domains: [],
+  });
+  const calmRiver = buildDnsRiverModel(zeroErrSummary);
+  assert.equal(calmRiver.branches.find((b) => b.key === "failures")?.hasGuideStroke, false);
+  assert.equal(calmRiver.branches.find((b) => b.key === "blocked")?.hasGuideStroke, false);
+
+  // Discrete 5-minute pulses sort chronologically and preserve error ratios.
+  const pulses = buildDnsMinutePulses([
+    { start_ms: 300_000, queries: 100, hits: 70, blocks: 2, errors: 10 },
+    { start_ms: 180_000, queries: 50, hits: 40, blocks: 1, errors: 0 },
+  ]);
+  assert.equal(pulses[0].startMs, 180_000);
+  assert.equal(pulses[1].heightPct, 100);
+  assert.equal(pulses[1].errorRatio, 0.1);
+
+  // Categorical latency buckets place null overflow tail last and keep non-zero tail visibly capped.
+  const buckets = normalizeLatencyBuckets([
+    { upperMs: null, count: 3 },
+    { upperMs: 50, count: 200 },
+    { upperMs: 5, count: 10_000 },
+    { upperMs: 200, count: 50 },
+    { upperMs: 20, count: 1_500 },
+  ]);
+  assert.deepEqual(
+    buckets.map((b) => b.label),
+    ["≤5ms", "≤20ms", "≤50ms", "≤200ms", ">200ms"],
+  );
+  const tailBucket = buckets[4];
+  assert.ok(tailBucket);
+  assert.equal(tailBucket.isTail, true);
+  assert.equal(tailBucket.isSlow, true);
+  assert.ok(tailBucket.heightPct >= 7, "Non-zero slow tail bucket must stay visible");
+
+  // Continuous log1p latency ruler separates P50/Avg/P95/P99/(Max) cleanly.
+  assert.equal(positionOnLogRuler(0, 500), 0);
+  assert.equal(positionOnLogRuler(500, 500), 1);
+  assert.ok(positionOnLogRuler(20, 500) > positionOnLogRuler(5, 500));
+
+  const liveRuler = buildLatencyRuler({
+    averageMs: 4, p50Ms: 2, p95Ms: 11, p99Ms: 32, maxMs: 620, includeMax: false, hasSamples: true,
+  });
+  assert.equal(liveRuler.markers.some((m) => m.id === "max"), false);
+  assert.equal(liveRuler.markers.find((m) => m.id === "avg")?.shape, "diamond");
+
+  const histRuler = buildLatencyRuler({
+    averageMs: 84, p50Ms: 38, p95Ms: 216, p99Ms: 389, maxMs: 920, includeMax: true, hasSamples: true,
+  });
+  assert.equal(histRuler.markers.some((m) => m.id === "max"), true);
+  assert.equal(histRuler.markers.find((m) => m.id === "p95")?.elevated, true);
+
+  const emptyRuler = buildLatencyRuler({
+    averageMs: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0, hasSamples: false,
+  });
+  assert.equal(emptyRuler.hasSamples, false);
+  assert.equal(emptyRuler.markers.length, 0);
 });
