@@ -34,12 +34,14 @@ export const queryKeys = {
 } as const;
 
 // Invalidate by prefix after a successful write, including any per-device or per-flow reads.
-const { overview, devices, topology, flows, dns, security, gateway, insights, config } = queryKeys;
+const { overview, devices, topology, flows, dns, geo, security, gateway, insights, config } = queryKeys;
 const networkViews = [overview.all, trace.all] as const;
 export const invalidationKeys = {
   topology: [topology.all, devices.all, flows.all, security.all, ...networkViews],
   deviceBinding: [devices.all, topology.all, flows.all, dns.all, ...networkViews],
   flows: [flows.all, devices.all, dns.all, insights.all, ...networkViews],
   dns: [dns.all, insights.all, ...networkViews],
+  geo: [geo.all, flows.all, dns.all, security.all, ...networkViews],
+  security: [security.all, flows.all, ...networkViews],
   config: [config.all, system.all, dns.all, gateway.all, insights.all, ...networkViews],
 } as const;

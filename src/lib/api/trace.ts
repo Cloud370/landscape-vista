@@ -4,8 +4,8 @@ import { getDnsUpstreams } from "@landscape-router/types/api/dns-upstreams/dns-u
 import { getFlowRules } from "@landscape-router/types/api/flow-rules/flow-rules.ts";
 import { traceFlowMatch } from "@landscape-router/types/api/route/route.ts";
 import type { TopDeviceSummary, WanLinkSummary } from "@/lib/domain/overview";
-import { mapLiveTrace } from "@/lib/domain/trace";
-import { optionalReading } from "./client";
+import { mapLiveTrace } from "../domain/trace.ts";
+import { optionalReading } from "./client.ts";
 
 export async function fetchDomainTrace(
   domain: string, wanLinks: WanLinkSummary[], signal: AbortSignal,

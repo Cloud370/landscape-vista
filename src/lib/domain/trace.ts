@@ -49,8 +49,7 @@ function traceResult(domain: string, policy: ReturnType<typeof mapTracePolicy> |
   return { domain, policy, exits };
 }
 
-function resolver(config?: DnsUpstreamConfig): TraceSource["upstream"] {
-  if (!config) return null;
+export function describeDnsUpstream(config: DnsUpstreamConfig) {
   const { mode, port, ips } = config;
   const [protocol, defaultPort] = ({
     plaintext: ["UDP/TCP", 53], tls: ["DoT", 853], https: ["DoH", 443], quic: ["DoQ", 853],
@@ -101,7 +100,7 @@ export function mapLiveTrace({ domain, flowId, check, rules, upstreams, flows, w
   }
   const policy = mapTracePolicy({
     check: { ...check, rule_filter: check.rule_filter ?? rule?.filter },
-    ruleLabel: labelForRule(check, rule), upstream: resolver(upstream), mark: mark ?? null,
+    ruleLabel: labelForRule(check, rule), upstream: upstream ? describeDnsUpstream(upstream) : null, mark: mark ?? null,
     flowName: flow?.name?.trim() || null, targets,
   });
   return traceResult(domain, policy, wanLinks);

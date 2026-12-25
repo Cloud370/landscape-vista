@@ -42,6 +42,8 @@ test("write groups invalidate dependent descendants and leave unrelated caches f
     deviceBinding: ["devices", "topology", "flows", "dns"],
     flows: ["flows", "devices", "dns", "insights"],
     dns: ["dns", "insights"],
+    geo: ["geo", "flows", "dns", "security"],
+    security: ["security", "flows"],
     config: ["config", "system", "dns", "gateway", "insights"],
   };
   for (const [write, dependencies] of Object.entries(cases)) {

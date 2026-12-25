@@ -51,7 +51,10 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 
 ### 3. Progressive Disclosure (90% Clean Surface, 100% Underlying Power)
 
-- **Smart Routing (`/network/flows`)**: Visual lane cards map devices and domains to exits (`WAN`, `container netns`, or explicit `block`), pairing inline `WanShaperPanel` queue tuning with end-to-end `RouteTrace` verification.
+- **Smart Routing (`/network/flows`)** groups entry matches and destination rules by flow ID. WAN exits join their CAKE egress shaper by link ID. Container exits and explicit blocks have no WAN queue. Keep the implicit default flow visible. Route verdicts and DNS diagnostics are read-only, with separate actions for cache changes.
+- **DNS and destination rules** retain the original flow ID on edits. Imports use the router’s batch creation endpoints. A successful write refreshes the dependent policy views.
+- **GeoSite and GeoIP** keep source IDs, cache keys and refresh tasks scoped by kind. A missing file can start a refresh. Report this separately from a running task or a failed download.
+- **Security** keeps firewall sources and IPv4 port translations distinct from IPv6 port policies. The IPv4 port check is advisory and the router enforces conflicts on save.
 - **IPv6-PD Visual Prefix Planner**: Turns raw delegated prefixes and IAID/subnet math into a visual allocation view inside `/network/topology` while preserving exact raw parameters for advanced editing.
 - **Devices (`/devices`)** joins the live directory with enrolled devices by device ID, with unique MAC addresses as a fallback. Retain offline bindings and temporary visitors. Attribute traffic only to uniquely owned online addresses. Missing statistics stay unknown. The device drawer groups DHCP options, static assignments, icons and tags under Advanced.
 - **Unified Containers & Web PTY (`/services/containers`)**: Consolidates Docker and Landscape native containers (gated by `container` capability) into a single workbench with exit-route visibility and an integrated WebSocket PTY console (`/api/ws/pty`).

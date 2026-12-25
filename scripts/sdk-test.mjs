@@ -33,11 +33,13 @@ export function interceptRouter(t, http, respond = () => null) {
   http.defaults.adapter = async (config) => {
     const request = {
       method: config.method, url: config.url, signal: config.signal,
-      body: config.data === undefined ? undefined : JSON.parse(config.data),
+      params: config.params,
+      body: typeof config.data === "string" ? JSON.parse(config.data) : config.data,
+      responseType: config.responseType,
     };
     requests.push(request);
-    const data = respond(request);
-    return { config, data: { data }, status: 200, headers: {} };
+    const data = await respond(request);
+    return { config, data: config.responseType === "blob" ? data : { data }, status: 200, headers: {} };
   };
   return requests;
 }
