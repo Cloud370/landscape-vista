@@ -4,11 +4,11 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
   YAxis,
-  type DotItemDotProps,
   type TooltipContentProps,
   type TooltipValueType,
 } from "recharts";
@@ -24,11 +24,6 @@ type Series = TrafficWindowData["all"];
 const axisTick = { fill: "var(--vista-text-tertiary)", fontSize: 12, fontFamily: "var(--font-sans)" };
 const chartMargin = { top: 8, right: 16, left: 0, bottom: 0 };
 const chartCursor = { stroke: "var(--vista-text-secondary)", strokeOpacity: 0.45, strokeDasharray: "3 3" };
-
-function latestPoint({ cx, cy, index, points, stroke }: DotItemDotProps) {
-  if (index !== points.length - 1 || cx == null || cy == null) return null;
-  return <circle cx={cx} cy={cy} r={3} fill={stroke} stroke="var(--vista-surface)" strokeWidth={1.5} />;
-}
 
 function MetricTooltip({ active, label, payload }: TooltipContentProps<TooltipValueType, string | number>) {
   if (!active || !payload.length) return null;
@@ -280,6 +275,8 @@ export function ThroughputPlot({
     );
   }
 
+  const lastPoint = series.at(-1);
+
   return (
     <div className={cn("mt-2 w-full tabular-nums", tall ? "h-44 sm:h-[11rem]" : "h-32 sm:h-[7.75rem]")}>
       <ResponsiveContainer width="100%" height="100%">
@@ -331,7 +328,7 @@ export function ThroughputPlot({
             name={t("overview.download")}
             stroke="var(--vista-download)"
             strokeWidth={2}
-            dot={latestPoint}
+            dot={false}
             fill="url(#vista-dl-fill)"
             connectNulls={false}
             isAnimationActive={false}
@@ -342,11 +339,31 @@ export function ThroughputPlot({
             name={t("overview.upload")}
             stroke="var(--vista-upload)"
             strokeWidth={1.85}
-            dot={latestPoint}
+            dot={false}
             fill="url(#vista-ul-fill)"
             connectNulls={false}
             isAnimationActive={false}
           />
+          {lastPoint && lastPoint.downloadMbps !== null ? (
+            <ReferenceDot
+              x={lastPoint.timeLabel}
+              y={lastPoint.downloadMbps}
+              r={3}
+              fill="var(--vista-download)"
+              stroke="var(--vista-surface)"
+              strokeWidth={1.5}
+            />
+          ) : null}
+          {lastPoint && lastPoint.uploadMbps !== null ? (
+            <ReferenceDot
+              x={lastPoint.timeLabel}
+              y={lastPoint.uploadMbps}
+              r={3}
+              fill="var(--vista-upload)"
+              stroke="var(--vista-surface)"
+              strokeWidth={1.5}
+            />
+          ) : null}
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -365,6 +382,7 @@ export function LatencyPlot({ series, latencyLabel, elevated, resetKey = "defaul
   const axis = useHysteresisAxis(series, maxMs, resetKey, 2, 10);
   const latTicks = axis.ticks.length ? axis.ticks : niceScaleTicks(Math.max(maxMs, 10), 2, 10);
   const topMs = latTicks[latTicks.length - 1] ?? 10;
+  const lastPoint = series.at(-1);
 
   return (
     <div className="mt-1 h-16 w-full tabular-nums">
@@ -416,11 +434,21 @@ export function LatencyPlot({ series, latencyLabel, elevated, resetKey = "defaul
             name={latencyLabel}
             stroke={stroke}
             strokeWidth={1.75}
-            dot={latestPoint}
+            dot={false}
             fill={`url(#${gradientId})`}
             connectNulls={false}
             isAnimationActive={false}
           />
+          {lastPoint && lastPoint.latencyMs !== null ? (
+            <ReferenceDot
+              x={lastPoint.timeLabel}
+              y={lastPoint.latencyMs}
+              r={3}
+              fill={stroke}
+              stroke="var(--vista-surface)"
+              strokeWidth={1.5}
+            />
+          ) : null}
         </AreaChart>
       </ResponsiveContainer>
     </div>

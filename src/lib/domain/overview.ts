@@ -82,6 +82,7 @@ export interface OperationalKpis {
 export interface DeviceRouteShare {
   flowId?: number;
   isDefault?: boolean;
+  isUnattributed?: boolean;
   routeLabel: string;
   downloadBps: number;
   uploadBps: number;
@@ -165,6 +166,7 @@ interface TrafficViewSelection {
 export interface RouteTraffic extends Pick<TopDeviceSummary, "routeLabel" | "downloadBps" | "uploadBps"> {
   flowId?: number;
   isDefault?: boolean;
+  isUnattributed?: boolean;
   deviceCount: number;
   exits?: RouteExitTarget[];
 }
@@ -189,15 +191,32 @@ function routesByDevice(devices: TopDeviceSummary[]) {
   const buckets = new Map<string, RouteTraffic>();
   for (const device of devices) {
     if (!device.online) continue;
-    const shares = device.routeShares?.length
-      ? device.routeShares
-      : [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+    const shares: DeviceRouteShare[] = device.routeShares !== undefined
+      ? (device.routeShares.length > 0
+          ? device.routeShares
+          : (device.downloadBps + device.uploadBps > 0
+              ? [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : []))
+      : (device.downloadBps + device.uploadBps > 0
+          ? (device.routeLabel.trim()
+              ? [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }])
+          : []);
     const seen = new Set<string>();
     for (const share of shares) {
       if (share.downloadBps + share.uploadBps <= 0) continue;
-      const key = share.flowId !== undefined ? `flow:${share.flowId}` : `label:${share.routeLabel}`;
+      const key = share.isUnattributed
+        ? "unattributed"
+        : share.flowId !== undefined
+          ? `flow:${share.flowId}`
+          : `label:${share.routeLabel}`;
       const bucket = buckets.get(key) ?? {
-        flowId: share.flowId, routeLabel: share.routeLabel, deviceCount: 0, downloadBps: 0, uploadBps: 0,
+        flowId: share.isUnattributed ? undefined : share.flowId,
+        ...(share.isUnattributed ? { isUnattributed: true } : share.flowId === 0 ? { isDefault: true } : {}),
+        routeLabel: share.isUnattributed ? "" : share.routeLabel,
+        deviceCount: 0,
+        downloadBps: 0,
+        uploadBps: 0,
       };
       if (!seen.has(key)) {
         bucket.deviceCount++;

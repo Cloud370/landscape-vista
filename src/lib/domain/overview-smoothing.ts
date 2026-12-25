@@ -412,7 +412,8 @@ export interface SmoothedFlowItem {
 
 type FlowRatesMap = ReadonlyMap<string, { downloadBps: number; uploadBps: number }>;
 
-export function flowStableKey(route: Pick<RouteTraffic, "flowId" | "routeLabel">): string {
+export function flowStableKey(route: Pick<RouteTraffic, "flowId" | "routeLabel" | "isUnattributed">): string {
+  if (route.isUnattributed) return "unattributed";
   return route.flowId !== undefined ? `flow:${route.flowId}` : `label:${route.routeLabel}`;
 }
 
@@ -529,25 +530,34 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
   }
   for (const device of snapshot.topDevices) {
     if (!device.online) continue;
-    const shares = device.routeShares?.length
-      ? device.routeShares
-      : [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+    const shares = device.routeShares !== undefined
+      ? (device.routeShares.length > 0
+          ? device.routeShares
+          : (device.downloadBps + device.uploadBps > 0
+              ? [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : []))
+      : (device.downloadBps + device.uploadBps > 0
+          ? (device.routeLabel.trim()
+              ? [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }])
+          : []);
     const seen = new Set<string>();
     for (const share of shares) {
       if (share.downloadBps + share.uploadBps <= 0) continue;
       const directKey = flowStableKey(share);
-      const key = buckets.has(directKey)
+      const key = share.isUnattributed || share.flowId !== undefined
         ? directKey
-        : (keyByLabel.get(share.routeLabel) ?? directKey);
+        : (buckets.has(directKey) ? directKey : (keyByLabel.get(share.routeLabel) ?? directKey));
       const bucket = buckets.get(key) ?? {
-        flowId: share.flowId,
-        isDefault: share.flowId === 0,
-        routeLabel: share.routeLabel,
+        flowId: share.isUnattributed ? undefined : share.flowId,
+        isDefault: !share.isUnattributed && share.flowId === 0,
+        ...(share.isUnattributed ? { isUnattributed: true } : {}),
+        routeLabel: share.isUnattributed ? "" : share.routeLabel,
         deviceCount: 0,
         downloadBps: 0,
         uploadBps: 0,
       };
-      if (bucket.flowId === undefined && share.flowId !== undefined) {
+      if (!share.isUnattributed && bucket.flowId === undefined && share.flowId !== undefined) {
         bucket.flowId = share.flowId;
         bucket.isDefault = share.flowId === 0;
       }
@@ -558,7 +568,7 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
       bucket.downloadBps += share.downloadBps;
       bucket.uploadBps += share.uploadBps;
       buckets.set(key, bucket);
-      if (share.routeLabel && !keyByLabel.has(share.routeLabel)) {
+      if (!share.isUnattributed && share.flowId === undefined && share.routeLabel && !keyByLabel.has(share.routeLabel)) {
         keyByLabel.set(share.routeLabel, key);
       }
     }

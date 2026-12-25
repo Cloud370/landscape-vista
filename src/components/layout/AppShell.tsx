@@ -6,7 +6,11 @@ import { VistaLogo } from "@/components/icons/VistaLogo";
 import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { SignOutControl } from "@/features/auth/SignOutControl";
-import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
+import {
+  useOverviewQuery,
+  useOverviewShellSummary,
+  useOverviewVitals,
+} from "@/features/overview/useOverviewQuery";
 import { CompatibilityBanner, VersionPill } from "@/features/system/RouterCompatibility";
 import { useRouterSystemQuery } from "@/features/system/useRouterSystemQuery";
 import { guides } from "@/lib/guide/registry";
@@ -16,11 +20,48 @@ import { CommandPaletteDrawer } from "./CommandPaletteDrawer";
 import { SidebarVitalsCard } from "./SidebarVitalsCard";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
+function SidebarVitalsSlot() {
+  const { data: vitals } = useOverviewVitals();
+  return vitals ? <SidebarVitalsCard vitals={vitals} /> : null;
+}
+
+function ShellDrawersSlot({
+  drawer,
+  hasTraceGuide,
+  onCloseDrawer,
+  onTraceOpenChange,
+  onManageNetwork,
+}: {
+  drawer: "command" | "trace" | null;
+  hasTraceGuide: boolean;
+  onCloseDrawer: () => void;
+  onTraceOpenChange: (open: boolean) => void;
+  onManageNetwork: () => void;
+}) {
+  const { data } = useOverviewQuery({ paused: true });
+  return (
+    <>
+      {drawer === "command" ? <CommandPaletteDrawer data={data} onClose={onCloseDrawer} /> : null}
+      {data && (drawer === "trace" || hasTraceGuide) ? (
+        <DomainTraceDrawer
+          open
+          onOpenChange={onTraceOpenChange}
+          snapshot={data}
+          initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
+          onManageNetwork={onManageNetwork}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function AppShell() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { data } = useOverviewQuery();
+  const pageOwnsOverviewPolling =
+    location.pathname === "/" || location.pathname.startsWith("/insights/traffic");
+  const { data: shellSummary } = useOverviewShellSummary({ paused: pageOwnsOverviewPolling });
   const system = useRouterSystemQuery();
   const { notice } = system;
   const banner = notice && !notice.dismissed ? <CompatibilityBanner notice={notice} /> : null;
@@ -46,7 +87,7 @@ export function AppShell() {
   }, []);
 
   function openQuickTrace() {
-    setDrawer(data ? "trace" : "command");
+    setDrawer(shellSummary ? "trace" : "command");
   }
 
   return (
@@ -104,12 +145,12 @@ export function AppShell() {
                     />
                     <span className="truncate">{t(route.labelKey)}</span>
                   </span>
-                  {route.id === "devices" && data ? (
+                  {route.id === "devices" && shellSummary ? (
                     <span className={cn(
                       "shrink-0 rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium tabular-nums",
                       isActive ? "bg-accent/15 text-accent" : "bg-surface-subtle text-muted",
                     )}>
-                      {data.lan.online}
+                      {shellSummary.onlineDevices}
                     </span>
                   ) : null}
                 </NavLink>
@@ -153,13 +194,18 @@ export function AppShell() {
             </button>
           </div>
           <div className="mt-auto">
-            {data && location.pathname !== "/" ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+            {location.pathname !== "/" ? <SidebarVitalsSlot /> : null}
             <SignOutControl variant="sidebar" accessory={versionPill} />
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <WorkspaceHeader data={data} versionPill={versionPill} onCommand={() => setDrawer("command")} onTrace={openQuickTrace} />
+          <WorkspaceHeader
+            summary={shellSummary}
+            versionPill={versionPill}
+            onCommand={() => setDrawer("command")}
+            onTrace={openQuickTrace}
+          />
           <main className={cn(
             "min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0",
             "[--workspace-top:calc(3rem+var(--notice-height,0px))] [--workspace-height:calc(100dvh-var(--workspace-top))]",
@@ -199,16 +245,15 @@ export function AppShell() {
           </div>
         </nav>
 
-        {drawer === "command" ? <CommandPaletteDrawer data={data} onClose={() => setDrawer(null)} /> : null}
-        {data ? (
-          <DomainTraceDrawer
-            open={drawer === "trace" || !!traceGuide}
-            onOpenChange={(open) => {
+        {drawer !== null || Boolean(traceGuide) ? (
+          <ShellDrawersSlot
+            drawer={drawer}
+            hasTraceGuide={Boolean(traceGuide)}
+            onCloseDrawer={() => setDrawer(null)}
+            onTraceOpenChange={(open) => {
               setDrawer(open ? "trace" : null);
               if (!open) traceGuide?.dismiss();
             }}
-            snapshot={data}
-            initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
             onManageNetwork={() => navigate("/network/flows")}
           />
         ) : null}

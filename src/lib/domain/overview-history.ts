@@ -36,7 +36,7 @@ export function withOverviewHistory(reading: OverviewReading, samples: Sample[])
   const history = samples.length < 2 ? undefined : {
     cpuPct: samples.map((s) => s.cpu),
     memoryPct: tail(samples.map((s) => s.memory)),
-    minutes: Math.ceil((samples.at(-1)!.at - samples[0]!.at) / 60_000),
+    minutes: Math.max(0, Math.ceil((samples.at(-1)!.at - samples[0]!.at) / 60_000)),
   };
   return {
     ...reading, wanLinks,

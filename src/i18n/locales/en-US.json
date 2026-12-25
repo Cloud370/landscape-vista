@@ -359,6 +359,8 @@
     "flows": {
       "title": "Flows & exits",
       "defaultFlow": "Default",
+      "unattributed": "Unattributed",
+      "exitUnknown": "--",
       "count": "{{count}} flows",
       "otherCount": "{{count}} more",
       "rulesMeta": "{{count}} active rules",
@@ -577,7 +579,7 @@
       "metricsOffDesc": "Enable connection metrics to map live device-to-flow traffic here. Configured exits remain visible on the right.",
       "onboardingNote": "All devices currently share the default exit. Add smart flows or a backup link anytime.",
       "sampleNote": "Device and flow rates come from active connections, while exit rates reflect independent link counters.",
-      "historyExitScopeNote": "Devices and flows reflect cumulative bytes for the selected window, while WAN exits show independent live link rates rather than synthetic per-WAN byte totals."
+      "historyExitScopeNote": "Shows cumulative bytes of connections active in the selected window (long-lived connections include lifetime totals); WAN exits show live link rates rather than synthetic per-WAN totals."
     }
   },
   "events": {
@@ -800,7 +802,16 @@
       "pause": "Pause",
       "resume": "Resume",
       "pausedBadge": "Paused",
+      "switchingWindow": "Loading window",
       "refresh": "Refresh",
+      "historyScopeNote": "Cumulative traffic of connections active in this window (long-lived connections include lifetime bytes)",
+      "asOf": "As of {{time}}",
+      "partialNotice": "Partial stats: {{reasons}}",
+      "partialReasons": {
+        "flows_unavailable": "flow rules unavailable",
+        "row_limit": "a flow hit the 200-entry limit",
+        "partial_failure": "some flow queries failed"
+      },
       "connectionsCount": "{{count}} connections",
       "connectionsShort": "conns",
       "historyUnavailable": "Persistent connection history isn’t enabled on this router, so live flow is shown. Enable history persistence to inspect 5m / 15m / 1h / 24h cumulative attribution.",
@@ -820,9 +831,10 @@
         "colShare": "Share",
         "colConnections": "Connections",
         "colTotal": "Total rate",
+        "multiExit": "{{primary}} ({{count}})",
         "empty": "No attributed traffic entries for this window.",
         "emptyFiltered": "No matching entries for the current selection.",
-        "showMore": "Show all {{count}}",
+        "showMoreBatch": "Show {{next}} more ({{total}} total)",
         "showLess": "Show less"
       }
     }

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Info, Pause, Play, RefreshCw } from "lucide-react";
+import { AlertTriangle, Info, Pause, Play, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -79,6 +79,110 @@ function deriveFallbackFlowIds(data: OverviewSnapshot | undefined): number[] {
   return Array.from(ids).sort((a, b) => a - b);
 }
 
+function formatCutoffTime(ms: number): string {
+  return new Date(ms).toTimeString().slice(0, 8);
+}
+
+/**
+ * Isolated leaf owning requestAnimationFrame interpolation so live KPI transitions
+ * never re-render the Watershed SVG or Attribution Table on every animation frame.
+ */
+function TrafficHeadline({
+  isLiveMode,
+  livePaused,
+  isSwitchingWindow,
+  pageTitle,
+  totalDownload,
+  totalUpload,
+  totalConnectCount,
+  resetKey,
+}: {
+  isLiveMode: boolean;
+  livePaused: boolean;
+  isSwitchingWindow: boolean;
+  pageTitle: string;
+  totalDownload: number | null;
+  totalUpload: number | null;
+  totalConnectCount: number | null;
+  resetKey: string | null;
+}) {
+  const { t } = useTranslation();
+  const interpolatedLiveDl = useInterpolatedValue(isLiveMode ? totalDownload : null, 500, resetKey);
+  const interpolatedLiveUl = useInterpolatedValue(isLiveMode ? totalUpload : null, 500, resetKey);
+
+  const dlFormatted = isLiveMode
+    ? formatBitRate(interpolatedLiveDl ?? totalDownload)
+    : formatCompactBytes(totalDownload);
+  const ulFormatted = isLiveMode
+    ? formatBitRate(interpolatedLiveUl ?? totalUpload)
+    : formatCompactBytes(totalUpload);
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex items-center gap-2">
+        {isLiveMode ? (
+          <span
+            aria-hidden="true"
+            className={
+              livePaused
+                ? "size-2 shrink-0 rounded-full bg-hint"
+                : "size-2 shrink-0 rounded-full bg-healthy"
+            }
+          />
+        ) : null}
+        <h2 className="text-sm font-semibold text-ink">{pageTitle}</h2>
+        {isLiveMode && livePaused ? (
+          <Badge variant="neutral">{t("insights.traffic.pausedBadge")}</Badge>
+        ) : null}
+        {!isLiveMode && isSwitchingWindow ? (
+          <Badge variant="neutral">{t("insights.traffic.switchingWindow")}</Badge>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 tabular-nums">
+        <div className="flex items-baseline gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-download" />
+            {t("overview.download")}
+          </span>
+          <strong className="text-xl leading-none font-semibold tracking-tight text-ink">
+            {dlFormatted.value}
+          </strong>
+          {dlFormatted.unit ? (
+            <span className="text-xs font-medium text-hint">{dlFormatted.unit}</span>
+          ) : null}
+        </div>
+
+        <span aria-hidden="true" className="hidden h-4 w-px self-center bg-hairline sm:block" />
+
+        <div className="flex items-baseline gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-upload" />
+            {t("overview.upload")}
+          </span>
+          <strong className="text-xl leading-none font-semibold tracking-tight text-ink">
+            {ulFormatted.value}
+          </strong>
+          {ulFormatted.unit ? (
+            <span className="text-xs font-medium text-hint">{ulFormatted.unit}</span>
+          ) : null}
+        </div>
+
+        {!isLiveMode && totalConnectCount !== null ? (
+          <>
+            <span aria-hidden="true" className="hidden h-4 w-px self-center bg-hairline sm:block" />
+            <span className="text-xs text-muted">
+              {t("insights.traffic.connectionsCount", {
+                count: formatNumber(totalConnectCount),
+              })}
+            </span>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function TrafficInsightsWorkbench() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -114,7 +218,8 @@ export function TrafficInsightsWorkbench() {
     ? candidateWindow
     : baseAvailability.defaultWindow;
 
-  const isPollingPaused = pageHidden || (preliminaryWindow === "live" && livePaused);
+  // Pause 5-second overview polling whenever hidden, explicitly paused, or inspecting a historical window.
+  const isPollingPaused = pageHidden || preliminaryWindow !== "live" || livePaused;
   const { data: liveData, isLoading, isError, refetch } = useOverviewQuery({ paused: isPollingPaused });
 
   const isCaptureReplay = Boolean(liveData?.capture);
@@ -150,7 +255,7 @@ export function TrafficInsightsWorkbench() {
 
   // Step live traffic smoother deterministically (reusing overview-smoothing EMA + hysteresis + <1 Kbps floor).
   const activeLiveSnapshot = isLiveMode && livePaused && frozenLiveSnapshot ? frozenLiveSnapshot : liveData;
-  const liveStep = activeLiveSnapshot
+  const liveStep = isLiveMode && activeLiveSnapshot
     ? stepLiveTrafficSmoothing(smootherState, activeLiveSnapshot, {
         direction,
         resetKey,
@@ -178,18 +283,6 @@ export function TrafficInsightsWorkbench() {
   }, [isLiveMode, liveData, historyQuery.data, direction, expandIdleExits]);
 
   const activeView = isLiveMode ? (liveStep?.view ?? null) : historyView;
-
-  // Interpolate live headline download/upload smoothly (500ms); history byte totals display directly.
-  const interpolatedLiveDl = useInterpolatedValue(
-    isLiveMode && activeView ? activeView.totalDownload : null,
-    500,
-    resetKey,
-  );
-  const interpolatedLiveUl = useInterpolatedValue(
-    isLiveMode && activeView ? activeView.totalUpload : null,
-    500,
-    resetKey,
-  );
 
   const windowOptions: readonly SegmentedOption<TrafficWindowKey>[] = useMemo(() => {
     const visibleKeys = historySupported
@@ -236,6 +329,10 @@ export function TrafficInsightsWorkbench() {
     });
   };
 
+  const handleRefreshHistory = () => {
+    void Promise.all([historyQuery.refetch(), refetch()]);
+  };
+
   if (isLoading) {
     return (
       <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-7">
@@ -273,17 +370,15 @@ export function TrafficInsightsWorkbench() {
     );
   }
 
-  const dlFormatted = isLiveMode
-    ? formatBitRate(interpolatedLiveDl ?? activeView?.totalDownload ?? null)
-    : formatCompactBytes(activeView ? activeView.totalDownload : null);
-  const ulFormatted = isLiveMode
-    ? formatBitRate(interpolatedLiveUl ?? activeView?.totalUpload ?? null)
-    : formatCompactBytes(activeView ? activeView.totalUpload : null);
-
+  // Match the header window label strictly to the data actually rendered (never pair a 5m title with 24h placeholder bytes).
+  const displayedHistoryWindow: HistoricalTrafficWindowKey =
+    historyQuery.isPlaceholderData && historyQuery.data?.supported
+      ? historyQuery.data.window
+      : historyWindowKey;
   const pageTitle = isLiveMode
     ? t("insights.traffic.title")
     : t("insights.traffic.historyTitle", {
-        window: t(`insights.traffic.windowLong.${effectiveWindow}`),
+        window: t(`insights.traffic.windowLong.${displayedHistoryWindow}`),
       });
 
   const selectedWan = drawer?.kind === "wan" && liveData.wanLinks.find((link) => link.id === drawer.id);
@@ -297,6 +392,14 @@ export function TrafficInsightsWorkbench() {
   const showHistoryFallbackNotice = !historySupported && !baseAvailability.unknown && !isCaptureReplay;
   const historyPendingInitial = !isLiveMode && !activeView && historyQuery.isPending;
   const historyErrored = !isLiveMode && historyQuery.isError;
+  const historyMeta = !isLiveMode && historyQuery.data?.supported ? historyQuery.data : null;
+  const partialNoticeText = historyMeta?.partial && historyMeta.partialReasons.length > 0
+    ? t("insights.traffic.partialNotice", {
+        reasons: historyMeta.partialReasons
+          .map((reason) => t(`insights.traffic.partialReasons.${reason}`))
+          .join(" · "),
+      })
+    : null;
 
   return (
     <div data-motion-paused={isLiveMode && livePaused ? "true" : undefined}>
@@ -307,65 +410,16 @@ export function TrafficInsightsWorkbench() {
         >
           {/* Compact header toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-hairline pb-3.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
-              <div className="flex items-center gap-2">
-                {isLiveMode ? (
-                  <span
-                    aria-hidden="true"
-                    className={
-                      livePaused
-                        ? "size-2 shrink-0 rounded-full bg-hint"
-                        : "vista-status-pulse size-2 shrink-0 rounded-full bg-healthy"
-                    }
-                  />
-                ) : null}
-                <h2 className="text-sm font-semibold text-ink">{pageTitle}</h2>
-                {isLiveMode && livePaused ? (
-                  <Badge variant="neutral">{t("insights.traffic.pausedBadge")}</Badge>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 tabular-nums">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-download" />
-                    {t("overview.download")}
-                  </span>
-                  <strong className="text-xl leading-none font-semibold tracking-tight text-ink">
-                    {dlFormatted.value}
-                  </strong>
-                  {dlFormatted.unit ? (
-                    <span className="text-xs font-medium text-hint">{dlFormatted.unit}</span>
-                  ) : null}
-                </div>
-
-                <span aria-hidden="true" className="hidden h-4 w-px self-center bg-hairline sm:block" />
-
-                <div className="flex items-baseline gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-upload" />
-                    {t("overview.upload")}
-                  </span>
-                  <strong className="text-xl leading-none font-semibold tracking-tight text-ink">
-                    {ulFormatted.value}
-                  </strong>
-                  {ulFormatted.unit ? (
-                    <span className="text-xs font-medium text-hint">{ulFormatted.unit}</span>
-                  ) : null}
-                </div>
-
-                {!isLiveMode && activeView?.totalConnectCount !== null && activeView?.totalConnectCount !== undefined ? (
-                  <>
-                    <span aria-hidden="true" className="hidden h-4 w-px self-center bg-hairline sm:block" />
-                    <span className="text-xs text-muted">
-                      {t("insights.traffic.connectionsCount", {
-                        count: formatNumber(activeView.totalConnectCount),
-                      })}
-                    </span>
-                  </>
-                ) : null}
-              </div>
-            </div>
+            <TrafficHeadline
+              isLiveMode={isLiveMode}
+              livePaused={livePaused}
+              isSwitchingWindow={!isLiveMode && historyQuery.isPlaceholderData && historyQuery.isFetching}
+              pageTitle={pageTitle}
+              totalDownload={activeView ? activeView.totalDownload : null}
+              totalUpload={activeView ? activeView.totalUpload : null}
+              totalConnectCount={activeView?.totalConnectCount ?? null}
+              resetKey={resetKey}
+            />
 
             <div className="flex flex-wrap items-center gap-2">
               {!isCaptureReplay ? (
@@ -404,7 +458,7 @@ export function TrafficInsightsWorkbench() {
                   size="xs"
                   data-action="refresh-traffic-history"
                   disabled={historyQuery.isFetching}
-                  onClick={() => void historyQuery.refetch()}
+                  onClick={handleRefreshHistory}
                 >
                   <RefreshCw
                     className={`size-3.5 ${historyQuery.isFetching ? "motion-safe:animate-spin" : ""}`}
@@ -416,6 +470,25 @@ export function TrafficInsightsWorkbench() {
               )}
             </div>
           </div>
+
+          {historyMeta ? (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-hint tabular-nums">
+              <span>{t("insights.traffic.historyScopeNote")}</span>
+              <span className="shrink-0">
+                {t("insights.traffic.asOf", { time: formatCutoffTime(historyMeta.fetchedAtMs) })}
+              </span>
+            </div>
+          ) : null}
+
+          {partialNoticeText ? (
+            <div
+              role="status"
+              className="mt-2.5 flex items-start gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs leading-relaxed text-warn"
+            >
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+              <span>{partialNoticeText}</span>
+            </div>
+          ) : null}
 
           {showHistoryFallbackNotice ? (
             <div
@@ -433,7 +506,7 @@ export function TrafficInsightsWorkbench() {
               className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn"
             >
               <span>{t("insights.traffic.historyLoadError")}</span>
-              <Button variant="secondary" size="xs" onClick={() => void historyQuery.refetch()}>
+              <Button variant="secondary" size="xs" onClick={handleRefreshHistory}>
                 {t("common.retry")}
               </Button>
             </div>

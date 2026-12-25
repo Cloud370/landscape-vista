@@ -17,6 +17,7 @@ import { LinkArtwork } from "@/components/icons/LinkArtwork";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Tooltip } from "@/components/ui/tooltip";
+import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
 import type { OverviewSnapshot, TopDeviceSummary, WanLinkSummary } from "@/lib/domain/overview";
 import {
   buildWatershedModel,
@@ -58,15 +59,6 @@ interface ActiveGraph {
 }
 
 const FLOW_COLOR_KEYS: readonly WatershedFlowColorKey[] = ["0", "1", "2", "3", "4", "slate"];
-
-const FLOW_COLOR_CSS: Record<WatershedFlowColorKey, string> = {
-  "0": "var(--vista-flow-0)",
-  "1": "var(--vista-flow-1)",
-  "2": "var(--vista-flow-2)",
-  "3": "var(--vista-flow-3)",
-  "4": "var(--vista-flow-4)",
-  slate: "var(--vista-flow-slate)",
-};
 
 const WATERSHED_GRID = cn(
   "mx-auto grid w-full max-w-[1508px] items-stretch gap-0",
@@ -674,7 +666,7 @@ export function WatershedFlow({
                 const sharePct = totalMetricValue > 0
                   ? Math.round((metricVal / totalMetricValue) * 100)
                   : 0;
-                const canTrace = Boolean(route.sampleDomain) && !data.capture && !route.isOtherRoutes;
+                const canTrace = Boolean(route.sampleDomain) && !data.capture && !route.isOtherRoutes && !route.isUnattributed;
                 const interactive = Boolean((onToggleFilter && !isIdle) || (!onToggleFilter && canTrace));
                 const hasOutgoing = route.exitIds.length > 0;
                 const routeTip = isIdle
@@ -958,10 +950,22 @@ export function WatershedFlow({
                   ? Math.round((metricVal / totalMetricValue) * 100)
                   : 0;
                 const barWidthPct = totalMetricValue > 0 && !isIdle ? Math.max(8, sharePct) : 0;
-                const primaryExit = exitById.get(route.exitIds[0] ?? "");
-                const exitLabel = !primaryExit || primaryExit.kind === "default"
-                  ? t("overview.watershed.defaultExit")
-                  : primaryExit.displayName;
+                const resolvedExits = route.exitIds
+                  .map((id) => exitById.get(id))
+                  .filter((node): node is WatershedExitNode => Boolean(node));
+                const primaryExit = resolvedExits[0];
+                const formatOneExit = (node: WatershedExitNode) =>
+                  node.kind === "default" ? t("overview.watershed.defaultExit") : node.displayName;
+                const exitLabel = route.isUnattributed
+                  ? t("overview.flows.exitUnknown")
+                  : resolvedExits.length === 0
+                    ? t("overview.watershed.defaultExit")
+                    : resolvedExits.length === 1
+                      ? formatOneExit(resolvedExits[0]!)
+                      : t("insights.traffic.table.multiExit", {
+                          primary: formatOneExit(resolvedExits[0]!),
+                          count: resolvedExits.length,
+                        });
                 const exitAlert = primaryExit?.state === "offline"
                   ? "danger"
                   : primaryExit?.state === "degraded"

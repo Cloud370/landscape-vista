@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TFunction } from "i18next";
+import { FLOW_COLOR_CSS, isDefaultFlow } from "@/lib/domain/flow-identity";
 import type { OverviewSnapshot, RouteTraffic } from "@/lib/domain/overview";
 import {
   createOverviewSmootherState,
@@ -9,25 +10,21 @@ import {
 } from "@/lib/domain/overview-smoothing";
 
 const FLOW_PALETTE = [
-  "var(--vista-flow-0)",
-  "var(--vista-flow-1)",
-  "var(--vista-flow-2)",
-  "var(--vista-flow-3)",
-  "var(--vista-flow-4)",
+  FLOW_COLOR_CSS["0"],
+  FLOW_COLOR_CSS["1"],
+  FLOW_COLOR_CSS["2"],
+  FLOW_COLOR_CSS["3"],
+  FLOW_COLOR_CSS["4"],
 ] as const;
-
-function isDefaultRouteItem(route: { flowId?: number; isDefault?: boolean; routeLabel?: string | null }): boolean {
-  const label = route.routeLabel?.trim() ?? "";
-  return Boolean(route.isDefault || route.flowId === 0 || label === "Default" || label === "Direct");
-}
 
 export function formatFlowLabel(
   t: TFunction,
-  flow: { flowId?: number; isDefault?: boolean; routeLabel?: string | null },
+  flow: { flowId?: number; isDefault?: boolean; isUnattributed?: boolean; routeLabel?: string | null },
 ): string {
+  if (flow.isUnattributed) return t("overview.flows.unattributed");
   const label = flow.routeLabel?.trim() ?? "";
-  const isDef = flow.isDefault || flow.flowId === 0;
-  if (isDef && (!label || label === "#0" || label === "Default")) {
+  const isDef = isDefaultFlow(flow);
+  if (isDef && (!label || label === "#0" || label === "Default" || label === "Direct")) {
     return t("overview.flows.defaultFlow");
   }
   if (label) return label;
@@ -36,14 +33,20 @@ export function formatFlowLabel(
     : t("overview.flows.defaultFlow");
 }
 
-export function buildFlowColorMap(routes: readonly Pick<RouteTraffic, "flowId" | "isDefault" | "routeLabel">[]): Map<string, string> {
+export function buildFlowColorMap(
+  routes: readonly Pick<RouteTraffic, "flowId" | "isDefault" | "isUnattributed" | "routeLabel">[],
+): Map<string, string> {
   const colors = new Map<string, string>();
   let paletteIdx = 0;
   for (const route of routes) {
-    const key = route.flowId !== undefined ? `flow:${route.flowId}` : `label:${route.routeLabel}`;
+    const key = route.isUnattributed
+      ? "unattributed"
+      : route.flowId !== undefined
+        ? `flow:${route.flowId}`
+        : `label:${route.routeLabel}`;
     if (colors.has(key)) continue;
-    if (isDefaultRouteItem(route)) {
-      colors.set(key, "var(--vista-flow-slate)");
+    if (route.isUnattributed || isDefaultFlow(route)) {
+      colors.set(key, FLOW_COLOR_CSS.slate);
     } else {
       colors.set(key, FLOW_PALETTE[paletteIdx % FLOW_PALETTE.length]!);
       paletteIdx++;

@@ -1,3 +1,4 @@
+import { isDefaultFlow, isIpv4Address, type FlowColorKey } from "./flow-identity.ts";
 import {
   sampleDomainForRoute,
   type DeviceKind,
@@ -10,7 +11,8 @@ import {
   type WanLinkSummary,
 } from "./overview.ts";
 
-export type WatershedFlowColorKey = "0" | "1" | "2" | "3" | "4" | "slate";
+export { isIpv4Address };
+export type WatershedFlowColorKey = FlowColorKey;
 export type TrafficDirection = "total" | "download" | "upload";
 export type TrafficUnitMode = "bps" | "bytes";
 
@@ -49,6 +51,7 @@ export interface WatershedRouteNode {
   id: string;
   flowId?: number;
   isDefault?: boolean;
+  isUnattributed?: boolean;
   routeLabel: string;
   isOtherRoutes?: boolean;
   otherRoutesCount?: number;
@@ -159,11 +162,6 @@ interface WatershedGeometry {
 export function stripLanSuffix(name: string): string {
   const trimmed = name.trim();
   return /^.+\.lan$/i.test(trimmed) ? trimmed.slice(0, -4) : trimmed;
-}
-
-/** Returns true when a display name is a raw IPv4 address. */
-export function isIpv4Address(name: string): boolean {
-  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name.trim());
 }
 
 /**
@@ -314,7 +312,8 @@ export function sortDevicesByRouteBarycenter<
   return [...balanced, ...others];
 }
 
-function shareKey(flowId: number | undefined, routeLabel: string) {
+function shareKey(flowId: number | undefined, routeLabel: string, isUnattributed?: boolean) {
+  if (isUnattributed) return "unattributed";
   return flowId !== undefined ? `flow:${flowId}` : `label:${routeLabel}`;
 }
 
@@ -325,15 +324,14 @@ export function nodeMetric(item: { totalBps: number; metricValue?: number }): nu
 function isNeutralDefaultRoute(route: {
   flowId?: number;
   isDefault?: boolean;
+  isUnattributed?: boolean;
   routeLabel: string;
   isOtherRoutes?: boolean;
 }): boolean {
   return Boolean(
     route.isOtherRoutes
-    || route.isDefault
-    || route.flowId === 0
-    || route.routeLabel === "Default"
-    || route.routeLabel === "Direct",
+    || route.isUnattributed
+    || isDefaultFlow(route),
   );
 }
 
@@ -365,10 +363,13 @@ export function assignStableRouteColors(routes: readonly WatershedRouteNode[]): 
 }
 
 export function resolveRouteExits(
-  route: { flowId?: number; isDefault?: boolean; routeLabel: string; exits?: RouteExitTarget[] },
+  route: { flowId?: number; isDefault?: boolean; isUnattributed?: boolean; routeLabel: string; exits?: RouteExitTarget[] },
   snapshot: OverviewSnapshot,
   wanIds: Set<string>,
 ): { targets: Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string }>; fallback: boolean } {
+  if (route.isUnattributed) {
+    return { targets: [], fallback: false };
+  }
   const configuredWans = snapshot.wanLinks.filter((link) => link.state !== "unconfigured");
   const mapTargets = (raw: RouteExitTarget[]) => {
     const out: Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string }> = [];
@@ -391,8 +392,9 @@ export function resolveRouteExits(
   // 2. Policy lookup (skip for capture snapshots where tracePolicies hold demo examples)
   if (!snapshot.capture) {
     const matched = snapshot.tracePolicies.find((policy) =>
-      (route.flowId !== undefined && policy.flowId === route.flowId)
-      || (policy.flowName !== null && policy.flowName === route.routeLabel),
+      route.flowId !== undefined
+        ? policy.flowId === route.flowId
+        : (policy.flowName !== null && policy.flowName === route.routeLabel),
     );
     if (matched?.exits.length) {
       const mapped = mapTargets(matched.exits);
@@ -400,9 +402,8 @@ export function resolveRouteExits(
     }
   }
 
-  // 3. Implicit default flow (flow 0 / Direct / Default) maps to default-route or primary configured WAN
-  const isDefaultName = route.isDefault || route.flowId === 0 || route.routeLabel === "Default" || route.routeLabel === "Direct";
-  if (isDefaultName && !snapshot.capture) {
+  // 3. Implicit default flow (strictly numeric flow 0 when flowId is present; name fallback only when ID absent)
+  if (isDefaultFlow(route) && !snapshot.capture) {
     const defaultWans = configuredWans.filter((link) => link.defaultRoute);
     const chosen = defaultWans.length
       ? defaultWans
@@ -531,10 +532,18 @@ export function orderExitsStably(
 }
 
 function deviceShares(device: TopDeviceSummary): DeviceRouteShare[] {
-  if (device.routeShares?.length) {
-    return device.routeShares.filter((share) => share.downloadBps + share.uploadBps > 0);
+  if (device.routeShares !== undefined) {
+    const positive = device.routeShares.filter((share) => share.downloadBps + share.uploadBps > 0);
+    if (positive.length > 0) return positive;
+    if (device.downloadBps + device.uploadBps > 0) {
+      return [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+    }
+    return [];
   }
   if (device.downloadBps + device.uploadBps <= 0) return [];
+  if (!device.routeLabel.trim()) {
+    return [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+  }
   return [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
 }
 
@@ -557,7 +566,7 @@ export function buildWatershedModel(
 
   const routeSourceMap = new Map<string, RouteTraffic>();
   for (const route of snapshot.capture?.routes ?? snapshot.routes ?? []) {
-    routeSourceMap.set(shareKey(route.flowId, route.routeLabel), route);
+    routeSourceMap.set(shareKey(route.flowId, route.routeLabel, route.isUnattributed), route);
   }
 
   // Check whether capture snapshot carries residual devices beyond activeDevices
@@ -572,7 +581,10 @@ export function buildWatershedModel(
   let ribbons: WatershedRibbon[] = [];
   const routeBuckets = new Map<string, {
     id: string;
+    key: string;
     flowId?: number;
+    isDefault?: boolean;
+    isUnattributed?: boolean;
     routeLabel: string;
     downloadBps: number;
     uploadBps: number;
@@ -583,19 +595,29 @@ export function buildWatershedModel(
   const addRibbon = (deviceId: string, share: DeviceRouteShare) => {
     const totalBps = share.downloadBps + share.uploadBps;
     if (totalBps <= 0) return;
-    const rKey = shareKey(share.flowId, share.routeLabel);
+    const rKey = shareKey(share.flowId, share.routeLabel, share.isUnattributed);
     const source = routeSourceMap.get(rKey)
-      ?? Array.from(routeSourceMap.values()).find((item) => item.routeLabel === share.routeLabel);
-    const bucketKey = source ? shareKey(source.flowId, source.routeLabel) : rKey;
+      ?? (share.flowId === undefined && !share.isUnattributed
+        ? Array.from(routeSourceMap.values()).find((item) => !item.isUnattributed && item.routeLabel === share.routeLabel)
+        : undefined);
+    const bucketKey = source ? shareKey(source.flowId, source.routeLabel, source.isUnattributed) : rKey;
     const routeId = `route:${bucketKey}`;
+    const resolvedFlowId = share.isUnattributed ? undefined : (share.flowId ?? source?.flowId);
     const bucket = routeBuckets.get(bucketKey) ?? {
       id: routeId,
-      flowId: share.flowId ?? source?.flowId,
-      routeLabel: source?.routeLabel ?? share.routeLabel,
+      key: bucketKey,
+      flowId: resolvedFlowId,
+      isDefault: !share.isUnattributed && isDefaultFlow({
+        flowId: resolvedFlowId,
+        isDefault: share.isDefault ?? source?.isDefault,
+        routeLabel: source?.routeLabel ?? share.routeLabel,
+      }),
+      isUnattributed: Boolean(share.isUnattributed || source?.isUnattributed),
+      routeLabel: share.isUnattributed ? "" : (source?.routeLabel ?? share.routeLabel),
       downloadBps: 0,
       uploadBps: 0,
       deviceIds: new Set<string>(),
-      exits: source?.exits,
+      exits: share.isUnattributed ? [] : source?.exits,
     };
     bucket.downloadBps += share.downloadBps;
     bucket.uploadBps += share.uploadBps;
@@ -651,9 +673,11 @@ export function buildWatershedModel(
   const otherShares = new Map<string, DeviceRouteShare>();
 
   const accumulateOther = (share: DeviceRouteShare) => {
-    const key = shareKey(share.flowId, share.routeLabel);
+    const key = shareKey(share.flowId, share.routeLabel, share.isUnattributed);
     const current = otherShares.get(key) ?? {
       flowId: share.flowId,
+      isDefault: share.isDefault,
+      isUnattributed: share.isUnattributed,
       routeLabel: share.routeLabel,
       downloadBps: 0,
       uploadBps: 0,
@@ -727,14 +751,16 @@ export function buildWatershedModel(
     .map((bucket) => ({
       id: bucket.id,
       flowId: bucket.flowId,
+      isDefault: bucket.isDefault,
+      isUnattributed: bucket.isUnattributed,
       routeLabel: bucket.routeLabel,
       downloadBps: bucket.downloadBps,
       uploadBps: bucket.uploadBps,
       totalBps: bucket.downloadBps + bucket.uploadBps,
       deviceIds: bucket.deviceIds,
-      deviceCount: snapshot.capture?.routes.find((r) => r.routeLabel === bucket.routeLabel)?.deviceCount
+      deviceCount: snapshot.capture?.routes.find((r) => shareKey(r.flowId, r.routeLabel, r.isUnattributed) === bucket.key)?.deviceCount
         ?? bucket.deviceIds.size,
-      sampleDomain: sampleDomainForRoute(bucket.routeLabel, snapshot),
+      sampleDomain: bucket.isUnattributed ? "" : sampleDomainForRoute(bucket.routeLabel, snapshot),
       exits: bucket.exits,
     }))
     .sort((a, b) => b.totalBps - a.totalBps);
@@ -817,6 +843,8 @@ export function buildWatershedModel(
       ...kept.map((item): WatershedRouteNode => ({
         id: item.id,
         flowId: item.flowId,
+        isDefault: item.isDefault,
+        isUnattributed: item.isUnattributed,
         routeLabel: item.routeLabel,
         downloadBps: item.downloadBps,
         uploadBps: item.uploadBps,
@@ -844,6 +872,8 @@ export function buildWatershedModel(
     routes = rawRoutes.map((item): WatershedRouteNode => ({
       id: item.id,
       flowId: item.flowId,
+      isDefault: item.isDefault,
+      isUnattributed: item.isUnattributed,
       routeLabel: item.routeLabel,
       downloadBps: item.downloadBps,
       uploadBps: item.uploadBps,
@@ -904,9 +934,15 @@ export function buildWatershedModel(
       route.isOtherRoutes
         ? (collapsedExitTemplates.get(route.id) ?? [{ kind: "default", id: "exit:default", fallback: true }])
         : (() => {
-            const source = routeSourceMap.get(shareKey(route.flowId, route.routeLabel));
+            const source = routeSourceMap.get(shareKey(route.flowId, route.routeLabel, route.isUnattributed));
             const resolved = resolveRouteExits(
-              { flowId: route.flowId, isDefault: route.isDefault, routeLabel: route.routeLabel, exits: source?.exits },
+              {
+                flowId: route.flowId,
+                isDefault: route.isDefault,
+                isUnattributed: route.isUnattributed,
+                routeLabel: route.routeLabel,
+                exits: source?.exits,
+              },
               snapshot,
               wanIds,
             );

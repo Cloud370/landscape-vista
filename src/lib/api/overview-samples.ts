@@ -3,7 +3,7 @@ import { overviewSample, withOverviewHistory } from "../domain/overview-history.
 
 export const OVERVIEW_POLL_MS = 5_000;
 export const SESSION_RING_CAPACITY = 60;
-const SESSION_STORAGE_KEY = "landscape_vista_overview_samples_v2";
+const SESSION_STORAGE_KEY = "landscape_vista_overview_samples_v3";
 const windowMs = 15 * 60_000;
 const capacity = Math.ceil(windowMs / OVERVIEW_POLL_MS) + 1;
 
@@ -16,6 +16,11 @@ interface PersistedSample {
   memory: number | null;
   total: NumericTriple;
   links: Record<string, NumericTriple>;
+}
+
+interface PersistedEnvelope {
+  sessionId: string | null;
+  samples: PersistedSample[];
 }
 
 type SampleStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -76,15 +81,21 @@ function hydrateSample(raw: unknown): Sample | null {
   };
 }
 
-function readStoredSamples(storage: SampleStorage | null): Sample[] {
+function readStoredSamples(storage: SampleStorage | null, expectedSessionId: string | null): Sample[] {
   if (!storage) return [];
   try {
     const raw = storage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+    const envelope = parsed as Partial<PersistedEnvelope>;
+    const storedSid = typeof envelope.sessionId === "string" ? envelope.sessionId : null;
+    if (expectedSessionId !== null && storedSid !== expectedSessionId) {
+      return [];
+    }
+    if (!Array.isArray(envelope.samples)) return [];
     const result: Sample[] = [];
-    for (const entry of parsed.slice(-SESSION_RING_CAPACITY)) {
+    for (const entry of envelope.samples.slice(-SESSION_RING_CAPACITY)) {
       const sample = hydrateSample(entry);
       if (sample) result.push(sample);
     }
@@ -94,11 +105,18 @@ function readStoredSamples(storage: SampleStorage | null): Sample[] {
   }
 }
 
-function writeStoredSamples(storage: SampleStorage | null, samples: readonly Sample[]) {
+function writeStoredSamples(
+  storage: SampleStorage | null,
+  sessionId: string | null,
+  samples: readonly Sample[],
+) {
   if (!storage) return;
   try {
-    const payload = samples.slice(-SESSION_RING_CAPACITY).map(serializeSample);
-    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+    const envelope: PersistedEnvelope = {
+      sessionId,
+      samples: samples.slice(-SESSION_RING_CAPACITY).map(serializeSample),
+    };
+    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(envelope));
   } catch {
     // Ignore storage quota or privacy-mode failures; in-memory ring remains active.
   }
@@ -120,29 +138,50 @@ export function overviewPollInterval(
   return status === "error" ? false : intervalMs;
 }
 
-// Only numeric chart readings and timestamps survive a poll or sessionStorage refresh.
-// Credentials, IPs, hostnames, and raw router payloads never enter the ring.
+// Only numeric chart readings, timestamps, and non-credential sessionId survive a poll or refresh.
+// Credentials, tokens, IPs, hostnames, and raw router payloads never enter the ring.
 export function createOverviewSamples(
   generation: number,
-  options?: { storage?: SampleStorage | null },
+  options?: { storage?: SampleStorage | null; sessionId?: string | null },
 ) {
   const storage = options?.storage === undefined ? defaultSessionStorage() : options.storage;
+  let activeSessionId: string | null = options?.sessionId ?? null;
   const slots: Sample[] = [];
   let next = 0;
 
-  const hydrated = readStoredSamples(storage);
-  for (const sample of hydrated) {
-    slots[next] = sample;
-    next = (next + 1) % capacity;
-  }
+  const hydrateForSession = (sessionId: string | null) => {
+    slots.length = 0;
+    next = 0;
+    const hydrated = readStoredSamples(storage, sessionId);
+    for (const sample of hydrated) {
+      slots[next] = sample;
+      next = (next + 1) % capacity;
+    }
+  };
+
+  hydrateForSession(activeSessionId);
 
   return {
-    syncGeneration(current: number) {
+    syncGeneration(current: number, sessionId?: string | null) {
       generation = current;
+      if (sessionId === undefined) return;
+      if (activeSessionId === null && sessionId !== null) {
+        activeSessionId = sessionId;
+        hydrateForSession(sessionId);
+        return;
+      }
+      if (activeSessionId !== sessionId) {
+        activeSessionId = sessionId;
+        slots.length = 0;
+        next = 0;
+        clearStoredSamples(storage);
+      }
     },
-    reset(current: number) {
-      if (generation === current) return;
+    reset(current: number, sessionId: string | null = null) {
+      const sessionChanged = sessionId !== activeSessionId;
+      if (generation === current && !sessionChanged) return;
       generation = current;
+      activeSessionId = sessionId;
       slots.length = 0;
       next = 0;
       clearStoredSamples(storage);
@@ -150,11 +189,18 @@ export function createOverviewSamples(
     record(requestGeneration: number, reading: OverviewReading) {
       if (generation !== requestGeneration) throw new DOMException("Session changed", "AbortError");
       const sample = overviewSample(reading);
+      const prevOrdered = slots.slice(next).concat(slots.slice(0, next));
+      const lastRecorded = prevOrdered.at(-1);
+      // Guard against client clock rollbacks: discard future-dated points so history.minutes never goes negative.
+      if (lastRecorded && sample.at < lastRecorded.at) {
+        slots.length = 0;
+        next = 0;
+      }
       slots[next] = sample;
       next = (next + 1) % capacity;
       const ordered = slots.slice(next).concat(slots.slice(0, next));
-      const recent = ordered.filter(({ at }) => at >= sample.at - windowMs);
-      writeStoredSamples(storage, recent);
+      const recent = ordered.filter(({ at }) => at >= sample.at - windowMs && at <= sample.at);
+      writeStoredSamples(storage, activeSessionId, recent);
       return withOverviewHistory(reading, recent);
     },
   };

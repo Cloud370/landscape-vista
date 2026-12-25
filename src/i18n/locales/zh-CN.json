@@ -359,6 +359,8 @@
     "flows": {
       "title": "流与出口",
       "defaultFlow": "默认流",
+      "unattributed": "未归因",
+      "exitUnknown": "--",
       "count": "{{count}} 条流",
       "otherCount": "其余 {{count}} 条",
       "rulesMeta": "{{count}} 条规则生效",
@@ -577,7 +579,7 @@
       "metricsOffDesc": "开启连接指标采集后，可在此查看设备与分流策略的实时流向。右侧仍显示已配置的出口状态。",
       "onboardingNote": "当前全部设备均走默认出口，可按需配置智能分流或添加备线。",
       "sampleNote": "左侧设备与流速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。",
-      "historyExitScopeNote": "左侧设备与流展示所选窗口内的累计字节，右侧 WAN 出口第二行仍显示当前独立实测实时速率，不伪造按口历史字节。"
+      "historyExitScopeNote": "按窗口内活跃连接的累计字节统计（跨窗口长连接计入其生命周期累计字节）；右侧 WAN 出口第二行显示当前独立实测速率，不伪造按口历史字节。"
     }
   },
   "events": {
@@ -800,7 +802,16 @@
       "pause": "暂停",
       "resume": "继续",
       "pausedBadge": "已暂停",
+      "switchingWindow": "切换窗口中",
       "refresh": "刷新",
+      "historyScopeNote": "窗口内活跃连接的累计流量（长连接包含其生命周期累计字节）",
+      "asOf": "截至 {{time}}",
+      "partialNotice": "部分统计：{{reasons}}",
+      "partialReasons": {
+        "flows_unavailable": "未能读取完整分流配置",
+        "row_limit": "单条流命中 200 条记录上限",
+        "partial_failure": "部分分流查询失败"
+      },
       "connectionsCount": "{{count}} 次连接",
       "connectionsShort": "连接",
       "historyUnavailable": "当前路由器未开启历史连接统计，已自动停留在实时流向。开启持久化历史连接统计后，可按 5m / 15m / 1h / 24h 回看累计流量归因。",
@@ -820,9 +831,10 @@
         "colShare": "占比",
         "colConnections": "连接数",
         "colTotal": "总速率",
+        "multiExit": "{{primary}} 等 {{count}} 个",
         "empty": "当前窗口下暂无可归因的流量明细。",
         "emptyFiltered": "当前筛选条件下没有匹配的明细记录。",
-        "showMore": "展开全部 {{count}} 条",
+        "showMoreBatch": "再显示 {{next}} 条（共 {{total}} 条）",
         "showLess": "收起"
       }
     }

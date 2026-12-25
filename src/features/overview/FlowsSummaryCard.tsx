@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Tooltip } from "@/components/ui/tooltip";
+import { FLOW_COLOR_CSS, isDefaultFlow } from "@/lib/domain/flow-identity";
 import { sampleDomainForRoute, type OverviewSnapshot } from "@/lib/domain/overview";
 import type { SmoothedFlowItem } from "@/lib/domain/overview-smoothing";
 import { formatContainerDisplayNames } from "@/lib/domain/watershed";
@@ -69,20 +70,29 @@ export function FlowsSummaryCard({
   );
 
   const resolveExitLabel = (item: SmoothedFlowItem) => {
-    const first = item.route.exits?.[0];
-    if (!first) {
-      return {
-        short: primaryWanName ?? t("overview.watershed.defaultExit"),
-        full: primaryWanName ?? t("overview.watershed.defaultExit"),
-      };
+    if (item.route.isUnattributed) {
+      const unknown = t("overview.flows.exitUnknown");
+      return { short: unknown, full: unknown };
     }
-    if (first.kind === "interface") {
-      const label = wanById.get(first.id) ?? first.id;
-      return { short: label, full: label };
+    const exits = item.route.exits ?? [];
+    if (exits.length === 0) {
+      const fallback = isDefaultFlow(item.route)
+        ? (primaryWanName ?? t("overview.watershed.defaultExit"))
+        : t("overview.watershed.defaultExit");
+      return { short: fallback, full: fallback };
     }
+    const formatOne = (exit: (typeof exits)[number]) =>
+      exit.kind === "interface"
+        ? { short: wanById.get(exit.id) ?? exit.id, full: wanById.get(exit.id) ?? exit.id }
+        : { short: containerNames.get(exit.id) ?? exit.id, full: exit.id };
+    const mapped = exits.map(formatOne);
+    if (mapped.length === 1) return mapped[0]!;
     return {
-      short: containerNames.get(first.id) ?? first.id,
-      full: first.id,
+      short: t("insights.traffic.table.multiExit", {
+        primary: mapped[0]!.short,
+        count: mapped.length,
+      }),
+      full: mapped.map((m) => m.full).join(" / "),
     };
   };
 
@@ -118,12 +128,12 @@ export function FlowsSummaryCard({
         <ul className="mt-2 flex-1 divide-y divide-hairline">
           {visibleFlows.map((item) => {
             const label = formatFlowLabel(t, item.route);
-            const color = colorByKey.get(item.key) ?? "var(--vista-flow-slate)";
+            const color = colorByKey.get(item.key) ?? FLOW_COLOR_CSS.slate;
             const exit = resolveExitLabel(item);
             const barPct = item.isIdle ? 0 : Math.max(6, Math.round((item.smoothedTotalBps / maxFlowBps) * 100));
             const compactRate = formatCompactBitRate(item.smoothedTotalBps);
-            const sampleDomain = sampleDomainForRoute(item.route.routeLabel, data);
-            const canTrace = !data.capture;
+            const sampleDomain = item.route.isUnattributed ? "" : sampleDomainForRoute(item.route.routeLabel, data);
+            const canTrace = !data.capture && !item.route.isUnattributed;
             const tooltip = `${label} · ↓ ${formatBitRateInline(item.rawDownloadBps)} · ↑ ${formatBitRateInline(item.rawUploadBps)} · ${exit.full}`;
 
             return (

@@ -7,6 +7,14 @@ import type {
   LandscapeMetricConfig,
 } from "@landscape-router/types/api/schemas/index.ts";
 import type { BackendCapability } from "./compatibility.ts";
+import {
+  extractFlowExits,
+  isBareIpAddress,
+  isDefaultFlow,
+  normalizeIp,
+  normalizeMac,
+  resolveLanDeviceIdentity,
+} from "./flow-identity.ts";
 import { insightAvailability } from "./insights.ts";
 import {
   sampleDomainForRoute,
@@ -106,6 +114,14 @@ function selectMetricValue(download: number, upload: number, direction: TrafficD
   return Math.max(0, download) + Math.max(0, upload);
 }
 
+export interface TrafficExitCandidate {
+  id: string;
+  kind: WatershedExitKind;
+  name: string;
+  displayName: string;
+  wanLink?: WanLinkSummary;
+}
+
 export interface TrafficAttributionRow {
   id: string;
   deviceId: string;
@@ -118,6 +134,7 @@ export interface TrafficAttributionRow {
   routeId: string;
   flowId?: number;
   isDefault?: boolean;
+  isUnattributed?: boolean;
   routeLabel: string;
   routeColorKey: WatershedFlowColorKey;
   sampleDomain: string;
@@ -126,6 +143,7 @@ export interface TrafficAttributionRow {
   exitName: string;
   exitDisplayName: string;
   exitWanLink?: WanLinkSummary;
+  exits: TrafficExitCandidate[];
   download: number;
   upload: number;
   metricValue: number;
@@ -145,30 +163,6 @@ export interface TrafficFlowView {
   /** Maps collapsed device IDs to "dev:other" and collapsed route IDs to "route:other" for click-to-filter. */
   collapsedDeviceIds: ReadonlySet<string>;
   collapsedRouteIds: ReadonlySet<string>;
-}
-
-function normalizeMac(mac: string): string {
-  return mac.trim().toLowerCase().replaceAll("-", ":");
-}
-
-function normalizeIp(ip: string): string {
-  return ip.trim().toLowerCase();
-}
-
-function isBareIpAddress(value: string): boolean {
-  const trimmed = value.trim();
-  if (isIpv4Address(trimmed)) return true;
-  if (trimmed.includes(":") && /^[0-9a-fA-F:]+(?:%[a-zA-Z0-9._-]+)?$/.test(trimmed)) return true;
-  return false;
-}
-
-function flowExits(flow: ApiFlowConfig): RouteExitTarget[] | undefined {
-  if (!flow.flow_targets?.length) return undefined;
-  return flow.flow_targets.map(({ target }) =>
-    target.t === "interface"
-      ? { kind: "interface", id: target.link_id }
-      : { kind: "netns", id: target.container_name },
-  );
 }
 
 interface CatalogDevice {
@@ -239,15 +233,7 @@ function resolveCatalogDevices(
       const binding = (dev.device_id ? enrolledById.get(dev.device_id) : undefined)
         ?? (dev.mac ? enrolledByMac.get(normalizeMac(dev.mac)) ?? undefined : undefined);
       const lanIface = binding?.lan_network_id ? ifaceByLan.get(binding.lan_network_id) : undefined;
-      const ip = dev.ipv4?.ip ?? null;
-      const ipv6 = dev.ipv6_addrs[0]?.ip ?? null;
-      const preferred = dev.display_name?.trim()
-        || binding?.fake_name?.trim()
-        || dev.hostname?.trim()
-        || "";
-      const fallback = ip || ipv6 || dev.mac || dev.entry_id;
-      const name = preferred || fallback;
-      const isUnnamed = !preferred || isBareIpAddress(preferred);
+      const { name, isUnnamed, ip, ipv6 } = resolveLanDeviceIdentity(dev, binding);
       const matchedLive = liveByEntryId.get(dev.entry_id)
         ?? (ip ? liveByIp.get(normalizeIp(ip)) : undefined)
         ?? (ipv6 ? liveByIp.get(normalizeIp(ipv6)) : undefined);
@@ -371,7 +357,7 @@ function buildFlowCatalog(
         flowId: flow.flow_id,
         isDefault,
         routeLabel,
-        exits: flowExits(flow),
+        exits: extractFlowExits(flow.flow_targets),
         sampleDomain: lookupSampleDomain(flow.flow_id, routeLabel),
         enabled: flow.enable,
       });
@@ -379,8 +365,8 @@ function buildFlowCatalog(
   }
 
   for (const route of snapshot.capture?.routes ?? snapshot.routes ?? []) {
-    if (route.flowId === undefined) continue;
-    const isDefault = route.flowId === 0 || Boolean(route.isDefault);
+    if (route.isUnattributed || route.flowId === undefined) continue;
+    const isDefault = route.flowId === 0;
     const prev = catalog.get(route.flowId);
     const cleanLabel = isDefault
       ? (route.routeLabel && route.routeLabel !== "Default" && route.routeLabel !== "Direct" ? route.routeLabel : "")
@@ -468,7 +454,13 @@ function buildExitsForRoutes(
         : (() => {
             const meta = route.flowId !== undefined ? flowCatalog.get(route.flowId) : undefined;
             const resolved = resolveRouteExits(
-              { flowId: route.flowId, isDefault: route.isDefault, routeLabel: route.routeLabel, exits: meta?.exits },
+              {
+                flowId: route.flowId,
+                isDefault: route.isDefault,
+                isUnattributed: route.isUnattributed,
+                routeLabel: route.routeLabel,
+                exits: meta?.exits,
+              },
               snapshot,
               wanIds,
             );
@@ -531,6 +523,34 @@ function buildExitsForRoutes(
   const exitById = new Map<string, WatershedExitNode>();
   for (const [id, node] of exitMap) exitById.set(id, node);
   return { exits, exitEdges, exitById };
+}
+
+function resolveExitCandidates(
+  targets: readonly { kind: WatershedExitKind; id: string; containerName?: string; wanId?: string }[],
+  exitById: ReadonlyMap<string, WatershedExitNode>,
+): TrafficExitCandidate[] {
+  const candidates: TrafficExitCandidate[] = [];
+  const seen = new Set<string>();
+  for (const target of targets) {
+    if (seen.has(target.id)) continue;
+    seen.add(target.id);
+    const node = exitById.get(target.id);
+    if (node) {
+      candidates.push({
+        id: node.id,
+        kind: node.kind,
+        name: node.name,
+        displayName: node.displayName,
+        ...(node.wanLink ? { wanLink: node.wanLink } : {}),
+      });
+    } else if (target.kind === "container") {
+      const name = target.containerName ?? target.id;
+      candidates.push({ id: target.id, kind: "container", name, displayName: name });
+    } else if (target.kind === "default") {
+      candidates.push({ id: target.id, kind: "default", name: "", displayName: "" });
+    }
+  }
+  return candidates;
 }
 
 interface HistoricalTrafficFlowInput {
@@ -987,8 +1007,8 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
         input.snapshot,
         wanIds,
       );
-      const primaryExitTarget = resolved.targets[0];
-      const primaryExit = primaryExitTarget ? exitById.get(primaryExitTarget.id) : undefined;
+      const exitCandidates = resolveExitCandidates(resolved.targets, exitById);
+      const primaryExit = exitCandidates[0];
       attributionRows.push({
         id: `${item.catalog.key}::${flowId}`,
         deviceId: `dev:${item.catalog.key}`,
@@ -1009,6 +1029,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
         exitName: primaryExit?.name ?? "",
         exitDisplayName: primaryExit?.displayName ?? "",
         exitWanLink: primaryExit?.wanLink,
+        exits: exitCandidates,
         download: share.download,
         upload: share.upload,
         metricValue,
@@ -1057,7 +1078,14 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
 
 interface TrackedLiveDeviceShares {
   device: TopDeviceSummary;
-  shares: Map<string, { flowId?: number; isDefault?: boolean; routeLabel: string; downloadBps: number; uploadBps: number }>;
+  shares: Map<string, {
+    flowId?: number;
+    isDefault?: boolean;
+    isUnattributed?: boolean;
+    routeLabel: string;
+    downloadBps: number;
+    uploadBps: number;
+  }>;
 }
 
 const LIVE_ROUTE_REORDER_INTERVAL_MS = 30_000;
@@ -1104,22 +1132,34 @@ export function createLiveTrafficSmootherState(): LiveTrafficSmootherState {
   };
 }
 
-function projectDeviceForDirection(device: TopDeviceSummary, direction: TrafficDirection): TopDeviceSummary {
-  if (direction === "total") return device;
-  return direction === "download"
-    ? { ...device, uploadBps: 0 }
-    : { ...device, downloadBps: 0 };
-}
-
 function normalizeLiveShares(device: TopDeviceSummary): DeviceRouteShare[] {
-  if (device.routeShares?.length) {
-    return device.routeShares.filter((s) => s.downloadBps + s.uploadBps > 0);
+  if (device.routeShares !== undefined) {
+    const positive = device.routeShares.filter((s) => s.downloadBps + s.uploadBps > 0);
+    if (positive.length > 0) return positive;
+    if (device.downloadBps + device.uploadBps > 0) {
+      return [{
+        isUnattributed: true,
+        routeLabel: "",
+        downloadBps: device.downloadBps,
+        uploadBps: device.uploadBps,
+      }];
+    }
+    return [];
   }
   if (device.downloadBps + device.uploadBps <= 0) return [];
-  const isDefault = device.routeLabel === "" || device.routeLabel === "Default" || device.routeLabel === "Direct";
+  const label = device.routeLabel.trim();
+  if (!label) {
+    return [{
+      isUnattributed: true,
+      routeLabel: "",
+      downloadBps: device.downloadBps,
+      uploadBps: device.uploadBps,
+    }];
+  }
+  const isDefault = label === "Default" || label === "Direct";
   return [{
-    ...(isDefault ? { flowId: 0, isDefault: true } : {}),
-    routeLabel: device.routeLabel,
+    ...(isDefault ? { isDefault: true } : {}),
+    routeLabel: label,
     downloadBps: device.downloadBps,
     uploadBps: device.uploadBps,
   }];
@@ -1127,12 +1167,14 @@ function normalizeLiveShares(device: TopDeviceSummary): DeviceRouteShare[] {
 
 function resolveStableLiveRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
   const map = new Map<string, RouteTraffic>();
-  const keyByLabel = new Map<string, string>();
 
   const register = (route: RouteTraffic) => {
-    const isDefault = Boolean(route.isDefault || route.flowId === 0);
-    const cleanLabel = isDefault && (route.routeLabel === "Default" || route.routeLabel === "Direct" || route.routeLabel === "#0")
-      ? ""
+    if (route.isUnattributed) return;
+    const isDefault = isDefaultFlow(route);
+    const cleanLabel = isDefault
+      ? (route.routeLabel && route.routeLabel !== "Default" && route.routeLabel !== "Direct" && route.routeLabel !== "#0"
+          ? route.routeLabel
+          : "")
       : route.routeLabel;
     const key = flowStableKey({ flowId: route.flowId, routeLabel: cleanLabel });
     const existing = map.get(key);
@@ -1147,9 +1189,6 @@ function resolveStableLiveRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
       });
     } else if (!existing.exits?.length && route.exits?.length) {
       existing.exits = route.exits;
-    }
-    if (route.routeLabel && !keyByLabel.has(route.routeLabel)) {
-      keyByLabel.set(route.routeLabel, key);
     }
   };
 
@@ -1179,8 +1218,8 @@ function resolveStableLiveRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
   }
 
   return Array.from(map.values()).sort((a, b) => {
-    const aDef = a.isDefault || a.flowId === 0 ? 0 : 1;
-    const bDef = b.isDefault || b.flowId === 0 ? 0 : 1;
+    const aDef = isDefaultFlow(a) ? 0 : 1;
+    const bDef = isDefaultFlow(b) ? 0 : 1;
     if (aDef !== bDef) return aDef - bDef;
     if (a.flowId !== undefined && b.flowId !== undefined && a.flowId !== b.flowId) return a.flowId - b.flowId;
     return a.routeLabel.localeCompare(b.routeLabel);
@@ -1251,7 +1290,14 @@ export function stepLiveTrafficSmoothing(
       if (!dev.online) continue;
       seenDevices.add(dev.entryId);
       const prior = base.deviceShares.get(dev.entryId);
-      const sharesMap = new Map<string, { flowId?: number; isDefault?: boolean; routeLabel: string; downloadBps: number; uploadBps: number }>();
+      const sharesMap = new Map<string, {
+        flowId?: number;
+        isDefault?: boolean;
+        isUnattributed?: boolean;
+        routeLabel: string;
+        downloadBps: number;
+        uploadBps: number;
+      }>();
       const rawShares = normalizeLiveShares(dev);
       const seenKeys = new Set<string>();
 
@@ -1263,9 +1309,10 @@ export function stepLiveTrafficSmoothing(
         const ul = emaStep(share.uploadBps, priorShare?.uploadBps, alpha) ?? 0;
         if (dl + ul >= 1) {
           sharesMap.set(key, {
-            flowId: share.flowId,
-            isDefault: Boolean(share.isDefault || share.flowId === 0),
-            routeLabel: share.routeLabel,
+            flowId: share.isUnattributed ? undefined : share.flowId,
+            isDefault: !share.isUnattributed && isDefaultFlow(share),
+            isUnattributed: Boolean(share.isUnattributed),
+            routeLabel: share.isUnattributed ? "" : share.routeLabel,
             downloadBps: dl,
             uploadBps: ul,
           });
@@ -1288,7 +1335,14 @@ export function stepLiveTrafficSmoothing(
     // Smoothly decay previously active online devices that briefly dropped out of the snapshot.
     for (const [entryId, prior] of base.deviceShares) {
       if (seenDevices.has(entryId) || !prior.device.online) continue;
-      const sharesMap = new Map<string, { flowId?: number; isDefault?: boolean; routeLabel: string; downloadBps: number; uploadBps: number }>();
+      const sharesMap = new Map<string, {
+        flowId?: number;
+        isDefault?: boolean;
+        isUnattributed?: boolean;
+        routeLabel: string;
+        downloadBps: number;
+        uploadBps: number;
+      }>();
       for (const [key, priorShare] of prior.shares) {
         const dl = emaStep(0, priorShare.downloadBps, alpha) ?? 0;
         const ul = emaStep(0, priorShare.uploadBps, alpha) ?? 0;
@@ -1305,10 +1359,25 @@ export function stepLiveTrafficSmoothing(
     }
   }
 
-  // 2. Apply Top-Devices 1.2x / 15s hysteresis & <1 Kbps noise floor via overview-smoothing.ts.
-  const directionDevices = snapshot.topDevices.map((d) => projectDeviceForDirection(d, direction));
-  const hysteresisBase = base.lastDirection === direction ? base.topDevicesState : createTopDevicesHysteresisState();
-  const topStep = sameSnapshotOnlyDirectionChanged && base.lastDirection === direction
+  // 2. Drive Top-Devices 1.2x / 15s hysteresis & <1 Kbps noise floor from the EXACT same
+  // EMA-smoothed `nextDeviceShares` used by the diagram, resetting hysteresis on direction change.
+  const smoothedProjectedDevices: TopDeviceSummary[] = [];
+  for (const [, tracked] of nextDeviceShares) {
+    let dl = 0;
+    let ul = 0;
+    for (const share of tracked.shares.values()) {
+      dl += share.downloadBps;
+      ul += share.uploadBps;
+    }
+    smoothedProjectedDevices.push({
+      ...tracked.device,
+      downloadBps: direction === "upload" ? 0 : dl,
+      uploadBps: direction === "download" ? 0 : ul,
+    });
+  }
+  const directionChanged = base.lastDirection !== direction;
+  const hysteresisBase = directionChanged ? createTopDevicesHysteresisState() : base.topDevicesState;
+  const topStep = sameSnapshotOnlyDirectionChanged && !directionChanged
     ? {
         state: base.topDevicesState,
         result: {
@@ -1328,11 +1397,11 @@ export function stepLiveTrafficSmoothing(
           activeDeviceCount: base.topDevicesState.slotIds.length,
         },
       }
-    : stepTopDevicesHysteresis(hysteresisBase, directionDevices, atMs, {
+    : stepTopDevicesHysteresis(hysteresisBase, smoothedProjectedDevices, atMs, {
         totalOnlineDevices: snapshot.lan.online,
         maxItems: maxDeviceRows,
         noiseFloorBps: NOISE_FLOOR_BPS,
-        alpha,
+        alpha: 1,
       });
 
   // Determine which tracked devices remain outside the top board (including <1 Kbps heartbeat devices).
@@ -1364,6 +1433,7 @@ export function stepLiveTrafficSmoothing(
     key: string;
     flowId?: number;
     isDefault: boolean;
+    isUnattributed: boolean;
     routeLabel: string;
     downloadBps: number;
     uploadBps: number;
@@ -1375,15 +1445,44 @@ export function stepLiveTrafficSmoothing(
 
   const routeMap = new Map<string, RouteAccum>();
   const keyByLabel = new Map<string, string>();
-  const ensureRouteAccum = (info: { flowId?: number; isDefault?: boolean; routeLabel: string; exits?: RouteExitTarget[] }): RouteAccum => {
-    const isDefault = Boolean(info.isDefault || info.flowId === 0 || info.routeLabel === "Default" || info.routeLabel === "Direct");
+  const ensureRouteAccum = (info: {
+    flowId?: number;
+    isDefault?: boolean;
+    isUnattributed?: boolean;
+    routeLabel: string;
+    exits?: RouteExitTarget[];
+  }): RouteAccum => {
+    if (info.isUnattributed) {
+      const key = "unattributed";
+      const existing = routeMap.get(key);
+      if (existing) return existing;
+      const created: RouteAccum = {
+        id: "route:unattributed",
+        key,
+        flowId: undefined,
+        isDefault: false,
+        isUnattributed: true,
+        routeLabel: "",
+        downloadBps: 0,
+        uploadBps: 0,
+        metricValue: 0,
+        deviceIds: new Set<string>(),
+        sampleDomain: "",
+        exits: [],
+      };
+      routeMap.set(key, created);
+      return created;
+    }
+
+    const isDefault = isDefaultFlow(info);
     const flowId = info.flowId ?? (isDefault ? 0 : undefined);
     const meta = flowId !== undefined ? flowCatalog.get(flowId) : undefined;
     const cleanLabel = isDefault
       ? (meta?.routeLabel ?? "")
       : (meta?.routeLabel || info.routeLabel || (flowId !== undefined ? `#${flowId}` : ""));
     const directKey = flowStableKey({ flowId, routeLabel: cleanLabel });
-    const labelKey = info.routeLabel ? keyByLabel.get(info.routeLabel) : undefined;
+    // Strict numeric flowId identity: never coalesce two distinct flowIds that share a name.
+    const labelKey = flowId === undefined && info.routeLabel ? keyByLabel.get(info.routeLabel) : undefined;
     const matchedKey = routeMap.has(directKey)
       ? directKey
       : (labelKey ?? directKey);
@@ -1395,6 +1494,7 @@ export function stepLiveTrafficSmoothing(
       key: matchedKey,
       flowId,
       isDefault,
+      isUnattributed: false,
       routeLabel: cleanLabel,
       downloadBps: 0,
       uploadBps: 0,
@@ -1404,8 +1504,10 @@ export function stepLiveTrafficSmoothing(
       exits: info.exits ?? meta?.exits,
     };
     routeMap.set(matchedKey, created);
-    if (info.routeLabel) keyByLabel.set(info.routeLabel, matchedKey);
-    if (cleanLabel) keyByLabel.set(cleanLabel, matchedKey);
+    if (flowId === undefined) {
+      if (info.routeLabel) keyByLabel.set(info.routeLabel, matchedKey);
+      if (cleanLabel) keyByLabel.set(cleanLabel, matchedKey);
+    }
     return created;
   };
 
@@ -1437,6 +1539,7 @@ export function stepLiveTrafficSmoothing(
       const route = ensureRouteAccum({
         flowId: share.flowId,
         isDefault: share.isDefault,
+        isUnattributed: share.isUnattributed,
         routeLabel: share.routeLabel,
       });
       route.downloadBps += share.downloadBps;
@@ -1555,19 +1658,21 @@ export function stepLiveTrafficSmoothing(
     });
   }
 
-  // 5. Center-weighted route ordering with strong live hysteresis (30s cooldown + 1.5x ratio + 2 confirmations)
-  // so the thickest main trunk stays centered without bouncing across 5-second polls.
+  // 5. Apply strong live hysteresis (30s cooldown + 1.5x ratio + 2 confirmations) to the
+  // visible route set BEFORE center-outward ordering so >6 flows never flip slots every 5s.
   const allRoutesRaw = Array.from(routeMap.values());
   const compareRouteDescending = (a: RouteAccum, b: RouteAccum) => {
     if (b.metricValue !== a.metricValue) return b.metricValue - a.metricValue;
-    const aDef = a.isDefault ? 0 : 1;
-    const bDef = b.isDefault ? 0 : 1;
-    if (aDef !== bDef) return aDef - bDef;
+    const aRank = a.isUnattributed ? 2 : a.isDefault ? 0 : 1;
+    const bRank = b.isUnattributed ? 2 : b.isDefault ? 0 : 1;
+    if (aRank !== bRank) return aRank - bRank;
     if (a.flowId !== undefined && b.flowId !== undefined && a.flowId !== b.flowId) return a.flowId - b.flowId;
     return a.key.localeCompare(b.key);
   };
   const descendingRoutes = [...allRoutesRaw].sort(compareRouteDescending);
   const topCandidate = descendingRoutes[0] ?? null;
+  const hasRouteOverflow = allRoutesRaw.length > maxRouteRows;
+  const visibleLimit = hasRouteOverflow ? maxRouteRows - 1 : allRoutesRaw.length;
 
   const prevRouteOrderAtMs = base.lastRouteOrderAtMs;
   let nextPinnedRouteKeys: string[];
@@ -1576,68 +1681,105 @@ export function stepLiveTrafficSmoothing(
   let nextRouteChallengerStreak = 0;
   let nextLastRouteOrderAtMs: number;
 
-  if (prevRouteOrderAtMs === null || base.lastDirection !== direction || base.pinnedRouteKeys.length === 0) {
-    nextPinnedRouteKeys = centerOutwardOrder(descendingRoutes).map((r) => r.key);
-    nextCenterAnchorKey = topCandidate?.key ?? null;
+  if (prevRouteOrderAtMs === null || directionChanged || base.pinnedRouteKeys.length === 0) {
+    const initialVisible = descendingRoutes.slice(0, visibleLimit);
+    nextPinnedRouteKeys = centerOutwardOrder(initialVisible).map((r) => r.key);
+    nextCenterAnchorKey = initialVisible[0]?.key ?? null;
     nextLastRouteOrderAtMs = atMs;
   } else {
     const presentKeys = new Set(allRoutesRaw.map((r) => r.key));
-    const keptKeys = base.pinnedRouteKeys.filter((k) => presentKeys.has(k));
-    const keptSet = new Set(keptKeys);
-    for (const r of descendingRoutes) {
-      if (!keptSet.has(r.key)) {
-        keptKeys.push(r.key);
-        keptSet.add(r.key);
+    const survivingVisible = base.pinnedRouteKeys.filter((k) => presentKeys.has(k));
+
+    if (survivingVisible.length !== visibleLimit) {
+      // Flow count changed or crossed the fold boundary: stabilize visible set and re-center cleanly.
+      const filled = [...survivingVisible];
+      const filledSet = new Set(filled);
+      for (const r of descendingRoutes) {
+        if (filled.length >= visibleLimit) break;
+        if (!filledSet.has(r.key)) {
+          filled.push(r.key);
+          filledSet.add(r.key);
+        }
       }
-    }
+      const selected = filled
+        .slice(0, visibleLimit)
+        .map((k) => routeMap.get(k))
+        .filter((item): item is RouteAccum => Boolean(item))
+        .sort(compareRouteDescending);
+      nextPinnedRouteKeys = centerOutwardOrder(selected).map((r) => r.key);
+      nextCenterAnchorKey = selected[0]?.key ?? null;
+      nextLastRouteOrderAtMs = atMs;
+    } else {
+      const visibleSet = new Set(survivingVisible);
+      const anchorKey = base.centerAnchorRouteKey && visibleSet.has(base.centerAnchorRouteKey)
+        ? base.centerAnchorRouteKey
+        : (topCandidate?.key ?? null);
+      const anchorMetric = anchorKey ? (routeMap.get(anchorKey)?.metricValue ?? 0) : 0;
+      const topMetric = topCandidate?.metricValue ?? 0;
+      const elapsed = atMs - prevRouteOrderAtMs;
 
-    const anchorKey = base.centerAnchorRouteKey && presentKeys.has(base.centerAnchorRouteKey)
-      ? base.centerAnchorRouteKey
-      : (topCandidate?.key ?? null);
-    const anchorMetric = anchorKey ? (routeMap.get(anchorKey)?.metricValue ?? 0) : 0;
-    const topMetric = topCandidate?.metricValue ?? 0;
-    const elapsed = atMs - prevRouteOrderAtMs;
-    const hasSignificantChallenger = Boolean(
-      topCandidate
-      && anchorKey
-      && topCandidate.key !== anchorKey
-      && topMetric >= NOISE_FLOOR_BPS
-      && topMetric > Math.max(anchorMetric, NOISE_FLOOR_BPS) * LIVE_ROUTE_REORDER_RATIO,
-    );
+      const hasCenterChallenger = Boolean(
+        topCandidate
+        && anchorKey
+        && topCandidate.key !== anchorKey
+        && topMetric >= NOISE_FLOOR_BPS
+        && topMetric > Math.max(anchorMetric, NOISE_FLOOR_BPS) * LIVE_ROUTE_REORDER_RATIO,
+      );
 
-    if (!sameSnapshotOnlyDirectionChanged && elapsed >= LIVE_ROUTE_REORDER_INTERVAL_MS && hasSignificantChallenger && topCandidate) {
-      const streak = base.routeChallengerKey === topCandidate.key ? base.routeChallengerStreak + 1 : 1;
-      if (streak >= LIVE_ROUTE_REORDER_CONFIRM_SAMPLES) {
-        nextPinnedRouteKeys = centerOutwardOrder(descendingRoutes).map((r) => r.key);
-        nextCenterAnchorKey = topCandidate.key;
-        nextLastRouteOrderAtMs = atMs;
+      let overflowChallenger: RouteAccum | null = null;
+      if (hasRouteOverflow) {
+        const strongestOverflow = descendingRoutes.find((r) => !visibleSet.has(r.key)) ?? null;
+        let weakestVisibleMetric = Infinity;
+        for (const key of survivingVisible) {
+          weakestVisibleMetric = Math.min(weakestVisibleMetric, routeMap.get(key)?.metricValue ?? 0);
+        }
+        if (
+          strongestOverflow
+          && strongestOverflow.metricValue >= NOISE_FLOOR_BPS
+          && strongestOverflow.metricValue > Math.max(weakestVisibleMetric, NOISE_FLOOR_BPS) * LIVE_ROUTE_REORDER_RATIO
+        ) {
+          overflowChallenger = strongestOverflow;
+        }
+      }
+
+      const challengerKey = hasCenterChallenger
+        ? (topCandidate?.key ?? null)
+        : (overflowChallenger?.key ?? null);
+
+      if (!sameSnapshotOnlyDirectionChanged && elapsed >= LIVE_ROUTE_REORDER_INTERVAL_MS && challengerKey) {
+        const streak = base.routeChallengerKey === challengerKey ? base.routeChallengerStreak + 1 : 1;
+        if (streak >= LIVE_ROUTE_REORDER_CONFIRM_SAMPLES) {
+          const nextVisible = descendingRoutes.slice(0, visibleLimit);
+          nextPinnedRouteKeys = centerOutwardOrder(nextVisible).map((r) => r.key);
+          nextCenterAnchorKey = nextVisible[0]?.key ?? null;
+          nextLastRouteOrderAtMs = atMs;
+        } else {
+          nextPinnedRouteKeys = survivingVisible;
+          nextCenterAnchorKey = anchorKey;
+          nextRouteChallengerKey = challengerKey;
+          nextRouteChallengerStreak = streak;
+          nextLastRouteOrderAtMs = prevRouteOrderAtMs;
+        }
       } else {
-        nextPinnedRouteKeys = keptKeys;
+        nextPinnedRouteKeys = survivingVisible;
         nextCenterAnchorKey = anchorKey;
-        nextRouteChallengerKey = topCandidate.key;
-        nextRouteChallengerStreak = streak;
         nextLastRouteOrderAtMs = prevRouteOrderAtMs;
       }
-    } else {
-      nextPinnedRouteKeys = keptKeys;
-      nextCenterAnchorKey = anchorKey;
-      nextLastRouteOrderAtMs = prevRouteOrderAtMs;
     }
   }
 
-  const allRoutesStable = nextPinnedRouteKeys
+  const keptVisibleRoutes = nextPinnedRouteKeys
     .map((key) => routeMap.get(key))
     .filter((item): item is RouteAccum => Boolean(item));
+  const keptVisibleKeySet = new Set(keptVisibleRoutes.map((r) => r.key));
 
   const collapsedRouteIds = new Set<string>();
   const collapsedExitTemplates = new Map<string, Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string; fallback: boolean }>>();
   let routes: WatershedRouteNode[] = [];
 
-  if (allRoutesStable.length > maxRouteRows) {
-    // Keep the top (maxRouteRows - 1) routes by descending traffic (arranged center-outward), folding the rest at bottom.
-    const keptSet = new Set(descendingRoutes.slice(0, maxRouteRows - 1).map((r) => r.key));
-    const kept = allRoutesStable.filter((r) => keptSet.has(r.key));
-    const overflow = allRoutesStable.filter((r) => !keptSet.has(r.key));
+  if (hasRouteOverflow) {
+    const kept = keptVisibleRoutes;
+    const overflow = descendingRoutes.filter((r) => !keptVisibleKeySet.has(r.key));
     const otherRouteId = "route:other";
 
     const otherDevIds = new Set<string>();
@@ -1654,7 +1796,7 @@ export function stepLiveTrafficSmoothing(
       otherMetric += r.metricValue;
       for (const d of r.deviceIds) otherDevIds.add(d);
       const resolved = resolveRouteExits(
-        { flowId: r.flowId, isDefault: r.isDefault, routeLabel: r.routeLabel, exits: r.exits },
+        { flowId: r.flowId, isDefault: r.isDefault, isUnattributed: r.isUnattributed, routeLabel: r.routeLabel, exits: r.exits },
         snapshot,
         wanIds,
       );
@@ -1688,6 +1830,7 @@ export function stepLiveTrafficSmoothing(
         id: item.id,
         flowId: item.flowId,
         isDefault: item.isDefault,
+        isUnattributed: item.isUnattributed,
         routeLabel: item.routeLabel,
         downloadBps: item.downloadBps,
         uploadBps: item.uploadBps,
@@ -1714,10 +1857,11 @@ export function stepLiveTrafficSmoothing(
       },
     ];
   } else {
-    routes = allRoutesStable.map((item): WatershedRouteNode => ({
+    routes = keptVisibleRoutes.map((item): WatershedRouteNode => ({
       id: item.id,
       flowId: item.flowId,
       isDefault: item.isDefault,
+      isUnattributed: item.isUnattributed,
       routeLabel: item.routeLabel,
       downloadBps: item.downloadBps,
       uploadBps: item.uploadBps,
@@ -1777,12 +1921,18 @@ export function stepLiveTrafficSmoothing(
   const attributionRows: TrafficAttributionRow[] = rawAttributions
     .map((entry) => {
       const resolved = resolveRouteExits(
-        { flowId: entry.route.flowId, isDefault: entry.route.isDefault, routeLabel: entry.route.routeLabel, exits: entry.route.exits },
+        {
+          flowId: entry.route.flowId,
+          isDefault: entry.route.isDefault,
+          isUnattributed: entry.route.isUnattributed,
+          routeLabel: entry.route.routeLabel,
+          exits: entry.route.exits,
+        },
         snapshot,
         wanIds,
       );
-      const primaryTarget = resolved.targets[0];
-      const primaryExit = primaryTarget ? exitById.get(primaryTarget.id) : undefined;
+      const exitCandidates = resolveExitCandidates(resolved.targets, exitById);
+      const primaryExit = exitCandidates[0];
       const displayName = stripLanSuffix(entry.device.name);
       return {
         id: `${entry.device.entryId}::${entry.route.key}`,
@@ -1796,6 +1946,7 @@ export function stepLiveTrafficSmoothing(
         routeId: entry.route.id,
         flowId: entry.route.flowId,
         isDefault: entry.route.isDefault,
+        isUnattributed: entry.route.isUnattributed,
         routeLabel: entry.route.routeLabel,
         routeColorKey: routeColorById.get(entry.route.id) ?? "slate",
         sampleDomain: entry.route.sampleDomain,
@@ -1804,6 +1955,7 @@ export function stepLiveTrafficSmoothing(
         exitName: primaryExit?.name ?? "",
         exitDisplayName: primaryExit?.displayName ?? "",
         exitWanLink: primaryExit?.wanLink,
+        exits: exitCandidates,
         download: entry.downloadBps,
         upload: entry.uploadBps,
         metricValue: entry.metricValue,

@@ -504,6 +504,9 @@ test("fetchTrafficFlowHistory queries 0.29.x per configured flow_id and restores
 
   const payload = await api.fetchTrafficFlowHistory({ window: "5m", direction: "total" });
   assert.equal(payload.supported, true);
+  assert.equal(payload.window, "5m");
+  assert.equal(payload.partial, false);
+  assert.deepEqual(payload.partialReasons, []);
   assert.deepEqual(
     payload.stats.map((row) => [row.ip, row.flow_id, row.total_ingress_bytes]),
     [
@@ -526,4 +529,352 @@ test("fetchTrafficFlowHistory queries 0.29.x per configured flow_id and restores
   const missing = await api.fetchTrafficFlowHistory({ window: "5m", direction: "total" });
   assert.equal(missing.supported, false);
   assert.deepEqual(missing.stats, []);
+});
+
+test("fetchTrafficFlowHistory passes explicit flow_id=0 for single-flow, queues >20 flows without truncation, and flags partial reasons", async (t) => {
+  globalThis.__VISTA_MOCK__ = false;
+  t.after(() => {
+    delete globalThis.__VISTA_MOCK__;
+  });
+
+  const { apiHttp, api } = await loadApi(() => import("../src/lib/api/traffic-flow.ts"));
+
+  // 1. Single-flow (only default 0): MUST still send explicit flow_id: 0 (never unfiltered)
+  const singleReqs = interceptRouter(t, apiHttp, ({ url }) => {
+    if (url === "/api/v1/flow/rules") return [];
+    if (url === "/api/v1/metrics/connections/history/src_ip_stats") {
+      return [{ ip: "192.0.2.10", flow_id: 0, total_ingress_bytes: 500, total_egress_bytes: 50, total_ingress_pkts: 5, total_egress_pkts: 1, connect_count: 1 }];
+    }
+    return [];
+  });
+  const singleRes = await api.fetchTrafficFlowHistory({ window: "15m", direction: "total" });
+  assert.equal(singleRes.supported, true);
+  assert.equal(singleRes.window, "15m");
+  assert.equal(singleRes.partial, false);
+  const singleStatCalls = singleReqs.filter((r) => r.url === "/api/v1/metrics/connections/history/src_ip_stats");
+  assert.equal(singleStatCalls.length, 1);
+  assert.equal(singleStatCalls[0].params.flow_id, 0);
+
+  // 2. >20 configured flows (24 custom + default 0 = 25) all queried via concurrency queue without 20-flow truncation
+  const manyFlows = Array.from({ length: 24 }, (_, idx) => ({ enable: true, flow_id: idx + 1, name: `Flow-${idx + 1}` }));
+  const manyReqs = interceptRouter(t, apiHttp, ({ url, params }) => {
+    if (url === "/api/v1/flow/rules") return manyFlows;
+    if (url === "/api/v1/metrics/connections/history/src_ip_stats") {
+      if (params?.flow_id === 24) {
+        return [{ ip: "192.0.2.99", flow_id: 0, total_ingress_bytes: 777, total_egress_bytes: 33, total_ingress_pkts: 4, total_egress_pkts: 1, connect_count: 2 }];
+      }
+      return [];
+    }
+    return [];
+  });
+  const manyRes = await api.fetchTrafficFlowHistory({ window: "1h", direction: "total" });
+  const queriedIds = manyReqs
+    .filter((r) => r.url === "/api/v1/metrics/connections/history/src_ip_stats")
+    .map((r) => r.params.flow_id);
+  assert.equal(queriedIds.length, 25);
+  assert.equal(queriedIds[0], 0);
+  assert.equal(queriedIds.at(-1), 24);
+  assert.equal(manyRes.stats.length, 1);
+  assert.equal(manyRes.stats[0].flow_id, 24);
+
+  // 3. Partial flags: getFlowRules failure + 200-row cap + per-flow error while other flow succeeds
+  interceptRouter(t, apiHttp, ({ url, params }) => {
+    if (url === "/api/v1/flow/rules") {
+      throw { response: { status: 500 } };
+    }
+    if (url === "/api/v1/metrics/connections/history/src_ip_stats") {
+      if (params?.flow_id === 102) {
+        throw { response: { status: 500 } };
+      }
+      // Return exactly 200 rows for flow_id 0 to trigger row_limit
+      return Array.from({ length: 200 }, (_, i) => ({
+        ip: `192.0.2.${i + 1}`,
+        flow_id: 0,
+        total_ingress_bytes: 1000 - i,
+        total_egress_bytes: 100,
+        total_ingress_pkts: 10,
+        total_egress_pkts: 2,
+        connect_count: 1,
+      }));
+    }
+    return [];
+  });
+  const partialRes = await api.fetchTrafficFlowHistory({
+    window: "24h",
+    direction: "total",
+    fallbackFlowIds: [0, 102],
+  });
+  assert.equal(partialRes.supported, true);
+  assert.equal(partialRes.partial, true);
+  assert.deepEqual(partialRes.partialReasons, ["flows_unavailable", "row_limit", "partial_failure"]);
+});
+
+test("distinct flowIds sharing a name never merge, non-zero 'Direct' is not coerced to default, unattributed stays without fake WAN, and multi-exit preserves all active candidates", () => {
+  const snapshot = baseSnapshot({
+    routes: [
+      { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 0, downloadBps: 0, uploadBps: 0 },
+      { flowId: 101, isDefault: false, routeLabel: "Paris", deviceCount: 1, downloadBps: 20_000_000, uploadBps: 1_000_000, exits: [{ kind: "netns", id: "paris-a" }] },
+      { flowId: 102, isDefault: false, routeLabel: "Paris", deviceCount: 1, downloadBps: 15_000_000, uploadBps: 1_000_000, exits: [{ kind: "netns", id: "paris-b" }] },
+      { flowId: 105, isDefault: false, routeLabel: "Direct", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 500_000, exits: [{ kind: "netns", id: "custom-direct" }] },
+    ],
+    topDevices: [
+      {
+        entryId: "dev-1",
+        deviceId: null,
+        kind: "laptop",
+        name: "Laptop",
+        ip: "192.0.2.10",
+        ipv6: null,
+        mac: null,
+        ifaceName: "br0",
+        online: true,
+        routeLabel: "Paris",
+        downloadBps: 45_000_000,
+        uploadBps: 2_500_000,
+        sharePct: 100,
+        routeShares: [
+          { flowId: 101, routeLabel: "Paris", downloadBps: 20_000_000, uploadBps: 1_000_000 },
+          { flowId: 102, routeLabel: "Paris", downloadBps: 15_000_000, uploadBps: 1_000_000 },
+          { flowId: 105, routeLabel: "Direct", downloadBps: 10_000_000, uploadBps: 500_000 },
+        ],
+      },
+    ],
+  });
+
+  // Live smoother keeps both "Paris" flows distinct and never treats flow 105 "Direct" as default/slate
+  const liveStep = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), snapshot, { resetKey: "identity" });
+  const parisRoutes = liveStep.view.model.routes.filter((r) => r.routeLabel === "Paris");
+  assert.equal(parisRoutes.length, 2);
+  assert.deepEqual(parisRoutes.map((r) => r.flowId).sort((a, b) => a - b), [101, 102]);
+  assert.notEqual(parisRoutes[0].colorKey, parisRoutes[1].colorKey);
+
+  const nonZeroDirect = liveStep.view.model.routes.find((r) => r.flowId === 105);
+  assert.ok(nonZeroDirect);
+  assert.equal(nonZeroDirect.isDefault, false);
+  assert.equal(nonZeroDirect.routeLabel, "Direct");
+  assert.notEqual(nonZeroDirect.colorKey, "slate");
+  assert.deepEqual(nonZeroDirect.exitIds, ["container:custom-direct"]);
+
+  // Plain buildWatershedModel also keeps same-name flows distinct
+  const plainModel = buildWatershedModel(snapshot);
+  assert.equal(plainModel.routes.filter((r) => r.routeLabel === "Paris").length, 2);
+  assert.equal(plainModel.routes.find((r) => r.flowId === 105)?.isDefault, false);
+
+  // Unattributed live fallback (connections=null, srcIpStats only) never fabricates flow 0 or WAN exit
+  const unattributedSnap = baseSnapshot({
+    routes: [
+      { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 0, downloadBps: 0, uploadBps: 0 },
+      { isUnattributed: true, routeLabel: "", deviceCount: 1, downloadBps: 12_000_000, uploadBps: 2_000_000 },
+    ],
+    topDevices: [
+      {
+        entryId: "dev-raw",
+        deviceId: null,
+        kind: "unknown",
+        name: "192.0.2.88",
+        isUnnamed: true,
+        ip: "192.0.2.88",
+        ipv6: null,
+        mac: null,
+        ifaceName: "br0",
+        online: true,
+        routeLabel: "",
+        routeShares: [{ isUnattributed: true, routeLabel: "", downloadBps: 12_000_000, uploadBps: 2_000_000 }],
+        downloadBps: 12_000_000,
+        uploadBps: 2_000_000,
+        sharePct: 100,
+      },
+    ],
+  });
+  const unattrStep = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), unattributedSnap, { resetKey: "unattr" });
+  const unattrRoute = unattrStep.view.model.routes.find((r) => r.isUnattributed);
+  assert.ok(unattrRoute);
+  assert.equal(unattrRoute.flowId, undefined);
+  assert.equal(unattrRoute.isDefault, false);
+  assert.deepEqual(unattrRoute.exitIds, []);
+  assert.equal(unattrStep.view.model.routes.find((r) => r.flowId === 0)?.downloadBps, 0);
+  assert.equal(unattrStep.view.attributionRows[0]?.isUnattributed, true);
+  assert.deepEqual(unattrStep.view.attributionRows[0]?.exits, []);
+
+  // Multi-exit flow with weight===0 target excluded and remaining active candidates preserved
+  const flows = [
+    {
+      enable: true,
+      flow_id: 200,
+      name: "Balanced",
+      flow_targets: [
+        { weight: 0, target: { t: "netns", container_name: "disabled-exit" } },
+        { weight: 2, target: { t: "interface", link_id: "wan-primary" } },
+        { weight: 1, target: { t: "interface", link_id: "wan-secondary" } },
+      ],
+    },
+  ];
+  const histView = buildHistoricalTrafficFlow({
+    stats: [
+      { ip: "192.0.2.30", flow_id: 200, total_ingress_bytes: 500_000, total_egress_bytes: 100_000, total_ingress_pkts: 50, total_egress_pkts: 10, connect_count: 4 },
+    ],
+    snapshot: baseSnapshot(),
+    flows,
+    direction: "total",
+  });
+  assert.equal(histView.attributionRows.length, 1);
+  assert.deepEqual(
+    histView.attributionRows[0].exits.map((e) => e.id),
+    ["wan:wan-primary", "wan:wan-secondary"],
+  );
+  assert.ok(histView.model.exits.every((e) => e.id !== "container:disabled-exit"));
+});
+
+test("live direction switch keeps top-device slots consistent with EMA shares, and >6 flows stay hysteretically stable", () => {
+  // 1. Direction switch consistency: Device A has high upload, Device B has high download
+  const snap1 = baseSnapshot({
+    updatedAtIso: new Date(at).toISOString(),
+    topDevices: [
+      {
+        entryId: "dev-dl",
+        deviceId: null,
+        kind: "tv",
+        name: "Downloader",
+        ip: "192.0.2.30",
+        ipv6: null,
+        mac: null,
+        ifaceName: "br0",
+        online: true,
+        routeLabel: "HK Stream",
+        downloadBps: 80_000_000,
+        uploadBps: 200,
+        sharePct: 70,
+        routeShares: [{ flowId: 102, routeLabel: "HK Stream", downloadBps: 80_000_000, uploadBps: 200 }],
+      },
+      {
+        entryId: "dev-ul",
+        deviceId: null,
+        kind: "nas",
+        name: "Uploader",
+        ip: "192.0.2.2",
+        ipv6: null,
+        mac: null,
+        ifaceName: "br0",
+        online: true,
+        routeLabel: "Work",
+        downloadBps: 500,
+        uploadBps: 40_000_000,
+        sharePct: 30,
+        routeShares: [{ flowId: 104, routeLabel: "Work", downloadBps: 500, uploadBps: 40_000_000 }],
+      },
+    ],
+  });
+  const totalStep = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), snap1, {
+    direction: "total",
+    resetKey: "dir",
+  });
+  // Next frame: Uploader drops to 0 raw upload, but EMA still carries ~26 Mbps upload in nextDeviceShares!
+  const snap2 = baseSnapshot({
+    updatedAtIso: new Date(at + 5_000).toISOString(),
+    topDevices: [
+      snap1.topDevices[0],
+      {
+        ...snap1.topDevices[1],
+        downloadBps: 0,
+        uploadBps: 0,
+        routeShares: [{ flowId: 104, routeLabel: "Work", downloadBps: 0, uploadBps: 0 }],
+      },
+    ],
+  });
+  const totalStep2 = stepLiveTrafficSmoothing(totalStep.state, snap2, {
+    direction: "total",
+    resetKey: "dir",
+  });
+  // Switch to upload on the exact same snapshot: Uploader STILL carries ~26 Mbps EMA upload,
+  // so it MUST remain a visible top device rather than vanishing into an empty top slot!
+  const uploadStep = stepLiveTrafficSmoothing(totalStep2.state, snap2, {
+    direction: "upload",
+    resetKey: "dir",
+  });
+  const ulDev = uploadStep.view.model.devices.find((d) => d.entryId === "dev-ul");
+  assert.ok(ulDev, "expected Uploader with active EMA upload to claim a visible top device slot");
+  assert.ok((ulDev.metricValue ?? 0) > 20_000_000);
+  assert.ok(uploadStep.view.model.devices.every((d) => d.entryId !== "dev-dl"));
+
+  // 2. >6 flows hysteresis stability: 7 flows where flow #5 and flow #6 oscillate across 5s polls
+  const make7FlowSnap = (offsetMs, f5Bps, f6Bps) => {
+    const rates = [
+      [1, 70_000_000],
+      [2, 60_000_000],
+      [3, 50_000_000],
+      [4, 40_000_000],
+      [5, f5Bps],
+      [6, f6Bps],
+      [7, 5_000_000],
+    ];
+    return baseSnapshot({
+      updatedAtIso: new Date(at + offsetMs).toISOString(),
+      routes: rates.map(([id, bps]) => ({
+        flowId: id,
+        isDefault: false,
+        routeLabel: `Flow-${id}`,
+        deviceCount: 1,
+        downloadBps: bps,
+        uploadBps: 0,
+        exits: [{ kind: "netns", id: `node-${id}` }],
+      })),
+      topDevices: [
+        {
+          entryId: "dev-multi",
+          deviceId: null,
+          kind: "desktop",
+          name: "Workstation",
+          ip: "192.0.2.50",
+          ipv6: null,
+          mac: null,
+          ifaceName: "br0",
+          online: true,
+          routeLabel: "Flow-1",
+          downloadBps: rates.reduce((sum, [, bps]) => sum + bps, 0),
+          uploadBps: 0,
+          sharePct: 100,
+          routeShares: rates.map(([id, bps]) => ({
+            flowId: id,
+            routeLabel: `Flow-${id}`,
+            downloadBps: bps,
+            uploadBps: 0,
+          })),
+        },
+      ],
+    });
+  };
+
+  // Frame 1: top 5 are [1, 2, 3, 4, 5], centered as [4, 2, 1, 3, 5], plus route:other
+  const m1 = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), make7FlowSnap(0, 20_000_000, 10_000_000), {
+    resetKey: "many",
+  });
+  const initialOrder = m1.view.model.routes.map((r) => (r.isOtherRoutes ? "other" : r.flowId));
+  assert.deepEqual(initialOrder, [4, 2, 1, 3, 5, "other"]);
+
+  // Frame 2 (+5s): Flow-6 surges past Flow-5 inside 30s cooldown -> MUST NOT flip visible top-5!
+  const m2 = stepLiveTrafficSmoothing(m1.state, make7FlowSnap(5_000, 10_000_000, 35_000_000), {
+    resetKey: "many",
+  });
+  assert.deepEqual(
+    m2.view.model.routes.map((r) => (r.isOtherRoutes ? "other" : r.flowId)),
+    initialOrder,
+  );
+
+  // Frame 3 (+35s): Flow-6 sustains >1.5x over Flow-5 -> 1st confirmation, still holds
+  const m3 = stepLiveTrafficSmoothing(m2.state, make7FlowSnap(35_000, 5_000_000, 35_000_000), {
+    resetKey: "many",
+  });
+  assert.deepEqual(
+    m3.view.model.routes.map((r) => (r.isOtherRoutes ? "other" : r.flowId)),
+    initialOrder,
+  );
+
+  // Frame 4 (+40s): 2nd confirmation promotes Flow-6 smoothly into visible top-5
+  const m4 = stepLiveTrafficSmoothing(m3.state, make7FlowSnap(40_000, 5_000_000, 35_000_000), {
+    resetKey: "many",
+  });
+  const promotedOrder = m4.view.model.routes.map((r) => (r.isOtherRoutes ? "other" : r.flowId));
+  assert.ok(promotedOrder.includes(6));
+  assert.ok(!promotedOrder.includes(5));
+  assert.equal(promotedOrder.at(-1), "other");
 });

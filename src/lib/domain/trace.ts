@@ -1,6 +1,7 @@
 import type {
   ApiFlowConfig, ApiWeightedFlowTarget, CheckChainDnsResult, DNSRuleConfig, DnsUpstreamConfig, FlowMark,
 } from "@landscape-router/types/api/schemas/index.ts";
+import { extractFlowExits } from "./flow-identity.ts";
 import { normalizeDomainInput, type OverviewSnapshot, type WanLinkSummary } from "./overview.ts";
 
 interface TraceSource {
@@ -18,6 +19,7 @@ export function mapTracePolicy({ check, ruleLabel, upstream, mark, flowName, tar
   const action = mark?.action.t;
   const addresses = upstream ? [upstream.address].flat().map((host) =>
     `${host.includes(":") ? `[${host}]` : host}:${upstream.port}`) : [];
+  const activeExits = extractFlowExits(targets) ?? [];
   return {
     rule: ruleLabel,
     filter: check.rule_filter ?? null,
@@ -30,10 +32,8 @@ export function mapTracePolicy({ check, ruleLabel, upstream, mark, flowName, tar
     action,
     flowId: action === "redirect" ? mark?.flow_id : undefined,
     flowName,
-    blocked: action === "drop" || targets?.length === 0,
-    exits: targets?.map(({ target }) => target.t === "interface"
-      ? { kind: target.t, id: target.link_id }
-      : { kind: target.t, id: target.container_name }) ?? [],
+    blocked: action === "drop" || (targets != null && activeExits.length === 0),
+    exits: activeExits,
   };
 }
 

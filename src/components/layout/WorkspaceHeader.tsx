@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppearancePanel } from "@/features/appearance/AppearancePanel";
 import { SignOutControl } from "@/features/auth/SignOutControl";
-import { summarizeWanLinkCounts, type OverviewSnapshot } from "@/lib/domain/overview";
+import type { OverviewShellSummary } from "@/features/overview/useOverviewQuery";
 import { findRouteMatch } from "@/router/routes";
 
 const PreviewToolbar = __VISTA_MOCK__
@@ -16,8 +16,8 @@ const PreviewToolbar = __VISTA_MOCK__
     )
   : null;
 
-export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
-  data?: OverviewSnapshot;
+export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace }: {
+  summary?: OverviewShellSummary;
   versionPill?: ReactNode;
   onCommand: () => void;
   onTrace: () => void;
@@ -25,7 +25,7 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
   const { t } = useTranslation();
   const location = useLocation();
   const { section, subRoute } = findRouteMatch(location.pathname);
-  const linkCounts = data ? summarizeWanLinkCounts(data.wanLinks) : null;
+  const linkCounts = summary?.wanCounts ?? null;
   const issueCount = linkCounts ? linkCounts.degraded + linkCounts.offline : 0;
 
   let statusVariant: "healthy" | "warn" | "danger" | "neutral" = "neutral";
@@ -49,9 +49,9 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
     }
   }
 
-  if (data?.capture) {
+  if (summary?.capture) {
     statusVariant = "neutral";
-    statusText = t("overview.capture.title", { minutes: data.capture.minutes });
+    statusText = t("overview.capture.title", { minutes: summary.capture.minutes });
   }
 
   const isAlert = statusVariant === "warn" || statusVariant === "danger";
@@ -94,9 +94,9 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
         ) : (
           <span className="text-xs text-muted">{statusText}</span>
         )}
-        {data?.capture ? (
+        {summary?.capture ? (
           <span className="hidden text-xs text-hint xl:inline">
-            {t("overview.capture.links", { running: data.wanLinks.length, idle: data.capture.idleLinks })}
+            {t("overview.capture.links", { running: summary.wanTotalLinks, idle: summary.capture.idleLinks })}
           </span>
         ) : null}
       </div>

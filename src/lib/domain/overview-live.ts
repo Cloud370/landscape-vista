@@ -3,8 +3,11 @@ import type {
   DnsServiceStatus, EnrolledDevice, IfaceRealtimeStat, IfacesInfo, IpRealtimeStat,
   LanDeviceView, LanNetworkChoice, LandscapeMetricConfig, LandscapeStatus, ServiceStatus,
 } from "@landscape-router/types/api/schemas/index.ts";
+import {
+  extractFlowExits, normalizeMac, resolveLanDeviceIdentity,
+} from "./flow-identity.ts";
 import type {
-  DeviceRouteShare, OverviewSnapshot, RouteExitTarget, RouteTraffic, RouterVitals, TopDeviceSummary,
+  DeviceRouteShare, OverviewSnapshot, RouteTraffic, RouterVitals, TopDeviceSummary,
 } from "./overview";
 import {
   hasMetricReadings, interfaceReadings, mapDnsMetrics, mapSystemStatus, onlineAddressOwners, serviceState, summarizeLan,
@@ -31,17 +34,6 @@ interface OverviewReadings extends WanReadings {
 
 interface ResolvedLanDevice extends LanDeviceView {
   fake_name?: string;
-}
-
-function normalizeMac(mac: string) {
-  return mac.trim().toLowerCase().replaceAll("-", ":");
-}
-
-function isBareIpAddress(value: string): boolean {
-  const trimmed = value.trim();
-  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(trimmed)) return true;
-  if (trimmed.includes(":") && /^[0-9a-fA-F:]+(?:%[a-zA-Z0-9._-]+)?$/.test(trimmed)) return true;
-  return false;
 }
 
 function resolveDevices(
@@ -99,13 +91,27 @@ function lanReadings(
   }
 
   let srcByIface: Map<string, Rates> | null = null;
+  let hasUnassignedActiveSrc = false;
   if (liveSrcIpStats) {
     srcByIface = new Map();
     const owners = onlineAddressOwners(devices);
+    const offlineIps = new Set<string>();
+    for (const dev of devices) {
+      if (dev.online) continue;
+      if (dev.ipv4?.ip) offlineIps.add(dev.ipv4.ip);
+      for (const addr of dev.ipv6_addrs) offlineIps.add(addr.ip);
+    }
     for (const { ip, stats } of liveSrcIpStats) {
+      if (stats.ingress_bps + stats.egress_bps <= 0) continue;
       const owner = owners.get(ip);
       const iface = owner?.iface_name?.trim();
-      if (!iface) continue;
+      if (!iface) {
+        // Only flag unassigned traffic when the IP isn't merely an offline device deliberately ignored.
+        if (owner !== undefined || !offlineIps.has(ip)) {
+          hasUnassignedActiveSrc = true;
+        }
+        continue;
+      }
       const sum = srcByIface.get(iface) ?? { downloadBps: 0, uploadBps: 0 };
       sum.downloadBps += stats.ingress_bps;
       sum.uploadBps += stats.egress_bps;
@@ -117,33 +123,16 @@ function lanReadings(
     const id = networks.get(ifaceName);
     const status = id ? input.dhcp?.[id] : undefined;
     const direct = rates(indices.get(ifaceName));
+    const fallbackRate = srcByIface?.get(ifaceName);
     const portRates = direct.downloadBps === null && srcByIface
-      ? (srcByIface.get(ifaceName) ?? { downloadBps: 0, uploadBps: 0 })
+      ? (fallbackRate ?? (hasUnassignedActiveSrc ? { downloadBps: null, uploadBps: null } : { downloadBps: 0, uploadBps: 0 }))
       : direct;
     return { ifaceName, dhcp: serviceState(true, status), ...portRates };
   }), devices);
 }
 
-function flowExits(flow: ApiFlowConfig): RouteExitTarget[] | undefined {
-  if (!flow.flow_targets?.length) return undefined;
-  return flow.flow_targets.map(({ target }) =>
-    target.t === "interface"
-      ? { kind: "interface", id: target.link_id }
-      : { kind: "netns", id: target.container_name },
-  );
-}
-
 function resolveDeviceIdentity(device: ResolvedLanDevice) {
-  const ip = device.ipv4?.ip ?? null;
-  const ipv6 = device.ipv6_addrs[0]?.ip ?? null;
-  const preferred = device.display_name?.trim()
-    || device.fake_name?.trim()
-    || device.hostname?.trim()
-    || "";
-  const fallback = ip || ipv6 || device.mac || device.entry_id;
-  const name = preferred || fallback;
-  const isUnnamed = !preferred || isBareIpAddress(preferred);
-  return { name, isUnnamed, ip, ipv6 };
+  return resolveLanDeviceIdentity(device, { fake_name: device.fake_name });
 }
 
 // One connection snapshot supplies protocol counts, per-device rates and per-flow attribution.
@@ -171,7 +160,7 @@ function activeTraffic(
     const existing = routes.get(flowId);
     if (existing) return existing;
     const config = flowById.get(flowId);
-    const exits = config ? flowExits(config) : undefined;
+    const exits = config ? extractFlowExits(config.flow_targets) : undefined;
     const route: RouteTraffic = {
       flowId,
       isDefault: flowId === 0,
@@ -242,7 +231,10 @@ function activeTraffic(
     });
   }
 
-  // Fallback to srcIpStats on the initial poll when connection deltas haven't produced non-zero rates yet.
+  // Fallback to srcIpStats on the initial poll (or when connections are unavailable) without fabricating flow attribution.
+  let unattributedDevices = 0;
+  let unattributedDownloadBps = 0;
+  let unattributedUploadBps = 0;
   if (topDevices.length === 0 && srcIpStats?.length) {
     const fallbackByDevice = new Map<ResolvedLanDevice, Rates>();
     for (const { ip, stats } of srcIpStats) {
@@ -256,12 +248,22 @@ function activeTraffic(
     for (const [device, rate] of fallbackByDevice) {
       const { name, isUnnamed, ip, ipv6 } = resolveDeviceIdentity(device);
       total += rate.downloadBps + rate.uploadBps;
+      unattributedDevices++;
+      unattributedDownloadBps += rate.downloadBps;
+      unattributedUploadBps += rate.uploadBps;
       topDevices.push({
         entryId: device.entry_id, deviceId: device.device_id ?? null, kind: "unknown",
         name, isUnnamed,
         ip, ipv6, mac: device.mac ?? null, ifaceName: device.iface_name ?? null,
         online: device.online, downloadBps: rate.downloadBps, uploadBps: rate.uploadBps,
-        routeLabel: "", routeShares: [], sharePct: 0,
+        routeLabel: "",
+        routeShares: [{
+          isUnattributed: true,
+          routeLabel: "",
+          downloadBps: rate.downloadBps,
+          uploadBps: rate.uploadBps,
+        }],
+        sharePct: 0,
       });
     }
   }
@@ -272,6 +274,15 @@ function activeTraffic(
   }
 
   const orderedRoutes = Array.from(routes.values()).sort((a, b) => (a.flowId ?? 0) - (b.flowId ?? 0));
+  if (unattributedDevices > 0 && unattributedDownloadBps + unattributedUploadBps > 0) {
+    orderedRoutes.push({
+      isUnattributed: true,
+      routeLabel: "",
+      deviceCount: unattributedDevices,
+      downloadBps: unattributedDownloadBps,
+      uploadBps: unattributedUploadBps,
+    });
+  }
   return {
     topDevices,
     routes: orderedRoutes,

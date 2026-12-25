@@ -254,7 +254,7 @@ test("device name priority follows display_name > fake_name > hostname > bare IP
   ]);
 });
 
-test("sessionStorage ring buffer caps at 60 numeric points, hydrates on reload, stores no secrets/IPs/names, and clears on sign-out", () => {
+test("sessionStorage ring buffer caps at 60 numeric points, isolates by sessionId, handles clock rollback, stores no secrets, and clears on sign-out", () => {
   const store = new Map();
   const storage = {
     getItem: (k) => store.get(k) ?? null,
@@ -262,7 +262,7 @@ test("sessionStorage ring buffer caps at 60 numeric points, hydrates on reload, 
     removeItem: (k) => { store.delete(k); },
   };
   const base = mapLiveOverview(payload(), at);
-  const ring1 = createOverviewSamples(1, { storage });
+  const ring1 = createOverviewSamples(1, { storage, sessionId: "sess-a" });
   for (let i = 0; i < 75; i++) {
     ring1.record(1, {
       ...base,
@@ -274,16 +274,17 @@ test("sessionStorage ring buffer caps at 60 numeric points, hydrates on reload, 
   const serialized = Array.from(store.values())[0];
   assert.ok(serialized);
   const parsed = JSON.parse(serialized);
-  assert.equal(parsed.length, SESSION_RING_CAPACITY);
+  assert.equal(parsed.sessionId, "sess-a");
+  assert.equal(parsed.samples.length, SESSION_RING_CAPACITY);
   // Ensure no IPs, device names, or credentials ever leak into sessionStorage
   assert.ok(!serialized.includes("192.0.2"));
   assert.ok(!serialized.includes("Desk"));
   assert.ok(!serialized.includes("Phone"));
   assert.ok(!serialized.includes("fixture-only"));
 
-  // Simulated reload in the same session hydrates 60 points immediately
-  const ring2 = createOverviewSamples(0, { storage });
-  ring2.syncGeneration(1);
+  // Simulated reload in the SAME session hydrates 60 points immediately
+  const ring2 = createOverviewSamples(0, { storage, sessionId: "sess-a" });
+  ring2.syncGeneration(1, "sess-a");
   const afterReload = ring2.record(1, {
     ...base,
     updatedAtIso: new Date(at + 75 * 5_000).toISOString(),
@@ -293,9 +294,95 @@ test("sessionStorage ring buffer caps at 60 numeric points, hydrates on reload, 
   assert.equal(afterReload.seriesByRange.sample.all[0].downloadMbps, 16);
   assert.equal(afterReload.seriesByRange.sample.all.at(-1).downloadMbps, 76);
 
+  // Different sessionId rejects stale ring from session A instead of contaminating session B
+  const ringOtherSession = createOverviewSamples(0, { storage, sessionId: "sess-b" });
+  ringOtherSession.syncGeneration(1, "sess-b");
+  const freshB = ringOtherSession.record(1, {
+    ...base,
+    updatedAtIso: new Date(at + 76 * 5_000).toISOString(),
+    totalDownloadBps: 10_000_000,
+  });
+  assert.equal(freshB.seriesByRange.sample.all.length, 1);
+
+  // Client clock rollback resets future points so history.minutes never goes negative
+  const afterRollback = ring2.record(1, {
+    ...base,
+    updatedAtIso: new Date(at - 60_000).toISOString(),
+    totalDownloadBps: 5_000_000,
+  });
+  assert.equal(afterRollback.seriesByRange.sample.all.length, 1);
+  assert.equal(afterRollback.vitals.history, undefined);
+  const afterSecond = ring2.record(1, {
+    ...base,
+    updatedAtIso: new Date(at - 55_000).toISOString(),
+    totalDownloadBps: 6_000_000,
+  });
+  assert.ok((afterSecond.vitals.history?.minutes ?? -1) >= 0);
+
   // Sign-out / account switch immediately clears sessionStorage
-  ring2.reset(2);
+  ring2.reset(2, null);
   assert.equal(store.size, 0);
+});
+
+test("zero-weight flow targets are excluded, unassigned LAN srcIpStats prevents fake 0 bps, and srcIpStats-only fallback stays unattributed", () => {
+  const input = payload();
+  input.flows = [
+    {
+      enable: true,
+      flow_id: 101,
+      name: "Multi",
+      flow_targets: [
+        { weight: 0, target: { t: "netns", container_name: "disabled-node" } },
+        { weight: 2, target: { t: "netns", container_name: "active-a" } },
+        { target: { t: "interface", link_id: "uplink" } },
+      ],
+    },
+    {
+      enable: true,
+      flow_id: 102,
+      name: "AllZero",
+      flow_targets: [
+        { weight: 0, target: { t: "netns", container_name: "only-zero" } },
+      ],
+    },
+  ];
+  // Add a second LAN port lacking direct ifaceStats and an unassigned online IP with active srcIpStats.
+  input.ifaces.managed.push({ config: { name: "br1", zone_type: "lan" }, status: { iface_name: "br1", index: 4 } });
+  input.networks.push({ id: "lan-2", iface_name: "br1" });
+  input.ifaceStats = [stat(1, 99, 99), stat(7, 5_000_000, 125_000)];
+  input.connections = null;
+  input.srcIpStats = [
+    // Device "a" is on br0
+    { ip: "192.0.2.3", stats: { ingress_bps: 2_000_000, egress_bps: 300_000, active_conns: 2 } },
+    // Device "b" is online with NO iface_name (unassigned)
+    { ip: "192.0.2.4", stats: { ingress_bps: 1_500_000, egress_bps: 100_000, active_conns: 1 } },
+  ];
+
+  const reading = mapLiveOverview(input, at);
+  // Zero-weight targets excluded; omitted weight defaults to active
+  const multi = reading.routes?.find((r) => r.flowId === 101);
+  assert.deepEqual(multi?.exits, [
+    { kind: "netns", id: "active-a" },
+    { kind: "interface", id: "uplink" },
+  ]);
+  const allZero = reading.routes?.find((r) => r.flowId === 102);
+  assert.equal(allZero?.exits, undefined);
+
+  // br0 gets attributed traffic from device "a", while br1 stays null (not fake 0 bps) due to unassigned active traffic
+  const br0 = reading.lan.ports.find((p) => p.ifaceName === "br0");
+  const br1 = reading.lan.ports.find((p) => p.ifaceName === "br1");
+  assert.equal(br0?.downloadBps, 2_000_000);
+  assert.equal(br1?.downloadBps, null);
+  assert.equal(br1?.uploadBps, null);
+
+  // When connections=null and srcIpStats supplies live speeds, devices & routes mark traffic as unattributed (NOT flow 0)
+  assert.equal(reading.topDevices.length, 2);
+  assert.ok(reading.topDevices.every((d) => d.routeShares?.[0]?.isUnattributed === true && d.routeShares?.[0]?.flowId === undefined));
+  const defaultRoute = reading.routes?.find((r) => r.flowId === 0);
+  assert.equal(defaultRoute?.downloadBps, 0);
+  const unattributedRoute = reading.routes?.find((r) => r.isUnattributed);
+  assert.ok(unattributedRoute);
+  assert.equal(unattributedRoute.downloadBps, 3_500_000);
 });
 
 test("watershed model preserves independent WAN rates, merges overflow/residual devices, and handles empty/off states", () => {

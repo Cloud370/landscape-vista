@@ -9,6 +9,7 @@ import {
   formatBitRateWithUnit,
   type SmoothedOverviewView,
 } from "@/lib/domain/overview-smoothing";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatBitRateInline, formatCompactBitRate, formatLatency, formatNumber } from "@/lib/utils";
 import { useInterpolatedValue, usePageHidden } from "./useOverviewMotion";
 
@@ -338,6 +339,7 @@ export function TopologyStrip({
 }: TopologyStripProps) {
   const { t } = useTranslation();
   const pageHidden = usePageHidden();
+  const isWide = useMediaQuery("(min-width: 68.75rem)");
 
   const visibleWans = sortVisibleWans(data.wanLinks);
   const visibleLans = data.lan.ports.filter((port) => Boolean(port.ifaceName));
@@ -367,8 +369,9 @@ export function TopologyStrip({
       data-motion-paused={pageHidden ? "true" : undefined}
       className="rounded-card border border-hairline bg-surface px-4 py-3.5 shadow-card sm:px-5 lg:px-6 lg:py-4"
     >
-      {/* Desktop 3-column live topology strip */}
-      <div className="hidden @min-[54rem]/workspace:block">
+      {/* Single-mounted responsive topology strip so RouterCoreCard never runs duplicate rAF loops */}
+      {isWide ? (
+      <div>
         <div className="mx-auto w-full max-w-[1460px]">
           <div className="mb-2 flex items-center justify-between text-xs text-hint">
             <span className="w-[240px] shrink-0 @min-[82rem]/workspace:w-[280px]">
@@ -614,9 +617,8 @@ export function TopologyStrip({
           ) : null}
         </div>
       </div>
-
-      {/* Mobile / Narrow vertical stack: Core KPI card -> 1px vertical rail for WAN & LAN */}
-      <div className="space-y-3 @min-[54rem]/workspace:hidden">
+      ) : (
+      <div className="space-y-3">
         <RouterCoreCard
           data={data}
           smoothed={smoothed}
@@ -673,6 +675,7 @@ export function TopologyStrip({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

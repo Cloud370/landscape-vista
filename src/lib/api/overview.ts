@@ -20,7 +20,9 @@ import { createOverviewSamples } from "./overview-samples";
 import { sessionManager } from "./session";
 import { fetchWanReadings } from "./wan";
 
-const samples = createOverviewSamples(sessionManager.getGeneration());
+const samples = createOverviewSamples(sessionManager.getGeneration(), {
+  sessionId: sessionManager.getSessionId(),
+});
 if (!__VISTA_MOCK__) {
   let activeSessionId: string | null = sessionManager.getSessionId();
   sessionManager.subscribe(() => {
@@ -28,21 +30,21 @@ if (!__VISTA_MOCK__) {
     const nextSessionId = sessionManager.getSessionId();
     if (!nextSessionId) {
       activeSessionId = null;
-      samples.reset(nextGen);
+      samples.reset(nextGen, null);
       return;
     }
     if (activeSessionId === null) {
-      // First session sync after page reload: keep hydrated sessionStorage ring and align generation.
+      // First session sync after page reload: restore hydrated ring ONLY if its sessionId matches.
       activeSessionId = nextSessionId;
-      samples.syncGeneration(nextGen);
+      samples.syncGeneration(nextGen, nextSessionId);
       return;
     }
     if (activeSessionId !== nextSessionId) {
       activeSessionId = nextSessionId;
-      samples.reset(nextGen);
+      samples.reset(nextGen, nextSessionId);
       return;
     }
-    samples.syncGeneration(nextGen);
+    samples.syncGeneration(nextGen, nextSessionId);
   });
 }
 
