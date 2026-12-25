@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  computeRetentionRulerModel,
+  computeTimeOffsetScale,
+  decomposeCompactDuration,
+  formatOffsetRange,
+  formatOffsetTick,
+  formatSignedOffset,
+  formatSyncTimestamp,
+  projectRetentionRatio,
+  resolveOffsetNeedleTone,
+  selectOffsetHalfRangeMs,
+} from "../src/features/system/general/telemetry-models.ts";
 import { withExpectedHash } from "../src/lib/domain/concurrency.ts";
 import {
   UPSTREAM_CONFIG_DEFAULTS,
@@ -367,4 +379,154 @@ test("self-monitor rejects 0 retention and gateway rejects port 0 or collision w
   const validGw = validateAndBuildGatewayPatch(omittedGw, { ...omittedGwDraft, httpPort: "8080", httpsPort: "8443" });
   assert.equal(validGw.ok, true);
   if (validGw.ok) assert.deepEqual(validGw.patch, { http_port: 8080, https_port: 8443 });
+});
+
+test("TimeOffsetDial scale normalization keeps ±50ms baseline, auto-expands honestly, and handles absent readings", () => {
+  // Absent / non-finite readings never fabricate a 0.0ms lock
+  for (const missing of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const model = computeTimeOffsetScale(missing);
+    assert.equal(model.hasReading, false);
+    assert.equal(model.halfRangeMs, 50);
+    assert.equal(model.positionPct, 50);
+    assert.equal(model.direction, "none");
+    assert.equal(model.displayValue, "--");
+    assert.equal(model.displayUnit, null);
+    assert.equal(resolveOffsetNeedleTone("healthy", model), "neutral");
+  }
+
+  // Calm steady-state offset (-2.4ms) stays on ±50ms baseline with typographic minus sign
+  const steady = computeTimeOffsetScale(-2.4, 500);
+  assert.equal(steady.hasReading, true);
+  assert.equal(steady.halfRangeMs, 50);
+  assert.equal(steady.expanded, false);
+  assert.equal(steady.direction, "behind");
+  assert.equal(steady.displayValue, "\u22122.4");
+  assert.equal(steady.displayUnit, "ms");
+  assert.ok(Math.abs(steady.normalized - -0.048) < 1e-9);
+  assert.ok(Math.abs(steady.positionPct - 47.6) < 1e-9);
+  assert.deepEqual(steady.majorTicksMs, [-50, -25, 0, 25, 50]);
+  assert.equal(steady.exceedsStepThreshold, false);
+  assert.equal(resolveOffsetNeedleTone("healthy", steady), "healthy");
+
+  // Near-zero negative (-0.01) formats cleanly as 0.0 without negative zero sign
+  assert.deepEqual(formatSignedOffset(-0.01), { value: "0.0", unit: "ms" });
+  assert.equal(computeTimeOffsetScale(0).direction, "zero");
+
+  // Large offsets auto-expand cleanly into industrial steps and stay within [0, 100]
+  assert.equal(selectOffsetHalfRangeMs(50), 50);
+  assert.equal(selectOffsetHalfRangeMs(50.1), 100);
+  assert.equal(selectOffsetHalfRangeMs(320), 500);
+  assert.equal(selectOffsetHalfRangeMs(1400), 2500);
+  assert.equal(selectOffsetHalfRangeMs(24_000), 50_000);
+
+  const drift = computeTimeOffsetScale(640, 500);
+  assert.equal(drift.halfRangeMs, 1000);
+  assert.equal(drift.expanded, true);
+  assert.equal(drift.direction, "ahead");
+  assert.equal(drift.exceedsStepThreshold, true);
+  assert.equal(drift.displayValue, "+640.0");
+  assert.equal(drift.displayUnit, "ms");
+  assert.ok(drift.positionPct > 50 && drift.positionPct <= 100);
+  assert.equal(resolveOffsetNeedleTone("healthy", drift), "warn");
+
+  // Huge drift (>= 10s) switches unit cleanly to seconds without overflowing
+  const huge = computeTimeOffsetScale(-12_500, 500);
+  assert.equal(huge.displayValue, "\u221212.50");
+  assert.equal(huge.displayUnit, "s");
+  assert.equal(huge.halfRangeMs, 20_000);
+  assert.ok(huge.positionPct >= 0 && huge.positionPct < 50);
+
+  // Tick and range formatters never emit duplicate units
+  assert.equal(formatOffsetTick(0), "0");
+  assert.equal(formatOffsetTick(-50), "\u221250");
+  assert.equal(formatOffsetTick(2500), "+2.5s");
+  assert.equal(formatOffsetRange(50), "±50 ms");
+  assert.equal(formatOffsetRange(2500), "±2.5 s");
+});
+
+test("RetentionTimeRuler computes honest proportions, tick spacing, and edge-case boundaries", () => {
+  // Typical defaults: Connect (1, 7, 30, 30) + DNS (7, 30)
+  const standard = computeRetentionRulerModel([
+    { id: "connect1m", group: "connect", days: 1, active: true, memoryOnly: false },
+    { id: "connect1h", group: "connect", days: 7, active: true, memoryOnly: false },
+    { id: "connect1d", group: "connect", days: 30, active: true, memoryOnly: false },
+    { id: "connectSummary", group: "connect", days: 30, active: true, memoryOnly: false },
+    { id: "dnsLogs", group: "dns", days: 7, active: true, memoryOnly: false },
+    { id: "dns1m", group: "dns", days: 30, active: true, memoryOnly: false },
+  ]);
+  assert.equal(standard.axisMaxDays, 30);
+  assert.equal(standard.maxConfiguredDays, 30);
+  assert.equal(standard.ticks[0]?.days, 0);
+  assert.equal(standard.ticks[standard.ticks.length - 1]?.days, 30);
+  assert.deepEqual(standard.ticks.map((tick) => tick.days), [0, 1, 7, 30]);
+  assert.equal(standard.lanes[2]?.widthPct, 100);
+  assert.ok(standard.lanes[0].widthPct > 0 && standard.lanes[0].widthPct < standard.lanes[1].widthPct);
+  assert.ok(standard.lanes[1].widthPct < standard.lanes[2].widthPct);
+  // Ticks never collide (>= 18% separation on standard, >= 22% on compact rail)
+  for (let i = 1; i < standard.ticks.length; i++) {
+    assert.ok(standard.ticks[i].positionPct - standard.ticks[i - 1].positionPct >= 17.9);
+  }
+  const compactStandard = computeRetentionRulerModel(
+    [
+      { id: "connect1m", group: "connect", days: 1, active: true, memoryOnly: false },
+      { id: "connect1h", group: "connect", days: 7, active: true, memoryOnly: false },
+      { id: "connect1d", group: "connect", days: 30, active: true, memoryOnly: false },
+    ],
+    { minTickGapPct: 20 },
+  );
+  assert.deepEqual(compactStandard.ticks.map((tick) => tick.days), [0, 1, 7, 30]);
+  for (let i = 1; i < compactStandard.ticks.length; i++) {
+    assert.ok(compactStandard.ticks[i].positionPct - compactStandard.ticks[i - 1].positionPct >= 19.9);
+  }
+
+  // All-zero & invalid/negative inputs never divide by zero or produce NaN
+  const zeroModel = computeRetentionRulerModel([
+    { id: "a", group: "connect", days: 0, active: true, memoryOnly: false },
+    { id: "b", group: "connect", days: -5, active: false, memoryOnly: true },
+    { id: "c", group: "dns", days: Number.NaN, active: true, memoryOnly: false },
+    { id: "d", group: "dns", days: undefined, active: true, memoryOnly: false },
+  ]);
+  assert.equal(zeroModel.axisMaxDays, 30);
+  assert.equal(zeroModel.maxConfiguredDays, 0);
+  for (const lane of zeroModel.lanes) {
+    assert.equal(lane.days, 0);
+    assert.equal(lane.ratio, 0);
+    assert.equal(lane.widthPct, 0);
+  }
+
+  // Tiny single retention (1d) clamps axis minimum to 7d so 1d is not exaggerated to 100%
+  const tiny = computeRetentionRulerModel([
+    { id: "connect1m", group: "connect", days: 1, active: true, memoryOnly: false },
+  ]);
+  assert.equal(tiny.axisMaxDays, 7);
+  assert.ok(tiny.lanes[0].widthPct > 20 && tiny.lanes[0].widthPct < 45);
+
+  // Wide span (1d vs 365d) keeps 1d visible (> 10%) and 365d at 100% with well-spaced ticks
+  const wide = computeRetentionRulerModel([
+    { id: "connect1m", group: "connect", days: 1, active: true, memoryOnly: false },
+    { id: "connectSummary", group: "connect", days: 365, active: true, memoryOnly: false },
+  ]);
+  assert.equal(wide.axisMaxDays, 365);
+  assert.ok(wide.lanes[0].widthPct > 10 && wide.lanes[0].widthPct < 20);
+  assert.equal(wide.lanes[1].widthPct, 100);
+  for (let i = 1; i < wide.ticks.length; i++) {
+    assert.ok(wide.ticks[i].positionPct - wide.ticks[i - 1].positionPct >= 15.9);
+  }
+
+  // Direct ratio helper boundaries
+  assert.equal(projectRetentionRatio(0, 30), 0);
+  assert.equal(projectRetentionRatio(30, 0), 0);
+  assert.equal(projectRetentionRatio(60, 30), 1);
+
+  // Compact duration & timezone formatting safety
+  assert.deepEqual(decomposeCompactDuration(45), { unit: "s", primary: 45 });
+  assert.deepEqual(decomposeCompactDuration(3180), { unit: "m", primary: 53 });
+  assert.deepEqual(decomposeCompactDuration(3600), { unit: "h", primary: 1 });
+  assert.deepEqual(decomposeCompactDuration(5400), { unit: "hm", primary: 1, secondary: 30 });
+  assert.deepEqual(decomposeCompactDuration(86_400), { unit: "d", primary: 1 });
+  assert.equal(decomposeCompactDuration(-1), null);
+  assert.equal(formatSyncTimestamp(null, "en-US"), null);
+  assert.equal(formatSyncTimestamp(1_735_000_000_000, "en-US", "UTC"), "00:26:40");
+  // Invalid timezone falls back gracefully instead of throwing
+  assert.ok(typeof formatSyncTimestamp(1_735_000_000_000, "en-US", "Invalid/Zone") === "string");
 });

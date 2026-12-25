@@ -1,4 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -30,6 +37,24 @@ export function formatValidationIssue(
 
 export function defaultPlaceholder(t: TFunction, value: string | number): string {
   return t("general.defaultValue", { value: String(value) });
+}
+
+type DirtyReporter = (sectionKey: string, dirty: boolean) => void;
+
+const GeneralDirtyContext = createContext<DirtyReporter | null>(null);
+
+export function GeneralDirtyProvider({
+  onDirtyChange,
+  children,
+}: {
+  onDirtyChange: DirtyReporter;
+  children: ReactNode;
+}) {
+  return (
+    <GeneralDirtyContext.Provider value={onDirtyChange}>
+      {children}
+    </GeneralDirtyContext.Provider>
+  );
 }
 
 export function useConfigSection<
@@ -83,6 +108,13 @@ export function useConfigSection<
   const draft = editState ? editState.draft : config ? fromSnapshot(config) : null;
   const dirty = Boolean(editState && config && isDirty(config, editState.draft));
   const locked = saving || reloading || refreshFailed;
+  const reportDirty = useContext(GeneralDirtyContext);
+
+  useEffect(() => {
+    if (!reportDirty) return;
+    reportDirty(sectionKey, dirty);
+    return () => reportDirty(sectionKey, false);
+  }, [reportDirty, sectionKey, dirty]);
 
   function updateDraft(updater: (prev: TDraft) => TDraft) {
     if (locked) return;
@@ -188,11 +220,21 @@ export function useConfigSection<
   };
 }
 
-export function SectionGroupHeading({ children }: { children: ReactNode }) {
+export function SectionGroupHeading({
+  children,
+  aside,
+}: {
+  children: ReactNode;
+  aside?: ReactNode;
+}) {
   return (
-    <h3 className="px-0.5 pt-1 text-xs font-medium tracking-wide text-muted">
-      {children}
-    </h3>
+    <div className="flex items-center gap-3 px-0.5 pt-0.5">
+      <h3 className="shrink-0 text-xs font-semibold tracking-wide text-muted">
+        {children}
+      </h3>
+      <div aria-hidden="true" className="h-px flex-1 bg-hairline/80" />
+      {aside ? <span className="shrink-0 text-[11px] text-hint">{aside}</span> : null}
+    </div>
   );
 }
 
@@ -332,11 +374,30 @@ export function ConfigSectionCard({
 }) {
   const { t } = useTranslation();
   const needsReload = staleConflict || refreshFailed;
+  const showDirtyAccent = dirty && !refreshFailed;
   return (
-    <Card padding="none" data-slot={slot} className="flex min-w-0 flex-col">
+    <Card
+      padding="none"
+      data-slot={slot}
+      data-dirty={showDirtyAccent ? "true" : undefined}
+      className="relative flex min-w-0 flex-col overflow-hidden"
+    >
+      {showDirtyAccent ? (
+        <span
+          aria-hidden="true"
+          data-slot="dirty-accent-rail"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2.5px] bg-accent"
+        />
+      ) : null}
       <CardHeader actions={headerActions}>
         <CardTitle icon={icon}>
           <span className="truncate">{title}</span>
+          {showDirtyAccent ? (
+            <span
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-accent"
+            />
+          ) : null}
           {titleAddon}
         </CardTitle>
       </CardHeader>
@@ -406,8 +467,13 @@ export function ConfigSectionCard({
             data-slot="card-footer"
             className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-3 sm:px-5"
           >
-            <span className="min-w-0 text-xs text-muted">
-              {dirty && !refreshFailed ? t("general.unsaved") : null}
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+              {showDirtyAccent ? (
+                <>
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
+                  <span className="font-medium text-accent">{t("general.unsaved")}</span>
+                </>
+              ) : null}
             </span>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Button

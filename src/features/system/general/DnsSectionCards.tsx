@@ -137,6 +137,17 @@ export function DohConfigCard() {
 
   const draft = section.draft;
   const errors = section.fieldErrors;
+  const previewPortRaw = draft?.listenPort.trim() ?? "";
+  const effectivePreviewPort =
+    previewPortRaw && /^\d+$/.test(previewPortRaw)
+      ? Number(previewPortRaw)
+      : UPSTREAM_CONFIG_DEFAULTS.doh.listenPort;
+  const effectivePreviewPath =
+    draft?.httpEndpoint.trim() || UPSTREAM_CONFIG_DEFAULTS.doh.httpEndpoint;
+  const endpointPreview =
+    effectivePreviewPort === 0
+      ? t("general.posture.dohAutoEndpoint", { endpoint: effectivePreviewPath })
+      : `:${effectivePreviewPort}${effectivePreviewPath}`;
 
   return (
     <ConfigSectionCard
@@ -202,6 +213,13 @@ export function DohConfigCard() {
               }}
             />
           </FormField>
+
+          <div className="flex items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/55 px-2.5 py-1.5 text-xs">
+            <span className="shrink-0 text-muted">{t("general.doh.endpointPreview")}</span>
+            <span className="truncate font-mono font-medium text-ink tabular-nums">
+              {endpointPreview}
+            </span>
+          </div>
         </>
       ) : null}
     </ConfigSectionCard>
