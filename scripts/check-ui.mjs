@@ -439,6 +439,142 @@ async function checkPasswordFlow(page, baseUrl, copy) {
   page.off("request", observe);
 }
 
+async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+  await page.goto(`${baseUrl}/#/insights/traffic`);
+  const table = page.locator('[data-slot="traffic-attribution-table"]');
+  await table.waitFor();
+  await table.locator('[data-slot="view-presets"]').waitFor();
+  await table.locator('[data-slot="query-search"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Unified embedded workbench card + scope echo badge
+  assert.equal(await table.getAttribute("data-variant"), "embedded");
+  const expectedHistScope = copy.insights.traffic.table.scopeEcho
+    .replace("{{window}}", copy.insights.traffic.windowLong["5m"])
+    .replace("{{direction}}", copy.insights.traffic.directions.total);
+  await table.locator('[data-slot="badge"]').filter({ hasText: expectedHistScope }).waitFor();
+
+  // Historical long-tail row group renders and expands cleanly
+  const longTailGroup = table.locator('[data-slot="row-group"] button').first();
+  if (await longTailGroup.count()) {
+    await longTailGroup.click();
+    assert.equal(await longTailGroup.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  }
+
+  // Search filtering + empty recovery button restores results cleanly
+  const searchInput = table.locator('[data-slot="query-search"] input');
+  await searchInput.fill("zzznomatch999");
+  const emptyFiltered = table.locator('[data-slot="empty-result"][data-kind="filtered"]');
+  await emptyFiltered.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await emptyFiltered.getByRole("button").first().click();
+  await emptyFiltered.waitFor({ state: "hidden" });
+
+  // Desktop: dual facet open/close (no infinite loop), sorting, and multi-flow row expansion + filter-only-flow lock release
+  // Mobile: filter & sort drawer
+  if (!isMobile) {
+    const facets = table.locator('[data-slot="facet-popover"]');
+    const facetCount = await facets.count();
+    assert.ok(facetCount >= 2, `Expected >= 2 desktop facets on traffic table, got ${facetCount}`);
+    await facets.nth(0).click();
+    await facets.nth(1).click();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+    const firstSortBtn = table.locator('[data-slot="sort-header"] button').first();
+    await firstSortBtn.click();
+    const ariaSort = await table.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
+    assert.ok(ariaSort === "ascending" || ariaSort === "descending");
+
+    // Pointer click on a table row must NOT activate keyboard focus chrome; keyboard j/ArrowDown does.
+    const firstRow = table.locator('tbody tr[data-row-id]').first();
+    await firstRow.locator("td").nth(2).click();
+    assert.equal(await firstRow.getAttribute("data-focused"), null);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await table.locator('tbody tr[data-focused="true"]').count(), 1);
+    await page.keyboard.press("Escape");
+    assert.equal(await table.locator('tbody tr[data-focused="true"]').count(), 0);
+
+    const clusterBtn = table.locator('[data-slot="flow-dot-cluster"]').first();
+    if (await clusterBtn.count()) {
+      await clusterBtn.click();
+      assert.equal(await clusterBtn.getAttribute("aria-expanded"), "true");
+      assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+      // Clicking "Filter only this flow" replaces route filter and collapses multi-flow device to single flow
+      const filterOnlyBtn = table.locator(`button[aria-label="${copy.insights.traffic.table.filterOnlyFlow}"]`).first();
+      await filterOnlyBtn.click({ force: true });
+      await table.locator('[data-slot="active-filter-bar"]').waitFor();
+      await table.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: copy.collection.clearAll }).click();
+    }
+  } else {
+    await table.locator('[data-action="open-mobile-filters"]').click();
+    const drawer = page.locator('[data-slot="drawer"]');
+    await drawer.waitFor();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+    // Select two flows so Exit facet keeps >= 2 exits under cross-projection, then select an Exit too.
+    const routeGroup = drawer.locator('[data-facet-group="route"]');
+    const exitGroup = drawer.locator('[data-facet-group="exit"]');
+    const routeOpts = routeGroup.locator('button[aria-pressed]');
+    const routeCount = await routeOpts.count();
+    assert.ok(routeCount >= 2, `Expected >= 2 mobile Flow facet options, got ${routeCount}`);
+    await routeOpts.nth(0).click();
+    await routeOpts.nth(1).click();
+    const exitOpts = exitGroup.locator('button[aria-pressed]');
+    const exitCount = await exitOpts.count();
+    assert.ok(exitCount >= 2, `Expected >= 2 mobile Exit facet options, got ${exitCount}`);
+    await exitOpts.nth(0).click();
+    assert.equal(await drawer.locator('[data-facet-group] button[aria-pressed="true"]').count(), 3);
+
+    // One-click atomic clear must clear BOTH route and exit facets in a single commit.
+    await drawer.getByRole("button", { name: copy.collection.mobileClearAll }).click();
+    assert.equal(await drawer.locator('[data-facet-group] button[aria-pressed="true"]').count(), 0);
+    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+    await drawer.waitFor({ state: "hidden" });
+    assert.equal(await table.locator('[data-slot="active-filter-bar"]').count(), 0);
+    assert.ok(!page.url().includes("route=") && !page.url().includes("exit="));
+  }
+
+  // Switch to Live window -> LiveLock + silent group appear, scope badge updates to Live, and expanded lock releases
+  const liveWindowBtn = page.getByRole("radio", { name: copy.insights.traffic.windows.live, exact: true });
+  await liveWindowBtn.click();
+  const expectedLiveScope = copy.insights.traffic.table.scopeEcho
+    .replace("{{window}}", copy.insights.traffic.windows.live)
+    .replace("{{direction}}", copy.insights.traffic.directions.total);
+  await table.locator('[data-slot="badge"]').filter({ hasText: expectedLiveScope }).waitFor();
+  const liveLock = table.locator('[data-slot="live-lock"]');
+  await liveLock.waitFor();
+  await liveLock.click();
+  assert.equal(await liveLock.getAttribute("data-state"), "frozen");
+  await liveLock.click();
+  await page.mouse.move(0, 0);
+  const silentGroup = table.locator('[data-slot="row-group"] button').first();
+  if (await silentGroup.count()) {
+    await silentGroup.click();
+    assert.equal(await silentGroup.getAttribute("aria-expanded"), "true");
+  }
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Same-page deep-link `?ip=192.0.2.30` -> Back navigation must restore cleanly without infinite REPLACE
+  await page.goto(`${baseUrl}/#/insights/traffic`);
+  await table.waitFor();
+  await page.goto(`${baseUrl}/#/insights/traffic?ip=192.0.2.30`);
+  const activeBar = table.locator('[data-slot="active-filter-bar"]');
+  await activeBar.filter({ hasText: "192.0.2.30" }).waitFor();
+  assert.ok((await table.innerText()).includes("Living Room TV"));
+  await page.goBack();
+  await activeBar.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#/insights/traffic");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Deep-link `?flow=102` resolves human-readable flow name ("HK Stream") in ActiveFilterBar
+  await page.goto(`${baseUrl}/#/insights/traffic?flow=102`);
+  await activeBar.filter({ hasText: "HK Stream" }).waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
 async function checkMemoryFlow(page, baseUrl, copy) {
   await page.goto(`${baseUrl}/#/insights/memory`);
   const snapshot = page.locator('[data-slot="memory-snapshot"]');
@@ -665,6 +801,7 @@ async function main() {
           pageErrors.length = 0;
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);
+          await checkTrafficAttributionFlow(page, baseUrl, viewport, copy);
           await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");

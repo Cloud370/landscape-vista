@@ -172,7 +172,7 @@ export function resolveCatalogDevices(
       }
     }
   } else {
-    for (const dev of snapshot.topDevices) {
+    for (const dev of [...snapshot.topDevices, ...(snapshot.liveSilentDevices ?? [])]) {
       const displayName = stripLanSuffix(dev.name);
       const isUnnamed = Boolean(dev.isUnnamed || isBareIpAddress(displayName));
       const catalog: CatalogDevice = {

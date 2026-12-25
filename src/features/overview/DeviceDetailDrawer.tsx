@@ -18,8 +18,9 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const multiShares = device.routeShares && device.routeShares.length > 1 ? device.routeShares : null;
-  const primaryShare = device.routeShares?.[0];
+  const activeShares = device.routeShares?.filter((s) => s.downloadBps + s.uploadBps > 0);
+  const multiShares = activeShares && activeShares.length > 1 ? activeShares : null;
+  const primaryShare = activeShares?.[0] ?? device.routeShares?.[0];
   const primaryFlowName = primaryShare
     ? formatFlowLabel(t, primaryShare)
     : device.routeLabel

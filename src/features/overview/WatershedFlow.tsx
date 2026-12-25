@@ -20,12 +20,13 @@ import {
   type WatershedFilter,
 } from "./watershed/watershed-shared";
 
-export type { WatershedFilter };
+export type { FocusTarget, WatershedFilter };
 
 interface WatershedFlowProps {
   data: OverviewSnapshot;
   model?: WatershedModel;
   selectedFilter?: WatershedFilter | null;
+  externalFocus?: FocusTarget | null;
   onToggleFilter?: (filter: WatershedFilter | null) => void;
   onExpandIdleExits?: () => void;
   onSelectDevice: (device: TopDeviceSummary) => void;
@@ -38,6 +39,7 @@ export function WatershedFlow({
   data,
   model: externalModel,
   selectedFilter = null,
+  externalFocus = null,
   onToggleFilter,
   onExpandIdleExits,
   onSelectDevice,
@@ -63,9 +65,10 @@ export function WatershedFlow({
   const geo = useMemo(() => computeWatershedGeometry(model), [model]);
   const active = useMemo(() => {
     const effectiveFocus: FocusTarget | null = focus
+      ?? externalFocus
       ?? (selectedFilter ? { kind: selectedFilter.kind, id: selectedFilter.id } : null);
     return computeActiveGraph(model, effectiveFocus);
-  }, [model, focus, selectedFilter]);
+  }, [model, focus, externalFocus, selectedFilter]);
 
   const routeById = useMemo(() => new Map(model.routes.map((r) => [r.id, r])), [model.routes]);
   const exitById = useMemo(() => new Map(model.exits.map((e) => [e.id, e])), [model.exits]);

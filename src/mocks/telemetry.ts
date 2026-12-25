@@ -200,6 +200,24 @@ export function historySrcIpStatsSample(
     }
   }
 
+  for (const silent of snapshot.liveSilentDevices ?? []) {
+    if (!silent.ip) continue;
+    const flowId = silent.routeShares?.[0]?.flowId ?? 0;
+    if (params.flowId !== undefined && flowId !== params.flowId) continue;
+    const conns = Math.max(1, silent.connectCount ?? 1);
+    const ingress = Math.round(conns * 38_400 * Math.min(4, windowMin / 5));
+    const egress = Math.round(conns * 14_200 * Math.min(4, windowMin / 5));
+    rows.push({
+      ip: silent.ip,
+      flow_id: flowId,
+      total_ingress_bytes: ingress,
+      total_egress_bytes: egress,
+      total_ingress_pkts: Math.max(1, Math.round(ingress / 512)),
+      total_egress_pkts: Math.max(1, Math.round(egress / 512)),
+      connect_count: conns,
+    });
+  }
+
   const sortCol = params.sortKey === "egress" ? "total_egress_bytes" : "total_ingress_bytes";
   const dir = params.sortOrder === "asc" ? 1 : -1;
   rows.sort((a, b) => (a[sortCol] - b[sortCol]) * dir || a.ip.localeCompare(b.ip));

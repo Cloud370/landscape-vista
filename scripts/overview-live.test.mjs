@@ -131,11 +131,11 @@ test("live IPv4 and IPv6 rates count once per online device and split across obs
     ["Desk", 810, 90, 90], ["Phone", 80, 20, 10],
   ]);
   assert.deepEqual(reading.topDevices[0].routeShares, [
-    { flowId: 101, routeLabel: "Work", downloadBps: 800, uploadBps: 40 },
-    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 10, uploadBps: 50 },
+    { flowId: 101, routeLabel: "Work", downloadBps: 800, uploadBps: 40, connectCount: 1 },
+    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 10, uploadBps: 50, connectCount: 1 },
   ]);
   assert.deepEqual(reading.topDevices[1].routeShares, [
-    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 80, uploadBps: 20 },
+    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 80, uploadBps: 20, connectCount: 1 },
   ]);
   assert.deepEqual(summarizeRouteDistribution(reading).map((r) =>
     [r.flowId, r.routeLabel, r.deviceCount, r.totalBps, r.sharePct]), [
