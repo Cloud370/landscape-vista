@@ -1,12 +1,13 @@
 import { useContext, useLayoutEffect, useMemo, useState } from "react";
-import { AlertTriangle, CircleAlert, Radio, RefreshCw } from "lucide-react";
+import { AlertTriangle, CircleAlert, Radio } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { GuideNavigation } from "@/components/ui/guide-navigation";
+import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { StatusDot } from "@/components/ui/status-dot";
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
@@ -81,13 +82,7 @@ export function OverviewPage() {
   }, [guide]);
 
   if (isLoading) {
-    return (
-      <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
-        <Card>
-          <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
-        </Card>
-      </div>
-    );
+    return <PageStateCard kind="loading" description={t("common.loading")} />;
   }
 
   if (isError || !data || !smoothed) {
@@ -99,21 +94,14 @@ export function OverviewPage() {
         : t("common.errorDesc");
 
     return (
-      <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
-        <Card>
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <p className="text-sm font-semibold text-ink">{t("common.errorTitle")}</p>
-            <p className="max-w-md text-xs text-muted">{errorDesc}</p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button variant="primary" size="sm" onClick={() => void refetch()}>
-                <RefreshCw className="h-3.5 w-3.5" />
-                {t("common.retry")}
-              </Button>
-              {outdated && notice ? <CompatibilityDetails notice={notice} /> : null}
-            </div>
-          </div>
-        </Card>
-      </div>
+      <PageStateCard
+        kind="error"
+        title={t("common.errorTitle")}
+        description={errorDesc}
+        retryLabel={t("common.retry")}
+        onRetry={() => void refetch()}
+        accessory={outdated && notice ? <CompatibilityDetails notice={notice} /> : null}
+      />
     );
   }
 
@@ -189,11 +177,11 @@ export function OverviewPage() {
                 </h2>
                 <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-download" />
+                    <StatusDot tone="download" size="md" />
                     {t("overview.download")}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-upload" />
+                    <StatusDot tone="upload" size="md" />
                     {t("overview.upload")}
                   </span>
                   {trafficStats.peakDownloadMbps !== null ? (
@@ -236,12 +224,9 @@ export function OverviewPage() {
               <div className="mt-1.5 border-t border-hairline pt-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-muted">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "size-2 rounded-full",
-                        latencyOffline ? "bg-danger" : latencyHot ? "bg-warn" : "bg-latency",
-                      )}
+                    <StatusDot
+                      tone={latencyOffline ? "danger" : latencyHot ? "warn" : "latency"}
+                      size="md"
                     />
                     <GuideHoverCard
                       topic="latency"

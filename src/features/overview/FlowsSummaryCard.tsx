@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { MetricValue } from "@/components/ui/metric-value";
 import { Tooltip } from "@/components/ui/tooltip";
 import { FLOW_COLOR_CSS, isDefaultFlow } from "@/lib/domain/flow-identity";
 import { sampleDomainForRoute, type OverviewSnapshot } from "@/lib/domain/overview";
@@ -169,12 +170,7 @@ export function FlowsSummaryCard({
                       {item.isIdle ? (
                         <span className="text-hint">{t("overview.watershed.idleFlow")}</span>
                       ) : (
-                        <>
-                          <span className="font-medium text-ink">{compactRate.value}</span>
-                          {compactRate.unit ? (
-                            <span className="ml-0.5 text-[0.6875rem] text-hint">{compactRate.unit}</span>
-                          ) : null}
-                        </>
+                        <MetricValue value={compactRate.value} unit={compactRate.unit} />
                       )}
                     </span>
 
@@ -213,12 +209,7 @@ export function FlowsSummaryCard({
                 ) : (
                   (() => {
                     const rate = formatCompactBitRate(overflowTotalBps);
-                    return (
-                      <>
-                        <span className="font-medium text-ink">{rate.value}</span>
-                        {rate.unit ? <span className="ml-0.5 text-[0.6875rem] text-hint">{rate.unit}</span> : null}
-                      </>
-                    );
+                    return <MetricValue value={rate.value} unit={rate.unit} />;
                   })()
                 )}
               </span>

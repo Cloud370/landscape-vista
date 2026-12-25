@@ -3,6 +3,9 @@ import { ArrowDown, ArrowUp, Network, Plus, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { LinkArtwork } from "@/components/icons/LinkArtwork";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { IconTile } from "@/components/ui/icon-tile";
+import { MetricValue, TrafficPair } from "@/components/ui/metric-value";
+import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { OverviewSnapshot, WanLinkSummary } from "@/lib/domain/overview";
 import {
@@ -10,7 +13,7 @@ import {
   type SmoothedOverviewView,
 } from "@/lib/domain/overview-smoothing";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
-import { cn, formatBitRateInline, formatCompactBitRate, formatLatency, formatNumber } from "@/lib/utils";
+import { cn, formatBitRateInline, formatLatency, formatNumber } from "@/lib/utils";
 import { useInterpolatedValue, usePageHidden } from "./useOverviewMotion";
 
 const ROW_HEIGHT = 52;
@@ -42,16 +45,6 @@ function wanRoleKey(link: WanLinkSummary): string {
   if (link.role === "backup") return "status.backup";
   if (link.defaultRoute) return "overview.topology.defaultRoute";
   return "status.secondary";
-}
-
-function InlineCompactRate({ bps, className }: { bps: number | null; className?: string }) {
-  const { value, unit } = formatCompactBitRate(bps);
-  return (
-    <span className={cn("inline-flex items-baseline whitespace-nowrap tabular-nums", className)}>
-      <span className="font-medium text-ink">{value}</span>
-      {unit ? <span className="ml-0.5 text-[0.6875rem] text-hint">{unit}</span> : null}
-    </span>
-  );
 }
 
 function WanNodeRow({
@@ -98,13 +91,13 @@ function WanNodeRow({
               : "bg-surface-subtle hover:bg-hairline/45",
         )}
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-surface">
+        <IconTile size="md" tone="surface">
           {isOffline ? (
             <Unplug className="size-3.5 text-danger" strokeWidth={1.75} aria-hidden="true" />
           ) : (
             <LinkArtwork media={link.media} className="size-4" />
           )}
-        </span>
+        </IconTile>
 
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex items-center justify-between gap-1.5">
@@ -116,18 +109,10 @@ function WanNodeRow({
                 {t(wanRoleKey(link))}
               </span>
             </span>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-2 shrink-0 rounded-full",
-                isOffline
-                  ? "bg-danger vista-status-pulse"
-                  : isDegraded
-                    ? "bg-warn vista-status-pulse"
-                    : isHealthy
-                      ? "bg-healthy"
-                      : "bg-hint",
-              )}
+            <StatusDot
+              tone={isOffline ? "danger" : isDegraded ? "warn" : isHealthy ? "healthy" : "hint"}
+              size="md"
+              pulse={isOffline || isDegraded}
             />
           </span>
 
@@ -136,14 +121,7 @@ function WanNodeRow({
               <span className="truncate text-danger">{t("overview.topology.disconnected")}</span>
             ) : (
               <>
-                <span className="inline-flex items-center gap-0.5">
-                  <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2} aria-hidden="true" />
-                  <InlineCompactRate bps={dlBps} />
-                </span>
-                <span className="inline-flex items-center gap-0.5">
-                  <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2} aria-hidden="true" />
-                  <InlineCompactRate bps={ulBps} />
-                </span>
+                <TrafficPair download={dlBps} upload={ulBps} />
                 {link.probeEnabled && link.latencyMs !== null ? (
                   <span className={cn("ml-auto shrink-0 truncate text-[0.6875rem]", isDegraded ? "font-medium text-warn" : "text-hint")}>
                     {formatLatency(link.latencyMs)}
@@ -190,9 +168,9 @@ function LanNodeRow({
         onClick={onOpenDevices}
         className="flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] bg-surface-subtle px-2.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-surface">
+        <IconTile size="md" tone="surface">
           <Network className="size-4 text-ink" strokeWidth={1.65} aria-hidden="true" />
-        </span>
+        </IconTile>
 
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex items-center justify-between gap-1.5">
@@ -211,18 +189,7 @@ function LanNodeRow({
             </span>
           </span>
 
-          {hasRates ? (
-            <span className="flex items-center gap-2.5 text-xs leading-tight text-muted tabular-nums">
-              <span className="inline-flex items-center gap-0.5">
-                <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2} aria-hidden="true" />
-                <InlineCompactRate bps={dlBps} />
-              </span>
-              <span className="inline-flex items-center gap-0.5">
-                <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2} aria-hidden="true" />
-                <InlineCompactRate bps={ulBps} />
-              </span>
-            </span>
-          ) : null}
+          {hasRates ? <TrafficPair download={dlBps} upload={ulBps} /> : null}
         </span>
       </button>
     </Tooltip>
@@ -286,15 +253,8 @@ function RouterCoreCard({
               <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2.2} aria-hidden="true" />
               <span>{t("overview.download")}</span>
             </div>
-            <div className="mt-1 flex items-baseline">
-              <strong className="text-[1.75rem] leading-none font-semibold tracking-[-0.025em] text-ink @min-[82rem]/workspace:text-[2rem]">
-                {dlDisplay.value}
-              </strong>
-              {dlDisplay.unit ? (
-                <span className="ml-1 text-[0.8125rem] font-medium text-hint">
-                  {dlDisplay.unit}
-                </span>
-              ) : null}
+            <div className="mt-1">
+              <MetricValue value={dlDisplay.value} unit={dlDisplay.unit} size="hero" weight="semibold" />
             </div>
           </div>
 
@@ -303,15 +263,8 @@ function RouterCoreCard({
               <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2.2} aria-hidden="true" />
               <span>{t("overview.upload")}</span>
             </div>
-            <div className="mt-1 flex items-baseline">
-              <strong className="text-[1.75rem] leading-none font-semibold tracking-[-0.025em] text-ink @min-[82rem]/workspace:text-[2rem]">
-                {ulDisplay.value}
-              </strong>
-              {ulDisplay.unit ? (
-                <span className="ml-1 text-[0.8125rem] font-medium text-hint">
-                  {ulDisplay.unit}
-                </span>
-              ) : null}
+            <div className="mt-1">
+              <MetricValue value={ulDisplay.value} unit={ulDisplay.unit} size="hero" weight="semibold" />
             </div>
           </div>
         </div>

@@ -1,14 +1,22 @@
 import { useMemo } from "react";
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/components/ui/icon-tile";
+import { TrafficPair } from "@/components/ui/metric-value";
+import { Sparkline } from "@/components/ui/sparkline";
 import { Tooltip } from "@/components/ui/tooltip";
+import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
 import type { OverviewSnapshot, TopDeviceSummary } from "@/lib/domain/overview";
-import type { SmoothedFlowItem, SmoothedTopDevice } from "@/lib/domain/overview-smoothing";
+import {
+  flowStableKey,
+  type SmoothedFlowItem,
+  type SmoothedTopDevice,
+} from "@/lib/domain/overview-smoothing";
 import { isIpv4Address, stripLanSuffix } from "@/lib/domain/watershed";
-import { cn, formatBitRateInline, formatCompactBitRate, formatNumber } from "@/lib/utils";
+import { cn, formatBitRateInline, formatNumber } from "@/lib/utils";
 import { buildFlowColorMap, formatFlowLabel } from "./useOverviewMotion";
 
 interface TopDevicesCardProps {
@@ -18,74 +26,6 @@ interface TopDevicesCardProps {
   flows: readonly SmoothedFlowItem[];
   onSelectDevice: (device: TopDeviceSummary) => void;
   className?: string;
-}
-
-function MiniTrendLine({ points }: { points: readonly number[] }) {
-  const width = 60;
-  const height = 20;
-  if (points.length === 0) {
-    return <span aria-hidden="true" className="block h-5 w-[60px] shrink-0" />;
-  }
-  if (points.length === 1) {
-    return (
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-5 w-[60px] shrink-0" aria-hidden="true">
-        <line
-          x1="2"
-          y1="10"
-          x2="54"
-          y2="10"
-          stroke="var(--vista-accent)"
-          strokeOpacity="0.28"
-          strokeWidth="1.25"
-          strokeDasharray="2 3"
-        />
-        <circle cx="56" cy="10" r="2.25" fill="var(--vista-accent)" />
-      </svg>
-    );
-  }
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const span = Math.max(max - min, max * 0.25, 1);
-  const padX = 2;
-  const padY = 3;
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
-
-  const coords = points.map((val, idx) => {
-    const x = padX + (idx / (points.length - 1)) * innerW;
-    const y = padY + innerH - ((val - min) / span) * innerH;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const lastCoord = coords[coords.length - 1]!.split(",");
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-5 w-[60px] shrink-0 overflow-visible" aria-hidden="true">
-      <polyline
-        fill="none"
-        stroke="var(--vista-accent)"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={coords.join(" ")}
-      />
-      <circle
-        cx={lastCoord[0]}
-        cy={lastCoord[1]}
-        r="2"
-        fill="var(--vista-accent)"
-      />
-    </svg>
-  );
-}
-
-function RateCompact({ bps }: { bps: number }) {
-  const { value, unit } = formatCompactBitRate(bps);
-  return (
-    <span className="inline-flex items-baseline whitespace-nowrap tabular-nums">
-      <span className="font-medium text-ink">{value}</span>
-      {unit ? <span className="ml-0.5 text-[0.6875rem] text-hint">{unit}</span> : null}
-    </span>
-  );
 }
 
 export function TopDevicesCard({
@@ -138,13 +78,16 @@ export function TopDevicesCard({
               ? formatFlowLabel(t, {
                 flowId: primaryShare?.flowId,
                 isDefault: primaryShare?.isDefault,
+                isUnattributed: primaryShare?.isUnattributed,
                 routeLabel: primaryShare?.routeLabel ?? device.routeLabel,
               })
               : null;
-            const flowKey = primaryShare?.flowId !== undefined
-              ? `flow:${primaryShare.flowId}`
-              : `label:${primaryShare?.routeLabel ?? device.routeLabel}`;
-            const flowColor = colorByKey.get(flowKey) ?? "var(--vista-flow-slate)";
+            const flowKey = flowStableKey({
+              flowId: primaryShare?.flowId,
+              isUnattributed: primaryShare?.isUnattributed,
+              routeLabel: primaryShare?.routeLabel ?? device.routeLabel,
+            });
+            const flowColor = colorByKey.get(flowKey) ?? FLOW_COLOR_CSS.slate;
             const tooltip = `${cleanName} · ↓ ${formatBitRateInline(entry.rawDownloadBps)} · ↑ ${formatBitRateInline(entry.rawUploadBps)}`;
 
             return (
@@ -158,9 +101,9 @@ export function TopDevicesCard({
                     onClick={() => onSelectDevice(device)}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[8px] px-1 -mx-1 py-0.5 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
                   >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-surface-subtle">
+                    <IconTile size="md" tone="subtle">
                       <DeviceArtwork kind={device.kind} className="size-4" />
-                    </span>
+                    </IconTile>
 
                     <span className="min-w-0 flex-1 space-y-0.5">
                       <span className="flex items-center gap-1.5">
@@ -190,18 +133,14 @@ export function TopDevicesCard({
                             <span className="truncate">{flowLabel}</span>
                           </span>
                         ) : null}
-                        <span className="inline-flex items-center gap-0.5">
-                          <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2} aria-hidden="true" />
-                          <RateCompact bps={entry.smoothedDownloadBps} />
-                        </span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2} aria-hidden="true" />
-                          <RateCompact bps={entry.smoothedUploadBps} />
-                        </span>
+                        <TrafficPair
+                          download={entry.smoothedDownloadBps}
+                          upload={entry.smoothedUploadBps}
+                        />
                       </span>
                     </span>
 
-                    <MiniTrendLine points={entry.historyBps} />
+                    <Sparkline points={entry.historyBps} variant="mini" tone="accent" size="sm" />
                   </button>
                 </Tooltip>
 

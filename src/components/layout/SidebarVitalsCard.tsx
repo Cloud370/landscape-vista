@@ -2,6 +2,7 @@ import { AlertTriangle, CircleAlert, Clock3 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { MeterBar } from "@/components/ui/meter-bar";
+import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isVitalsElevated, type RouterVitals } from "@/lib/domain/overview";
 import { cn, formatUptime } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function SidebarVitalsCard({ vitals }: { vitals: RouterVitals }) {
               ) : dnsDegraded ? (
                 <AlertTriangle className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
               ) : vitals.dnsStatus === "online" ? (
-                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-healthy" />
+                <StatusDot tone="healthy" size="sm" />
               ) : null}
               <span>{t("overview.dnsLabel")}</span>
             </span>

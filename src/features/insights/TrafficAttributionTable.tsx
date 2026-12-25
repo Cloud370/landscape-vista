@@ -3,6 +3,8 @@ import { ArrowRight, Box, Compass, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/components/ui/icon-tile";
+import { MetricValue, TrafficPair } from "@/components/ui/metric-value";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatFlowLabel } from "@/features/overview/useOverviewMotion";
 import type { WatershedFilter } from "@/features/overview/WatershedFlow";
@@ -26,14 +28,12 @@ function MetricCell({
 }) {
   const formatted = unitMode === "bytes" ? formatCompactBytes(value) : formatCompactBitRate(value);
   return (
-    <span className="inline-flex items-baseline whitespace-nowrap tabular-nums">
-      <span className={cn("text-xs", emphasized ? "font-semibold text-ink" : "font-medium text-muted")}>
-        {formatted.value}
-      </span>
-      {formatted.unit ? (
-        <span className="ml-0.5 text-[0.6875rem] font-normal text-hint">{formatted.unit}</span>
-      ) : null}
-    </span>
+    <MetricValue
+      value={formatted.value}
+      unit={formatted.unit}
+      tone={emphasized ? "ink" : "muted"}
+      weight={emphasized ? "semibold" : "medium"}
+    />
   );
 }
 
@@ -256,9 +256,9 @@ export function TrafficAttributionTable({
                       >
                         <td className="py-2.5 pr-3">
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="grid size-6 shrink-0 place-items-center rounded-[6px] bg-surface-subtle">
+                            <IconTile size="sm" tone="subtle">
                               <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
-                            </span>
+                            </IconTile>
                             {row.device ? (
                               <button
                                 type="button"
@@ -391,9 +391,9 @@ export function TrafficAttributionTable({
                           onClick={() => onSelectDevice(row.device!)}
                           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
                         >
-                          <span className="grid size-6 shrink-0 place-items-center rounded-[6px] bg-surface-subtle">
+                          <IconTile size="sm" tone="subtle">
                             <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
-                          </span>
+                          </IconTile>
                           <span
                             className={cn(
                               "truncate text-[0.8125rem] font-medium text-ink",
@@ -448,14 +448,12 @@ export function TrafficAttributionTable({
                       </div>
 
                       <div className="flex items-center gap-2.5 text-xs">
-                        <span className="inline-flex items-center gap-0.5 text-muted">
-                          <span className="text-download">↓</span>
-                          <MetricCell value={row.download} unitMode={unitMode} emphasized={direction !== "upload"} />
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 text-muted">
-                          <span className="text-upload">↑</span>
-                          <MetricCell value={row.upload} unitMode={unitMode} emphasized={direction === "upload"} />
-                        </span>
+                        <TrafficPair
+                          download={row.download}
+                          upload={row.upload}
+                          unitMode={unitMode}
+                          emphasizedDirection={direction}
+                        />
                         {unitMode === "bytes" && row.connectCount !== null ? (
                           <span className="text-hint">
                             {formatNumber(row.connectCount)} {t("insights.traffic.connectionsShort")}

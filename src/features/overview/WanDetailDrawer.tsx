@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { KeyValueRow } from "@/components/ui/key-value-row";
+import { Sparkline } from "@/components/ui/sparkline";
 import type { LinkHealthState, WanLinkSummary } from "@/lib/domain/overview";
 import { cn, formatBitRateInline, formatLatency } from "@/lib/utils";
-import { Sparkline } from "./Sparkline";
 
 function badgeVariantForLink(state: LinkHealthState): "healthy" | "warn" | "danger" | "neutral" {
   switch (state) {
@@ -38,7 +38,7 @@ function LinkTrend({ link, className }: { link: WanLinkSummary; className: strin
       </span>
     );
   }
-  return <Sparkline points={link.sparklineMs} className={cn("text-latency", className)} />;
+  return <Sparkline points={link.sparklineMs} variant="area" tone="latency" size="md" />;
 }
 
 interface WanActionFeedback {
