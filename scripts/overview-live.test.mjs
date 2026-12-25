@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval } from "../src/lib/api/overview-samples.ts";
+import {
+  createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval, SESSION_RING_CAPACITY,
+} from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
 import {
@@ -104,9 +106,8 @@ test("0.29.x joins link UUIDs, PPP interface indices, LAN network IDs and router
   assert.equal(wan.packetLossPct, null);
   assert.equal(wan.lastProbeSecondsAgo, null);
   assert.deepEqual(snapshot.lan, {
-    online: 2, discovered: 3, bound: 1, ports: [
+    online: 2, discovered: 3, bound: 1, unassignedOnline: 1, unassignedCount: 2, ports: [
       { ifaceName: "br0", dhcp: "running", online: 1, discovered: 1, downloadBps: 100, uploadBps: 50 },
-      { ifaceName: null, dhcp: "unknown", online: 1, discovered: 2, downloadBps: null, uploadBps: null },
     ],
   });
   const { vitals, kpis } = snapshot;
@@ -127,17 +128,174 @@ test("live IPv4 and IPv6 rates count once per online device and split across obs
   ]);
   assert.deepEqual(reading.topDevices[0].routeShares, [
     { flowId: 101, routeLabel: "Work", downloadBps: 800, uploadBps: 40 },
-    { flowId: 0, routeLabel: "#0", downloadBps: 10, uploadBps: 50 },
+    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 10, uploadBps: 50 },
   ]);
   assert.deepEqual(reading.topDevices[1].routeShares, [
-    { flowId: 0, routeLabel: "#0", downloadBps: 80, uploadBps: 20 },
+    { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 80, uploadBps: 20 },
   ]);
   assert.deepEqual(summarizeRouteDistribution(reading).map((r) =>
     [r.flowId, r.routeLabel, r.deviceCount, r.totalBps, r.sharePct]), [
-    [101, "Work", 1, 840, 84], [0, "#0", 2, 160, 16],
+    [101, "Work", 1, 840, 84], [0, "", 2, 160, 16],
+  ]);
+  // Live routes retain config order (default flow 0 first, then ascending flow_id)
+  assert.deepEqual(reading.routes?.map((r) => [r.flowId, r.isDefault, r.routeLabel]), [
+    [0, true, ""],
+    [101, false, "Work"],
   ]);
   const workRoute = reading.routes?.find((r) => r.flowId === 101);
   assert.deepEqual(workRoute?.exits, [{ kind: "netns", id: "xray" }]);
+});
+
+test("0.29.x aggregates LAN speeds from srcIpStats when ifaceStats lacks LAN counters, and stays null when metrics off", () => {
+  const input = payload();
+  // Remove br0 (ifindex 2) from ifaceStats so LAN has no direct ifaceStats reading.
+  input.ifaceStats = [stat(1, 99, 99), stat(7, 5_000_000, 125_000)];
+  input.srcIpStats = [
+    { ip: "192.0.2.3", stats: { ingress_bps: 3_000_000, egress_bps: 500_000, active_conns: 4 } },
+    { ip: "2001:db8::a", stats: { ingress_bps: 400_000, egress_bps: 100_000, active_conns: 1 } },
+    // Offline device IP must be ignored by onlineAddressOwners
+    { ip: "192.0.2.5", stats: { ingress_bps: 999_999, egress_bps: 999_999, active_conns: 1 } },
+  ];
+  const reading = mapLiveOverview(input, at);
+  assert.equal(reading.lan.ports.length, 1);
+  assert.equal(reading.lan.ports[0].ifaceName, "br0");
+  assert.equal(reading.lan.ports[0].downloadBps, 3_400_000);
+  assert.equal(reading.lan.ports[0].uploadBps, 600_000);
+
+  // When metrics are disabled or srcIpStats is absent, LAN rates honestly remain null.
+  const withoutSrc = mapLiveOverview({ ...input, srcIpStats: null }, at);
+  assert.equal(withoutSrc.lan.ports[0].downloadBps, null);
+  assert.equal(withoutSrc.lan.ports[0].uploadBps, null);
+
+  const metricsDisabled = mapLiveOverview({ ...input, metricConfig: { connect: { enabled: false } } }, at);
+  assert.equal(metricsDisabled.lan.ports[0].downloadBps, null);
+  assert.equal(metricsDisabled.lan.ports[0].uploadBps, null);
+});
+
+test("enrolledDevices joins offline bindings back to real LAN ports without fabricating unknown ports", () => {
+  const input = payload();
+  input.devices = [
+    { entry_id: "a", display_name: "Desk", device_id: "bound-1", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.3" }, ipv6_addrs: [] },
+    // Offline enrolled device with missing iface_name matched by device_id
+    { entry_id: "b", device_id: "bound-2", online: false, mac: "aa:bb:cc:dd:ee:02",
+      ipv4: { ip: "192.0.2.4" }, ipv6_addrs: [] },
+    // Offline enrolled device with missing iface_name and device_id matched by MAC
+    { entry_id: "c", online: false, mac: "AA-BB-CC-DD-EE-03",
+      ipv4: { ip: "192.0.2.5" }, ipv6_addrs: [] },
+    // Truly unassigned online device (never gets a fake port in lan.ports)
+    { entry_id: "d", online: true, ipv4: { ip: "192.0.2.6" }, ipv6_addrs: [] },
+  ];
+  input.enrolledDevices = [
+    { id: "bound-2", name: "Printer", mac: "aa:bb:cc:dd:ee:02", lan_network_id: "lan-id", tag_ids: [] },
+    { id: "bound-3", name: "NAS", fake_name: "AliasNAS", mac: "aa:bb:cc:dd:ee:03", lan_network_id: "lan-id", tag_ids: [] },
+  ];
+  const reading = mapLiveOverview(input, at);
+  assert.equal(reading.lan.ports.length, 1);
+  assert.equal(reading.lan.ports[0].ifaceName, "br0");
+  assert.equal(reading.lan.ports[0].online, 1);
+  assert.equal(reading.lan.ports[0].discovered, 3);
+  assert.equal(reading.lan.bound, 3);
+  assert.equal(reading.lan.unassignedCount, 1);
+  assert.equal(reading.lan.unassignedOnline, 1);
+  assert.ok(reading.lan.ports.every((p) => p.ifaceName !== null));
+});
+
+test("config-driven flows keep ascending order with idle 0 bps entries and never format default flow as #0", () => {
+  const input = payload();
+  input.flows = [
+    { enable: true, flow_id: 200, name: "Streaming", flow_targets: [{ target: { t: "netns", container_name: "hk" } }] },
+    { enable: true, flow_id: 50, name: "Work", flow_targets: [{ target: { t: "interface", link_id: "uplink" } }] },
+    { enable: false, flow_id: 10, name: "Disabled" },
+  ];
+  input.connections = [];
+  const reading = mapLiveOverview(input, at);
+  assert.deepEqual(reading.routes?.map((r) => [r.flowId, r.isDefault, r.routeLabel, r.downloadBps, r.uploadBps]), [
+    [0, true, "", 0, 0],
+    [50, false, "Work", 0, 0],
+    [200, false, "Streaming", 0, 0],
+  ]);
+  assert.equal(reading.events, null);
+});
+
+test("device name priority follows display_name > fake_name > hostname > bare IP (isUnnamed) and srcIpStats backs up initial 0-bps connections", () => {
+  const input = payload();
+  input.devices = [
+    { entry_id: "d1", display_name: "DisplayWins", hostname: "Host", device_id: "e1", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.10" }, ipv6_addrs: [] },
+    { entry_id: "d2", hostname: "HostLoses", device_id: "e2", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.11" }, ipv6_addrs: [] },
+    { entry_id: "d3", hostname: "HostWins", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.12" }, ipv6_addrs: [] },
+    { entry_id: "d4", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.13" }, ipv6_addrs: [] },
+  ];
+  input.enrolledDevices = [
+    { id: "e1", name: "DisplayWins", fake_name: "FakeLoses", mac: "02:00:00:00:00:01", tag_ids: [] },
+    { id: "e2", name: "", fake_name: "FakeWins", mac: "02:00:00:00:00:02", tag_ids: [] },
+  ];
+  // First-frame connections report 0 bps delta, while srcIpStats already has live speeds.
+  input.connections = [
+    connection("192.0.2.10", 0, 6, 0, 0),
+    connection("192.0.2.13", 0, 6, 0, 0),
+  ];
+  input.srcIpStats = [
+    { ip: "192.0.2.10", stats: { ingress_bps: 400_000, egress_bps: 100_000, active_conns: 2 } },
+    { ip: "192.0.2.11", stats: { ingress_bps: 300_000, egress_bps: 50_000, active_conns: 1 } },
+    { ip: "192.0.2.12", stats: { ingress_bps: 200_000, egress_bps: 20_000, active_conns: 1 } },
+    { ip: "192.0.2.13", stats: { ingress_bps: 100_000, egress_bps: 10_000, active_conns: 1 } },
+  ];
+  const reading = mapLiveOverview(input, at);
+  assert.deepEqual(reading.topDevices.map((d) => [d.name, d.isUnnamed, d.downloadBps]), [
+    ["DisplayWins", false, 400_000],
+    ["FakeWins", false, 300_000],
+    ["HostWins", false, 200_000],
+    ["192.0.2.13", true, 100_000],
+  ]);
+});
+
+test("sessionStorage ring buffer caps at 60 numeric points, hydrates on reload, stores no secrets/IPs/names, and clears on sign-out", () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  const base = mapLiveOverview(payload(), at);
+  const ring1 = createOverviewSamples(1, { storage });
+  for (let i = 0; i < 75; i++) {
+    ring1.record(1, {
+      ...base,
+      updatedAtIso: new Date(at + i * 5_000).toISOString(),
+      totalDownloadBps: (i + 1) * 1_000_000,
+    });
+  }
+
+  const serialized = Array.from(store.values())[0];
+  assert.ok(serialized);
+  const parsed = JSON.parse(serialized);
+  assert.equal(parsed.length, SESSION_RING_CAPACITY);
+  // Ensure no IPs, device names, or credentials ever leak into sessionStorage
+  assert.ok(!serialized.includes("192.0.2"));
+  assert.ok(!serialized.includes("Desk"));
+  assert.ok(!serialized.includes("Phone"));
+  assert.ok(!serialized.includes("fixture-only"));
+
+  // Simulated reload in the same session hydrates 60 points immediately
+  const ring2 = createOverviewSamples(0, { storage });
+  ring2.syncGeneration(1);
+  const afterReload = ring2.record(1, {
+    ...base,
+    updatedAtIso: new Date(at + 75 * 5_000).toISOString(),
+    totalDownloadBps: 76_000_000,
+  });
+  assert.equal(afterReload.seriesByRange.sample.all.length, SESSION_RING_CAPACITY + 1);
+  assert.equal(afterReload.seriesByRange.sample.all[0].downloadMbps, 16);
+  assert.equal(afterReload.seriesByRange.sample.all.at(-1).downloadMbps, 76);
+
+  // Sign-out / account switch immediately clears sessionStorage
+  ring2.reset(2);
+  assert.equal(store.size, 0);
 });
 
 test("watershed model preserves independent WAN rates, merges overflow/residual devices, and handles empty/off states", () => {

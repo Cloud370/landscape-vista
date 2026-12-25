@@ -85,8 +85,8 @@ export function hasMetricReadings(
   return (!status || status.t === "running") && (enabled ?? evidence);
 }
 
-export function onlineAddressOwners(devices: LanDeviceView[]) {
-  const owners = new Map<string, LanDeviceView | null>();
+export function onlineAddressOwners<T extends LanDeviceView>(devices: T[]) {
+  const owners = new Map<string, T | null>();
   for (const device of devices) {
     if (!device.online) continue;
     for (const ip of [device.ipv4?.ip, ...device.ipv6_addrs.map(({ ip }) => ip)]) {
@@ -112,7 +112,7 @@ export function interfaceReadings(ifaces: IfacesInfo, stats?: IfaceRealtimeStat[
 }
 
 interface PortReading {
-  ifaceName: string | null;
+  ifaceName: string;
   dhcp: ServiceState;
   downloadBps: number | null;
   uploadBps: number | null;
@@ -123,25 +123,37 @@ type LanEntry = Pick<LanDeviceView, "online"> & {
   device_id?: string | null;
 };
 
-// Port counters are separate from the ranked clients. Keep unknown ports visible.
+// Port counters are separate from the ranked clients. Never fabricate a fake port for unassigned devices.
 export function summarizeLan(readings: PortReading[], devices: LanEntry[]) {
   const ports = new Map(readings.map((port) => [
     port.ifaceName, { ...port, online: 0, discovered: 0 },
   ]));
   let online = 0;
   let bound = 0;
+  let unassignedOnline = 0;
+  let unassignedCount = 0;
   for (const device of devices) {
-    const name = device.iface_name || null;
+    if (device.online) online++;
+    if (device.device_id) bound++;
+    const name = device.iface_name?.trim() || null;
+    if (!name) {
+      unassignedCount++;
+      if (device.online) unassignedOnline++;
+      continue;
+    }
     const port = ports.get(name) ?? {
-      ifaceName: name, dhcp: "unknown", downloadBps: null, uploadBps: null, online: 0, discovered: 0,
+      ifaceName: name, dhcp: "unknown" as ServiceState, downloadBps: null, uploadBps: null, online: 0, discovered: 0,
     };
     port.discovered++;
-    if (device.online) {
-      port.online++;
-      online++;
-    }
-    if (device.device_id) bound++;
+    if (device.online) port.online++;
     ports.set(name, port);
   }
-  return { ports: Array.from(ports.values()), online, discovered: devices.length, bound };
+  return {
+    ports: Array.from(ports.values()),
+    online,
+    discovered: devices.length,
+    bound,
+    unassignedOnline,
+    unassignedCount,
+  };
 }

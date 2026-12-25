@@ -81,6 +81,7 @@ export interface OperationalKpis {
 
 export interface DeviceRouteShare {
   flowId?: number;
+  isDefault?: boolean;
   routeLabel: string;
   downloadBps: number;
   uploadBps: number;
@@ -95,6 +96,7 @@ export interface TopDeviceSummary {
   entryId: string;
   deviceId: string | null;
   name: string;
+  isUnnamed?: boolean;
   kind: DeviceKind;
   ip: string | null;
   ipv6: string | null;
@@ -162,6 +164,7 @@ interface TrafficViewSelection {
 
 export interface RouteTraffic extends Pick<TopDeviceSummary, "routeLabel" | "downloadBps" | "uploadBps"> {
   flowId?: number;
+  isDefault?: boolean;
   deviceCount: number;
   exits?: RouteExitTarget[];
 }

@@ -21,9 +21,17 @@ export async function loadLocalCapture() {
     if (!response.ok) return;
     const { scenarioId, ...snapshot }: OverviewSnapshot & { scenarioId?: string } = await response.json();
     if (scenarioId !== "sample" || !snapshot.capture) return;
-    // Older capture files used a fixed 15-minute DNS window.
+    // Older capture files used a fixed 15-minute DNS window and omitted unassigned LAN counters.
     if (snapshot.kpis.dns) snapshot.kpis.dns.windowSeconds ??= 15 * 60;
-    sample = { ...snapshot, needsInitialSetup: false };
+    const ports = snapshot.lan.ports.filter((port) => Boolean(port.ifaceName));
+    const dropped = snapshot.lan.ports.filter((port) => !port.ifaceName);
+    const unassignedOnline = snapshot.lan.unassignedOnline ?? dropped.reduce((sum, p) => sum + p.online, 0);
+    const unassignedCount = snapshot.lan.unassignedCount ?? dropped.reduce((sum, p) => sum + p.discovered, 0);
+    sample = {
+      ...snapshot,
+      lan: { ...snapshot.lan, ports, unassignedOnline, unassignedCount },
+      needsInitialSetup: false,
+    };
     scenarios.push("sample");
     currentScenario = loadInitialScenario();
   } catch {
