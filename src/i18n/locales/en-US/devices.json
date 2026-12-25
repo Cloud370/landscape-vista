@@ -75,6 +75,7 @@
       "recentScansShort": "{{count}} scans",
       "pulseSlotShort": "#{{slot}} · {{active}}/{{tracked}}",
       "pulseSlotReadout": "Scan {{slot}}/{{total}}: {{active}} of {{tracked}} devices responded",
+      "pulseSlotNoSample": "Scan {{slot}}/{{total}}: no observation recorded",
       "pulseSummaryTooltip": "Recent {{slots}} ARP scans: peak {{peak}} of {{tracked}} responded, latest {{latest}} of {{tracked}}",
       "pulseUnknownTooltip": "No ARP scan trail recorded for this subnet yet",
       "overflowTooltip": "{{count}} more devices. Click to filter this subnet",

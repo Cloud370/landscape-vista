@@ -108,21 +108,15 @@ export function DnsResolutionRiver({
         <span className="text-[0.6875rem] text-hint">{t("dnsLogs.stage.riverHint")}</span>
       </div>
 
-      {/* 3-column Watershed-family layout: Trunk + 5m Pulses | SVG Bezier River | 5 Interactive Branches */}
+      {/* 3-column Watershed-family layout: 5m Pulses | SVG Bezier River | 5 Interactive Branches */}
       <div
-        className="grid grid-cols-[5.25rem_minmax(2.5rem,1fr)_12rem] grid-rows-[100%] items-stretch sm:grid-cols-[7rem_minmax(4.5rem,1fr)_14.25rem]"
+        className="grid grid-cols-[4rem_minmax(2rem,1fr)_13.25rem] grid-rows-[100%] items-stretch sm:grid-cols-[5.5rem_minmax(4.5rem,1fr)_14.5rem]"
         style={{ height: SVG_H }}
       >
-        {/* Left: Total Query Trunk + 5 discrete 1-minute pulse micro-bars (5m live mode only) */}
+        {/* Left: 5 discrete 1-minute pulse micro-bars (no redundant total query echo already shown in Hero) */}
         <div className="flex h-full flex-col justify-between pr-2">
-          <div className="space-y-0.5 pt-1">
-            <p className="text-[0.6875rem] text-hint">{t("dnsLogs.summary.totalQueries")}</p>
-            <p className="font-mono text-base leading-tight font-semibold text-ink">
-              {formatNumber(summary.queries)}
-            </p>
-            <p className="text-[0.6875rem] text-muted">
-              {t("dnsLogs.summary.effectiveQueries", { count: formatNumber(summary.effective) })}
-            </p>
+          <div className="pt-1 text-[0.6875rem] leading-snug text-hint">
+            {t("dnsLogs.summary.effectiveQueries", { count: formatNumber(summary.effective) })}
           </div>
 
           {isLive5m && pulses.length > 0 ? (

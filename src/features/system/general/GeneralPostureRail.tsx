@@ -167,6 +167,35 @@ export function GeneralPostureRail({
   const stepThresholdMs =
     timeConfigQuery.data?.time.step_threshold_ms ?? UPSTREAM_CONFIG_DEFAULTS.time.stepThresholdMs;
 
+  const anyError =
+    timeStatusQuery.isError
+    || timeConfigQuery.isError
+    || lanQuery.isError
+    || dnsCacheQuery.isError
+    || dohQuery.isError
+    || connectMetricQuery.isError
+    || dnsMetricQuery.isError
+    || (hasMemoryTracking && selfMonitorQuery.isError)
+    || (hasWebGateway && gatewayQuery.isError);
+
+  const anyStaleData =
+    (timeStatusQuery.isError && Boolean(timeStatusQuery.data))
+    || (lanQuery.isError && Boolean(lanQuery.data))
+    || (dnsCacheQuery.isError && Boolean(dnsCacheQuery.data))
+    || (dohQuery.isError && Boolean(dohQuery.data))
+    || (connectMetricQuery.isError && Boolean(connectMetricQuery.data))
+    || (dnsMetricQuery.isError && Boolean(dnsMetricQuery.data))
+    || (hasMemoryTracking && selfMonitorQuery.isError && Boolean(selfMonitorQuery.data))
+    || (hasWebGateway && gatewayQuery.isError && Boolean(gatewayQuery.data));
+
+  const lanState = lanQuery.isError && !lanCfg ? "error" : lanEnabled === null ? "pending" : "ready";
+  const cacheState = dnsCacheQuery.isError && !cacheCfg ? "error" : cacheCap === null ? "pending" : "ready";
+  const dohState = dohQuery.isError && !dohCfg ? "error" : dohTargetText === null ? "pending" : "ready";
+  const metricsBothError = connectMetricQuery.isError && dnsMetricQuery.isError && !connectCfg && !dnsMetricCfg;
+  const metricsState = metricsBothError ? "error" : backendSummary === null ? "pending" : "ready";
+  const selfMonitorState = selfMonitorQuery.isError && !selfMonitorCfg ? "error" : selfMonitorEnabled === null ? "pending" : "ready";
+  const gatewayState = gatewayQuery.isError && !gatewayCfg ? "error" : gatewayEnabled === null ? "pending" : "ready";
+
   return (
     <Card padding="none" data-slot="general-posture-rail" className="min-w-0 overflow-hidden">
       {/* Rail Header */}
@@ -175,7 +204,15 @@ export function GeneralPostureRail({
           <Gauge className="size-3.5 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
           <span className="truncate">{t("general.posture.title")}</span>
         </h2>
-        <Badge variant="neutral">{t("general.posture.appliedTag")}</Badge>
+        <Badge variant={anyError ? "warn" : "neutral"}>
+          {t(
+            anyStaleData
+              ? "general.posture.staleTag"
+              : anyError
+                ? "general.posture.unavailableTag"
+                : "general.posture.appliedTag",
+          )}
+        </Badge>
       </div>
 
       {/* Block 1: Time Calibration Dial (Primary visual focus) */}
@@ -205,10 +242,12 @@ export function GeneralPostureRail({
         <div className="divide-y divide-hairline/70">
           <PostureRow
             label={t("general.posture.localDomain")}
-            tone={lanEnabled === null ? "hint" : lanEnabled ? "healthy" : "hint"}
-            hollow={lanEnabled === null}
+            tone={lanQuery.isError ? "warn" : lanEnabled === null ? "hint" : lanEnabled ? "healthy" : "hint"}
+            hollow={lanState === "pending"}
           >
-            {lanEnabled === null ? (
+            {lanState === "error" ? (
+              <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+            ) : lanState === "pending" ? (
               <span className="text-xs text-hint">{t("about.loading")}</span>
             ) : lanEnabled ? (
               <div className="min-w-0">
@@ -228,14 +267,16 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.dnsCache.title")}
-            tone={cacheCap === null ? "hint" : cacheCap > 0 ? "healthy" : "hint"}
-            hollow={cacheCap === null}
+            tone={dnsCacheQuery.isError ? "warn" : cacheCap === null ? "hint" : cacheCap > 0 ? "healthy" : "hint"}
+            hollow={cacheState === "pending"}
           >
-            {cacheCap === null ? (
+            {cacheState === "error" ? (
+              <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+            ) : cacheState === "pending" ? (
               <span className="text-xs text-hint">{t("about.loading")}</span>
             ) : (
               <div className="font-mono text-xs tabular-nums">
-                <span className="font-medium text-ink">{cacheCap.toLocaleString()}</span>
+                <span className="font-medium text-ink">{cacheCap!.toLocaleString()}</span>
                 {cacheTtlText ? (
                   <span className="block text-[11px] text-hint">
                     {t("general.posture.ttlSummary", { ttl: cacheTtlText })}
@@ -247,13 +288,15 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.doh.title")}
-            tone={dohTargetText === null ? "hint" : "healthy"}
-            hollow={dohTargetText === null}
+            tone={dohQuery.isError ? "warn" : dohTargetText === null ? "hint" : "healthy"}
+            hollow={dohState === "pending"}
           >
-            {dohTargetText === null ? (
+            {dohState === "error" ? (
+              <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+            ) : dohState === "pending" ? (
               <span className="text-xs text-hint">{t("about.loading")}</span>
             ) : (
-              <Tooltip content={dohTargetText}>
+              <Tooltip content={dohTargetText!}>
                 <span className="block max-w-[9.5rem] truncate font-mono text-xs font-medium text-ink tabular-nums">
                   {dohTargetText}
                 </span>
@@ -263,10 +306,12 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.posture.metricsStore")}
-            tone={backendSummary === null ? "hint" : "healthy"}
-            hollow={backendSummary === null}
+            tone={connectMetricQuery.isError || dnsMetricQuery.isError ? "warn" : backendSummary === null ? "hint" : "healthy"}
+            hollow={metricsState === "pending"}
           >
-            {backendSummary === null ? (
+            {metricsState === "error" ? (
+              <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+            ) : metricsState === "pending" ? (
               <span className="text-xs text-hint">{t("about.loading")}</span>
             ) : (
               <span className="text-xs font-medium text-ink">{backendSummary}</span>
@@ -276,10 +321,12 @@ export function GeneralPostureRail({
           {hasMemoryTracking ? (
             <PostureRow
               label={t("general.selfMonitor.title")}
-              tone={selfMonitorEnabled === null ? "hint" : selfMonitorEnabled ? "healthy" : "hint"}
-              hollow={selfMonitorEnabled === null}
+              tone={selfMonitorQuery.isError ? "warn" : selfMonitorEnabled === null ? "hint" : selfMonitorEnabled ? "healthy" : "hint"}
+              hollow={selfMonitorState === "pending"}
             >
-              {selfMonitorEnabled === null ? (
+              {selfMonitorState === "error" ? (
+                <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+              ) : selfMonitorState === "pending" ? (
                 <span className="text-xs text-hint">{t("about.loading")}</span>
               ) : selfMonitorEnabled ? (
                 <span className="font-mono text-xs font-medium text-ink tabular-nums">
@@ -296,10 +343,12 @@ export function GeneralPostureRail({
           {hasWebGateway ? (
             <PostureRow
               label={t("general.gateway.title")}
-              tone={gatewayEnabled === null ? "hint" : gatewayEnabled ? "healthy" : "hint"}
-              hollow={gatewayEnabled === null}
+              tone={gatewayQuery.isError ? "warn" : gatewayEnabled === null ? "hint" : gatewayEnabled ? "healthy" : "hint"}
+              hollow={gatewayState === "pending"}
             >
-              {gatewayEnabled === null ? (
+              {gatewayState === "error" ? (
+                <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
+              ) : gatewayState === "pending" ? (
                 <span className="text-xs text-hint">{t("about.loading")}</span>
               ) : gatewayEnabled ? (
                 <span className="font-mono text-xs font-medium text-ink tabular-nums">

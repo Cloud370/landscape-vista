@@ -69,8 +69,11 @@ interface LatencyRulerTick {
   label: string;
 }
 
+type LatencyRulerMarkerId = "p50" | "avg" | "p95" | "p99" | "max";
+
 interface LatencyRulerMarker {
-  id: "p50" | "avg" | "p95" | "p99" | "max";
+  id: LatencyRulerMarkerId;
+  ids: readonly LatencyRulerMarkerId[];
   ms: number;
   norm: number;
   shape: "needle" | "diamond";
@@ -80,6 +83,7 @@ interface LatencyRulerMarker {
 
 export interface LatencyRulerModel {
   hasSamples: boolean;
+  crowded: boolean;
   domainMaxMs: number;
   ticks: readonly LatencyRulerTick[];
   markers: readonly LatencyRulerMarker[];
@@ -281,6 +285,7 @@ export function buildLatencyRuler(input: {
   if (!input.hasSamples) {
     return {
       hasSamples: false,
+      crowded: false,
       domainMaxMs: 250,
       ticks: [
         { ms: 0, norm: 0, label: "0" },
@@ -316,30 +321,54 @@ export function buildLatencyRuler(input: {
     });
   }
 
-  const rawMarkers: { id: LatencyRulerMarker["id"]; ms: number; shape: "needle" | "diamond" }[] = [
-    { id: "p50", ms: Math.max(0, input.p50Ms), shape: "needle" },
-    { id: "avg", ms: Math.max(0, input.averageMs), shape: "diamond" },
-    { id: "p95", ms: Math.max(0, input.p95Ms), shape: "needle" },
-    { id: "p99", ms: Math.max(0, input.p99Ms), shape: "needle" },
+  const rawMarkers: { id: LatencyRulerMarkerId; ms: number }[] = [
+    { id: "p50", ms: Math.max(0, input.p50Ms) },
+    { id: "avg", ms: Math.max(0, input.averageMs) },
+    { id: "p95", ms: Math.max(0, input.p95Ms) },
+    { id: "p99", ms: Math.max(0, input.p99Ms) },
   ];
   if (input.includeMax && input.maxMs != null && Number.isFinite(input.maxMs)) {
-    rawMarkers.push({ id: "max", ms: Math.max(0, input.maxMs), shape: "needle" });
+    rawMarkers.push({ id: "max", ms: Math.max(0, input.maxMs) });
   }
 
-  const positioned = rawMarkers
-    .map((m) => ({
-      ...m,
-      norm: positionOnLogRuler(m.ms, domainMaxMs),
-      elevated: (m.id === "p95" || m.id === "p99" || m.id === "max") && m.ms >= 200,
+  // Merge markers that share the exact same rounded millisecond position so labels never collide.
+  const grouped = new Map<number, { ids: LatencyRulerMarkerId[]; ms: number }>();
+  for (const item of rawMarkers) {
+    const key = Math.round(item.ms * 10) / 10;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.ids.push(item.id);
+    } else {
+      grouped.set(key, { ids: [item.id], ms: item.ms });
+    }
+  }
+
+  const positioned = [...grouped.values()]
+    .map((group) => ({
+      id: group.ids[0]!,
+      ids: group.ids,
+      ms: group.ms,
+      norm: positionOnLogRuler(group.ms, domainMaxMs),
+      shape: (group.ids.length === 1 && group.ids[0] === "avg" ? "diamond" : "needle") as "needle" | "diamond",
+      elevated: group.ids.some((id) => id === "p95" || id === "p99" || id === "max") && group.ms >= 200,
     }))
     .sort((a, b) => a.norm - b.norm);
+
+  // Detect severe crowding (>= 3 distinct marker positions packed within 0.24 normalized width).
+  let crowded = false;
+  for (let i = 0; i + 2 < positioned.length; i++) {
+    if (positioned[i + 2]!.norm - positioned[i]!.norm < 0.24) {
+      crowded = true;
+      break;
+    }
+  }
 
   // Alternate top/bottom label lanes when adjacent markers fall close on the log scale.
   const markers: LatencyRulerMarker[] = [];
   let prevNorm = -1;
   let prevLane: 0 | 1 = 0;
   for (const item of positioned) {
-    const tooClose = prevNorm >= 0 && item.norm - prevNorm < 0.13;
+    const tooClose = prevNorm >= 0 && item.norm - prevNorm < 0.14;
     const lane: 0 | 1 = tooClose ? (prevLane === 0 ? 1 : 0) : 0;
     markers.push({ ...item, lane });
     prevNorm = item.norm;
@@ -348,6 +377,7 @@ export function buildLatencyRuler(input: {
 
   return {
     hasSamples: true,
+    crowded,
     domainMaxMs,
     ticks,
     markers,

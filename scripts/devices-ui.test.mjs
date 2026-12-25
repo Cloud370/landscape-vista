@@ -428,13 +428,14 @@ test("24-scan subnet pulse aggregates per-slot counts, right-aligns shorter trai
   assert.equal(homeLane.pulse.peakCount, 2);
   assert.equal(homeLane.pulse.latestCount, 2);
 
-  // Shorter trail right-aligns to latest scan slot
+  // Shorter trail right-aligns to latest scan slot and keeps leading slots unobserved (observedCounts=0)
   const shortTrailDevice = {
     ...rows[0],
     presence: summarizePresence([true, false, true]),
   };
   const alignedPulse = computeSubnetPresencePulse([shortTrailDevice], 6);
   assert.deepEqual(alignedPulse.counts, [0, 0, 0, 1, 0, 1]);
+  assert.deepEqual(alignedPulse.observedCounts, [0, 0, 0, 1, 1, 1]);
   assert.equal(alignedPulse.latestCount, 1);
 
   // Devices without presence data yield honest unknown pulse

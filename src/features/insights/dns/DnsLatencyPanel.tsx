@@ -42,13 +42,13 @@ function ContinuousLogRuler({
       </div>
 
       {/* Continuous log1p(ms) track with independent needle + diamond markers */}
-      <div className="relative pt-5 pb-5">
+      <div className={cn("relative", ruler.crowded ? "pt-2 pb-3" : "pt-5 pb-5")}>
         {/* Hairline baseline track */}
         <div className="relative h-1.5 w-full rounded-full bg-surface-subtle">
           {/* P50 -> P95 interquartile span highlight */}
           {(() => {
-            const p50 = ruler.markers.find((m) => m.id === "p50");
-            const p95 = ruler.markers.find((m) => m.id === "p95");
+            const p50 = ruler.markers.find((m) => m.ids.includes("p50"));
+            const p95 = ruler.markers.find((m) => m.ids.includes("p95"));
             if (!p50 || !p95 || p95.norm <= p50.norm) return null;
             return (
               <span
@@ -80,14 +80,14 @@ function ContinuousLogRuler({
             const pct = marker.norm * 100;
             const clampTransform =
               pct < 10 ? "translateX(0%)" : pct > 90 ? "translateX(-100%)" : "translateX(-50%)";
-            const labelText =
-              marker.id === "avg"
-                ? `${t("dnsLogs.stage.avgShort")} ${formatLatency(marker.ms)}`
-                : `${marker.id.toUpperCase()} ${formatLatency(marker.ms)}`;
+            const labelPrefix = marker.ids
+              .map((id) => (id === "avg" ? t("dnsLogs.stage.avgShort") : id.toUpperCase()))
+              .join("/");
+            const labelText = `${labelPrefix} ${formatLatency(marker.ms)}`;
 
             return (
               <div
-                key={marker.id}
+                key={marker.ids.join("-")}
                 className="absolute top-1/2 -translate-y-1/2"
                 style={{ left: `${pct}%` }}
               >
@@ -101,25 +101,27 @@ function ContinuousLogRuler({
                     aria-hidden="true"
                     className={cn(
                       "block h-3.5 w-[2px] -translate-x-1/2 rounded-full",
-                      marker.elevated ? "bg-warn" : marker.id === "p50" ? "bg-ink" : "bg-latency",
+                      marker.elevated ? "bg-warn" : marker.ids.includes("p50") ? "bg-ink" : "bg-latency",
                     )}
                   />
                 )}
 
-                <span
-                  className={cn(
-                    "absolute left-0 font-mono text-[0.625rem] leading-none whitespace-nowrap",
-                    marker.lane === 0 ? "-top-4" : "top-4",
-                    marker.elevated
-                      ? "font-semibold text-warn"
-                      : marker.shape === "diamond"
-                        ? "font-medium text-accent"
-                        : "text-muted",
-                  )}
-                  style={{ transform: clampTransform }}
-                >
-                  {labelText}
-                </span>
+                {!ruler.crowded ? (
+                  <span
+                    className={cn(
+                      "absolute left-0 font-mono text-[0.625rem] leading-none whitespace-nowrap",
+                      marker.lane === 0 ? "-top-4" : "top-4",
+                      marker.elevated
+                        ? "font-semibold text-warn"
+                        : marker.shape === "diamond"
+                          ? "font-medium text-accent"
+                          : "text-muted",
+                    )}
+                    style={{ transform: clampTransform }}
+                  >
+                    {labelText}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -128,9 +130,9 @@ function ContinuousLogRuler({
         {/* Bottom reference tick labels (only show when no lane-1 marker sits directly on top) */}
         <div className="pointer-events-none relative mt-2 h-3">
           {ruler.ticks.map((tick) => {
-            const hasLowerLabelCollision = ruler.markers.some(
-              (m) => m.lane === 1 && Math.abs(m.norm - tick.norm) < 0.14,
-            );
+            const hasLowerLabelCollision =
+              !ruler.crowded
+              && ruler.markers.some((m) => m.lane === 1 && Math.abs(m.norm - tick.norm) < 0.14);
             if (hasLowerLabelCollision) return null;
             const pct = tick.norm * 100;
             const align = pct < 6 ? "translateX(0%)" : pct > 94 ? "translateX(-100%)" : "translateX(-50%)";
@@ -145,6 +147,31 @@ function ContinuousLogRuler({
             );
           })}
         </div>
+
+        {/* Compact non-overlapping readout legend when multiple percentiles pack closely */}
+        {ruler.crowded && ruler.markers.length > 0 ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[0.625rem] text-muted">
+            {ruler.markers.map((marker) => {
+              const prefix = marker.ids
+                .map((id) => (id === "avg" ? t("dnsLogs.stage.avgShort") : id.toUpperCase()))
+                .join("/");
+              return (
+                <span
+                  key={`leg-${marker.ids.join("-")}`}
+                  className={cn(
+                    marker.elevated
+                      ? "font-semibold text-warn"
+                      : marker.shape === "diamond"
+                        ? "font-medium text-accent"
+                        : "text-muted",
+                  )}
+                >
+                  {`${prefix} ${formatLatency(marker.ms)}`}
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -208,9 +235,26 @@ export function DnsLatencyPanel({
             {t(isLive5m ? "dnsLogs.stage.latencyLiveTitle" : "dnsLogs.stage.latencyHistoryTitle")}
           </span>
         </GuideHoverCard>
-        <span className="font-mono text-[0.6875rem] text-hint">
-          {`P50 ${fmtMs(summary.p50Ms)} · P95 ${fmtMs(summary.p95Ms)}`}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[0.6875rem] text-hint">
+            {`P50 ${fmtMs(summary.p50Ms)} · P95 ${fmtMs(summary.p95Ms)}`}
+          </span>
+          {isLive5m && buckets.some((b) => b.isSlow && b.count > 0) ? (
+            <button
+              type="button"
+              aria-pressed={activePreset === "slow"}
+              onClick={onSelectSlowPreset}
+              className={cn(
+                "cursor-pointer rounded-badge border px-1.5 py-0.5 text-[0.65625rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                activePreset === "slow"
+                  ? "border-warn/45 bg-warn-soft text-warn"
+                  : "border-hairline bg-surface text-muted hover:border-warn/35 hover:text-warn",
+              )}
+            >
+              {t("dnsLogs.presets.slow")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {isLive5m && buckets.length > 0 ? (
@@ -218,69 +262,47 @@ export function DnsLatencyPanel({
         <div className="flex flex-1 flex-col justify-between gap-2.5">
           <div data-slot="dns-latency-buckets" className="grid grid-cols-5 items-end gap-2 pt-1">
             {buckets.map((bucket) => {
-              const clickable = bucket.isSlow && bucket.count > 0;
-              const selected = clickable && activePreset === "slow";
               const tip = `${bucket.label} · ${formatNumber(bucket.count)} (${formatDnsSharePct(bucket.count, summary.queries)})`;
-
-              const content = (
-                <div className="flex flex-col items-center gap-1">
-                  <span
-                    className={cn(
-                      "font-mono text-[0.65625rem] leading-none",
-                      bucket.count === 0
-                        ? "text-hint/70"
-                        : bucket.isSlow
-                          ? "font-semibold text-warn"
-                          : "text-muted",
-                    )}
-                  >
-                    {formatNumber(bucket.count)}
-                  </span>
-                  <div className="flex h-[4.5rem] w-full items-end rounded-badge bg-surface-subtle/75 p-0.5">
-                    {bucket.heightPct > 0 ? (
-                      <span
-                        className={cn(
-                          "vista-smooth-bar block w-full rounded-[3px]",
-                          bucket.isSlow
-                            ? selected
-                              ? "bg-warn"
-                              : "bg-warn/85"
-                            : bucket.upperMs !== null && bucket.upperMs <= 5
-                              ? "bg-cache/80"
-                              : "bg-latency/75",
-                        )}
-                        style={{ height: `${bucket.heightPct}%` }}
-                      />
-                    ) : null}
-                  </div>
-                  <span
-                    className={cn(
-                      "font-mono text-[0.65625rem] leading-none whitespace-nowrap",
-                      selected ? "font-semibold text-accent" : bucket.isSlow && bucket.count > 0 ? "text-warn" : "text-hint",
-                    )}
-                  >
-                    {bucket.label}
-                  </span>
-                </div>
-              );
 
               return (
                 <Tooltip key={bucket.key} content={tip}>
-                  {clickable ? (
-                    <button
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={onSelectSlowPreset}
+                  <div className="flex w-full flex-col items-center gap-1 p-0.5">
+                    <span
                       className={cn(
-                        "w-full cursor-pointer rounded-badge p-0.5 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent",
-                        selected && "ring-1 ring-warn/50 bg-warn-soft/50",
+                        "font-mono text-[0.65625rem] leading-none",
+                        bucket.count === 0
+                          ? "text-hint/70"
+                          : bucket.isSlow
+                            ? "font-semibold text-warn"
+                            : "text-muted",
                       )}
                     >
-                      {content}
-                    </button>
-                  ) : (
-                    <div className="w-full p-0.5">{content}</div>
-                  )}
+                      {formatNumber(bucket.count)}
+                    </span>
+                    <div className="flex h-[4.5rem] w-full items-end rounded-badge bg-surface-subtle/75 p-0.5">
+                      {bucket.heightPct > 0 ? (
+                        <span
+                          className={cn(
+                            "vista-smooth-bar block w-full rounded-[3px]",
+                            bucket.isSlow
+                              ? "bg-warn/85"
+                              : bucket.upperMs !== null && bucket.upperMs <= 5
+                                ? "bg-cache/80"
+                                : "bg-latency/75",
+                          )}
+                          style={{ height: `${bucket.heightPct}%` }}
+                        />
+                      ) : null}
+                    </div>
+                    <span
+                      className={cn(
+                        "font-mono text-[0.65625rem] leading-none whitespace-nowrap",
+                        bucket.isSlow && bucket.count > 0 ? "text-warn" : "text-hint",
+                      )}
+                    >
+                      {bucket.label}
+                    </span>
+                  </div>
                 </Tooltip>
               );
             })}

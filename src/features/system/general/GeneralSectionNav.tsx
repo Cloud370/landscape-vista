@@ -74,7 +74,7 @@ const ALL_GROUP_META: readonly GroupNavItemMeta[] = [
 ];
 
 interface GroupStatusIndicator {
-  readonly tone: "healthy" | "warn" | "danger" | "hint";
+  readonly tone: "none" | "healthy" | "warn" | "danger" | "hint";
   readonly hollow: boolean;
 }
 
@@ -94,55 +94,60 @@ function useGroupStatuses({
   const selfMonitorQuery = useCachedSelfMonitorConfig();
   const gatewayQuery = useCachedGatewayConfig();
 
-  let timeIndicator: GroupStatusIndicator = { tone: "hint", hollow: true };
-  if (timeStatus.data) {
+  // Keep healthy normal sections quiet (no green-dot noise); surface only attention, error, or disabled state.
+  let timeIndicator: GroupStatusIndicator = { tone: "none", hollow: false };
+  if (timeStatus.isError) {
+    timeIndicator = { tone: "warn", hollow: false };
+  } else if (timeStatus.data) {
     const tone = timeSyncBadgeTone(timeStatus.data);
-    if (tone === "healthy") timeIndicator = { tone: "healthy", hollow: false };
-    else if (tone === "warn") timeIndicator = { tone: "warn", hollow: false };
+    if (tone === "warn") timeIndicator = { tone: "warn", hollow: false };
     else if (tone === "danger") timeIndicator = { tone: "danger", hollow: false };
-    else if (tone === "accent") timeIndicator = { tone: "healthy", hollow: true };
-    else timeIndicator = { tone: "hint", hollow: false };
+    else if (tone === "neutral") timeIndicator = { tone: "hint", hollow: true };
   }
 
-  let uiAndLanIndicator: GroupStatusIndicator = { tone: "hint", hollow: true };
-  if (lanQuery.data) {
-    const enabled = lanQuery.data.lan_hostname.enable ?? UPSTREAM_CONFIG_DEFAULTS.lanHostname.enable;
-    uiAndLanIndicator = { tone: enabled ? "healthy" : "hint", hollow: false };
+  let uiAndLanIndicator: GroupStatusIndicator = { tone: "none", hollow: false };
+  if (lanQuery.isError) {
+    uiAndLanIndicator = { tone: "warn", hollow: false };
+  } else if (lanQuery.data && !(lanQuery.data.lan_hostname.enable ?? UPSTREAM_CONFIG_DEFAULTS.lanHostname.enable)) {
+    uiAndLanIndicator = { tone: "hint", hollow: true };
   }
 
-  let dnsIndicator: GroupStatusIndicator = { tone: "hint", hollow: true };
-  if (dnsCacheQuery.data || dohQuery.data) {
-    dnsIndicator = { tone: "healthy", hollow: false };
+  let dnsIndicator: GroupStatusIndicator = { tone: "none", hollow: false };
+  if (dnsCacheQuery.isError || dohQuery.isError) {
+    dnsIndicator = { tone: "warn", hollow: false };
   }
 
-  let metricsIndicator: GroupStatusIndicator = { tone: "hint", hollow: true };
-  if (connectMetricQuery.data || dnsMetricQuery.data) {
+  let metricsIndicator: GroupStatusIndicator = { tone: "none", hollow: false };
+  if (connectMetricQuery.isError || dnsMetricQuery.isError) {
+    metricsIndicator = { tone: "warn", hollow: false };
+  } else if (connectMetricQuery.data || dnsMetricQuery.data) {
     const connectOn = connectMetricQuery.data
       ? (connectMetricQuery.data.config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.connectMetric.enabled)
       : false;
     const dnsOn = dnsMetricQuery.data
       ? (dnsMetricQuery.data.config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.dnsMetric.enabled)
       : false;
-    metricsIndicator = { tone: connectOn || dnsOn ? "healthy" : "hint", hollow: false };
+    if (!connectOn && !dnsOn) metricsIndicator = { tone: "hint", hollow: true };
   }
 
-  let optionalIndicator: GroupStatusIndicator = { tone: "hint", hollow: true };
-  const loadedOptionalStates: boolean[] = [];
-  if (hasMemoryTracking && selfMonitorQuery.data) {
-    loadedOptionalStates.push(
-      selfMonitorQuery.data.config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.enabled,
-    );
-  }
-  if (hasWebGateway && gatewayQuery.data) {
-    loadedOptionalStates.push(
-      gatewayQuery.data.gateway.enable ?? UPSTREAM_CONFIG_DEFAULTS.gateway.enable,
-    );
-  }
-  if (loadedOptionalStates.length > 0) {
-    optionalIndicator = {
-      tone: loadedOptionalStates.some(Boolean) ? "healthy" : "hint",
-      hollow: false,
-    };
+  let optionalIndicator: GroupStatusIndicator = { tone: "none", hollow: false };
+  if ((hasMemoryTracking && selfMonitorQuery.isError) || (hasWebGateway && gatewayQuery.isError)) {
+    optionalIndicator = { tone: "warn", hollow: false };
+  } else {
+    const loadedOptionalStates: boolean[] = [];
+    if (hasMemoryTracking && selfMonitorQuery.data) {
+      loadedOptionalStates.push(
+        selfMonitorQuery.data.config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.enabled,
+      );
+    }
+    if (hasWebGateway && gatewayQuery.data) {
+      loadedOptionalStates.push(
+        gatewayQuery.data.gateway.enable ?? UPSTREAM_CONFIG_DEFAULTS.gateway.enable,
+      );
+    }
+    if (loadedOptionalStates.length > 0 && !loadedOptionalStates.some(Boolean)) {
+      optionalIndicator = { tone: "hint", hollow: true };
+    }
   }
 
   return {
@@ -220,12 +225,14 @@ export function GeneralSectionNav({
                     : "border-hairline bg-surface text-muted hover:text-ink",
                 )}
               >
-                <StatusDot
-                  tone={status.tone}
-                  hollow={status.hollow}
-                  size="sm"
-                  pulse={status.tone === "warn" || status.tone === "danger"}
-                />
+                {status.tone !== "none" ? (
+                  <StatusDot
+                    tone={status.tone}
+                    hollow={status.hollow}
+                    size="sm"
+                    pulse={status.tone === "warn" || status.tone === "danger"}
+                  />
+                ) : null}
                 <span>{t(group.mobileLabelKey)}</span>
                 {dirtyCount > 0 ? (
                   <span
@@ -298,12 +305,14 @@ export function GeneralSectionNav({
                       </span>
                     </Tooltip>
                   ) : null}
-                  <StatusDot
-                    tone={status.tone}
-                    hollow={status.hollow}
-                    size="sm"
-                    pulse={status.tone === "warn" || status.tone === "danger"}
-                  />
+                  {status.tone !== "none" ? (
+                    <StatusDot
+                      tone={status.tone}
+                      hollow={status.hollow}
+                      size="sm"
+                      pulse={status.tone === "warn" || status.tone === "danger"}
+                    />
+                  ) : null}
                 </span>
               </button>
             </li>

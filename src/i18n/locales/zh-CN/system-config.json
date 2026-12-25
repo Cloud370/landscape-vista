@@ -55,6 +55,8 @@
     "posture": {
       "title": "运行配置态势",
       "appliedTag": "当前生效",
+      "staleTag": "上次确认",
+      "unavailableTag": "暂不可用",
       "timeSection": "时间校准",
       "servicesSection": "服务与基础参数",
       "retentionSection": "保留策略概览",

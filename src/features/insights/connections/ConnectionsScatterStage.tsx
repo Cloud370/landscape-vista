@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MeterBar } from "@/components/ui/meter-bar";
 import { cn, formatBitRateInline, formatNumber } from "@/lib/utils";
@@ -35,11 +35,14 @@ const ZERO_BAND_H = 24;
 const BAND_GAP = 6;
 const AXIS_BOTTOM_H = 18;
 
-const PROTO_LEGEND: readonly { key: string; shape: ScatterProtoShape; labelKey: string }[] = [
+const PROTO_LEGEND: readonly { key: "tcp" | "udp" | "icmp" | "icmpv6"; shape: ScatterProtoShape; labelKey: string }[] = [
   { key: "tcp", shape: "circle", labelKey: "connections.proto.tcp" },
   { key: "udp", shape: "square", labelKey: "connections.proto.udp" },
   { key: "icmp", shape: "triangle", labelKey: "connections.proto.icmp" },
+  { key: "icmpv6", shape: "triangle", labelKey: "connections.proto.icmpv6" },
 ];
+
+type HoverPointer = { x: number; y: number };
 
 type HoverTarget =
   | { kind: "cluster"; cluster: ScatterCluster; x: number; y: number }
@@ -85,17 +88,15 @@ export function ConnectionsScatterStage({
   onSelectRow,
 }: ConnectionsScatterStageProps) {
   const { t } = useTranslation();
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 920, height: 184 });
-  const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
+  const [hoverPointer, setHoverPointer] = useState<HoverPointer | null>(null);
   const [hoveredQuadrant, setHoveredQuadrant] = useState<ScatterRegionId | null>(null);
 
   useEffect(() => {
-    if (!isDesktop) return;
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!isDesktop || !containerEl || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      const rect = el.getBoundingClientRect();
+      const rect = containerEl.getBoundingClientRect();
       if (rect.width > 120 && rect.height > 80) {
         setSize((prev) =>
           Math.abs(prev.width - rect.width) > 2 || Math.abs(prev.height - rect.height) > 2
@@ -106,9 +107,9 @@ export function ConnectionsScatterStage({
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(containerEl);
     return () => observer.disconnect();
-  }, [isDesktop]);
+  }, [isDesktop, containerEl]);
 
   const plotW = Math.max(160, size.width - PAD_LEFT - PAD_RIGHT);
   const plotH = Math.max(72, size.height - PAD_TOP - ZERO_BAND_H - BAND_GAP - AXIS_BOTTOM_H);
@@ -149,15 +150,54 @@ export function ConnectionsScatterStage({
     let tcp = 0;
     let udp = 0;
     let icmp = 0;
+    let icmpv6 = 0;
     let other = 0;
+    let inactive = 0;
     for (const row of rows) {
+      if (row.status !== "active") inactive++;
       if (row.l4Proto === 6) tcp++;
       else if (row.l4Proto === 17) udp++;
-      else if (row.l4Proto === 1 || row.l4Proto === 58) icmp++;
+      else if (row.l4Proto === 1) icmp++;
+      else if (row.l4Proto === 58) icmpv6++;
       else other++;
     }
-    return { tcp, udp, icmp, other };
+    return { tcp, udp, icmp, icmpv6, other, inactive };
   }, [rows]);
+
+  const hoverTarget = useMemo<HoverTarget | null>(() => {
+    if (!isDesktop || !hoverPointer) return null;
+    const { x, y } = hoverPointer;
+    if (x >= PAD_LEFT && x <= PAD_LEFT + plotW && y >= zeroBandY && y <= zeroBandY + ZERO_BAND_H) {
+      const normX = (x - PAD_LEFT) / plotW;
+      const hitBin = model.zeroBins.find((b) => normX >= b.x0Norm && normX <= b.x1Norm) ?? null;
+      return hitBin ? { kind: "zeroBin", bin: hitBin, x, y } : null;
+    }
+    if (x >= PAD_LEFT && x <= PAD_LEFT + plotW && y >= PAD_TOP && y <= PAD_TOP + plotH) {
+      const hit = findNearestScatterCluster(model.clusters, x - PAD_LEFT, y - PAD_TOP, 8);
+      return hit ? { kind: "cluster", cluster: hit, x, y } : null;
+    }
+    return null;
+  }, [isDesktop, hoverPointer, model, plotW, plotH, zeroBandY]);
+
+  useEffect(() => {
+    if (!hoverTarget) {
+      onHoverRowIds(null);
+      return;
+    }
+    const ids = hoverTarget.kind === "cluster" ? hoverTarget.cluster.rowIds : hoverTarget.bin.rowIds;
+    onHoverRowIds(new Set(ids));
+  }, [hoverTarget, onHoverRowIds]);
+
+  const highlightedClusterIds = useMemo(() => {
+    const highSet = new Set<string>();
+    const ranked = [...model.clusters]
+      .sort((a, b) => b.primaryRow.totalBps - a.primaryRow.totalBps)
+      .slice(0, 30);
+    for (const c of ranked) {
+      if (c.primaryRow.totalBps >= 500_000) highSet.add(c.id);
+    }
+    return highSet;
+  }, [model.clusters]);
 
   if (rows.length === 0) return null;
 
@@ -167,7 +207,7 @@ export function ConnectionsScatterStage({
     const protoSegments = [
       { tone: "tcp" as const, value: protoTotals.tcp },
       { tone: "udp" as const, value: protoTotals.udp },
-      { tone: "other" as const, value: protoTotals.icmp + protoTotals.other },
+      { tone: "other" as const, value: protoTotals.icmp + protoTotals.icmpv6 + protoTotals.other },
     ];
     return (
       <div
@@ -329,49 +369,27 @@ export function ConnectionsScatterStage({
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const { x, y } = resolvePointerCoords(event);
 
-    // Check bottom zero-rate band first.
     if (x >= PAD_LEFT && x <= PAD_LEFT + plotW && y >= zeroBandY && y <= zeroBandY + ZERO_BAND_H) {
       setHoveredQuadrant("zero");
-      const normX = (x - PAD_LEFT) / plotW;
-      const hitBin = model.zeroBins.find((b) => normX >= b.x0Norm && normX <= b.x1Norm) ?? null;
-      if (hitBin) {
-        setHoverTarget({ kind: "zeroBin", bin: hitBin, x, y });
-        onHoverRowIds(new Set(hitBin.rowIds));
-      } else {
-        setHoverTarget(null);
-        onHoverRowIds(null);
-      }
+      setHoverPointer({ x, y });
       return;
     }
 
-    // Inside main positive-rate plot area.
     if (x >= PAD_LEFT && x <= PAD_LEFT + plotW && y >= PAD_TOP && y <= PAD_TOP + plotH) {
-      const localX = x - PAD_LEFT;
-      const localY = y - PAD_TOP;
       const qId: Exclude<ScatterRegionId, "zero"> =
         y < threshY ? (x < threshX ? "short-high" : "long-high") : x < threshX ? "short-low" : "long-low";
       setHoveredQuadrant(qId);
-
-      const hit = findNearestScatterCluster(model.clusters, localX, localY, 8);
-      if (hit) {
-        setHoverTarget({ kind: "cluster", cluster: hit, x, y });
-        onHoverRowIds(new Set(hit.rowIds));
-      } else {
-        setHoverTarget(null);
-        onHoverRowIds(null);
-      }
+      setHoverPointer({ x, y });
       return;
     }
 
     setHoveredQuadrant(null);
-    setHoverTarget(null);
-    onHoverRowIds(null);
+    setHoverPointer(null);
   };
 
   const handlePointerLeave = () => {
     setHoveredQuadrant(null);
-    setHoverTarget(null);
-    onHoverRowIds(null);
+    setHoverPointer(null);
   };
 
   const handleSvgClick = (event: React.MouseEvent<SVGSVGElement>) => {
@@ -440,7 +458,7 @@ export function ConnectionsScatterStage({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2 text-[0.6875rem] text-hint">
+        <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-hint">
           <span>{t("connections.scatter.thresholdNote")}</span>
           <span aria-hidden="true" className="text-hairline">·</span>
           <span>
@@ -449,12 +467,18 @@ export function ConnectionsScatterStage({
               zero: formatNumber(model.zeroRateCount),
             })}
           </span>
+          {protoTotals.inactive > 0 ? (
+            <>
+              <span aria-hidden="true" className="text-hairline">·</span>
+              <span>{t("connections.scatter.includesInactive", { count: formatNumber(protoTotals.inactive) })}</span>
+            </>
+          ) : null}
         </div>
       </div>
 
       {/* Main precision SVG stage: 1366px (~182px), 1920px+ (~236px) */}
       <div
-        ref={containerRef}
+        ref={setContainerEl}
         className="relative h-[182px] w-full select-none 2xl:h-[236px]"
       >
         <svg
@@ -619,14 +643,21 @@ export function ConnectionsScatterStage({
               const isDirectlyFocused =
                 activeHoverClusterId === cluster.id || tableHighlightedClusterId === cluster.id;
               const isFocusMuted = hasAnyPointFocus && !isDirectlyFocused;
-              const baseFillOpacity = cluster.isCluster
-                ? cluster.isDefaultOnly
-                  ? 0.24
-                  : 0.34
-                : cluster.isDefaultOnly
+              const isProminent = (!cluster.isDefaultOnly && !cluster.mixedFlow) || highlightedClusterIds.has(cluster.id);
+              const visualRadius =
+                !isProminent && !cluster.isCluster
+                  ? Math.min(3, cluster.radius)
+                  : !isProminent && cluster.isCluster
+                    ? Math.min(6.4, cluster.radius * 0.85)
+                    : cluster.radius;
+              const baseFillOpacity = isProminent
+                ? cluster.isCluster
                   ? 0.56
-                  : 0.88;
-              const opacity = isDirectlyFocused ? 1 : isRegionMuted ? 0.14 : isFocusMuted ? 0.25 : 1;
+                  : 0.9
+                : cluster.isCluster
+                  ? 0.24
+                  : 0.28;
+              const opacity = isDirectlyFocused ? 1 : isRegionMuted ? 0.14 : isFocusMuted ? 0.22 : 1;
 
               return (
                 <g key={cluster.id} opacity={opacity}>
@@ -634,7 +665,7 @@ export function ConnectionsScatterStage({
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={cluster.radius + 4}
+                      r={visualRadius + 4}
                       fill="none"
                       stroke="var(--vista-accent)"
                       strokeWidth={1.75}
@@ -643,13 +674,13 @@ export function ConnectionsScatterStage({
                   <g
                     fill={cluster.color}
                     fillOpacity={baseFillOpacity}
-                    stroke={cluster.color}
-                    strokeWidth={cluster.isCluster ? 1.35 : 0.75}
-                    strokeOpacity={cluster.isDefaultOnly ? 0.65 : 0.95}
+                    stroke={isProminent || isDirectlyFocused ? cluster.color : "none"}
+                    strokeWidth={isProminent || isDirectlyFocused ? (cluster.isCluster ? 1.25 : 0.75) : 0}
+                    strokeOpacity={isProminent ? 0.95 : 0}
                   >
-                    {renderSvgShape(cluster.shape, cx, cy, cluster.radius)}
+                    {renderSvgShape(cluster.shape, cx, cy, visualRadius)}
                   </g>
-                  {cluster.isCluster && cluster.radius >= 7.2 ? (
+                  {cluster.isCluster && isProminent && visualRadius >= 7.2 ? (
                     <text
                       x={cx}
                       y={cy + 3}
@@ -722,7 +753,7 @@ export function ConnectionsScatterStage({
                   height={bh}
                   rx={2.5}
                   fill={isBinFocused || activeRegion === "zero" ? "var(--vista-accent)" : bin.color}
-                  fillOpacity={isMuted ? 0.16 : isBinFocused ? 0.95 : 0.28 + bin.density * 0.52}
+                  fillOpacity={isMuted ? 0.12 : isBinFocused ? 0.88 : 0.14 + bin.density * 0.32}
                 />
               );
             })}

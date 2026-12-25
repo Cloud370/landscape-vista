@@ -55,6 +55,8 @@
     "posture": {
       "title": "Live posture",
       "appliedTag": "Applied",
+      "staleTag": "Last confirmed",
+      "unavailableTag": "Unavailable",
       "timeSection": "Time calibration",
       "servicesSection": "Active services",
       "retentionSection": "Retention policy",

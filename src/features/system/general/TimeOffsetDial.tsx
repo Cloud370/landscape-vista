@@ -313,21 +313,6 @@ export function TimeOffsetDial({
           </Badge>
         </div>
 
-        <div className="space-y-1">
-          <SymmetricOffsetScaleSvg
-            offsetMs={status.last_offset_ms}
-            stepThresholdMs={stepThresholdMs}
-            tone={badgeTone}
-            enabled={status.enabled}
-            compact
-            ariaLabel={dialAriaLabel}
-          />
-          <div className="flex items-center justify-between gap-2 text-[11px] text-hint">
-            <span>{t("general.time.dialCaption")}</span>
-            <span className="font-mono tabular-nums">{rangeText}</span>
-          </div>
-        </div>
-
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-hairline pt-2.5 text-xs">
           <div className="min-w-0 space-y-0.5">
             <dt className="text-[11px] text-hint">{t("general.time.statusLastSync")}</dt>

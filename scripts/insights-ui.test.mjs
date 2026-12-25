@@ -667,4 +667,75 @@ test("DNS 5-branch river proportions, tiny-stream guide strokes, 5m pulses, late
   });
   assert.equal(emptyRuler.hasSamples, false);
   assert.equal(emptyRuler.markers.length, 0);
+
+  // Identical percentile values merge into a single marker instead of colliding labels.
+  const identicalRuler = buildLatencyRuler({
+    averageMs: 3, p50Ms: 3, p95Ms: 3, p99Ms: 3, maxMs: 3, includeMax: true, hasSamples: true,
+  });
+  assert.equal(identicalRuler.markers.length, 1);
+  assert.deepEqual(identicalRuler.markers[0].ids, ["p50", "avg", "p95", "p99", "max"]);
+
+  // Pixel-grid scatter clustering must never merge connections across quadrant boundaries.
+  const boundaryModel = buildConnectionsScatterModel(
+    [
+      {
+        id: "below-1m",
+        srcIp: "192.0.2.10",
+        srcPort: 40001,
+        dstIp: "203.0.113.10",
+        dstPort: 443,
+        l3Proto: 4,
+        l4Proto: 6,
+        protoKey: "tcp",
+        flowId: 0,
+        flowLabel: "Default",
+        flowColor: "var(--vista-flow-slate)",
+        ifaceName: "ppp1",
+        ifindex: 2,
+        gressKey: "egress",
+        status: "active",
+        ingressBps: 990_000,
+        egressBps: 0,
+        totalBps: 990_000,
+        ingressPps: 100,
+        egressPps: 10,
+        createTimeMs: 1_000,
+        lastReportTime: 11_000,
+        durationMs: 10_000,
+        srcDeviceName: null,
+      },
+      {
+        id: "above-1m",
+        srcIp: "192.0.2.11",
+        srcPort: 40002,
+        dstIp: "203.0.113.11",
+        dstPort: 443,
+        l3Proto: 4,
+        l4Proto: 6,
+        protoKey: "tcp",
+        flowId: 0,
+        flowLabel: "Default",
+        flowColor: "var(--vista-flow-slate)",
+        ifaceName: "ppp1",
+        ifindex: 2,
+        gressKey: "egress",
+        status: "active",
+        ingressBps: 1_010_000,
+        egressBps: 0,
+        totalBps: 1_010_000,
+        ingressPps: 100,
+        egressPps: 10,
+        createTimeMs: 1_000,
+        lastReportTime: 11_000,
+        durationMs: 10_000,
+        srcDeviceName: null,
+      },
+    ],
+    { width: 960, height: 124, cellPx: 12 },
+  );
+  assert.equal(boundaryModel.clusters.length, 2);
+  assert.deepEqual(
+    boundaryModel.clusters.map((c) => c.region).sort(),
+    ["short-high", "short-low"],
+  );
 });

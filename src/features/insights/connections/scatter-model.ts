@@ -257,7 +257,8 @@ export function buildConnectionsScatterModel(
     const py = (1 - yNorm) * plotH;
     const gx = Math.floor(px / cellPx);
     const gy = Math.floor(py / cellPx);
-    const key = `${gx}:${gy}`;
+    const region = classifyScatterRegion(row);
+    const key = `${region}:${gx}:${gy}`;
     let cell = grid.get(key);
     if (!cell) {
       cell = { rows: [], sumX: 0, sumY: 0, sumXNorm: 0, sumYNorm: 0 };

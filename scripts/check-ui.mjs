@@ -599,6 +599,7 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   ]);
   assert.equal(lanWrites, 2);
   page.off("request", watchLan);
+  await page.waitForLoadState("networkidle");
 
   // Capability gating: absent mem_track / gateway / metric_persistent hides optional cards & avoids probing them
   const forbiddenProbes = [];

@@ -96,9 +96,11 @@ function SubnetPulseSvg({
       onMouseLeave={onHoverSlot ? () => onHoverSlot(null) : undefined}
     >
       {pulse.counts.map((count, idx) => {
-        const denom = Math.max(1, pulse.trackedCount);
-        const active = count > 0;
-        const barH = active ? Math.max(3.5, (count / denom) * 13.5) : 2;
+        const observed = pulse.observedCounts[idx] ?? 0;
+        const hasObservation = observed > 0;
+        const denom = Math.max(1, observed);
+        const active = hasObservation && count > 0;
+        const barH = active ? Math.max(3.5, (count / denom) * 13.5) : hasObservation ? 2 : 1.5;
         const y = 15 - barH;
         const recencyAlpha = 0.42 + (idx / Math.max(1, barCount - 1)) * 0.48;
         const isHovered = hoveredSlot === idx;
@@ -126,15 +128,17 @@ function SubnetPulseSvg({
               rx={1}
               fill={active ? "var(--vista-accent)" : "var(--vista-hairline)"}
               fillOpacity={
-                !active
-                  ? dimmed
-                    ? 0.4
-                    : 0.75
-                  : isHovered
-                    ? 1
-                    : dimmed
-                      ? recencyAlpha * 0.45
-                      : recencyAlpha
+                !hasObservation
+                  ? 0.3
+                  : !active
+                    ? dimmed
+                      ? 0.4
+                      : 0.75
+                    : isHovered
+                      ? 1
+                      : dimmed
+                        ? recencyAlpha * 0.45
+                        : recencyAlpha
               }
             />
           </g>
@@ -236,7 +240,7 @@ function DeviceChip({
         {segments.totalPct > 0 ? (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[2px] bg-hairline/40"
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[3px] bg-hairline/40"
           >
             {segments.downloadPct > 0 ? (
               <span
@@ -407,14 +411,22 @@ function DesktopSubnetLane({
   const dl = formatCompactBitRate(lane.downloadBps);
   const ul = formatCompactBitRate(lane.uploadBps);
 
+  const hoveredObserved =
+    hoveredSlot !== null ? (lane.pulse.observedCounts[hoveredSlot] ?? 0) : 0;
+
   const pulseTooltip = lane.pulse.known
     ? hoveredSlot !== null && lane.pulse.counts[hoveredSlot] !== undefined
-      ? t("devices.stage.pulseSlotReadout", {
-          slot: hoveredSlot + 1,
-          total: lane.pulse.slotCount,
-          active: lane.pulse.counts[hoveredSlot],
-          tracked: lane.pulse.trackedCount,
-        })
+      ? hoveredObserved > 0
+        ? t("devices.stage.pulseSlotReadout", {
+            slot: hoveredSlot + 1,
+            total: lane.pulse.slotCount,
+            active: lane.pulse.counts[hoveredSlot],
+            tracked: hoveredObserved,
+          })
+        : t("devices.stage.pulseSlotNoSample", {
+            slot: hoveredSlot + 1,
+            total: lane.pulse.slotCount,
+          })
       : t("devices.stage.pulseSummaryTooltip", {
           slots: lane.pulse.slotCount,
           peak: lane.pulse.peakCount,
@@ -434,13 +446,15 @@ function DesktopSubnetLane({
 
   const pulseCaption =
     hoveredSlot !== null && lane.pulse.known && lane.pulse.counts[hoveredSlot] !== undefined
-      ? t("devices.stage.pulseSlotShort", {
-          slot: hoveredSlot + 1,
-          active: lane.pulse.counts[hoveredSlot],
-          tracked: lane.pulse.trackedCount,
-        })
+      ? hoveredObserved > 0
+        ? t("devices.stage.pulseSlotShort", {
+            slot: hoveredSlot + 1,
+            active: lane.pulse.counts[hoveredSlot],
+            tracked: hoveredObserved,
+          })
+        : t("devices.presence.unknown")
       : lane.pulse.known
-        ? t("devices.stage.recentScansShort", { count: lane.pulse.slotCount })
+        ? null
         : t("devices.presence.unknown");
 
   return (

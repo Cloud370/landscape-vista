@@ -23,6 +23,7 @@ export interface SubnetPresencePulse {
   slotCount: number;
   trackedCount: number;
   counts: readonly number[];
+  observedCounts: readonly number[];
   peakCount: number;
   latestCount: number;
 }
@@ -118,6 +119,7 @@ export function computeSubnetPresencePulse(
 ): SubnetPresencePulse {
   const safeSlots = Math.max(1, Math.floor(slotCount));
   const counts = new Array<number>(safeSlots).fill(0);
+  const observedCounts = new Array<number>(safeSlots).fill(0);
   let trackedCount = 0;
 
   for (const device of devices) {
@@ -129,6 +131,7 @@ export function computeSubnetPresencePulse(
     const srcStart = slots.length - take;
     const dstStart = safeSlots - take;
     for (let i = 0; i < take; i++) {
+      observedCounts[dstStart + i]!++;
       if (slots[srcStart + i]) {
         counts[dstStart + i]!++;
       }
@@ -141,6 +144,7 @@ export function computeSubnetPresencePulse(
       slotCount: safeSlots,
       trackedCount: 0,
       counts: [],
+      observedCounts: [],
       peakCount: 0,
       latestCount: 0,
     };
@@ -156,6 +160,7 @@ export function computeSubnetPresencePulse(
     slotCount: safeSlots,
     trackedCount,
     counts,
+    observedCounts,
     peakCount,
     latestCount: counts[safeSlots - 1] ?? 0,
   };

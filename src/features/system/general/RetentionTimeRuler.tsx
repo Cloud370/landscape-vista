@@ -243,6 +243,11 @@ export function RetentionTimeRuler({
   const dnsQuery = useCachedDnsMetricConfig();
 
   const compact = variant === "compact";
+  const bothErrorWithoutData =
+    connectQuery.isError && dnsQuery.isError && !connectQuery.data && !dnsQuery.data;
+  const anyStale =
+    (connectQuery.isError && Boolean(connectQuery.data))
+    || (dnsQuery.isError && Boolean(dnsQuery.data));
   const summary = buildLanesFromConfigs({
     connectConfig: connectQuery.data?.config,
     dnsConfig: dnsQuery.data?.config,
@@ -305,6 +310,9 @@ export function RetentionTimeRuler({
   );
 
   if (compact) {
+    if (bothErrorWithoutData) {
+      return <p className="text-xs text-warn">{t("general.posture.unavailableTag")}</p>;
+    }
     if (!summary.hasConnect && !summary.hasDns) {
       return (
         <p className="text-xs text-muted">{t("about.loading")}</p>
@@ -319,7 +327,9 @@ export function RetentionTimeRuler({
         aria-label={t("general.ruler.title")}
       >
         <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)_2.5rem] items-end gap-2.5">
-          <span className="text-[11px] font-medium text-hint">{t("general.ruler.policyTag")}</span>
+          <span className={cn("text-[11px] font-medium", anyStale ? "text-warn" : "text-hint")}>
+            {t(anyStale ? "general.posture.staleTag" : "general.ruler.policyTag")}
+          </span>
           <RetentionTickAxis ticks={summary.model.ticks} formatDayTick={formatDayTick} compact />
           <span />
         </div>
@@ -343,36 +353,54 @@ export function RetentionTimeRuler({
     );
   }
 
-  const connectSummaryText = !summary.hasConnect
-    ? t("about.loading")
-    : !summary.connectEnabled
-      ? t("status.disabled")
-      : summary.connectBackend === "memory"
-        ? t("general.metrics.backendMemory")
-        : summary.connectMaxMb === 0
-          ? t("general.ruler.backendPersistentUnlimited")
-          : t("general.ruler.backendPersistentCap", { mb: summary.connectMaxMb });
+  const connectSummaryText = connectQuery.isError && !summary.hasConnect
+    ? t("general.posture.unavailableTag")
+    : !summary.hasConnect
+      ? t("about.loading")
+      : !summary.connectEnabled
+        ? t("status.disabled")
+        : summary.connectBackend === "memory"
+          ? t("general.metrics.backendMemory")
+          : summary.connectMaxMb === 0
+            ? t("general.ruler.backendPersistentUnlimited")
+            : t("general.ruler.backendPersistentCap", { mb: summary.connectMaxMb });
 
-  const dnsSummaryText = !summary.hasDns
-    ? t("about.loading")
-    : !summary.dnsEnabled
-      ? t("status.disabled")
-      : summary.dnsBackend === "memory"
-        ? t("general.metrics.backendMemory")
-        : summary.dnsMaxMb === 0
-          ? t("general.ruler.backendPersistentUnlimited")
-          : t("general.ruler.backendPersistentCap", { mb: summary.dnsMaxMb });
+  const dnsSummaryText = dnsQuery.isError && !summary.hasDns
+    ? t("general.posture.unavailableTag")
+    : !summary.hasDns
+      ? t("about.loading")
+      : !summary.dnsEnabled
+        ? t("status.disabled")
+        : summary.dnsBackend === "memory"
+          ? t("general.metrics.backendMemory")
+          : summary.dnsMaxMb === 0
+            ? t("general.ruler.backendPersistentUnlimited")
+            : t("general.ruler.backendPersistentCap", { mb: summary.dnsMaxMb });
 
   return (
     <Card padding="none" data-slot="retention-time-ruler" className="min-w-0 overflow-hidden">
-      <CardHeader actions={<Badge variant="neutral">{t("general.ruler.policyTag")}</Badge>}>
+      <CardHeader
+        actions={
+          <Badge variant={anyStale || bothErrorWithoutData ? "warn" : "neutral"}>
+            {t(
+              anyStale
+                ? "general.posture.staleTag"
+                : bothErrorWithoutData
+                  ? "general.posture.unavailableTag"
+                  : "general.ruler.policyTag",
+            )}
+          </Badge>
+        }
+      >
         <CardTitle icon={CalendarRange}>
           <span className="truncate">{t("general.ruler.title")}</span>
         </CardTitle>
       </CardHeader>
 
       <div className="space-y-3 p-4 sm:px-5 sm:py-4">
-        {!summary.hasConnect && !summary.hasDns ? (
+        {bothErrorWithoutData ? (
+          <p className="text-xs text-warn">{t("general.loadFailed")}</p>
+        ) : !summary.hasConnect && !summary.hasDns ? (
           <p className="text-xs text-muted">{t("about.loading")}</p>
         ) : (
           <>

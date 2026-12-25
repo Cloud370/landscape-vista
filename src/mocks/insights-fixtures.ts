@@ -364,6 +364,7 @@ function buildDnsSummary(snapshot: OverviewSnapshot, scale = 1, flowId?: number)
   const v6 = Math.round(queries * 0.28);
   const other = Math.max(0, queries - v4 - v6);
 
+  const slowestMax = 620;
   return {
     total_queries: queries,
     total_effective_queries: effective,
@@ -373,7 +374,7 @@ function buildDnsSummary(snapshot: OverviewSnapshot, scale = 1, flowId?: number)
     nxdomain_count: nxdomain,
     error_count: errors,
     avg_duration_ms: base?.averageMs ?? 14,
-    max_duration_ms: Math.max(240, (base?.p99Ms ?? 120) * 3),
+    max_duration_ms: Math.max(slowestMax, (base?.p99Ms ?? 120) * 3),
     p50_duration_ms: base?.p50Ms ?? 4,
     p95_duration_ms: base?.p95Ms ?? 48,
     p99_duration_ms: base?.p99Ms ?? 138,
@@ -459,14 +460,15 @@ function buildDnsLiveDashboard(
     errors: minuteErrors[idx] ?? 0,
   }));
 
+  // Keep latency bucket shares mathematically consistent with summary P50 / P95 / P99 across every scenario.
   const latencyWeights: readonly number[] =
     scenario === "onboarding"
-      ? [0.66, 0.25, 0.065, 0.02, 0.005]
+      ? [0.76, 0.20, 0.028, 0.009, 0.003]
       : scenario === "home"
-        ? [0.71, 0.21, 0.055, 0.02, 0.005]
+        ? [0.76, 0.20, 0.028, 0.009, 0.003]
         : scenario === "incident"
           ? [0.24, 0.18, 0.21, 0.24, 0.13]
-          : [0.68, 0.21, 0.072, 0.029, 0.009];
+          : [0.78, 0.18, 0.028, 0.009, 0.003];
 
   const bucketCounts = distributeByWeights(summary.total_queries, latencyWeights);
   const uppers: readonly (number | null)[] = [5, 20, 50, 200, null];

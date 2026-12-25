@@ -75,6 +75,7 @@
       "recentScansShort": "近 {{count}} 次扫描",
       "pulseSlotShort": "第 {{slot}} 次 · {{active}}/{{tracked}}",
       "pulseSlotReadout": "第 {{slot}}/{{total}} 次扫描：{{active}} / {{tracked}} 台设备有响应",
+      "pulseSlotNoSample": "第 {{slot}}/{{total}} 次扫描：该槽位无观测记录",
       "pulseSummaryTooltip": "最近 {{slots}} 次 ARP 扫描：峰值 {{peak}} / {{tracked}} 台响应，最近一次 {{latest}} / {{tracked}} 台",
       "pulseUnknownTooltip": "该网段暂无 ARP 扫描轨迹记录",
       "overflowTooltip": "另有 {{count}} 台设备，点击筛选此网段查看全部",

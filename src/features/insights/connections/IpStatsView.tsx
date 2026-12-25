@@ -260,10 +260,21 @@ export function IpStatsView({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-ink">
                   {t(
-                    direction === "source"
-                      ? "connections.ip.stageTopSourceTitle"
-                      : "connections.ip.stageTopDestTitle",
-                    { count: topRanking.rows.length },
+                    sort.order === "asc"
+                      ? direction === "source"
+                        ? "connections.ip.stageLowestSourceTitle"
+                        : "connections.ip.stageLowestDestTitle"
+                      : direction === "source"
+                        ? "connections.ip.stageTopSourceTitle"
+                        : "connections.ip.stageTopDestTitle",
+                    {
+                      count: topRanking.rows.length,
+                      metric: t(
+                        sort.key === "ingress"
+                          ? "connections.ip.colDownload"
+                          : "connections.ip.colUpload",
+                      ),
+                    },
                   )}
                 </span>
                 <div className="flex items-center gap-3 text-[0.6875rem] text-hint">
