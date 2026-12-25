@@ -82,6 +82,8 @@ export type ConnectionDetailItem = LiveConnectionRow | HistoryConnectionRow;
 
 interface LiveGlobalSummary {
   activeCount: number;
+  endedCount: number;
+  unknownStatusCount: number;
   inactiveCount: number;
   totalCount: number;
   tcpCount: number;
@@ -358,6 +360,8 @@ export function mapHistoryConnections(
 export function summarizeLiveConnections(rows: readonly LiveConnectionRow[] | null): LiveGlobalSummary | null {
   if (!rows) return null;
   let activeCount = 0;
+  let endedCount = 0;
+  let unknownStatusCount = 0;
   let tcpCount = 0;
   let udpCount = 0;
   let otherCount = 0;
@@ -366,7 +370,11 @@ export function summarizeLiveConnections(rows: readonly LiveConnectionRow[] | nu
   let totalUploadBps = 0;
   for (const row of rows) {
     // Scope protocol counts, zero-rate count, and throughput strictly to active sessions so metrics stay unified.
-    if (row.status !== "active") continue;
+    if (row.status !== "active") {
+      if (row.status === "disabled") endedCount++;
+      else unknownStatusCount++;
+      continue;
+    }
     activeCount++;
     if (row.l4Proto === 6) tcpCount++;
     else if (row.l4Proto === 17) udpCount++;
@@ -377,7 +385,9 @@ export function summarizeLiveConnections(rows: readonly LiveConnectionRow[] | nu
   }
   return {
     activeCount,
-    inactiveCount: rows.length - activeCount,
+    endedCount,
+    unknownStatusCount,
+    inactiveCount: endedCount + unknownStatusCount,
     totalCount: rows.length,
     tcpCount,
     udpCount,

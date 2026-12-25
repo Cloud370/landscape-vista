@@ -206,9 +206,9 @@ export function ConnectionsWorkbench() {
                   </strong>
                   <div className="flex flex-col text-[0.6875rem] leading-tight">
                     <span className="font-medium text-muted">{t("connections.stats.active")}</span>
-                    {summary.inactiveCount > 0 ? (
+                    {summary.endedCount > 0 ? (
                       <span className="text-hint">
-                        {t("connections.stats.inactiveNote", { count: formatNumber(summary.inactiveCount) })}
+                        {t("connections.stats.inactiveNote", { count: formatNumber(summary.endedCount) })}
                       </span>
                     ) : null}
                   </div>

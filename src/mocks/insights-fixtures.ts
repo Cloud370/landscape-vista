@@ -463,12 +463,12 @@ function buildDnsLiveDashboard(
   // Keep latency bucket shares mathematically consistent with summary P50 / P95 / P99 across every scenario.
   const latencyWeights: readonly number[] =
     scenario === "onboarding"
-      ? [0.76, 0.20, 0.028, 0.009, 0.003]
+      ? [0.78, 0.18, 0.032, 0.005, 0.003]
       : scenario === "home"
-        ? [0.76, 0.20, 0.028, 0.009, 0.003]
+        ? [0.78, 0.18, 0.032, 0.005, 0.003]
         : scenario === "incident"
           ? [0.24, 0.18, 0.21, 0.24, 0.13]
-          : [0.78, 0.18, 0.028, 0.009, 0.003];
+          : [0.78, 0.18, 0.032, 0.005, 0.003];
 
   const bucketCounts = distributeByWeights(summary.total_queries, latencyWeights);
   const uppers: readonly (number | null)[] = [5, 20, 50, 200, null];

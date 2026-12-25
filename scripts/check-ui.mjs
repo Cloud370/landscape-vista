@@ -595,16 +595,19 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   await lanInput.fill("resolved.lan");
   await Promise.all([
     page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 200),
     lanCard.locator('[data-action="save-section"]').click(),
   ]);
   assert.equal(lanWrites, 2);
   page.off("request", watchLan);
-  await page.waitForLoadState("networkidle");
 
   // Capability gating: absent mem_track / gateway / metric_persistent hides optional cards & avoids probing them
   const forbiddenProbes = [];
   const watchOptional = (req) => {
-    if (req.url().endsWith("/config/edit/self_monitor") || req.url().endsWith("/config/edit/gateway")) {
+    if (
+      page.url().includes("mockMemory=absent")
+      && (req.url().endsWith("/config/edit/self_monitor") || req.url().endsWith("/config/edit/gateway"))
+    ) {
       forbiddenProbes.push(req.url());
     }
   };

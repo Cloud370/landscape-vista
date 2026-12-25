@@ -205,6 +205,8 @@ test("live and history connection mapping preserves 64-bit IDs, computes global 
   const summary = summarizeLiveConnections(live);
   assert.deepEqual(summary, {
     activeCount: 2,
+    endedCount: 1,
+    unknownStatusCount: 0,
     inactiveCount: 1,
     totalCount: 3,
     tcpCount: 1,

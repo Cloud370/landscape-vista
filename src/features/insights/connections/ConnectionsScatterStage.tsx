@@ -152,17 +152,20 @@ export function ConnectionsScatterStage({
     let icmp = 0;
     let icmpv6 = 0;
     let other = 0;
-    let inactive = 0;
     for (const row of rows) {
-      if (row.status !== "active") inactive++;
       if (row.l4Proto === 6) tcp++;
       else if (row.l4Proto === 17) udp++;
       else if (row.l4Proto === 1) icmp++;
       else if (row.l4Proto === 58) icmpv6++;
       else other++;
     }
-    return { tcp, udp, icmp, icmpv6, other, inactive };
+    return { tcp, udp, icmp, icmpv6, other };
   }, [rows]);
+
+  const plotEndedCount = useMemo(
+    () => plotRows.reduce((count, row) => count + (row.status === "disabled" ? 1 : 0), 0),
+    [plotRows],
+  );
 
   const hoverTarget = useMemo<HoverTarget | null>(() => {
     if (!isDesktop || !hoverPointer) return null;
@@ -262,16 +265,16 @@ export function ConnectionsScatterStage({
         <div className="mt-2.5 space-y-1.5">
           <MeterBar segments={protoSegments} gap="hairline" size="sm" />
           <div className="flex flex-wrap items-center gap-1.5">
-            {(["tcp", "udp", "icmp"] as const).map((key) => {
-              const count = protoTotals[key];
+            {PROTO_LEGEND.map((item) => {
+              const count = protoTotals[item.key];
               if (count === 0) return null;
-              const selected = selectedProtos.includes(key);
+              const selected = selectedProtos.includes(item.key);
               return (
                 <button
-                  key={key}
+                  key={item.key}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => onToggleProto(key)}
+                  onClick={() => onToggleProto(item.key)}
                   className={cn(
                     "inline-flex cursor-pointer items-center gap-1 rounded-badge border px-2 py-0.5 text-[0.6875rem] font-medium transition-colors",
                     selected
@@ -279,7 +282,7 @@ export function ConnectionsScatterStage({
                       : "border-hairline bg-surface text-muted",
                   )}
                 >
-                  <span>{t(`connections.proto.${key}`)}</span>
+                  <span>{t(item.labelKey)}</span>
                   <span className="text-hint">{formatNumber(count)}</span>
                 </button>
               );
@@ -467,10 +470,10 @@ export function ConnectionsScatterStage({
               zero: formatNumber(model.zeroRateCount),
             })}
           </span>
-          {protoTotals.inactive > 0 ? (
+          {plotEndedCount > 0 ? (
             <>
               <span aria-hidden="true" className="text-hairline">·</span>
-              <span>{t("connections.scatter.includesInactive", { count: formatNumber(protoTotals.inactive) })}</span>
+              <span>{t("connections.scatter.includesInactive", { count: formatNumber(plotEndedCount) })}</span>
             </>
           ) : null}
         </div>
