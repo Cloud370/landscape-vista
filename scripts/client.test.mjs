@@ -1,21 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
+import { loadApi } from "./sdk-test.mjs";
 
 test("binary downloads preserve bytes, bearer auth, cancellation, token refresh and 401 expiry", async (t) => {
-  // Node skips type stripping in node_modules. Load just the SDK's TypeScript mutator.
-  const sdk = import.meta.resolve("@landscape-router/types/mutator.ts");
-  const loader = registerHooks({
-    load(url, context, next) {
-      if (url !== sdk) return next(url, context);
-      const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"));
-      return { format: "module", source, shortCircuit: true };
-    },
-  });
-  globalThis.__VISTA_MOCK__ = false;
-  const { apiHttp, fetchBinaryBlob, initApiClient } = await import("../src/lib/api/client.ts");
-  loader.deregister();
+  const { apiHttp, api } = await loadApi(() => import("../src/lib/api/client.ts"));
+  const { fetchBinaryBlob } = api;
   const { sessionManager, signOut } = await import("../src/lib/api/session.ts");
   const adapter = apiHttp.defaults.adapter;
   t.after(() => { apiHttp.defaults.adapter = adapter; signOut(); });
@@ -24,7 +13,6 @@ test("binary downloads preserve bytes, bearer auth, cancellation, token refresh 
   const url = "/api/v1/geo/sites/source/dat";
   const { signal } = new AbortController();
   const bytes = new Blob([new Uint8Array([0, 255, 17])]);
-  initApiClient();
   sessionManager.setToken(token(1));
   apiHttp.defaults.adapter = async (config) => {
     assert.equal(config.url, url);

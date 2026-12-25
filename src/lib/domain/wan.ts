@@ -78,6 +78,7 @@ export function mapWanLinks(
     const v6Default = !!session.pd?.enable && !!session.pd.default_router;
     const defaultRoute = active && (v4?.info.default_route ?? v4Default);
     const primary = defaultRoute || (active && (v6?.info.default_route ?? v6Default));
+    const pd = serviceState(active && !!session.pd?.enable, status?.pd);
     const link: WanLinkSummary = {
       id, ifaceName, name: config.name?.trim() || ifaceName,
       role: primary ? "primary" : "secondary", defaultRoute, media: "ethernet",
@@ -85,7 +86,7 @@ export function mapWanLinks(
       services: {
         session: serviceState(active, status?.session),
         v4: serviceState(active && !!session.v4?.enable, status?.ipv4),
-        pd: serviceState(active && !!session.pd?.enable, status?.pd),
+        pd,
         nat: serviceState(!!config.nat?.enable, status?.nat4, status?.nat6),
         mss: serviceState(!!config.mss?.enable, status?.mss),
         mssValue: config.mss?.clamp_size ?? undefined,
@@ -96,7 +97,7 @@ export function mapWanLinks(
       latencyMs: state === "offline" ? null : probes.find(({ latency }) => latency !== null)?.latency ?? null,
       packetLossPct: null, lastProbeSecondsAgo: null, sparklineMs: [],
       ipv4: active ? address(runtime?.v4) ?? v4?.info.iface_ip ?? null : null,
-      ipv6Prefix: active ? prefix(runtime?.pd) : null,
+      ipv6Prefix: pd === "disabled" ? null : prefix(runtime?.pd),
       downloadBps: null, uploadBps: null,
     };
     return { link, index, active };

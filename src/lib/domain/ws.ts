@@ -1,3 +1,5 @@
+import { interfaceSegment } from "./interfaces.ts";
+
 export type LandscapeWsEndpoint =
   | { kind: "pty"; shell?: string; rows?: number; cols?: number; pixelWidth?: number; pixelHeight?: number }
   | { kind: "docker-tasks" }
@@ -33,10 +35,7 @@ export function buildLandscapeWsUrl(
       url.pathname = "/api/ws/container/tasks";
       break;
     case "iface-dump":
-      if (!endpoint.ifaceName || endpoint.ifaceName === "." || endpoint.ifaceName === "..") {
-        throw new TypeError("Invalid interface name");
-      }
-      url.pathname = `/api/ws/dump/${encodeURIComponent(endpoint.ifaceName)}`;
+      url.pathname = `/api/ws/dump/${interfaceSegment(endpoint.ifaceName)}`;
       break;
   }
   url.searchParams.set("token", token);

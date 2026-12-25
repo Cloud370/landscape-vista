@@ -15,7 +15,7 @@ export function isDomainConflict(error: unknown) {
   return classifyWriteError(error) === "conflict";
 }
 
-type Patch<T> = T extends readonly unknown[] ? T
+export type Patch<T> = T extends readonly unknown[] ? T
   : T extends object ? { [K in keyof T]?: Patch<T[K]> } : T;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

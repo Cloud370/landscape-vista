@@ -39,7 +39,8 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 - **Dual-mode switch**:
   - **Logical Topology Canvas**: Interactive graph connecting `WAN Uplinks <-> Router Core <-> LAN Bridges / Ports <-> VLAN / PPPoE` sessions. Clicking any node opens a right frosted-glass detail drawer to adjust Zone assignment, bridge membership, PPPoE/DHCPv4/IPv6-PD, MSS clamping, health checks, bandwidth shaping (`HTB/Cake`), and CPU `RPS/XPS` softirq queue affinity without hunting across separate menus.
   - **Physical NIC Port Matrix**: Hardware-oriented port layout showing physical link speed, duplex, carrier state, and offload settings, collapsing cleanly to a scannable vertical list on mobile (`390px`).
-- **Anti-lockout safety guard (`IfaceDisableGuard`)**: Disabling, unbridging, or changing the zone of the interface carrying the active admin session surfaces an explicit impact summary and confirmation step before committing, reducing accidental lockout.
+- **Topology and lockout prevention** use the same graph of physical ports, VLAN parents, bridge controllers, LAN memberships and WAN carriers. Evaluate disruptive actions with `assessInterfaceActionRisk` before submitting them. A known management path, possible paths through several live members and an unknown caller have distinct risk levels. Missing caller data requires confirmation for active network changes. Link speed and duplex stay unknown until the router supplies them.
+- **LAN edits** use the topology endpoint’s consistent snapshot of networks and members. Replacing one port’s memberships echoes every original version, including removed memberships, alongside the complete desired set.
 
 ### 2. Overview & Custom Dashboard Evolution
 
@@ -52,7 +53,7 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 
 - **Smart Routing (`/network/flows`)**: Visual lane cards map devices and domains to exits (`WAN`, `container netns`, or explicit `block`), pairing inline `WanShaperPanel` queue tuning with end-to-end `RouteTrace` verification.
 - **IPv6-PD Visual Prefix Planner**: Turns raw delegated prefixes and IAID/subnet math into a visual allocation view inside `/network/topology` while preserving exact raw parameters for advanced editing.
-- **Devices (`/devices`)**: Unifies discovered ARP/DHCP hosts, MAC bindings, and live per-device rates into one searchable list, folding DHCP Custom Options, static lease tuning, and custom device icons/tags inside a clean collapsible "Advanced" section of the device drawer.
+- **Devices (`/devices`)** joins the live directory with enrolled devices by device ID, with unique MAC addresses as a fallback. Retain offline bindings and temporary visitors. Attribute traffic only to uniquely owned online addresses. Missing statistics stay unknown. The device drawer groups DHCP options, static assignments, icons and tags under Advanced.
 - **Unified Containers & Web PTY (`/services/containers`)**: Consolidates Docker and Landscape native containers (gated by `container` capability) into a single workbench with exit-route visibility and an integrated WebSocket PTY console (`/api/ws/pty`).
 - **End-to-End Domain Chain (`/services/domains` & `/services/gateway`)**: Links DNS Provider Profiles -> DDNS jobs -> ACME Cert Accounts & Orders -> HTTPS Reverse Proxy Gateway routes so users can trace why a public hostname is live or failing from a single flow.
 

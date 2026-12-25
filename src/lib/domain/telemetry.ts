@@ -76,6 +76,26 @@ export function serviceState(enabled: boolean, ...statuses: (ServiceStatus | und
   return "unknown";
 }
 
+// Aggregate metric status alone cannot distinguish a disabled collector from a quiet one.
+export function hasMetricReadings(
+  status: ServiceStatus | null | undefined, enabled: boolean | undefined, evidence: boolean,
+) {
+  return (!status || status.t === "running") && (enabled ?? evidence);
+}
+
+export function onlineAddressOwners(devices: LanDeviceView[]) {
+  const owners = new Map<string, LanDeviceView | null>();
+  for (const device of devices) {
+    if (!device.online) continue;
+    for (const ip of [device.ipv4?.ip, ...device.ipv6_addrs.map(({ ip }) => ip)]) {
+      if (!ip) continue;
+      const owner = owners.get(ip);
+      owners.set(ip, owner === undefined || owner === device ? device : null);
+    }
+  }
+  return owners;
+}
+
 export function interfaceReadings(ifaces: IfacesInfo, stats?: IfaceRealtimeStat[] | null) {
   const indices = new Map<string, number>();
   for (const { status } of [...ifaces.managed, ...ifaces.unmanaged]) {

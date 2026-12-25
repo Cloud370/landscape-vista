@@ -4,7 +4,9 @@ import type {
   LandscapeMetricConfig, LandscapeStatus, ServiceStatus,
 } from "@landscape-router/types/api/schemas/index.ts";
 import type { OverviewSnapshot, RouteTraffic, RouterVitals, TopDeviceSummary } from "./overview";
-import { interfaceReadings, mapDnsMetrics, mapSystemStatus, serviceState, summarizeLan } from "./telemetry.ts";
+import {
+  hasMetricReadings, interfaceReadings, mapDnsMetrics, mapSystemStatus, onlineAddressOwners, serviceState, summarizeLan,
+} from "./telemetry.ts";
 import { mapWanLinks, type WanReadings } from "./wan.ts";
 
 interface OverviewReadings extends WanReadings {
@@ -54,16 +56,7 @@ const bandwidth = (rate: Rates) => rate.downloadBps + rate.uploadBps;
 function activeTraffic(
   devices: LanDeviceView[], connections: OverviewReadings["connections"], flows: OverviewReadings["flows"],
 ) {
-  const owners = new Map<string, LanDeviceView | null>();
-  for (const device of devices) {
-    if (!device.online) continue;
-    for (const ip of [device.ipv4?.ip, ...device.ipv6_addrs.map(({ ip }) => ip)]) {
-      if (!ip) continue;
-      const owner = owners.get(ip);
-      owners.set(ip, owner === undefined || owner === device ? device : null);
-    }
-  }
-
+  const owners = onlineAddressOwners(devices);
   const names = new Map(flows?.map(({ flow_id, name }) => [flow_id, name?.trim() || `#${flow_id}`]));
   const byDevice = new Map<LanDeviceView, Map<number, Rates>>();
   let tcp = 0;
@@ -130,21 +123,17 @@ function activeTraffic(
 export type OverviewReading = Omit<OverviewSnapshot, "seriesByRange">;
 
 export function mapLiveOverview(input: OverviewReadings, at: number): OverviewReading {
-  const metrics = !input.metricStatus || input.metricStatus.t === "running";
-  // /metrics/status is aggregate. Without metricConfig confirmation, empty/all-zero payloads
-  // cannot be distinguished from disabled collectors; keep genuine zeros only when enabled is known.
   const connectToggle = input.metricConfig?.connect?.enabled;
   const hasConnectEvidence = Boolean(
     input.connections?.length || input.ifaceStats?.some((item) => item.stats.ingress_bps > 0 || item.stats.egress_bps > 0),
   );
-  const collectConnections = metrics && (connectToggle === true || (connectToggle == null && hasConnectEvidence));
+  const collectConnections = hasMetricReadings(input.metricStatus, connectToggle, hasConnectEvidence);
   const interfaces = interfaceReadings(input.ifaces, collectConnections ? input.ifaceStats : null);
   const { topDevices, routes, counts } = activeTraffic(input.devices, collectConnections ? input.connections : null, input.flows);
   const dnsStatus = dnsState(input.dnsStatus);
   const dnsToggle = input.metricConfig?.dns?.enabled;
   const hasDnsEvidence = (input.dnsSummary?.total_queries ?? 0) > 0;
-  const collectDns = metrics
-    && (dnsToggle === true || (dnsToggle == null && hasDnsEvidence))
+  const collectDns = hasMetricReadings(input.metricStatus, dnsToggle, hasDnsEvidence)
     && (dnsStatus === "running" || dnsStatus === "degraded");
   return {
     ...mapWanLinks(input, interfaces),
