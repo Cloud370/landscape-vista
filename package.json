@@ -20,6 +20,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm test && pnpm knip"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "@landscape-router/types": "^0.29.0",
     "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-slot": "^1.2.3",

@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CircleAlert } from "lucide-react";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useTranslation } from "react-i18next";
 import type { WanLinkSummary } from "@/lib/domain/overview";
-import { cn, formatBitRateInline } from "@/lib/utils";
+import { formatBitRateInline } from "@/lib/utils";
 
 interface WanSelectorProps {
   links: WanLinkSummary[];
@@ -12,12 +12,23 @@ interface WanSelectorProps {
 
 function LinkStatus({ link }: { link: WanLinkSummary }) {
   const { t } = useTranslation();
-  return (
-    <span className={cn("size-1.5 shrink-0 rounded-full", link.state === "online" ? "bg-healthy" :
-      link.state === "degraded" ? "bg-warn" : link.state === "offline" ? "bg-danger" : "bg-muted/60")}>
-      <span className="sr-only">{t(`status.${link.state}`)}</span>
-    </span>
-  );
+  if (link.state === "offline") {
+    return (
+      <span className="inline-flex shrink-0 text-danger">
+        <CircleAlert className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+        <span className="sr-only">{t("status.offline")}</span>
+      </span>
+    );
+  }
+  if (link.state === "degraded") {
+    return (
+      <span className="inline-flex shrink-0 text-warn">
+        <AlertTriangle className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+        <span className="sr-only">{t("status.degraded")}</span>
+      </span>
+    );
+  }
+  return null;
 }
 
 export function WanSelector({ links, selected, onSelect }: WanSelectorProps) {

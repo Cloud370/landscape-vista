@@ -1,24 +1,30 @@
-import { useContext, useLayoutEffect, useState } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { useContext, useLayoutEffect, useMemo, useState } from "react";
+import { AlertTriangle, CircleAlert, Radio, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { GuideNavigation } from "@/components/ui/guide-navigation";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
-import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
+import {
+  sampleDomainForRoute,
+  selectTrafficView,
+  summarizeTrafficStats,
+  type TimeRangeKey,
+  type TopDeviceSummary,
+} from "@/lib/domain/overview";
+import { cn, formatBitRate, formatBitRateInline, formatLatency } from "@/lib/utils";
 import { DeviceDetailDrawer } from "./DeviceDetailDrawer";
-import { DnsSummaryCard } from "./DnsSummaryCard";
-import { LiveDockPanel } from "./LiveDockPanel";
-import { LocalNetworkCard } from "./LocalNetworkCard";
-import { PerformanceCard } from "./PerformanceCard";
-import { RouteDistributionCard } from "./RouteDistributionCard";
-import { TrafficChartCard } from "./TrafficChartCard";
+import { OverviewGroundGrid } from "./OverviewGroundGrid";
+import { LatencyPlot, ThroughputPlot } from "./TrafficPlots";
 import { WanDetailDrawer } from "./WanDetailDrawer";
-import { WanLinksSection } from "./WanLinksSection";
+import { WanSelector } from "./WanSelector";
+import { WatershedFlow } from "./WatershedFlow";
 import { useOverviewQuery } from "./useOverviewQuery";
 
 type OverviewDrawer =
@@ -34,7 +40,18 @@ export function OverviewPage() {
   const { data, isLoading, isError, refetch } = useOverviewQuery();
   const { status, notice } = useRouterSystem();
   const [drawer, setDrawer] = useState<OverviewDrawer | null>(null);
+  const [timeRange, setTimeRange] = useState<TimeRangeKey>("15m");
+  const [wanFilter, setWanFilter] = useState<string>("all");
   const guide = useContext(GuideNavigation);
+
+  const rangeOptions: readonly SegmentedOption<TimeRangeKey>[] = useMemo(
+    () => [
+      { value: "15m", label: t("overview.ranges.15m") },
+      { value: "1h", label: t("overview.ranges.1h") },
+      { value: "24h", label: t("overview.ranges.24h") },
+    ],
+    [t],
+  );
 
   // Release any prior modal focus trap before a guide scrolls to the underlying page.
   useLayoutEffect(() => {
@@ -43,7 +60,7 @@ export function OverviewPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto w-full max-w-[1440px] p-4 xl:p-6">
+      <div className="mx-auto w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
         <Card>
           <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
         </Card>
@@ -60,7 +77,7 @@ export function OverviewPage() {
         : t("common.errorDesc");
 
     return (
-      <div className="mx-auto w-full max-w-[1440px] p-4 xl:p-6">
+      <div className="mx-auto w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
         <Card>
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <p className="text-sm font-semibold text-ink">{t("common.errorTitle")}</p>
@@ -78,58 +95,216 @@ export function OverviewPage() {
     );
   }
 
+  const trafficView = selectTrafficView(data, timeRange, wanFilter);
+  const trafficStats = summarizeTrafficStats(trafficView.series);
+  const activeWanLink =
+    trafficView.activeWanId !== "all"
+      ? (data.wanLinks.find((link) => link.id === trafficView.activeWanId) ?? null)
+      : null;
+  const primaryWan = data.wanLinks.find((link) => link.role === "primary");
+  const latencyLink = activeWanLink ?? primaryWan;
+  const probeOff = latencyLink?.probeEnabled === false;
+  const latencyOffline = latencyLink?.state === "offline";
+  const latencyHot =
+    (trafficView.latencyMs !== null && trafficView.latencyMs >= 100) ||
+    latencyLink?.state === "degraded";
+  const latencyLabel = t(activeWanLink ? "overview.wanLatency" : "overview.latency");
+
+  const dlRate = formatBitRate(trafficView.downloadBps);
+  const ulRate = formatBitRate(trafficView.uploadBps);
+
   const selectedWan = drawer?.kind === "wan" && data.wanLinks.find((link) => link.id === drawer.id);
   const selectedDevice = drawer?.kind === "device" ? drawer.device : null;
   const openDevice = (device: TopDeviceSummary) => setDrawer({ kind: "device", device });
-  const openTrace = (domain: string, device: TopDeviceSummary | null = null) => setDrawer({ kind: "trace", domain, device });
+  const openWan = (id: string) => setDrawer({ kind: "wan", id });
+  const openTrace = (domain: string, device: TopDeviceSummary | null = null, flowId?: number) =>
+    setDrawer({ kind: "trace", domain, device, flowId });
   const closeDrawer = () => setDrawer(null);
 
   return (
-    <div className="flex flex-col xl:min-h-(--workspace-height) xl:flex-row">
-      {/* Left Primary Telemetry Canvas */}
-      <div className="@container/workspace min-w-0 flex-1 p-3 sm:p-4 md:short:py-3 2xl:tall:p-5">
-        <div className="mx-auto flex w-full max-w-[102rem] flex-col gap-3 sm:gap-4 sm:short:gap-3 @min-[65rem]/workspace:min-h-[min(88rem,calc(var(--workspace-height)-2rem))] @min-[65rem]/workspace:tall:min-h-[min(88rem,calc(var(--workspace-height)-2.5rem))] @min-[65rem]/workspace:short:min-h-[calc(var(--workspace-height)-1.5rem)]">
-          {/* Compact notice bar */}
-          {data.isStale ? (
-            <div className="flex items-center gap-2 rounded-[var(--radius-card)] border border-warn/35 bg-warn-soft/60 px-3.5 py-2 text-xs font-medium text-warn">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>{t("overview.staleNotice")}</span>
-            </div>
-          ) : null}
+    <div className="@container/workspace mx-auto w-full max-w-[104rem] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+      <div className="space-y-6 lg:space-y-7">
+        {data.isStale ? (
+          <div className="flex items-center gap-2 rounded-card bg-warn-soft px-4 py-2.5 text-xs font-medium text-warn">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>{t("overview.staleNotice")}</span>
+          </div>
+        ) : null}
 
-          {data.needsInitialSetup ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-hairline bg-surface-subtle/70 px-3.5 py-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                <span className="font-semibold text-ink">
-                  {t("overview.onboardingBannerTitle")}
-                </span>
-                <span className="text-muted">·</span>
-                <span className="text-muted">{t(data.wanLinks.some((link) => link.state !== "unconfigured")
-                    ? "overview.onboardingBannerDesc" : "overview.setupWan")}</span>
+        {data.needsInitialSetup && !data.wanLinks.some((link) => link.state !== "unconfigured") ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface px-4 py-3 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold text-ink">{t("overview.onboardingBannerTitle")}</span>
+              <span className="text-hint">·</span>
+              <span className="text-muted">{t("overview.setupWan")}</span>
+            </div>
+            <Button variant="primary" size="xs" onClick={() => navigate("/network/topology")}>
+              {t("overview.configureNetwork")}
+            </Button>
+          </div>
+        ) : null}
+
+        {/* Upper Half: Watershed Hero Paper */}
+        <section className="rounded-card bg-surface p-5 sm:p-6 lg:px-8 lg:py-6">
+          {/* Hero Readout Band + Lightweight Controls */}
+          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+            <div className="flex flex-wrap items-baseline gap-x-8 gap-y-4 sm:gap-x-12 lg:gap-x-16 tabular-nums">
+              <div>
+                <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-download" />
+                  <GuideHoverCard
+                    topic="traffic"
+                    tip={data.capture ? t("overview.capture.scope") : undefined}
+                    facts={[
+                      { label: t("overview.download"), value: formatBitRateInline(trafficView.downloadBps) },
+                      { label: t("overview.upload"), value: formatBitRateInline(trafficView.uploadBps) },
+                    ]}
+                  >
+                    {t("overview.download")}
+                  </GuideHoverCard>
+                </div>
+                <div className="mt-1.5 flex items-baseline">
+                  <strong className="text-[2.25rem] leading-none font-medium tracking-[-0.03em] text-ink sm:text-[3rem] lg:text-[3.75rem]">
+                    {dlRate.value}
+                  </strong>
+                  {dlRate.unit ? (
+                    <span className="ml-1.5 text-[0.9375rem] font-normal text-muted sm:text-base">
+                      {dlRate.unit}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              <Button variant="secondary" size="xs" onClick={() => navigate("/network/topology")}>
-                {t("overview.configureNetwork")}
-              </Button>
+
+              <div>
+                <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-upload" />
+                  <span>{t("overview.upload")}</span>
+                </div>
+                <div className="mt-1.5 flex items-baseline">
+                  <strong className="text-[2.25rem] leading-none font-medium tracking-[-0.03em] text-ink sm:text-[3rem] lg:text-[3.75rem]">
+                    {ulRate.value}
+                  </strong>
+                  {ulRate.unit ? (
+                    <span className="ml-1.5 text-[0.9375rem] font-normal text-muted sm:text-base">
+                      {ulRate.unit}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
-          ) : null}
-          <WanLinksSection links={data.wanLinks} onSelect={(link) => setDrawer({ kind: "wan", id: link.id })} />
 
-          <section className="grid min-w-0 grid-cols-1 gap-3 @min-[65rem]/workspace:grow @min-[65rem]/workspace:grid-cols-3 sm:gap-4 md:short:gap-3">
-            <TrafficChartCard data={data} onSelectDevice={openDevice} />
-            <PerformanceCard vitals={data.vitals} kpis={data.kpis} />
-          </section>
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              <div className="flex flex-wrap items-center gap-2">
+                <WanSelector links={data.wanLinks} selected={activeWanLink} onSelect={setWanFilter} />
+                {!("sample" in data.seriesByRange) ? (
+                  <SegmentedControl
+                    options={rangeOptions}
+                    value={timeRange}
+                    onChange={setTimeRange}
+                    ariaLabel={t("overview.filterRange")}
+                  />
+                ) : null}
+              </div>
+              <p className="text-xs text-hint tabular-nums">
+                {data.capture
+                  ? `${t("overview.capture.period", { minutes: data.capture.minutes })} · ${t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}`
+                  : t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}
+              </p>
+            </div>
+          </div>
 
-          {/* Routing and DNS details */}
-          <section className="grid grid-cols-1 gap-3 @min-[41rem]/workspace:grid-cols-2 @min-[65rem]/workspace:grid-cols-3 sm:gap-4 md:short:gap-3">
-            <LocalNetworkCard lan={data.lan} />
-            <RouteDistributionCard data={data} onTrace={(domain, flowId) => setDrawer({ kind: "trace", domain, flowId, device: null })} />
-            <DnsSummaryCard dns={data.kpis.dns} status={data.vitals.dnsStatus} />
-          </section>
+          <WatershedFlow
+            data={data}
+            selectedWanId={trafficView.activeWanId}
+            onSelectDevice={openDevice}
+            onSelectWan={(link) => openWan(link.id)}
+            onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
+            onConfigureNetwork={() => navigate("/network/topology")}
+          />
+        </section>
 
-        </div>
+        {/* Lower Half Part 1: Time Trend Paper */}
+        <section className="rounded-card bg-surface p-5 sm:p-6 lg:px-8 lg:py-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+              <h2 className="text-[0.9375rem] font-semibold text-ink">
+                {t(data.capture ? "overview.capture.traffic" : "overview.liveTraffic")}
+              </h2>
+              <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-2 rounded-full bg-download" />
+                  {t("overview.download")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-2 rounded-full bg-upload" />
+                  {t("overview.upload")}
+                </span>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+              <span className="text-muted">
+                <GuideHoverCard
+                  topic="latency"
+                  facts={[
+                    ...(activeWanLink ? [{ label: t("overview.linkName"), value: activeWanLink.name }] : []),
+                    { label: t("overview.wanDrawer.iface"), value: latencyLink?.session.physicalIface ?? "--" },
+                    { label: t("overview.probeLabel"), value: probeOff ? t("status.disabled") : formatLatency(trafficView.latencyMs) },
+                  ]}
+                >
+                  {latencyLabel}
+                </GuideHoverCard>
+                {activeWanLink ? <span className="ml-1.5 text-hint">{activeWanLink.name}</span> : null}
+              </span>
+              {trafficStats.minLatencyMs !== null && trafficStats.maxLatencyMs !== null ? (
+                <span className="text-hint">
+                  {t("overview.latencyRange", {
+                    min: trafficStats.minLatencyMs,
+                    max: trafficStats.maxLatencyMs,
+                  })}
+                </span>
+              ) : null}
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 text-[0.8125rem] font-medium",
+                  latencyOffline ? "text-danger" : latencyHot ? "text-warn" : "text-ink",
+                )}
+              >
+                {latencyOffline ? (
+                  <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                ) : latencyHot ? (
+                  <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                ) : null}
+                {probeOff
+                  ? t("overview.probeOff")
+                  : latencyOffline && trafficView.latencyMs === null
+                    ? t("overview.noReply")
+                    : formatLatency(trafficView.latencyMs)}
+              </span>
+            </div>
+          </div>
+
+          <ThroughputPlot series={trafficView.series} capture={!!data.capture} />
+
+          <div className="mt-3 border-t border-hairline pt-2.5">
+            {probeOff ? (
+              <p className="flex items-center gap-2 py-1 text-xs leading-relaxed text-muted">
+                <Radio className="size-3.5 shrink-0 text-hint" aria-hidden="true" />
+                {t("overview.noLatency")}
+              </p>
+            ) : (
+              <LatencyPlot
+                series={trafficView.series}
+                latencyLabel={latencyLabel}
+                elevated={latencyHot || latencyOffline}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Lower Half Part 2: 4-Column Quiet Ground Utility Strip */}
+        <OverviewGroundGrid data={data} />
       </div>
-
-      <LiveDockPanel data={data} onSelectDevice={openDevice} onTrace={openTrace} />
 
       {selectedWan ? (
         <WanDetailDrawer

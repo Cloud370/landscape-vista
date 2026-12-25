@@ -26,24 +26,24 @@ export function CoreLoad({ hardware }: { hardware: RouterVitals["hardware"] }) {
       };
     })}>
       {cores.length <= 4 ? (
-        <span className="grid gap-2 sm:gap-3" style={grid}>
+        <span className="grid gap-2.5 tabular-nums" style={grid}>
           {cores.map(({ index, value, hot }) => (
             <span className="space-y-1.5" key={index}>
-              <span className="flex items-center justify-between gap-1 text-[0.6875rem]">
-                <span className="text-muted">{t("overview.core", { index })}</span>
-                <span className={cn("font-mono", hot && "text-warn")}>{value}%</span>
+              <span className="flex items-center justify-between gap-1 text-xs">
+                <span className="text-hint">{t("overview.core", { index })}</span>
+                <span className={cn("font-medium", hot ? "text-warn" : "text-ink")}>{value}%</span>
               </span>
               <MeterBar size="sm" tone={hot ? "hot" : "core"} percent={value} />
             </span>
           ))}
         </span>
       ) : (
-        <span className="grid gap-1.5">
-          <span className="flex items-baseline justify-between gap-1 text-[0.6875rem] text-muted">
+        <span className="grid gap-1.5 tabular-nums">
+          <span className="flex items-baseline justify-between gap-1 text-xs text-hint">
             <span>{t("overview.coreCount", { count: cores.length })}</span>
             <span>
               {t("overview.busiestCore", { index: peak.index })}{" "}
-              <strong className={cn("ml-1 font-mono font-medium", peak.hot ? "text-warn" : "text-ink")}>{peak.value}%</strong>
+              <strong className={cn("ml-1 font-medium", peak.hot ? "text-warn" : "text-ink")}>{peak.value}%</strong>
             </span>
           </span>
           <span aria-hidden="true" className={cn(
@@ -52,12 +52,12 @@ export function CoreLoad({ hardware }: { hardware: RouterVitals["hardware"] }) {
           )} style={grid}>
             {cores.map(({ index, value, fill, hot }) => (
               <span key={index} className="flex min-w-0 items-center gap-1">
-                <span className={cn("flex h-full flex-1 items-end overflow-hidden rounded-sm bg-surface-subtle",
+                <span className={cn("flex h-full flex-1 items-end overflow-hidden rounded-sm bg-ink/10",
                   cores.length <= 8 ? "mx-auto max-w-3 @min-[19rem]/cores:mx-0 @min-[19rem]/cores:max-w-2" : "mx-auto max-w-4")}>
-                  <span className={cn("w-full rounded-sm", hot ? "bg-warn" : "bg-cpu/80")} style={{ height: fill }} />
+                  <span className={cn("w-full rounded-sm", hot ? "bg-warn" : "bg-cpu")} style={{ height: fill }} />
                 </span>
                 {cores.length <= 8 ? (
-                  <span className={cn("hidden text-[0.6875rem] @min-[19rem]/cores:inline", hot ? "font-medium text-warn" : "text-muted")}>{value}%</span>
+                  <span className={cn("hidden text-xs @min-[19rem]/cores:inline", hot ? "font-medium text-warn" : "text-hint")}>{value}%</span>
                 ) : null}
               </span>
             ))}

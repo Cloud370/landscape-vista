@@ -4,7 +4,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const cardVariants = cva(
-  "rounded-[var(--radius-card)] border border-hairline bg-surface shadow-card",
+  "rounded-[var(--radius-card)] bg-surface",
   {
     variants: {
       padding: {
@@ -15,9 +15,9 @@ const cardVariants = cva(
       },
       tone: {
         default: "",
-        subtle: "bg-surface-subtle/70 shadow-none",
-        warn: "border-warn/35 bg-warn-soft/60 shadow-none",
-        danger: "border-danger/35 bg-danger-soft/60 shadow-none",
+        subtle: "bg-surface-subtle/75",
+        warn: "bg-warn-soft",
+        danger: "bg-danger-soft",
       },
     },
     defaultVariants: {
@@ -66,30 +66,6 @@ export function CardHeader({
         "flex items-center justify-between gap-2 border-b border-hairline px-4 py-3",
         (wrap || actions) && "flex-wrap",
       )}
-    >
-      {actions ? (
-        <>
-          <div className="min-w-0 flex-1">{children}</div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
-        </>
-      ) : (
-        children
-      )}
-    </div>
-  );
-}
-
-export function CardFooter({
-  children,
-  actions,
-}: {
-  children: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <div
-      data-slot="card-footer"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline py-1.5 pr-2 pl-4 text-xs text-muted"
     >
       {actions ? (
         <>

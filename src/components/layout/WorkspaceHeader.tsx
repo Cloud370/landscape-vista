@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Compass, Search } from "lucide-react";
+import { AlertTriangle, CircleAlert, Compass, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { Badge } from "@/components/ui/badge";
@@ -50,11 +50,19 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
   }
 
   if (data?.capture) {
+    statusVariant = "neutral";
     statusText = t("overview.capture.title", { minutes: data.capture.minutes });
   }
 
+  const isAlert = statusVariant === "warn" || statusVariant === "danger";
+  const statusIcon = statusVariant === "danger"
+    ? <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+    : statusVariant === "warn"
+      ? <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+      : null;
+
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-5">
+    <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-6">
       {/* Mobile Brand */}
       <NavLink to="/" className="flex min-w-0 items-center gap-2 md:hidden">
         <VistaLogo className="h-5 w-5 shrink-0" />
@@ -63,8 +71,8 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
         </span>
       </NavLink>
 
-      {/* Desktop Page Title + Honest WAN Status */}
-      <div className="hidden min-w-0 items-center gap-2.5 md:flex">
+      {/* Desktop Page Title + Quiet WAN Status */}
+      <div className="hidden min-w-0 items-center gap-3 md:flex">
         <h1 className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-ink">
           <span className="truncate">{t(section.labelKey)}</span>
           {subRoute && subRoute.labelKey !== section.labelKey ? (
@@ -74,11 +82,16 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
             </>
           ) : null}
         </h1>
-        <Badge variant={statusVariant} size="md" dot quiet>
-          {statusText}
-        </Badge>
+        {isAlert ? (
+          <Badge variant={statusVariant} size="md">
+            {statusIcon}
+            {statusText}
+          </Badge>
+        ) : (
+          <span className="text-xs text-muted">{statusText}</span>
+        )}
         {data?.capture ? (
-          <span className="hidden text-xs text-muted xl:inline">
+          <span className="hidden text-xs text-hint xl:inline">
             {t("overview.capture.links", { running: data.wanLinks.length, idle: data.capture.idleLinks })}
           </span>
         ) : null}
@@ -101,14 +114,19 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
           >
             <Search className="h-4 w-4 text-muted" strokeWidth={1.6} />
           </Button>
-          <Badge variant={statusVariant} size="sm" dot>
-            {statusText}
-          </Badge>
+          {isAlert ? (
+            <Badge variant={statusVariant} size="sm">
+              {statusIcon}
+              {statusText}
+            </Badge>
+          ) : (
+            <span className="text-xs text-muted">{statusText}</span>
+          )}
         </div>
 
         <div className="hidden items-center gap-2 md:flex">
           <Button variant="secondary" size="xs" onClick={onTrace}>
-            <Compass className="h-3.5 w-3.5 text-accent" strokeWidth={1.6} />
+            <Compass className="h-3.5 w-3.5 text-muted" strokeWidth={1.6} />
             <span className="lg:max-xl:sr-only">{t("sidebar.traceDomain")}</span>
           </Button>
         </div>

@@ -520,7 +520,23 @@
     "coreCount": "{{count}} 核",
     "coreReading": "{{value}}% · {{mhz}} MHz",
     "busiestCore": "核 {{index}} 最高",
-    "linkName": "线路"
+    "linkName": "线路",
+    "watershed": {
+      "colDevices": "设备 · 源头",
+      "colRoutes": "通道 · 河道",
+      "colExits": "出口 · 出海口",
+      "configuredExit": "配置出口",
+      "independentRate": "网口实测",
+      "containerExit": "容器出口",
+      "defaultExit": "默认出口",
+      "otherDevices": "其余 {{count}} 台",
+      "zeroTitle": "当前暂无活跃分流流量",
+      "zeroDesc": "设备产生流量后，这里会按实时连接绘制设备到通道的流向。右侧出口状态保持独立更新。",
+      "metricsOffTitle": "未开启连接采集",
+      "metricsOffDesc": "开启连接指标采集后，可在此查看设备与分流通道的实时流向。右侧仍显示已配置的出口状态。",
+      "onboardingNote": "当前全部设备均走默认出口，可按需配置智能分流通道或添加备线。",
+      "sampleNote": "左侧设备与通道速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。"
+    }
   },
   "events": {
     "wanRestoredTitle": "{{link}} 已恢复在线",

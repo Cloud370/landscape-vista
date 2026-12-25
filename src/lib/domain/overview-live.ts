@@ -3,7 +3,9 @@ import type {
   DnsServiceStatus, IfaceRealtimeStat, IfacesInfo, LanDeviceView, LanNetworkChoice,
   LandscapeMetricConfig, LandscapeStatus, ServiceStatus,
 } from "@landscape-router/types/api/schemas/index.ts";
-import type { OverviewSnapshot, RouteTraffic, RouterVitals, TopDeviceSummary } from "./overview";
+import type {
+  DeviceRouteShare, OverviewSnapshot, RouteExitTarget, RouteTraffic, RouterVitals, TopDeviceSummary,
+} from "./overview";
 import {
   hasMetricReadings, interfaceReadings, mapDnsMetrics, mapSystemStatus, onlineAddressOwners, serviceState, summarizeLan,
 } from "./telemetry.ts";
@@ -51,6 +53,15 @@ function lanReadings(input: OverviewReadings, { indices, rates }: ReturnType<typ
 type Rates = Pick<TopDeviceSummary, "downloadBps" | "uploadBps">;
 const bandwidth = (rate: Rates) => rate.downloadBps + rate.uploadBps;
 
+function flowExits(flow: ApiFlowConfig): RouteExitTarget[] | undefined {
+  if (!flow.flow_targets?.length) return undefined;
+  return flow.flow_targets.map(({ target }) =>
+    target.t === "interface"
+      ? { kind: "interface", id: target.link_id }
+      : { kind: "netns", id: target.container_name },
+  );
+}
+
 // One connection snapshot supplies protocol counts, per-device rates and per-flow attribution.
 // A single device may use several flows. Never assign all of its bytes to its busiest one.
 function activeTraffic(
@@ -58,6 +69,11 @@ function activeTraffic(
 ) {
   const owners = onlineAddressOwners(devices);
   const names = new Map(flows?.map(({ flow_id, name }) => [flow_id, name?.trim() || `#${flow_id}`]));
+  const targets = new Map<number, RouteExitTarget[]>();
+  for (const flow of flows ?? []) {
+    const exits = flowExits(flow);
+    if (exits) targets.set(flow.flow_id, exits);
+  }
   const byDevice = new Map<LanDeviceView, Map<number, Rates>>();
   let tcp = 0;
   let udp = 0;
@@ -81,11 +97,15 @@ function activeTraffic(
   for (const [device, traffic] of byDevice) {
     let downloadBps = 0;
     let uploadBps = 0;
-    let busiest = 0;
-    let routeLabel = "";
+    const routeShares: DeviceRouteShare[] = [];
     for (const [flowId, rate] of traffic) {
       const route = routes.get(flowId) ?? {
-        flowId, routeLabel: names.get(flowId) ?? `#${flowId}`, deviceCount: 0, downloadBps: 0, uploadBps: 0,
+        flowId,
+        routeLabel: names.get(flowId) ?? `#${flowId}`,
+        deviceCount: 0,
+        downloadBps: 0,
+        uploadBps: 0,
+        ...(targets.has(flowId) ? { exits: targets.get(flowId) } : {}),
       };
       route.downloadBps += rate.downloadBps;
       route.uploadBps += rate.uploadBps;
@@ -93,11 +113,15 @@ function activeTraffic(
       routes.set(flowId, route);
       downloadBps += rate.downloadBps;
       uploadBps += rate.uploadBps;
-      if (bandwidth(rate) > busiest) {
-        busiest = bandwidth(rate);
-        routeLabel = route.routeLabel;
-      }
+      routeShares.push({
+        flowId,
+        routeLabel: route.routeLabel,
+        downloadBps: rate.downloadBps,
+        uploadBps: rate.uploadBps,
+      });
     }
+    routeShares.sort((a, b) => bandwidth(b) - bandwidth(a));
+    const routeLabel = routeShares[0]?.routeLabel ?? "";
     const ip = device.ipv4?.ip ?? null;
     const ipv6 = device.ipv6_addrs[0]?.ip ?? null;
     total += downloadBps + uploadBps;
@@ -105,7 +129,7 @@ function activeTraffic(
       entryId: device.entry_id, deviceId: device.device_id ?? null, kind: "unknown",
       name: device.display_name?.trim() || device.hostname || ip || ipv6 || device.mac || device.entry_id,
       ip, ipv6, mac: device.mac ?? null, ifaceName: device.iface_name ?? null,
-      online: device.online, downloadBps, uploadBps, routeLabel, sharePct: 0,
+      online: device.online, downloadBps, uploadBps, routeLabel, routeShares, sharePct: 0,
     });
   }
   topDevices.sort((a, b) => bandwidth(b) - bandwidth(a));

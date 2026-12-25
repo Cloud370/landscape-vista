@@ -67,13 +67,13 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setDrawer("command")}
-              className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-hairline bg-surface px-2.5 text-xs text-muted shadow-card transition-colors hover:text-ink"
+              className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] bg-surface px-2.5 text-xs text-muted transition-colors hover:text-ink"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <Search className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.6} />
                 <span className="truncate">{t("sidebar.searchPlaceholder")}</span>
               </span>
-              <kbd className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted">
+              <kbd className="shrink-0 rounded-[var(--radius-badge)] bg-surface-subtle px-1.5 py-0.5 font-mono text-xs leading-none text-hint">
                 {t("command.shortcut")}
               </kbd>
             </button>
@@ -91,21 +91,21 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    "flex items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
-                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                      ? "bg-surface font-semibold text-ink"
+                      : "text-muted hover:bg-surface/55 hover:text-ink",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
-                      className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                      className={cn("h-4 w-4 shrink-0", isActive ? "text-ink" : "text-muted")}
                       strokeWidth={isActive ? 1.85 : 1.5}
                     />
                     <span className="truncate">{t(route.labelKey)}</span>
                   </span>
                   {route.id === "devices" && data ? (
-                    <span className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums">
+                    <span className="shrink-0 text-xs text-hint tabular-nums">
                       {data.lan.online}
                     </span>
                   ) : null}
@@ -115,7 +115,7 @@ export function AppShell() {
           </nav>
 
           <div className="mx-3 mt-3 space-y-0.5 border-t border-hairline pt-4">
-            <p className="px-2.5 pb-1.5 text-[0.6875rem] font-medium tracking-wide text-muted uppercase">
+            <p className="px-2.5 pb-1.5 text-xs font-medium text-hint">
               {t("sidebar.diagnostics")}
             </p>
             {OBSERVE_ROUTES.map((route) => {
@@ -126,14 +126,14 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    "flex items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
-                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                      ? "bg-surface font-semibold text-ink"
+                      : "text-muted hover:bg-surface/55 hover:text-ink",
                   )}
                 >
                   <Icon
-                    className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-ink" : "text-muted")}
                     strokeWidth={isActive ? 1.85 : 1.5}
                   />
                   <span className="truncate">{t(route.labelKey)}</span>
@@ -143,9 +143,9 @@ export function AppShell() {
             <button
               type="button"
               onClick={openQuickTrace}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-2.5 py-2 text-left text-[0.8125rem] font-medium text-ink/75 transition-colors hover:bg-surface/60 hover:text-ink"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[0.8125rem] font-medium text-muted transition-colors hover:bg-surface/55 hover:text-ink"
             >
-              <Compass className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.6} />
+              <Compass className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.6} />
               <span className="truncate">{t("sidebar.traceDomain")}</span>
             </button>
           </div>
@@ -184,8 +184,8 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors",
-                    isActive ? "text-accent" : "text-muted",
+                    "flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
+                    isActive ? "font-semibold text-ink" : "text-muted",
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2 : 1.5} />

@@ -1,93 +1,88 @@
-/* Derive preset surfaces from the preset hue, so editing the accent only changes actions. */
+/* Two-layer Watershed presets: swap only ground hue and download/upload pair; primary actions stay ink. */
 [data-vista-palette="sea"] {
-  --palette-hue: #205eaf;
-  --palette-a: #3479cc;
-  --palette-b: #148888;
-  --palette-c: #6b76be;
+  --palette-hue: #2d628c;
+  --palette-a: #0f6b8a;
+  --palette-b: #4e4db2;
 }
 
 .dark[data-vista-palette="sea"] {
-  --palette-hue: #8bbaff;
-  --palette-a: #76adff;
-  --palette-b: #51c4bd;
-  --palette-c: #a1aff3;
+  --palette-hue: #5b9ad1;
+  --palette-a: #54b8dc;
+  --palette-b: #9e9eff;
 }
 
 [data-vista-palette="pine"] {
-  --palette-hue: #166951;
-  --palette-a: #18835f;
-  --palette-b: #6178be;
-  --palette-c: #248a9b;
+  --palette-hue: #2b664e;
+  --palette-a: #15754b;
+  --palette-b: #3456a6;
 }
 
 .dark[data-vista-palette="pine"] {
-  --palette-hue: #79d5ac;
-  --palette-a: #58cb98;
-  --palette-b: #a2aeff;
-  --palette-c: #6bccdb;
+  --palette-hue: #57a982;
+  --palette-a: #54cc90;
+  --palette-b: #8faaff;
 }
 
 [data-vista-palette="iris"] {
-  --palette-hue: #6449b6;
-  --palette-a: #775bc7;
-  --palette-b: #2784a5;
-  --palette-c: #527cc6;
+  --palette-hue: #584c8f;
+  --palette-a: #107375;
+  --palette-b: #5b48b5;
 }
 
 .dark[data-vista-palette="iris"] {
-  --palette-hue: #b7a3ff;
-  --palette-a: #b49bfc;
-  --palette-b: #63c0e2;
-  --palette-c: #87aaf3;
+  --palette-hue: #9484db;
+  --palette-a: #56c4c7;
+  --palette-b: #b1a0ff;
 }
 
 [data-vista-palette="rose"] {
-  --palette-hue: #a43771;
-  --palette-a: #b34c8b;
-  --palette-b: #626cc0;
-  --palette-c: #218988;
+  --palette-hue: #8a4b64;
+  --palette-a: #8c3757;
+  --palette-b: #3757a3;
 }
 
 .dark[data-vista-palette="rose"] {
-  --palette-hue: #ff9ecb;
-  --palette-a: #f98ec2;
-  --palette-b: #abaaff;
-  --palette-c: #67cdc6;
+  --palette-hue: #c97b9a;
+  --palette-a: #ec89ad;
+  --palette-b: #92b0ff;
 }
 
 [data-vista-palette="sand"] {
-  --palette-hue: #8d4a2c;
-  --palette-a: #a85d41;
-  --palette-b: #347d94;
-  --palette-c: #647eb6;
+  --palette-hue: #7e5d3e;
+  --palette-a: #127361;
+  --palette-b: #8f4f22;
 }
 
 .dark[data-vista-palette="sand"] {
-  --palette-hue: #f2b18b;
-  --palette-a: #f1a37e;
-  --palette-b: #67c7db;
-  --palette-c: #9cabec;
+  --palette-hue: #b8916a;
+  --palette-a: #52c4ad;
+  --palette-b: #e6a470;
 }
 
 [data-vista-palette]:not([data-vista-palette="vista"]) {
-  --palette-accent: var(--palette-hue);
-  --palette-canvas: color-mix(in srgb, var(--palette-hue) 3%, white);
-  --palette-rail: color-mix(in srgb, var(--palette-hue) 7%, white);
-  --palette-well: color-mix(in srgb, var(--palette-hue) 8%, white);
-  --palette-line: color-mix(in srgb, var(--palette-hue) 16%, white);
-  --palette-ink: color-mix(in srgb, var(--palette-hue) 26%, #19191b);
-  --palette-muted: color-mix(in srgb, var(--palette-hue) 16%, #63636c);
+  --palette-canvas: color-mix(in srgb, var(--palette-hue) 10%, #e7ebe9);
+  --palette-rail: var(--palette-canvas);
+  --palette-paper: color-mix(in srgb, var(--palette-hue) 1.5%, #fcfcfb);
+  --palette-well: color-mix(in srgb, var(--palette-hue) 6%, #eaefed);
+  --palette-line: color-mix(in srgb, var(--palette-hue) 14%, #d1d8d5);
+  --palette-ink: color-mix(in srgb, var(--palette-hue) 18%, #131f1d);
+  --palette-muted: color-mix(in srgb, var(--palette-hue) 15%, #445653);
+  --palette-hint: color-mix(in srgb, var(--palette-hue) 13%, #536763);
+  --palette-c: var(--palette-muted);
+  --palette-accent: var(--palette-ink);
 }
 
 .dark[data-vista-palette]:not([data-vista-palette="vista"]) {
-  --palette-accent: var(--palette-hue);
-  --palette-canvas: color-mix(in srgb, var(--palette-hue) 6%, #060608);
-  --palette-rail: color-mix(in srgb, var(--palette-hue) 12%, #09090b);
-  --palette-paper: color-mix(in srgb, var(--palette-hue) 9%, #0b0b0d);
-  --palette-well: color-mix(in srgb, var(--palette-hue) 15%, #101014);
-  --palette-line: color-mix(in srgb, var(--palette-hue) 20%, #141416);
-  --palette-ink: color-mix(in srgb, var(--palette-hue) 14%, white);
-  --palette-muted: color-mix(in srgb, var(--palette-hue) 20%, #acacb3);
+  --palette-canvas: color-mix(in srgb, var(--palette-hue) 16%, #0d1315);
+  --palette-rail: var(--palette-canvas);
+  --palette-paper: color-mix(in srgb, var(--palette-hue) 18%, #161f22);
+  --palette-well: color-mix(in srgb, var(--palette-hue) 20%, #1f2c30);
+  --palette-line: color-mix(in srgb, var(--palette-hue) 22%, #243236);
+  --palette-ink: color-mix(in srgb, var(--palette-hue) 10%, #e9efed);
+  --palette-muted: color-mix(in srgb, var(--palette-hue) 15%, #93a6a2);
+  --palette-hint: color-mix(in srgb, var(--palette-hue) 14%, #7d928e);
+  --palette-c: var(--palette-muted);
+  --palette-accent: var(--palette-ink);
 }
 
 .vista-swatch {

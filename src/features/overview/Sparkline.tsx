@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { Curve } from "recharts";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +7,6 @@ interface SparklineProps {
 }
 
 export function Sparkline({ points, className }: SparklineProps) {
-  const fillId = useId();
   if (points.length < 2) return null;
   const min = Math.min(...points);
   const max = Math.max(...points);
@@ -27,19 +25,13 @@ export function Sparkline({ points, className }: SparklineProps) {
       className={cn("overflow-visible", className)}
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity="0.17" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <Curve type="monotoneX" points={line} baseLine={54} fill={`url(#${fillId})`} stroke="none" />
+      <Curve type="linear" points={line} baseLine={54} fill="currentColor" fillOpacity={0.08} stroke="none" />
       <Curve
-        type="monotoneX"
+        type="linear"
         points={line}
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
@@ -48,7 +40,7 @@ export function Sparkline({ points, className }: SparklineProps) {
         d={`M200 ${line.at(-1)?.y}h0.01`}
         stroke="currentColor"
         strokeLinecap="round"
-        strokeWidth="5"
+        strokeWidth="4.5"
         vectorEffect="non-scaling-stroke"
       />
     </svg>

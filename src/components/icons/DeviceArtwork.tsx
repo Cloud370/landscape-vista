@@ -95,8 +95,8 @@ export function DeviceArtwork({
             strokeWidth="1.2"
             strokeOpacity="0.4"
           />
-          <circle cx="5.9" cy="6.25" r="0.75" fill="var(--vista-accent)" />
-          <circle cx="5.9" cy="9.25" r="0.75" fill="var(--vista-healthy)" />
+          <circle cx="5.9" cy="6.25" r="0.75" fill="var(--vista-text-primary)" />
+          <circle cx="5.9" cy="9.25" r="0.75" fill="var(--vista-text-secondary)" />
         </>
       ) : kind === "desktop" ? (
         <>
@@ -159,8 +159,8 @@ export function DeviceArtwork({
             strokeWidth="1.4"
             strokeLinecap="round"
           />
-          <circle cx="5.5" cy="13.1" r="0.75" fill="var(--vista-healthy)" />
-          <circle cx="8.25" cy="13.1" r="0.75" fill="var(--vista-accent)" />
+          <circle cx="5.5" cy="13.1" r="0.75" fill="var(--vista-text-primary)" />
+          <circle cx="8.25" cy="13.1" r="0.75" fill="var(--vista-text-secondary)" />
           <path
             d="M12.25 13.1H15"
             stroke="var(--vista-text-primary)"

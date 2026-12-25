@@ -28,7 +28,7 @@ export function SegmentedControl<T extends string>({
       aria-label={ariaLabel}
       data-slot="segmented-control"
       className={cn(
-        "inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] border border-hairline bg-surface-subtle p-0.5",
+        "inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] bg-surface-subtle p-0.5",
         className,
       )}
     >
@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({
               "shrink-0 cursor-pointer rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
               size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs",
               active
-                ? "bg-surface text-ink shadow-card dark:ring-1 dark:ring-hairline"
+                ? "bg-surface text-ink"
                 : "text-muted hover:text-ink",
             )}
           >

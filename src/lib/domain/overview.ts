@@ -79,6 +79,18 @@ export interface OperationalKpis {
   matchedRulesCount: number | null;
 }
 
+export interface DeviceRouteShare {
+  flowId?: number;
+  routeLabel: string;
+  downloadBps: number;
+  uploadBps: number;
+}
+
+export interface RouteExitTarget {
+  kind: "interface" | "netns";
+  id: string;
+}
+
 export interface TopDeviceSummary {
   entryId: string;
   deviceId: string | null;
@@ -89,6 +101,7 @@ export interface TopDeviceSummary {
   mac: string | null;
   ifaceName: string | null;
   routeLabel: string;
+  routeShares?: DeviceRouteShare[];
   downloadBps: number;
   uploadBps: number;
   sharePct: number;
@@ -150,6 +163,7 @@ interface TrafficViewSelection {
 export interface RouteTraffic extends Pick<TopDeviceSummary, "routeLabel" | "downloadBps" | "uploadBps"> {
   flowId?: number;
   deviceCount: number;
+  exits?: RouteExitTarget[];
 }
 
 interface RouteDistributionItem extends RouteTraffic {
@@ -170,13 +184,26 @@ export function sampleDomainForRoute(routeLabel: string, snapshot: OverviewSnaps
 
 function routesByDevice(devices: TopDeviceSummary[]) {
   const buckets = new Map<string, RouteTraffic>();
-  for (const { online, routeLabel, downloadBps, uploadBps } of devices) {
-    if (!online) continue;
-    const bucket = buckets.get(routeLabel) ?? { routeLabel, deviceCount: 0, downloadBps: 0, uploadBps: 0 };
-    bucket.deviceCount++;
-    bucket.downloadBps += downloadBps;
-    bucket.uploadBps += uploadBps;
-    buckets.set(routeLabel, bucket);
+  for (const device of devices) {
+    if (!device.online) continue;
+    const shares = device.routeShares?.length
+      ? device.routeShares
+      : [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+    const seen = new Set<string>();
+    for (const share of shares) {
+      if (share.downloadBps + share.uploadBps <= 0) continue;
+      const key = share.flowId !== undefined ? `flow:${share.flowId}` : `label:${share.routeLabel}`;
+      const bucket = buckets.get(key) ?? {
+        flowId: share.flowId, routeLabel: share.routeLabel, deviceCount: 0, downloadBps: 0, uploadBps: 0,
+      };
+      if (!seen.has(key)) {
+        bucket.deviceCount++;
+        seen.add(key);
+      }
+      bucket.downloadBps += share.downloadBps;
+      bucket.uploadBps += share.uploadBps;
+      buckets.set(key, bucket);
+    }
   }
   return Array.from(buckets.values());
 }

@@ -9,7 +9,7 @@ import { looksLikeDomain, normalizeDomainInput, type OverviewSnapshot, type TopD
 import { useDomainTrace } from "./useDomainTrace";
 import { cn } from "@/lib/utils";
 
-export function DomainInput({ value, onChange, compact = false }: {
+function DomainInput({ value, onChange, compact = false }: {
   value: string;
   onChange: (value: string) => void;
   compact?: boolean;

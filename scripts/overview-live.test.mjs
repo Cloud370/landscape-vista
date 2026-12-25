@@ -4,6 +4,7 @@ import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-
 import { createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
+import { buildWatershedModel, computeWatershedGeometry } from "../src/lib/domain/watershed.ts";
 
 const running = { t: "running" };
 const stopped = { t: "stop" };
@@ -110,14 +111,86 @@ test("0.29.x joins link UUIDs, PPP interface indices, LAN network IDs and router
 });
 
 test("live IPv4 and IPv6 rates count once per online device and split across observed flows", () => {
-  const reading = mapLiveOverview(payload(), at);
+  const input = payload();
+  input.flows[0].flow_targets = [{ target: { t: "netns", container_name: "xray" } }];
+  const reading = mapLiveOverview(input, at);
   assert.deepEqual(reading.topDevices.map((d) => [d.name, d.downloadBps, d.uploadBps, d.sharePct]), [
     ["Desk", 810, 90, 90], ["Phone", 80, 20, 10],
+  ]);
+  assert.deepEqual(reading.topDevices[0].routeShares, [
+    { flowId: 101, routeLabel: "Work", downloadBps: 800, uploadBps: 40 },
+    { flowId: 0, routeLabel: "#0", downloadBps: 10, uploadBps: 50 },
+  ]);
+  assert.deepEqual(reading.topDevices[1].routeShares, [
+    { flowId: 0, routeLabel: "#0", downloadBps: 80, uploadBps: 20 },
   ]);
   assert.deepEqual(summarizeRouteDistribution(reading).map((r) =>
     [r.flowId, r.routeLabel, r.deviceCount, r.totalBps, r.sharePct]), [
     [101, "Work", 1, 840, 84], [0, "#0", 2, 160, 16],
   ]);
+  const workRoute = reading.routes?.find((r) => r.flowId === 101);
+  assert.deepEqual(workRoute?.exits, [{ kind: "netns", id: "xray" }]);
+});
+
+test("watershed model preserves independent WAN rates, merges overflow/residual devices, and handles empty/off states", () => {
+  const input = payload();
+  input.flows[0].flow_targets = [{ target: { t: "netns", container_name: "xray" } }];
+  const liveSnapshot = { ...mapLiveOverview(input, at), seriesByRange: { sample: { all: [], byWan: {} } } };
+  const liveModel = buildWatershedModel(liveSnapshot);
+  assert.equal(liveModel.mode, "active");
+  assert.equal(liveModel.devices.length, 2);
+  assert.equal(liveModel.ribbons.length, 3);
+  assert.ok(liveModel.exits.some((exit) => exit.kind === "container" && exit.containerName === "xray"));
+  const wanExit = liveModel.exits.find((exit) => exit.kind === "wan");
+  assert.equal(wanExit?.downloadBps, 5_000_000);
+  assert.equal(wanExit?.uploadBps, 125_000);
+
+  const geo = computeWatershedGeometry(liveModel);
+  assert.equal(geo.ribbons.length, 3);
+  for (const r of geo.ribbons) {
+    assert.ok(r.thickness >= 3.5);
+    assert.ok(r.dlSrcY1 >= r.srcY0 && r.dlSrcY1 <= r.srcY1);
+  }
+  const orderedDevices = liveModel.devices.map((d) => geo.deviceSlots.get(d.id));
+  for (let i = 1; i < orderedDevices.length; i++) {
+    assert.ok(orderedDevices[i - 1].y + orderedDevices[i - 1].h <= orderedDevices[i].y);
+  }
+
+  // Capture-style residual devices + independent WAN rates + fallback default exit
+  const sampleLike = {
+    ...liveSnapshot,
+    routes: undefined,
+    capture: {
+      minutes: 5, version: "0.26.3", idleLinks: 1, netns: 3, interfaces: 2, blocked: 1, dnsRules: 18,
+      routes: [{ routeLabel: "Flow 03", deviceCount: 4, downloadBps: 1200, uploadBps: 800 }],
+    },
+    topDevices: [
+      { ...liveSnapshot.topDevices[0], routeLabel: "Flow 03", routeShares: undefined, downloadBps: 900, uploadBps: 600 },
+      { ...liveSnapshot.topDevices[1], routeLabel: "Flow 03", routeShares: undefined, downloadBps: 200, uploadBps: 100 },
+    ],
+  };
+  const sampleModel = buildWatershedModel(sampleLike);
+  assert.equal(sampleModel.devices.length, 3);
+  assert.equal(sampleModel.devices[2].kind, "other");
+  assert.equal(sampleModel.devices[2].otherCount, 2);
+  assert.equal(sampleModel.devices[2].totalBps, 200);
+  assert.equal(sampleModel.routes[0].totalBps, 2000);
+  assert.ok(sampleModel.exits.some((exit) => exit.kind === "default"));
+  assert.equal(sampleModel.exits.find((exit) => exit.kind === "wan")?.downloadBps, 5_000_000);
+
+  // Zero-traffic and metrics-off produce zero ribbons while retaining WAN exits
+  const zeroModel = buildWatershedModel({ ...liveSnapshot, topDevices: [], routes: [] });
+  assert.equal(zeroModel.mode, "zero");
+  assert.equal(zeroModel.ribbons.length, 0);
+  assert.equal(zeroModel.exits.length, 1);
+
+  const metricsOffModel = buildWatershedModel({
+    ...liveSnapshot, topDevices: [], routes: [],
+    kpis: { ...liveSnapshot.kpis, tcpConnections: null, udpConnections: null },
+  });
+  assert.equal(metricsOffModel.mode, "metricsOff");
+  assert.equal(metricsOffModel.ribbons.length, 0);
+  assert.equal(metricsOffModel.exits.length, 1);
 });
 
 test("no active acquisition requests setup, including idle native PPPoE with PD retained", () => {
