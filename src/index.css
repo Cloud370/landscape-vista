@@ -4,55 +4,87 @@
 @custom-variant short (@media (height < 50rem));
 @custom-variant tall (@media (height >= 60rem));
 
-/* Palette values. Apply presets and role overrides here without styling components. */
+/* Palette values. Mineral Sapphire & Cyan visual system: strictly separates flow hues from semantic status colors. */
 :where(:root, .vista-theme) {
   color-scheme: light;
-  --palette-canvas: #fcfcfc;
-  --palette-rail: #fafafa;
+  --palette-canvas: #f3f5f8;
+  --palette-rail: #f8fafc;
   --palette-paper: #ffffff;
-  --palette-well: #f3f3f5;
-  --palette-ink: #1d1d22;
-  --palette-muted: #63636d;
-  --palette-line: #e5e5e9;
+  --palette-well: #f6f8fa;
+  --palette-ink: #0e1626;
+  --palette-muted: #4b5567;
+  --palette-hint: #6b778c;
+  --palette-line: #e4e8ee;
   --palette-contrast: black;
-  --palette-accent: #2454cf;
-  --palette-a: #3474e2;
-  --palette-b: #8b61cc;
-  --palette-c: #108f89;
-  --palette-green: #107658;
-  --palette-amber: #9c590e;
-  --palette-red: #b63741;
-  --palette-tint: 7%;
-  --vista-graticule-alpha: 55%;
-  --vista-glass-filter: blur(12px) saturate(1.14);
+  --palette-accent: #2f5be0;
+  --palette-on-accent: #ffffff;
+  --palette-a: #2f5be0;
+  --palette-b: #0e98a6;
+  --palette-c: #0e98a6;
+  --palette-cpu: #2f5be0;
+  --palette-memory: #0e98a6;
+  --palette-cache: #1e9455;
+  --palette-dns-miss: #cbd5e1;
+  --palette-dns-filter: #c47a0a;
+  --palette-dns-block: #5d6bc0;
+  --palette-flow-0: #3463e8;
+  --palette-flow-1: #0f9eae;
+  --palette-flow-2: #3fa2e6;
+  --palette-flow-3: #5d6bc0;
+  --palette-flow-4: #7e98c6;
+  --palette-flow-slate: #6b788d;
+  --palette-green: #1e9455;
+  --palette-amber: #c47a0a;
+  --palette-red: #d03a3f;
+  --palette-tint: 10%;
+  --vista-card-shadow: 0 1px 2px rgb(16 24 40 / 4%);
+  --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+  --vista-graticule-alpha: 42%;
+  --vista-glass-filter: blur(12px) saturate(1.15);
 }
 
 .dark {
   color-scheme: dark;
-  --palette-canvas: #0a0a0b;
-  --palette-rail: #111113;
-  --palette-paper: #151517;
-  --palette-well: #232326;
-  --palette-ink: #f1f1f3;
-  --palette-muted: #adadb7;
-  --palette-line: #2c2c30;
+  --palette-canvas: #0a101c;
+  --palette-rail: #0d1422;
+  --palette-paper: #101827;
+  --palette-well: #162033;
+  --palette-ink: #e7ecf4;
+  --palette-muted: #a2aec2;
+  --palette-hint: #7b88a0;
+  --palette-line: #1f2b40;
   --palette-contrast: white;
-  --palette-accent: #98afff;
-  --palette-a: #7eabff;
-  --palette-b: #bc9afa;
-  --palette-c: #52c9bf;
-  --palette-green: #65d2ae;
-  --palette-amber: #efb667;
-  --palette-red: #ff9296;
-  --palette-tint: 13%;
-  --vista-graticule-alpha: 38%;
-  --vista-glass-filter: blur(16px) saturate(1.08);
+  --palette-accent: #6a93ff;
+  --palette-on-accent: #081224;
+  --palette-a: #6a93ff;
+  --palette-b: #33c2cf;
+  --palette-c: #33c2cf;
+  --palette-cpu: #6a93ff;
+  --palette-memory: #33c2cf;
+  --palette-cache: #3bbf78;
+  --palette-dns-miss: #3e4d66;
+  --palette-dns-filter: #e3a23a;
+  --palette-dns-block: #8795e6;
+  --palette-flow-0: #6691ff;
+  --palette-flow-1: #33c2cf;
+  --palette-flow-2: #64bcfa;
+  --palette-flow-3: #8795e6;
+  --palette-flow-4: #9ab2dc;
+  --palette-flow-slate: #8c9bb0;
+  --palette-green: #3bbf78;
+  --palette-amber: #e3a23a;
+  --palette-red: #f06468;
+  --palette-tint: 15%;
+  --vista-card-shadow: none;
+  --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 24%);
+  --vista-graticule-alpha: 32%;
+  --vista-glass-filter: blur(16px) saturate(1.1);
 }
 
-/* Semantic roles. Contrast affects type and rules independently of chart colors. */
+/* Semantic roles. Contrast affects type and rules independently of flow colors. */
 :root {
   --vista-contrast: 100%;
-  --vista-glass-opacity: 80%;
+  --vista-glass-opacity: 84%;
   --vista-veil-filter: blur(4px);
   --vista-boost: max(0%, var(--vista-contrast) - 100%);
   --vista-fade: max(0%, 100% - var(--vista-contrast));
@@ -63,7 +95,7 @@
   --vista-surface-subtle: var(--palette-well);
   --vista-surface-overlay: var(--palette-paper);
   --vista-glass: color-mix(in srgb, var(--vista-surface-overlay) var(--vista-glass-opacity), transparent);
-  --vista-veil: color-mix(in srgb, var(--vista-canvas) 58%, transparent);
+  --vista-veil: color-mix(in srgb, var(--vista-canvas) 62%, transparent);
 
   --vista-text-primary: color-mix(in srgb,
     color-mix(in srgb, var(--palette-ink), var(--vista-surface) calc(var(--vista-fade) / 2)),
@@ -71,24 +103,33 @@
   --vista-text-secondary: color-mix(in srgb,
     color-mix(in srgb, var(--palette-muted), var(--vista-surface) calc(var(--vista-fade) / 2)),
     var(--palette-contrast) var(--vista-boost));
-  --vista-text-tertiary: color-mix(in srgb, var(--vista-text-secondary) 92%, var(--vista-surface));
+  --vista-text-tertiary: color-mix(in srgb,
+    color-mix(in srgb, var(--palette-hint), var(--vista-surface) calc(var(--vista-fade) / 2)),
+    var(--palette-contrast) var(--vista-boost));
   --vista-hairline: color-mix(in srgb,
     color-mix(in srgb, var(--palette-line), var(--vista-surface) var(--vista-fade)),
     var(--vista-text-primary) calc(var(--vista-boost) / 4));
 
   --vista-accent: var(--palette-accent);
+  --vista-on-accent: var(--palette-on-accent);
   --vista-accent-soft: color-mix(in srgb, var(--vista-accent) var(--palette-tint), var(--vista-surface));
   --vista-download: var(--palette-a);
   --vista-upload: var(--palette-b);
-  --vista-latency: color-mix(in srgb, var(--palette-c) 86%, var(--palette-muted));
-  --vista-cpu: var(--palette-a);
-  --vista-memory: var(--palette-c);
-  --vista-cache: var(--palette-c);
-  --vista-dns-miss: var(--palette-a);
-  --vista-dns-filter: var(--palette-b);
-  --vista-dns-block: var(--vista-text-secondary);
-  --vista-tcp: var(--palette-a);
-  --vista-udp: var(--palette-c);
+  --vista-latency: var(--palette-c);
+  --vista-cpu: var(--palette-cpu);
+  --vista-memory: var(--palette-memory);
+  --vista-cache: var(--palette-cache);
+  --vista-dns-miss: var(--palette-dns-miss);
+  --vista-dns-filter: var(--palette-dns-filter);
+  --vista-dns-block: var(--palette-dns-block);
+  --vista-tcp: var(--vista-accent);
+  --vista-udp: var(--vista-upload);
+  --vista-flow-0: var(--palette-flow-0);
+  --vista-flow-1: var(--palette-flow-1);
+  --vista-flow-2: var(--palette-flow-2);
+  --vista-flow-3: var(--palette-flow-3);
+  --vista-flow-4: var(--palette-flow-4);
+  --vista-flow-slate: var(--palette-flow-slate);
 
   --vista-healthy: var(--palette-green);
   --vista-warn: var(--palette-amber);
@@ -109,6 +150,7 @@
   --color-hint: var(--vista-text-tertiary);
   --color-hairline: var(--vista-hairline);
   --color-accent: var(--vista-accent);
+  --color-on-accent: var(--vista-on-accent);
   --color-accent-soft: var(--vista-accent-soft);
   --color-download: var(--vista-download);
   --color-upload: var(--vista-upload);
@@ -130,14 +172,15 @@
 
   --radius-badge: 4px;
   --radius-control: 6px;
-  --radius-card: 8px;
+  --radius-card: 10px;
   --radius-drawer: 10px;
 
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 2.5%);
-  --shadow-overlay: 0 20px 56px -20px rgb(0 0 0 / 33%), 0 4px 14px rgb(0 0 0 / 6%);
-  --shadow-float: 0 6px 20px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%);
+  --shadow-card: var(--vista-card-shadow);
+  --shadow-control: var(--vista-control-shadow);
+  --shadow-overlay: 0 18px 48px -18px rgb(0 0 0 / 28%), 0 4px 12px rgb(0 0 0 / 6%);
+  --shadow-float: 0 8px 24px -6px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 5%);
 
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -196,7 +239,53 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+@keyframes vista-flow-dash {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes vista-status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.28);
+  }
+}
+
+.vista-flow-line {
+  animation: vista-flow-dash var(--vista-flow-duration, 2.2s) linear infinite;
+}
+
+.vista-status-pulse {
+  animation: vista-status-pulse 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+[data-motion-paused="true"] .vista-flow-line,
+[data-motion-paused="true"] .vista-status-pulse {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .vista-smooth-bar {
+    transition: width 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .vista-watershed-row {
+    transition: top 500ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease, background-color 150ms ease;
+  }
+
+  .vista-watershed-bar {
+    transition: height 500ms cubic-bezier(0.2, 0.8, 0.2, 1), top 500ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
+  }
+
   .vista-guide:popover-open,
   [data-slot="toast"],
   [data-slot="dialog"],
@@ -206,6 +295,19 @@ body {
       opacity: 0;
       translate: 0 3px;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vista-flow-line,
+  .vista-status-pulse {
+    animation: none;
+  }
+
+  .vista-smooth-bar,
+  .vista-watershed-row,
+  .vista-watershed-bar {
+    transition: none;
   }
 }
 

@@ -2,7 +2,7 @@ import { mapDnsMetrics } from "@/lib/domain/telemetry";
 import { lanSample, systemSample, traceSamples } from "./telemetry";
 import type { OverviewSnapshot } from "@/lib/domain/overview";
 
-export type MockScenarioId = OverviewSnapshot["scenarioId"];
+export type MockScenarioId = "onboarding" | "home" | "power" | "incident" | "sample";
 
 const SCENARIO_STORAGE_KEY = "landscape_vista_mock_scenario";
 
@@ -19,9 +19,19 @@ export async function loadLocalCapture() {
   try {
     const response = await fetch("/__vista/capture", { cache: "no-store", credentials: "omit" });
     if (!response.ok) return;
-    const snapshot: OverviewSnapshot = await response.json();
-    if (snapshot.scenarioId !== "sample" || !snapshot.capture) return;
-    sample = snapshot;
+    const { scenarioId, ...snapshot }: OverviewSnapshot & { scenarioId?: string } = await response.json();
+    if (scenarioId !== "sample" || !snapshot.capture) return;
+    // Older capture files used a fixed 15-minute DNS window and omitted unassigned LAN counters.
+    if (snapshot.kpis.dns) snapshot.kpis.dns.windowSeconds ??= 15 * 60;
+    const ports = snapshot.lan.ports.filter((port) => Boolean(port.ifaceName));
+    const dropped = snapshot.lan.ports.filter((port) => !port.ifaceName);
+    const unassignedOnline = snapshot.lan.unassignedOnline ?? dropped.reduce((sum, p) => sum + p.online, 0);
+    const unassignedCount = snapshot.lan.unassignedCount ?? dropped.reduce((sum, p) => sum + p.discovered, 0);
+    sample = {
+      ...snapshot,
+      lan: { ...snapshot.lan, ports, unassignedOnline, unassignedCount },
+      needsInitialSetup: false,
+    };
     scenarios.push("sample");
     currentScenario = loadInitialScenario();
   } catch {
@@ -66,7 +76,7 @@ export function subscribeMockScenario(listener: (id: MockScenarioId) => void): (
 
 const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   onboarding: {
-    scenarioId: "onboarding",
+    needsInitialSetup: true,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 14_600_000,
@@ -183,6 +193,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:83:e7:29:11:04",
         ifaceName: "enp2s0",
         routeLabel: "Default",
+        routeShares: [
+          { flowId: 0, routeLabel: "Default", downloadBps: 9_800_000, uploadBps: 1_700_000 },
+        ],
         downloadBps: 9_800_000,
         uploadBps: 1_700_000,
         sharePct: 66,
@@ -198,6 +211,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:4d:73:88:20:9a",
         ifaceName: "enp2s0",
         routeLabel: "Default",
+        routeShares: [
+          { flowId: 0, routeLabel: "Default", downloadBps: 3_600_000, uploadBps: 800_000 },
+        ],
         downloadBps: 3_600_000,
         uploadBps: 800_000,
         sharePct: 25,
@@ -213,6 +229,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:8d:6c:12:41:0f",
         ifaceName: "enp2s0",
         routeLabel: "Default",
+        routeShares: [
+          { flowId: 0, routeLabel: "Default", downloadBps: 1_200_000, uploadBps: 300_000 },
+        ],
         downloadBps: 1_200_000,
         uploadBps: 300_000,
         sharePct: 9,
@@ -256,7 +275,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   home: {
-    scenarioId: "home",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 92_400_000,
@@ -382,6 +401,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:a6:37:91:55:10",
         ifaceName: "enp2s0",
         routeLabel: "HK Stream",
+        routeShares: [
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 38_400_000, uploadBps: 1_400_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 3_800_000, uploadBps: 400_000 },
+        ],
         downloadBps: 42_200_000,
         uploadBps: 1_800_000,
         sharePct: 45,
@@ -397,6 +420,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:83:e7:29:11:04",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 18_200_000, uploadBps: 3_800_000 },
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 6_400_000, uploadBps: 1_400_000 },
+        ],
         downloadBps: 24_600_000,
         uploadBps: 5_200_000,
         sharePct: 28,
@@ -412,6 +439,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:11:32:aa:90:12",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 12_400_000, uploadBps: 3_600_000 },
+        ],
         downloadBps: 12_400_000,
         uploadBps: 3_600_000,
         sharePct: 15,
@@ -427,6 +457,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:4d:73:88:20:9a",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 5_600_000, uploadBps: 1_000_000 },
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 2_800_000, uploadBps: 400_000 },
+        ],
         downloadBps: 8_400_000,
         uploadBps: 1_400_000,
         sharePct: 8,
@@ -442,6 +476,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:07:0b:19:e0:2c",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 4_800_000, uploadBps: 800_000 },
+        ],
         downloadBps: 4_800_000,
         uploadBps: 800_000,
         sharePct: 4,
@@ -495,7 +532,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   power: {
-    scenarioId: "power",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 128_400_000,
@@ -673,9 +710,13 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:a6:37:91:55:10",
         ifaceName: "enp2s0",
         routeLabel: "HK Stream",
-        downloadBps: 56_200_000,
-        uploadBps: 1_800_000,
-        sharePct: 44,
+        routeShares: [
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 48_200_000, uploadBps: 1_400_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 4_200_000, uploadBps: 300_000 },
+        ],
+        downloadBps: 52_400_000,
+        uploadBps: 1_700_000,
+        sharePct: 37,
         online: true,
       },
       {
@@ -688,9 +729,13 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:83:e7:29:11:04",
         ifaceName: "enp2s0",
         routeLabel: "Work",
-        downloadBps: 36_800_000,
-        uploadBps: 8_400_000,
-        sharePct: 30,
+        routeShares: [
+          { flowId: 104, routeLabel: "Work", downloadBps: 22_800_000, uploadBps: 5_600_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 11_400_000, uploadBps: 2_200_000 },
+        ],
+        downloadBps: 34_200_000,
+        uploadBps: 7_800_000,
+        sharePct: 29,
         online: true,
       },
       {
@@ -703,8 +748,12 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:11:32:aa:90:12",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
-        downloadBps: 13_600_000,
-        uploadBps: 5_200_000,
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 10_600_000, uploadBps: 4_100_000 },
+          { flowId: 104, routeLabel: "Work", downloadBps: 2_600_000, uploadBps: 800_000 },
+        ],
+        downloadBps: 13_200_000,
+        uploadBps: 4_900_000,
         sharePct: 12,
         online: true,
       },
@@ -718,9 +767,13 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:9e:29:44:21:08",
         ifaceName: "enp2s0",
         routeLabel: "Gaming JP",
-        downloadBps: 12_400_000,
-        uploadBps: 1_900_000,
-        sharePct: 8,
+        routeShares: [
+          { flowId: 106, routeLabel: "Gaming JP", downloadBps: 10_200_000, uploadBps: 1_500_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 1_600_000, uploadBps: 300_000 },
+        ],
+        downloadBps: 11_800_000,
+        uploadBps: 1_800_000,
+        sharePct: 9,
         online: true,
       },
       {
@@ -733,9 +786,70 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:4d:73:88:20:9a",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
-        downloadBps: 9_400_000,
-        uploadBps: 1_300_000,
-        sharePct: 6,
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 5_200_000, uploadBps: 700_000 },
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 2_400_000, uploadBps: 300_000 },
+          { flowId: 104, routeLabel: "Work", downloadBps: 1_000_000, uploadBps: 200_000 },
+        ],
+        downloadBps: 8_600_000,
+        uploadBps: 1_200_000,
+        sharePct: 7,
+        online: true,
+      },
+      {
+        entryId: "obs-ipad",
+        deviceId: "dev-ipad",
+        name: "iPad Pro",
+        kind: "laptop",
+        ip: "192.0.2.24",
+        ipv6: null,
+        mac: "02:8d:6c:12:41:0f",
+        ifaceName: "enp2s0",
+        routeLabel: "Work",
+        routeShares: [
+          { flowId: 104, routeLabel: "Work", downloadBps: 3_200_000, uploadBps: 500_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 2_200_000, uploadBps: 300_000 },
+        ],
+        downloadBps: 5_400_000,
+        uploadBps: 800_000,
+        sharePct: 4,
+        online: true,
+      },
+      {
+        entryId: "obs-atv-studio",
+        deviceId: null,
+        name: "Studio Apple TV",
+        kind: "tv",
+        ip: "192.0.2.38",
+        ipv6: null,
+        mac: "02:41:8b:30:92:1c",
+        ifaceName: "enp2s0",
+        routeLabel: "HK Stream",
+        routeShares: [
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 1_600_000, uploadBps: 200_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 300_000, uploadBps: 100_000 },
+        ],
+        downloadBps: 1_900_000,
+        uploadBps: 300_000,
+        sharePct: 1,
+        online: true,
+      },
+      {
+        entryId: "obs-homepod",
+        deviceId: null,
+        name: "HomePod Hub",
+        kind: "iot",
+        ip: "192.0.2.54",
+        ipv6: null,
+        mac: "02:07:0b:19:e0:2c",
+        ifaceName: "enp2s0",
+        routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 900_000, uploadBps: 100_000 },
+        ],
+        downloadBps: 900_000,
+        uploadBps: 100_000,
+        sharePct: 1,
         online: true,
       },
     ],
@@ -787,7 +901,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   incident: {
-    scenarioId: "incident",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 42_100_000,
@@ -964,6 +1078,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:11:32:aa:90:12",
         ifaceName: "enp2s0",
         routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 7_800_000, uploadBps: 78_200_000 },
+          { flowId: 104, routeLabel: "Work HK", downloadBps: 2_400_000, uploadBps: 8_200_000 },
+        ],
         downloadBps: 10_200_000,
         uploadBps: 86_400_000,
         sharePct: 68,
@@ -979,6 +1097,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:27:eb:11:4c:20",
         ifaceName: "enp2s0",
         routeLabel: "Work HK",
+        routeShares: [
+          { flowId: 104, routeLabel: "Work HK", downloadBps: 12_600_000, uploadBps: 3_800_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 3_800_000, uploadBps: 1_000_000 },
+        ],
         downloadBps: 16_400_000,
         uploadBps: 4_800_000,
         sharePct: 16,
@@ -994,6 +1116,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:9e:29:44:21:08",
         ifaceName: "enp2s0",
         routeLabel: "Gaming JP",
+        routeShares: [
+          { flowId: 106, routeLabel: "Gaming JP", downloadBps: 7_400_000, uploadBps: 1_400_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 1_100_000, uploadBps: 200_000 },
+        ],
         downloadBps: 8_500_000,
         uploadBps: 1_600_000,
         sharePct: 8,
@@ -1009,6 +1135,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:a6:37:91:55:10",
         ifaceName: "enp2s0",
         routeLabel: "HK Stream",
+        routeShares: [
+          { flowId: 102, routeLabel: "HK Stream", downloadBps: 4_100_000, uploadBps: 1_000_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 700_000, uploadBps: 200_000 },
+        ],
         downloadBps: 4_800_000,
         uploadBps: 1_200_000,
         sharePct: 5,
@@ -1024,6 +1154,10 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         mac: "02:83:e7:29:11:04",
         ifaceName: "enp2s0",
         routeLabel: "Work HK",
+        routeShares: [
+          { flowId: 104, routeLabel: "Work HK", downloadBps: 1_600_000, uploadBps: 600_000 },
+          { flowId: 0, routeLabel: "Direct", downloadBps: 600_000, uploadBps: 200_000 },
+        ],
         downloadBps: 2_200_000,
         uploadBps: 800_000,
         sharePct: 3,

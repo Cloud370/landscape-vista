@@ -32,6 +32,7 @@ export interface WanLinkSummary {
   role: "primary" | "backup" | "secondary";
   media: LinkMediaKind;
   probeEnabled: boolean;
+  defaultRoute?: boolean;
   session: { kind: "PPPoE" | "Ethernet"; physicalIface: string };
   services: {
     session: ServiceState;
@@ -46,8 +47,8 @@ export interface WanLinkSummary {
   state: LinkHealthState;
   latencyMs: number | null;
   packetLossPct: number | null;
-  downloadBps: number;
-  uploadBps: number;
+  downloadBps: number | null;
+  uploadBps: number | null;
   addressHidden?: boolean;
   ipv4: string | null;
   ipv6Prefix: string | null;
@@ -55,12 +56,12 @@ export interface WanLinkSummary {
   lastProbeSecondsAgo: number | null;
 }
 
-type ServiceState = "running" | "disabled" | "stopped" | "unknown";
+export type ServiceState = "running" | "disabled" | "stopped" | "unknown";
 
 interface TrafficPoint {
   timeLabel: string;
-  downloadMbps: number;
-  uploadMbps: number;
+  downloadMbps: number | null;
+  uploadMbps: number | null;
   latencyMs: number | null;
 }
 
@@ -70,24 +71,40 @@ export interface TrafficWindowData {
 }
 
 export interface OperationalKpis {
-  tcpConnections: number;
-  udpConnections: number;
+  tcpConnections: number | null;
+  udpConnections: number | null;
   otherConnections?: number;
-  dns: ReturnType<typeof mapDnsMetrics>;
-  activeFlowsCount: number;
-  matchedRulesCount: number;
+  dns: ReturnType<typeof mapDnsMetrics> | null;
+  activeFlowsCount: number | null;
+  matchedRulesCount: number | null;
+}
+
+export interface DeviceRouteShare {
+  flowId?: number;
+  isDefault?: boolean;
+  isUnattributed?: boolean;
+  routeLabel: string;
+  downloadBps: number;
+  uploadBps: number;
+}
+
+export interface RouteExitTarget {
+  kind: "interface" | "netns";
+  id: string;
 }
 
 export interface TopDeviceSummary {
   entryId: string;
   deviceId: string | null;
   name: string;
+  isUnnamed?: boolean;
   kind: DeviceKind;
   ip: string | null;
   ipv6: string | null;
   mac: string | null;
   ifaceName: string | null;
   routeLabel: string;
+  routeShares?: DeviceRouteShare[];
   downloadBps: number;
   uploadBps: number;
   sharePct: number;
@@ -107,11 +124,11 @@ export interface NetworkEventItem {
 
 export interface RouterVitals extends ReturnType<typeof mapSystemStatus> {
   history?: { cpuPct: number[]; memoryPct: number[]; minutes?: number };
-  dnsStatus: LinkHealthState;
+  dnsStatus: LinkHealthState | "disabled";
 }
 
 export interface OverviewSnapshot {
-  scenarioId: "onboarding" | "home" | "power" | "incident" | "sample";
+  needsInitialSetup: boolean;
   capture?: {
     minutes: number;
     version: string;
@@ -120,12 +137,12 @@ export interface OverviewSnapshot {
     interfaces: number;
     blocked: number;
     dnsRules: number;
-    routes: Pick<RouteDistributionItem, "routeLabel" | "deviceCount" | "downloadBps" | "uploadBps">[];
+    routes: RouteTraffic[];
   };
   updatedAtIso: string;
   isStale: boolean;
-  totalDownloadBps: number;
-  totalUploadBps: number;
+  totalDownloadBps: number | null;
+  totalUploadBps: number | null;
   primaryLatencyMs: number | null;
   kpis: OperationalKpis;
   lan: ReturnType<typeof summarizeLan>;
@@ -133,79 +150,107 @@ export interface OverviewSnapshot {
   wanLinks: WanLinkSummary[];
   seriesByRange: Record<TimeRangeKey, TrafficWindowData> | { sample: TrafficWindowData };
   topDevices: TopDeviceSummary[];
-  events: NetworkEventItem[];
+  routes?: RouteTraffic[];
+  events: NetworkEventItem[] | null;
   vitals: RouterVitals;
 }
 
 interface TrafficViewSelection {
   activeWanId: string;
   series: TrafficPoint[];
-  downloadBps: number;
-  uploadBps: number;
+  downloadBps: number | null;
+  uploadBps: number | null;
   latencyMs: number | null;
 }
 
-interface RouteDistributionItem extends Pick<TopDeviceSummary, "downloadBps" | "uploadBps"> {
-  routeLabel: string;
+export interface RouteTraffic extends Pick<TopDeviceSummary, "routeLabel" | "downloadBps" | "uploadBps"> {
+  flowId?: number;
+  isDefault?: boolean;
+  isUnattributed?: boolean;
+  blocked?: boolean;
   deviceCount: number;
+  exits?: RouteExitTarget[];
+}
+
+interface RouteDistributionItem extends RouteTraffic {
   totalBps: number;
   sharePct: number;
   sampleDomain: string;
 }
 
 interface TrafficSeriesStats {
-  peakDownloadMbps: number;
+  peakDownloadMbps: number | null;
   minLatencyMs: number | null;
   maxLatencyMs: number | null;
 }
 
 export function sampleDomainForRoute(routeLabel: string, snapshot: OverviewSnapshot): string {
-  return snapshot.tracePolicies.find((entry) => entry.flowName === routeLabel)?.domains[0] ?? "example.com";
+  return snapshot.tracePolicies.find((entry) => entry.flowName === routeLabel)?.domains[0] ?? (snapshot.tracePolicies.length ? "example.com" : "");
+}
+
+function routesByDevice(devices: TopDeviceSummary[]) {
+  const buckets = new Map<string, RouteTraffic>();
+  for (const device of devices) {
+    if (!device.online) continue;
+    const shares: DeviceRouteShare[] = device.routeShares !== undefined
+      ? (device.routeShares.length > 0
+          ? device.routeShares
+          : (device.downloadBps + device.uploadBps > 0
+              ? [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : []))
+      : (device.downloadBps + device.uploadBps > 0
+          ? (device.routeLabel.trim()
+              ? [{ routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }]
+              : [{ isUnattributed: true, routeLabel: "", downloadBps: device.downloadBps, uploadBps: device.uploadBps }])
+          : []);
+    const seen = new Set<string>();
+    for (const share of shares) {
+      if (share.downloadBps + share.uploadBps <= 0) continue;
+      const key = share.isUnattributed
+        ? "unattributed"
+        : share.flowId !== undefined
+          ? `flow:${share.flowId}`
+          : `label:${share.routeLabel}`;
+      const bucket = buckets.get(key) ?? {
+        flowId: share.isUnattributed ? undefined : share.flowId,
+        ...(share.isUnattributed ? { isUnattributed: true } : share.flowId === 0 ? { isDefault: true } : {}),
+        routeLabel: share.isUnattributed ? "" : share.routeLabel,
+        deviceCount: 0,
+        downloadBps: 0,
+        uploadBps: 0,
+      };
+      if (!seen.has(key)) {
+        bucket.deviceCount++;
+        seen.add(key);
+      }
+      bucket.downloadBps += share.downloadBps;
+      bucket.uploadBps += share.uploadBps;
+      buckets.set(key, bucket);
+    }
+  }
+  return Array.from(buckets.values());
 }
 
 export function summarizeRouteDistribution(snapshot: OverviewSnapshot): RouteDistributionItem[] {
-  const buckets = new Map<string, { deviceCount: number; downloadBps: number; uploadBps: number }>();
-  let grandTotalBps = 0;
-
-  if (snapshot.capture) {
-    for (const { routeLabel, ...entry } of snapshot.capture.routes) {
-      buckets.set(routeLabel, entry);
-      grandTotalBps += entry.downloadBps + entry.uploadBps;
-    }
-  } else {
-    for (const device of snapshot.topDevices) {
-      if (!device.online) continue;
-      const bucket = buckets.get(device.routeLabel) ?? { deviceCount: 0, downloadBps: 0, uploadBps: 0 };
-      bucket.deviceCount++;
-      bucket.downloadBps += device.downloadBps;
-      bucket.uploadBps += device.uploadBps;
-      grandTotalBps += device.downloadBps + device.uploadBps;
-      buckets.set(device.routeLabel, bucket);
-    }
-  }
-
-  const items: RouteDistributionItem[] = [];
-  for (const [routeLabel, entry] of buckets.entries()) {
-    const totalBps = entry.downloadBps + entry.uploadBps;
-    items.push({
-      ...entry,
-      routeLabel,
-      totalBps,
-      sharePct: grandTotalBps > 0 ? Math.round((totalBps / grandTotalBps) * 100) : 0,
-      sampleDomain: sampleDomainForRoute(routeLabel, snapshot),
-    });
-  }
-
-  return items.sort((a, b) => b.totalBps - a.totalBps);
+  const routes = snapshot.capture?.routes ?? snapshot.routes ?? routesByDevice(snapshot.topDevices);
+  const total = routes.reduce((sum, route) => sum + route.downloadBps + route.uploadBps, 0);
+  return routes.map((route) => {
+    const totalBps = route.downloadBps + route.uploadBps;
+    return {
+      ...route, totalBps,
+      sharePct: total > 0 ? Math.round((totalBps / total) * 100) : 0,
+      sampleDomain: sampleDomainForRoute(route.routeLabel, snapshot),
+    };
+  }).sort((a, b) => b.totalBps - a.totalBps);
 }
 
 export function summarizeTrafficStats(series: TrafficPoint[]): TrafficSeriesStats {
-  let peakDownloadMbps = 0;
+  let peakDownloadMbps: number | null = null;
   let minLatencyMs: number | null = null;
   let maxLatencyMs: number | null = null;
 
   for (const pt of series) {
-    if (pt.downloadMbps > peakDownloadMbps) {
+    if (pt.downloadMbps !== null && (peakDownloadMbps === null || pt.downloadMbps > peakDownloadMbps)) {
       peakDownloadMbps = pt.downloadMbps;
     }
     if (pt.latencyMs !== null && Number.isFinite(pt.latencyMs)) {
@@ -227,10 +272,6 @@ export function isVitalsElevated(vitals: RouterVitals): boolean {
     (vitals.memoryPct ?? 0) >= 85 ||
     (vitals.temperatureC !== null && vitals.temperatureC >= 75)
   );
-}
-
-export function isIssueEvent(event: NetworkEventItem): boolean {
-  return event.level === "warn" || event.level === "danger";
 }
 
 export function selectTrafficView(
@@ -255,8 +296,8 @@ export function selectTrafficView(
   return {
     activeWanId: activeWan?.id ?? "all",
     series: hideLatency ? series.map((point) => ({ ...point, latencyMs: null })) : series,
-    downloadBps: activeWan?.downloadBps ?? snapshot.totalDownloadBps,
-    uploadBps: activeWan?.uploadBps ?? snapshot.totalUploadBps,
+    downloadBps: activeWan ? activeWan.downloadBps : snapshot.totalDownloadBps,
+    uploadBps: activeWan ? activeWan.uploadBps : snapshot.totalUploadBps,
     latencyMs: hideLatency ? null : latencyMs,
   };
 }
@@ -294,12 +335,14 @@ export function normalizeDomainInput(raw: string): string {
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
+    .replace(/[/?#].*$/, "")
     .replace(/:\d+$/, "")
     .replace(/^\.+|\.+$/g, "");
 }
 
 export function looksLikeDomain(raw: string): boolean {
   const cleaned = normalizeDomainInput(raw);
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(cleaned);
+  return cleaned.length <= 253 && cleaned.includes(".") && cleaned.split(".").every(
+    (label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
+  );
 }

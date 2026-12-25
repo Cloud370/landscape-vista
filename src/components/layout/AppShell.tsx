@@ -1,26 +1,89 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Compass, Search } from "lucide-react";
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
-import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { SignOutControl } from "@/features/auth/SignOutControl";
-import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
+import {
+  useOverviewQuery,
+  useOverviewShellSummary,
+  useOverviewSidebarIdentity,
+  useOverviewSidebarPulse,
+} from "@/features/overview/useOverviewQuery";
 import { CompatibilityBanner, VersionPill } from "@/features/system/RouterCompatibility";
 import { useRouterSystemQuery } from "@/features/system/useRouterSystemQuery";
 import { guides } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
 import { OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
-import { CommandPaletteDrawer } from "./CommandPaletteDrawer";
-import { SidebarVitalsCard } from "./SidebarVitalsCard";
+import { SidebarIdentityCard, SidebarPulseCard } from "./SidebarVitalsCard";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+
+const CommandPaletteDrawer = lazy(() =>
+  import("./CommandPaletteDrawer").then((mod) => ({ default: mod.CommandPaletteDrawer })),
+);
+const DomainTraceDrawer = lazy(() =>
+  import("@/features/diagnostics/DomainTraceDrawer").then((mod) => ({ default: mod.DomainTraceDrawer })),
+);
+
+function SidebarIdentitySlot({ version }: { version?: string | null }) {
+  const { data } = useOverviewSidebarIdentity();
+  return data ? <SidebarIdentityCard identity={data} version={version} /> : null;
+}
+
+function SidebarPulseSlot() {
+  const { data } = useOverviewSidebarPulse();
+  return data ? <SidebarPulseCard pulse={data} /> : null;
+}
+
+function SidebarVitalsSlot({ version }: { version?: string | null }) {
+  const location = useLocation();
+  return location.pathname === "/" ? <SidebarIdentitySlot version={version} /> : <SidebarPulseSlot />;
+}
+
+function ShellDrawersSlot({
+  drawer,
+  hasTraceGuide,
+  onCloseDrawer,
+  onTraceOpenChange,
+  onManageNetwork,
+}: {
+  drawer: "command" | "trace" | null;
+  hasTraceGuide: boolean;
+  onCloseDrawer: () => void;
+  onTraceOpenChange: (open: boolean) => void;
+  onManageNetwork: () => void;
+}) {
+  const { data } = useOverviewQuery({ paused: true });
+  return (
+    <>
+      {drawer === "command" ? (
+        <Suspense fallback={null}>
+          <CommandPaletteDrawer data={data} onClose={onCloseDrawer} />
+        </Suspense>
+      ) : null}
+      {data && (drawer === "trace" || hasTraceGuide) ? (
+        <Suspense fallback={null}>
+          <DomainTraceDrawer
+            open
+            onOpenChange={onTraceOpenChange}
+            snapshot={data}
+            initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
+            onManageNetwork={onManageNetwork}
+          />
+        </Suspense>
+      ) : null}
+    </>
+  );
+}
 
 export function AppShell() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { data } = useOverviewQuery();
+  const pageOwnsOverviewPolling =
+    location.pathname === "/" || location.pathname.startsWith("/insights/traffic");
+  const { data: shellSummary } = useOverviewShellSummary({ paused: pageOwnsOverviewPolling });
   const system = useRouterSystemQuery();
   const { notice } = system;
   const banner = notice && !notice.dismissed ? <CompatibilityBanner notice={notice} /> : null;
@@ -46,7 +109,7 @@ export function AppShell() {
   }, []);
 
   function openQuickTrace() {
-    setDrawer(data ? "trace" : "command");
+    setDrawer(shellSummary ? "trace" : "command");
   }
 
   return (
@@ -67,13 +130,13 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setDrawer("command")}
-              className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-hairline bg-surface px-2.5 text-xs text-muted shadow-card transition-colors hover:text-ink"
+              className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] bg-surface px-2.5 text-xs text-muted transition-colors hover:text-ink"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <Search className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.6} />
                 <span className="truncate">{t("sidebar.searchPlaceholder")}</span>
               </span>
-              <kbd className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted">
+              <kbd className="shrink-0 rounded-[var(--radius-badge)] bg-surface-subtle px-1.5 py-0.5 font-mono text-xs leading-none text-hint">
                 {t("command.shortcut")}
               </kbd>
             </button>
@@ -91,22 +154,25 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    "flex items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
-                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                      ? "bg-accent-soft font-semibold text-accent"
+                      : "text-muted hover:bg-surface/80 hover:text-ink",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
                       className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
-                      strokeWidth={isActive ? 1.85 : 1.5}
+                      strokeWidth={isActive ? 1.9 : 1.5}
                     />
                     <span className="truncate">{t(route.labelKey)}</span>
                   </span>
-                  {route.id === "devices" && data ? (
-                    <span className="shrink-0 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums">
-                      {data.lan.online}
+                  {route.id === "devices" && shellSummary ? (
+                    <span className={cn(
+                      "shrink-0 rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium tabular-nums",
+                      isActive ? "bg-accent/15 text-accent" : "bg-surface-subtle text-muted",
+                    )}>
+                      {shellSummary.onlineDevices}
                     </span>
                   ) : null}
                 </NavLink>
@@ -115,7 +181,7 @@ export function AppShell() {
           </nav>
 
           <div className="mx-3 mt-3 space-y-0.5 border-t border-hairline pt-4">
-            <p className="px-2.5 pb-1.5 text-[0.6875rem] font-medium tracking-wide text-muted uppercase">
+            <p className="px-2.5 pb-1.5 text-xs font-medium text-hint">
               {t("sidebar.diagnostics")}
             </p>
             {OBSERVE_ROUTES.map((route) => {
@@ -126,15 +192,15 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
+                    "flex items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "border-hairline bg-surface font-semibold text-accent shadow-card dark:bg-surface-subtle"
-                      : "border-transparent text-ink/75 hover:bg-surface/60 hover:text-ink",
+                      ? "bg-accent-soft font-semibold text-accent"
+                      : "text-muted hover:bg-surface/80 hover:text-ink",
                   )}
                 >
                   <Icon
                     className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
-                    strokeWidth={isActive ? 1.85 : 1.5}
+                    strokeWidth={isActive ? 1.9 : 1.5}
                   />
                   <span className="truncate">{t(route.labelKey)}</span>
                 </NavLink>
@@ -143,20 +209,25 @@ export function AppShell() {
             <button
               type="button"
               onClick={openQuickTrace}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-2.5 py-2 text-left text-[0.8125rem] font-medium text-ink/75 transition-colors hover:bg-surface/60 hover:text-ink"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[0.8125rem] font-medium text-muted transition-colors hover:bg-surface/55 hover:text-ink"
             >
-              <Compass className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.6} />
+              <Compass className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.6} />
               <span className="truncate">{t("sidebar.traceDomain")}</span>
             </button>
           </div>
           <div className="mt-auto">
-            {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+            <SidebarVitalsSlot version={system.version} />
             <SignOutControl variant="sidebar" accessory={versionPill} />
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <WorkspaceHeader data={data} versionPill={versionPill} onCommand={() => setDrawer("command")} onTrace={openQuickTrace} />
+          <WorkspaceHeader
+            summary={shellSummary}
+            versionPill={versionPill}
+            onCommand={() => setDrawer("command")}
+            onTrace={openQuickTrace}
+          />
           <main className={cn(
             "min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0",
             "[--workspace-top:calc(3rem+var(--notice-height,0px))] [--workspace-height:calc(100dvh-var(--workspace-top))]",
@@ -184,8 +255,8 @@ export function AppShell() {
                   key={route.id}
                   to={route.path}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium transition-colors",
-                    isActive ? "text-accent" : "text-muted",
+                    "flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
+                    isActive ? "font-semibold text-accent" : "text-muted",
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2 : 1.5} />
@@ -196,16 +267,15 @@ export function AppShell() {
           </div>
         </nav>
 
-        {drawer === "command" ? <CommandPaletteDrawer data={data} onClose={() => setDrawer(null)} /> : null}
-        {data ? (
-          <DomainTraceDrawer
-            open={drawer === "trace" || !!traceGuide}
-            onOpenChange={(open) => {
+        {drawer !== null || Boolean(traceGuide) ? (
+          <ShellDrawersSlot
+            drawer={drawer}
+            hasTraceGuide={Boolean(traceGuide)}
+            onCloseDrawer={() => setDrawer(null)}
+            onTraceOpenChange={(open) => {
               setDrawer(open ? "trace" : null);
               if (!open) traceGuide?.dismiss();
             }}
-            snapshot={data}
-            initialDomain="netflix.com"
             onManageNetwork={() => navigate("/network/flows")}
           />
         ) : null}

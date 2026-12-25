@@ -67,7 +67,7 @@ export function SelectMenu<T extends string>({ label, value, options, onChange, 
         aria-controls={id}
         aria-expanded={open}
         aria-label={`${label} · ${caption}`}
-        className="glass-surface inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control border border-hairline px-2.5 text-xs font-medium shadow-card outline-accent transition-colors hover:border-muted/40 focus-visible:outline-2 sm:max-w-48"
+        className="inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2.5 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 sm:max-w-48"
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();

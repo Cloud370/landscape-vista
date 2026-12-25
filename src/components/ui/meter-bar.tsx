@@ -1,20 +1,20 @@
 import { cn } from "@/lib/utils";
 
 export const meterColors = {
-  cpu: "bg-cpu/85",
-  core: "bg-cpu/80",
+  cpu: "bg-cpu",
+  core: "bg-cpu",
   hot: "bg-warn",
-  memory: "bg-memory/85",
-  tcp: "bg-tcp/80",
-  udp: "bg-udp/75",
-  other: "bg-muted/50",
-  download: "bg-download/80",
-  upload: "bg-upload/80",
+  memory: "bg-memory",
+  tcp: "bg-tcp",
+  udp: "bg-udp",
+  other: "bg-muted/35",
+  download: "bg-download",
+  upload: "bg-upload",
   cache: "bg-cache",
   dnsMiss: "bg-dns-miss",
-  dnsFilter: "bg-dns-filter/80",
-  dnsBlock: "bg-dns-block/70",
-  dnsError: "bg-danger/80",
+  dnsFilter: "bg-dns-filter",
+  dnsBlock: "bg-dns-block",
+  dnsError: "bg-danger",
 };
 
 type Tone = keyof typeof meterColors;
@@ -29,7 +29,7 @@ type MeterProps = {
 
 // Percent sets total coverage. Segment values are relative weights inside that coverage.
 export function MeterBar({ size = "md", className, percent, tone, segments, gap }: MeterProps) {
-  const track = cn("overflow-hidden rounded-full bg-surface-subtle", { sm: "h-1", md: "h-1.5", lg: "h-2" }[size], className);
+  const track = cn("overflow-hidden rounded-full bg-ink/10", { sm: "h-1", md: "h-1.5", lg: "h-2" }[size], className);
   const spacing = cn(gap === "hairline" && "gap-px", gap === "sm" && "gap-0.5");
   const slices = segments?.map(({ tone, value }, index) =>
     Number.isFinite(value) && value > 0
@@ -44,7 +44,7 @@ export function MeterBar({ size = "md", className, percent, tone, segments, gap 
   return (
     <span aria-hidden="true" className={cn("block", track)}>
       <span className={cn(
-        "flex h-full overflow-hidden rounded-full", tone && meterColors[tone], spacing,
+        "vista-smooth-bar flex h-full overflow-hidden rounded-full", tone && meterColors[tone], spacing,
       )} style={{ width: `${width}%` }}>
         {slices}
       </span>

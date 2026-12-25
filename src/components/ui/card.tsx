@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import type { LucideIcon } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -14,9 +15,9 @@ const cardVariants = cva(
       },
       tone: {
         default: "",
-        subtle: "bg-surface-subtle/70 shadow-none",
-        warn: "border-warn/35 bg-warn-soft/60 shadow-none",
-        danger: "border-danger/35 bg-danger-soft/60 shadow-none",
+        subtle: "border-transparent bg-surface-subtle shadow-none",
+        warn: "border-warn/20 bg-warn/6 shadow-none",
+        danger: "border-danger/20 bg-danger/6 shadow-none",
       },
     },
     defaultVariants: {
@@ -40,6 +41,15 @@ export function Card({ className, padding, tone, ...props }: CardProps) {
   );
 }
 
+export function CardTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <Icon className="size-4 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
+      {children}
+    </h2>
+  );
+}
+
 export function CardHeader({
   children,
   actions,
@@ -56,30 +66,6 @@ export function CardHeader({
         "flex items-center justify-between gap-2 border-b border-hairline px-4 py-3",
         (wrap || actions) && "flex-wrap",
       )}
-    >
-      {actions ? (
-        <>
-          <div className="min-w-0 flex-1">{children}</div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
-        </>
-      ) : (
-        children
-      )}
-    </div>
-  );
-}
-
-export function CardFooter({
-  children,
-  actions,
-}: {
-  children: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <div
-      data-slot="card-footer"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline py-1.5 pr-2 pl-4 text-xs text-muted"
     >
       {actions ? (
         <>

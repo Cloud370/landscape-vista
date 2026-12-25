@@ -96,6 +96,106 @@
       "apiHint": "查看此路由器提供的接口"
     }
   },
+  "security": {
+    "session": "当前会话",
+    "admin": "管理员账号",
+    "signedIn": "已登录",
+    "sessionHint": "在共享设备上使用后，请退出登录。",
+    "change": "修改管理密码",
+    "current": "当前密码",
+    "new": "新密码",
+    "confirm": "确认新密码",
+    "rules": "至少 8 个字节，需包含大写字母、小写字母和数字。",
+    "save": "更新密码",
+    "saving": "正在更新",
+    "updated": "管理密码已更新。",
+    "required": "请输入密码。",
+    "incorrect": "当前密码不正确。",
+    "weak": "新密码太短或缺少大写字母、小写字母或数字。",
+    "unchanged": "新密码不能与当前密码相同。",
+    "mismatch": "两次输入的新密码不一致。",
+    "managed": "密码由启动参数或环境变量管理，请在路由器的启动配置中修改。",
+    "failed": "无法确认密码是否已更新，请检查路由器连接。"
+  },
+  "backup": {
+    "export": "导出配置",
+    "download": "下载备份",
+    "exporting": "正在导出",
+    "exportHint": "下载当前配置的 TOML 文件。备份可能包含密码和密钥，请妥善保管。",
+    "lastExport": "最近一次导出",
+    "filename": "文件名",
+    "version": "配置版本",
+    "exportFailed": "无法导出配置，请检查路由器连接后重试。",
+    "restore": "恢复配置",
+    "applies": "生效时间",
+    "nextStart": "下次启动时",
+    "validate": "1. 校验备份文件",
+    "validateHint": "选择同版本的 TOML 备份。校验不会修改配置。",
+    "select": "选择文件",
+    "checking": "正在校验",
+    "replace": "重新选择",
+    "chooseToml": "请选择非空的 .toml 文件。",
+    "tooLarge": "文件过大，请选择小于 16 MiB 的备份文件。",
+    "mismatch": "配置版本与路由器不一致，请选择同版本的备份。",
+    "invalid": "配置校验失败，请检查 TOML 格式和配置项。",
+    "unreadable": "无法读取文件，请重新选择备份。",
+    "checkFailed": "无法完成校验，请检查路由器连接后重试。",
+    "writeFailed": "无法确认写入结果，请先检查路由器上的初始化文件。",
+    "valid": "校验通过",
+    "prepare": "2. 写入启动配置",
+    "prepareHint": "下次重启 Landscape Router 时生效。",
+    "write": "写入配置",
+    "writing": "正在写入",
+    "confirmTitle": "写入启动配置？",
+    "confirmDescription": "将替换初始化文件并移除初始化锁。当前运行的配置保持不变，新配置将在下次重启 Landscape Router 时生效。",
+    "confirm": "确认写入",
+    "staged": "已就绪",
+    "ready": "已写入初始化文件。下次重启 Landscape Router 时将使用这份配置。"
+  },
+  "memory": {
+    "title": "进程内存",
+    "refresh": "刷新",
+    "rss": "进程常驻内存 (RSS)",
+    "live": "已追踪活跃内存",
+    "sampled": "采样时间",
+    "bytes": "{{bytes}} 字节",
+    "modulesTitle": "子系统内存占用",
+    "moduleCount": "{{count}} 个子系统",
+    "unavailable": "当前路由器未启用内存追踪模块。",
+    "unknown": "暂时无法确认路由器是否支持内存追踪，请刷新重试。",
+    "failed": "无法读取内存快照，请检查路由器连接后刷新。",
+    "stale": "刷新失败，当前显示上一次的采样结果。",
+    "empty": "这次采样未返回子系统数据。",
+    "other": "未识别的子系统",
+    "modules": {
+      "dns": "DNS 解析",
+      "gateway": "反向代理",
+      "firewall": "防火墙",
+      "nat": "地址转换",
+      "route": "路由",
+      "metric": "指标采集",
+      "geo": "地区与服务清单",
+      "docker": "Docker",
+      "wifi": "无线网络",
+      "wan": "宽带出口",
+      "lan": "局域网",
+      "pppoe": "PPPoE 拨号",
+      "cert": "证书",
+      "webserver": "管理服务",
+      "event": "事件处理",
+      "ebpf": "eBPF 程序",
+      "time": "时间同步",
+      "dump": "网络抓包",
+      "pty": "终端",
+      "service": "服务管理",
+      "netlink": "内核网络通信",
+      "flow": "智能分流",
+      "arp": "地址解析",
+      "sys": "系统",
+      "pppd": "PPP 服务",
+      "unattributed": "未归类"
+    }
+  },
   "preview": {
     "onboarding": "新手",
     "home": "居家",
@@ -119,6 +219,7 @@
       "servicesContainers": "容器与应用",
       "servicesDomains": "域名与证书",
       "servicesGateway": "反向代理",
+      "insightsTraffic": "实时流向",
       "insightsConnections": "连接",
       "insightsDns": "DNS 日志",
       "insightsMemory": "内存自检",
@@ -137,6 +238,10 @@
       "servicesContainers": "容器",
       "servicesDomains": "域名证书",
       "servicesGateway": "反向代理",
+      "insightsTraffic": "流向",
+      "insightsConnections": "连接",
+      "insightsDns": "DNS",
+      "insightsMemory": "内存",
       "systemGeneral": "基础",
       "systemAppearance": "外观",
       "systemSecurity": "安全",
@@ -147,7 +252,11 @@
     "searchPlaceholder": "搜索设备或诊断域名...",
     "diagnostics": "观测与诊断",
     "traceDomain": "域名分流追踪",
-    "dnsStatusTooltip": "DNS 服务：{{status}}"
+    "dnsStatusTooltip": "DNS 服务：{{status}}",
+    "routerIdentity": "路由器本机",
+    "livePulse": "实时脉搏",
+    "vitalsToMemory": "点击查看路由器内存与性能详情",
+    "vitalsToOverview": "点击返回系统概览"
   },
   "command": {
     "triggerLabel": "搜索与诊断",
@@ -166,7 +275,7 @@
   "trace": {
     "title": "域名分流诊断",
     "subtitle": "从 DNS 解析到分流出口，查看每一步匹配的配置。",
-    "subtitleForDevice": "从 {{device}} 的通道查看示例域名和出口配置。",
+    "subtitleForDevice": "查看 {{device}} 的域名解析和出口配置。",
     "placeholder": "输入域名，例如 netflix.com 或 github.com",
     "run": "诊断",
     "close": "关闭",
@@ -194,7 +303,21 @@
     "record": "{{type}}  {{data}} · TTL {{ttl}} s",
     "noRecord": "未返回记录",
     "cachedRecords": "缓存记录",
-    "redirect": "redirect → flow_id {{id}}",
+    "redirect": "转至通道 {{id}}",
+    "actions": {
+      "direct": "直连",
+      "keep_going": "沿用当前通道",
+      "drop": "阻断",
+      "redirect": "重定向"
+    },
+    "filters": {
+      "unfilter": "不过滤",
+      "only_ipv4": "仅 IPv4",
+      "only_ipv6": "仅 IPv6"
+    },
+    "liveNote": "按当前规则查询 A 记录。实际转发还取决于链路状态和权重。",
+    "failed": "查询失败，请重试。",
+    "noRule": "未返回匹配规则",
     "blocked": "阻断访问",
     "container": "容器 {{name}}",
     "unknownExit": "未获取出口配置"
@@ -221,6 +344,43 @@
   },
   "overview": {
     "liveTraffic": "实时流量与延迟",
+    "liveThroughput": "实时吞吐",
+    "collecting": "采集中 · 已记录 {{elapsed}}",
+    "routerHardware": "路由器 · 硬件",
+    "processor": "处理器",
+    "openMemory": "内存自检",
+    "deviceTrendTip": "近 1 分钟速率趋势 · 峰值 {{peak}}",
+    "unnamedDevice": "未命名",
+    "bindDeviceName": "绑定名称",
+    "sharedFlowAll": "均经 {{flow}}",
+    "sharedFlowSingle": "经 {{flow}}",
+    "topDevicesIdle": "另有 {{count}} 台空闲",
+    "topology": {
+      "wanColumn": "宽带出口",
+      "lanColumn": "局域网接口",
+      "defaultRoute": "默认路由",
+      "disconnected": "未连接",
+      "runningUnprobed": "已运行 · 未探测",
+      "noRateStats": "无速率统计",
+      "noRateStatsTip": "暂无可归属的速率计数来源，不代表故障",
+      "idlePort": "空闲",
+      "onlineCount": "{{count}} 台在线",
+      "unassigned": "未归属 {{count}} 台",
+      "instantRate": "瞬时速率",
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · 终端 {{devices}}"
+    },
+    "flows": {
+      "title": "流与出口",
+      "defaultFlow": "默认流",
+      "unattributed": "未归因",
+      "exitUnknown": "--",
+      "blockedExit": "阻断",
+      "count": "{{count}} 条流",
+      "otherCount": "其余 {{count}} 条",
+      "rulesMeta": "{{count}} 条规则生效",
+      "stableOrder": "按配置顺序排列",
+      "viewTrafficFlow": "查看流向"
+    },
     "deviceShare": "占{{direction}} {{pct}}%",
     "lan": {
       "noRates": "暂无流量样本",
@@ -254,10 +414,14 @@
     "vitalsHigh": "占用率或温度偏高",
     "highUsage": "占用偏高",
     "peakUsage": "峰值 {{peak}}%",
-    "sampleWindow": "近 15 分钟",
+    "sampleWindow": "近 {{minutes}} 分钟",
     "unusedMemory": "未用内存",
     "swap": "交换空间",
+    "swapShort": "交换 {{value}}",
     "loadAverage": "负载均值 · 1 / 5 / 15 分钟",
+    "loadAverageShort": "负载均值",
+    "loadCoreRatio": "/ {{count}} 核",
+    "loadWindowsShort": "5分 {{m5}} · 15分 {{m15}}",
     "core": "核 {{index}}",
     "performance": "路由器性能",
     "uptimeDays": "已运行 {{days}} 天 {{hours}} 小时",
@@ -279,21 +443,27 @@
     },
     "dnsSummary": {
       "title": "DNS 解析",
-      "cacheHitRate": "缓存命中率",
+      "cacheHitRate": "缓存直答率",
+      "blockRate": "拦截率",
       "openDnsRouting": "DNS 设置",
+      "viewLogs": "查看日志",
+      "outcomesTitle": "查询去向 · 近 {{minutes}} 分钟",
+      "latencyTitle": "解析耗时",
+      "latencyTypical": "一般",
+      "latencySlowest": "最慢 5%",
       "qps": "{{count}} 次/秒",
       "total": "查询总数",
       "effective": "有效查询",
-      "hits": "缓存命中",
+      "hits": "缓存直答",
       "filtered": "过滤",
       "blocked": "拦截",
-      "errors": "解析错误",
+      "errors": "失败",
       "nonexistent": "域名不存在",
       "average": "平均耗时",
       "percentile": "P{{percentile}}",
-      "cached": "命中",
-      "misses": "未命中",
-      "failures": "错误"
+      "cached": "缓存直答",
+      "misses": "转发上游",
+      "failures": "失败"
     },
     "quickTrace": {
       "title": "域名诊断",
@@ -317,9 +487,10 @@
     "noReply": "无响应",
     "packetLoss": "丢包 {{pct}}%",
     "probeAgo": "{{sec}} 秒前探测",
-    "noProbeYet": "等待首次探测",
+    "noProbeYet": "暂无探测读数",
     "staleNotice": "与路由器的实时轮询暂时中断，当前显示上次获取的快照。",
     "onboardingBannerTitle": "欢迎使用 Landscape Vista",
+    "setupWan": "请先配置宽带连接，再检查局域网设备和分流规则。",
     "onboardingBannerDesc": "当前仅配置了 1 条宽带，可检查局域网设备或按需启用智能分流与备线。",
     "configureNetwork": "配置网络",
     "wanDrawer": {
@@ -362,7 +533,9 @@
       "openInDevices": "前往设备页",
       "close": "关闭"
     },
+    "noMetrics": "暂无监控数据。",
     "emptyDevices": "当前暂无明显流量占用设备。",
+    "noEventData": "暂无可用的事件数据。",
     "emptyEvents": "最近没有新的状态变更。",
     "emptyIssues": "近期没有告警或异常事件。",
     "probeOff": "未启用探测",
@@ -403,7 +576,35 @@
     "coreCount": "{{count}} 核",
     "coreReading": "{{value}}% · {{mhz}} MHz",
     "busiestCore": "核 {{index}} 最高",
-    "linkName": "线路"
+    "linkName": "线路",
+    "watershed": {
+      "colDevices": "活跃设备",
+      "colRoutes": "流",
+      "colExits": "出口",
+      "liveRateTag": "实时速率",
+      "containerTag": "容器",
+      "defaultTag": "默认",
+      "containerSub": "容器 · 配置出口",
+      "defaultSub": "默认路由 · 按系统出口",
+      "defaultExit": "默认出口",
+      "idleFlow": "空闲",
+      "noRecordFlow": "无记录",
+      "flowMeta": "{{count}} 台 · {{pct}}%",
+      "otherDevices": "其余 {{count}} 台",
+      "otherRoutes": "其余 {{count}} 条流",
+      "idleExits": "+{{count}} 个空闲出口",
+      "idleExitsSub": "点击展开未连线的出口",
+      "scopeHintLabel": "查看数据口径说明",
+      "zeroTitle": "当前暂无活跃分流流量",
+      "zeroDesc": "设备产生流量后，这里会按实时连接绘制设备到各条流的流向。右侧配置好的流与出口保持独立更新。",
+      "historyZeroTitle": "该时间窗口暂无流量记录",
+      "historyZeroDesc": "所选时间段内未查询到累计连接流量。可切换更长窗口或查看实时流向。",
+      "metricsOffTitle": "未开启连接采集",
+      "metricsOffDesc": "开启连接指标采集后，可在此查看设备与分流策略的实时流向。右侧仍显示已配置的出口状态。",
+      "onboardingNote": "当前全部设备均走默认出口，可按需配置智能分流或添加备线。",
+      "sampleNote": "左侧设备与流速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。",
+      "historyExitScopeNote": "按窗口内活跃连接的累计字节统计（跨窗口长连接计入其生命周期累计字节，仅覆盖当前已配置或活跃的流）；右侧 WAN 出口第二行显示当前独立实测速率，不伪造按口历史字节。"
+    }
   },
   "events": {
     "wanRestoredTitle": "{{link}} 已恢复在线",
@@ -450,13 +651,14 @@
       "servicesContainersDesc": "管理 Docker 与原生容器，查看出口并打开终端。",
       "servicesDomainsDesc": "管理动态域名与自动续期的 HTTPS 证书。",
       "servicesGatewayDesc": "把公网 HTTPS 域名安全转发到内网服务。",
+      "insightsTrafficDesc": "按实时连接查看设备、分流通道与出口的完整流向。",
       "insightsConnectionsDesc": "查看实时和历史连接，定位带宽占用来源。",
       "insightsDnsDesc": "查看 DNS 查询记录、缓存命中与耗时分布。",
-      "insightsMemoryDesc": "查看路由器进程内存占用与变化趋势。",
+      "insightsMemoryDesc": "查看路由器进程和各子系统的内存占用。",
       "systemGeneralDesc": "调整基础服务、时区与系统日志。",
       "systemAppearanceDesc": "切换明暗主题、预设色板与毛玻璃效果。",
-      "systemSecurityDesc": "修改登录密码，管理会话与访问控制。",
-      "systemBackupDesc": "导出或恢复路由器配置文件。",
+      "systemSecurityDesc": "查看当前会话，修改管理密码。",
+      "systemBackupDesc": "导出备份，校验并恢复同版本的配置。",
       "systemAboutDesc": "查看当前固件版本与接口文档。"
     }
   },
@@ -464,7 +666,8 @@
     "retry": "重试",
     "loading": "正在加载网络快照...",
     "errorTitle": "无法读取路由器状态",
-    "errorDesc": "请检查与 Landscape 后端的连接，或在 Mock 模式下切换场景。"
+    "errorDesc": "请检查与 Landscape 路由器的连接后重试。",
+    "errorOutdatedDesc": "当前路由器版本低于 {{minimum}}，部分概览接口不兼容。"
   },
   "appearance": {
     "title": "外观",
@@ -511,65 +714,75 @@
     "concept": "核心概念",
     "metrics": "实时指标",
     "routing": "路由分流",
+    "processMemory": {
+      "title": "常驻内存与活跃内存",
+      "description": "RSS 是进程当前驻留在物理内存中的部分。活跃内存是追踪到的已分配且尚未释放的内存。",
+      "tip": "各子系统的占比以已追踪活跃内存为基准。刷新可对比不同时间的用量。"
+    },
+    "initConfig": {
+      "title": "从启动配置恢复",
+      "description": "校验会检查文件内容和版本。确认写入后，路由器会在下次启动时从初始化文件恢复配置。",
+      "tip": "恢复前先导出当前配置，并确认能通过新配置中的地址登录。"
+    },
     "wan": {
-      "title": "线路角色与探测",
-      "description": "主线通常承担日常流量。其他线路可供指定设备使用，也能配置为主线异常时接手。",
-      "tip": "会话运行中只说明已连接运营商。开启探测后才能判断线路是否畅通。"
+      "title": "宽带线路与探测",
+      "description": "主线承担默认路由流量，副线/备线承接指定分流或故障切换。",
+      "tip": "实心绿点表示健康探测通过；空心圆点表示线路已运行但未开启探测。"
     },
     "traffic": {
-      "title": "下载与上传",
-      "description": "下载是外网传入的数据，上传是发往外网的数据。两条曲线分别记录这段时间的传输速率。",
-      "tip": "视频卡顿时，看看上传是否也被备份任务占满。"
+      "title": "实时吞吐速率",
+      "description": "汇总各 WAN 口 eBPF 连接计数的实时速率（每 5 秒采样，统一按客户端视角：↓ 为下行、↑ 为上行），不含局域网内部互访。",
+      "tip": "想知道是谁在占带宽，点进「流量与连接 → 实时流向」看设备与分流归因。"
     },
     "latency": {
       "title": "线路延迟",
-      "description": "探测包从路由器出发再返回，耗时越短，网页和游戏通常响应越快。",
-      "tip": "持续升高时，对比其他线路，并检查同一时段的上传量。"
+      "description": "开启线路健康探测后，Landscape 定时经对应 WAN 向探测目标测得的往返耗时与丢包。",
+      "tip": "仅单条线路升高时，先核对同时间该线路上传是否打满。"
     },
     "load": {
       "title": "CPU 负载均值",
-      "description": "负载反映正在运行或等待资源的任务数。三个时间窗口能帮你分辨瞬时尖峰和持续繁忙。",
-      "tip": "持续高于核心数时，检查 CPU 和磁盘占用。"
+      "description": "Linux 统计的正在运行加排队等待任务的 1 / 5 / 15 分钟均值。对照本机核心数，低于核数说明有余量，持续高于核数说明任务在排队。",
+      "tip": "仅 1 分钟升高多为瞬时尖峰；15 分钟持续偏高再查容器与服务。"
     },
     "memory": {
       "title": "内存与交换空间",
-      "description": "内存存放正在使用的数据。开启交换空间后，系统可把较少使用的内存页暂存到磁盘。",
-      "tip": "交换空间持续增长且响应变慢时，检查容器和服务的内存用量。"
+      "description": "路由器整机已用内存，涵盖 Landscape、容器（含作为出口的容器）及系统服务；交换空间取自主机配置。",
+      "tip": "查看 Landscape 自身各子系统占用，点进「内存自检」。"
     },
     "connections": {
       "title": "活跃连接",
-      "description": "每台设备可同时建立多条连接。网页常用 TCP，游戏和语音常用 UDP，其他流量还包括 ICMP 等协议。",
-      "tip": "数量突然增加时，先检查正在下载或同步的设备。"
+      "description": "Landscape 在 WAN 侧 eBPF 数据面连接跟踪采集的当前活跃会话数，覆盖 LAN 转发至外网及经 WAN 出入的会话，不含纯局域网内互访。",
+      "tip": "连接数突增时去「流量与连接 → 连接」按设备排查下载或 P2P 占用。"
     },
     "lan": {
       "title": "局域网接口",
-      "description": "路由器按网口识别设备。交换机或无线接入点下的设备会一起出现在上联网口。",
-      "tip": "DHCP 负责分配地址。已发现的设备里也包括暂时离线的设备。"
+      "description": "设备由 DHCP 租约与 ARP 发现并归属到上联网口（交换机/AP 下终端归入上联口）。LAN 速率按该口在线设备的源 IP 统计汇总。",
+      "tip": "「无速率统计」说明该口暂无可归属的计数来源，不代表故障；「空闲」表示有统计且当前为 0。"
     },
     "flow": {
-      "title": "流量如何分流",
-      "description": "分流规则根据设备、域名等条件选择通道。每条通道可以指向网口或容器，也可以禁止访问。",
-      "tip": "点击通道，用示例域名查看对应的规则和出口。"
+      "title": "流与出口",
+      "description": "Landscape 按来源设备或域名规则把流量匹配到对应流，再转发至加权 WAN 或容器出口；未配置任何有效出口的流会直接丢弃匹配流量（⊘ 阻断）。",
+      "tip": "点击流可追踪示例域名命中的规则与候选出口。"
     },
     "dns": {
-      "title": "DNS 缓存命中率",
-      "description": "DNS 把域名转换成地址。路由器能从本地缓存直接答复时，就省去了一次上游查询。",
-      "tip": "命中率按有效查询计算。下方比例条按全部查询计算，未命中也包括本地应答。"
+      "title": "DNS 缓存直答率",
+      "description": "Landscape 内置 DNS 解析器近 5 分钟的统计。「缓存直答」直接本地返回，不经过上游；「转发上游」按 DNS 规则发往上游解析器（常态）。缓存命中率按有效查询（不含过滤、拦截、失败）计算，下方去向条按全部查询展示。",
+      "tip": "命中率低通常只说明访问域名分散，重点看是否出现红色的「失败」段。"
     },
     "filters": {
-      "title": "查询构成",
-      "description": "未命中指有效查询中没有使用缓存的部分。过滤、拦截和错误另计。域名不存在可能是正常的查询结果。",
-      "tip": "若某个网站打不开，用域名诊断查看命中了哪条规则。"
+      "title": "查询去向",
+      "description": "过滤（如仅返回 IPv4/IPv6）和拦截均来自你配置的 DNS 规则，属于预期策略动作；只有「失败」（上游超时或解析报错）代表异常。",
+      "tip": "网站打不开时，用「域名分流追踪」核对命中的规则。"
     },
     "percentile": {
       "title": "DNS 解析耗时",
-      "description": "P50 是一半查询完成所需的时间。P95 表示 95% 的查询都在这个时间内完成。",
-      "tip": "刻度从 0 到 {{limit}}。P50 稳定而 P95 升高，说明少数请求变慢了，可以检查上游服务器。"
+      "description": "统计近 5 分钟 Landscape 处理的所有查询耗时（含缓存直答）。「一般（P50）」表示一半查询比这更快；「最慢 5%（P95）」反映少数慢查询。",
+      "tip": "一般耗时稳定而最慢 5% 升高，多半是某个上游变慢，去 DNS 日志按上游排查。"
     },
     "rule": {
       "title": "域名匹配规则",
       "description": "路由器按域名或域名集合选择 DNS 规则。规则指定向谁查询，也可以限制返回的地址类型。",
-      "tip": "only_ipv4 表示只保留 IPv4 地址。可在网络设置中核对规则顺序。"
+      "tip": "「仅返回 IPv4（only_ipv4）」表示只保留 IPv4 地址。可在网络设置中核对规则顺序。"
     },
     "mark": {
       "title": "分流标记",
@@ -577,12 +790,90 @@
       "tip": "这里显示配置的候选出口。实际转发还取决于线路状态和通道权重。"
     },
     "cores": {
-      "title": "最忙的核心",
-      "description": "每条代表一个逻辑核心。下方按当前占用从高到低列出最多四个核心，有频率读数时一并显示。",
-      "tip": "即使总占用不高，单个核心也可能很忙。如果同一核心持续接近满载，可以检查网卡队列和软中断分布。"
+      "title": "单核负载",
+      "description": "Landscape 的数据包转发高度依赖网卡中断与软中断，总 CPU 不高也可能单个核心满载形成带宽瓶颈。",
+      "tip": "若同一核心持续接近满载，检查网卡多队列与 RPS/RSS 中断分散配置。"
+    },
+    "trafficAttribution": {
+      "title": "流量归因口径",
+      "description": "按源 IP 与分流归属汇总流量。实时视图统计已识别的在线局域网设备；历史窗口统计窗口内活跃连接的生命周期累计字节，并将路由器本机经 WAN 发起的流量、外部来源与未识别来源与局域网设备分开标注。",
+      "tip": "点击桑基图中的设备或流可联动筛选下方明细表；历史模式下右侧出口仍展示实时速率。"
     },
     "copyLink": "复制定位链接",
     "copied": "已复制",
     "copyManually": "选择并复制链接"
+  },
+  "insights": {
+    "traffic": {
+      "title": "实时流向",
+      "historyTitle": "流量归因 · {{window}}活跃连接",
+      "subtitle": "按活跃连接与历史统计查看设备、分流通道与出口之间的流量分布。",
+      "routerSelf": "路由器本机",
+      "sourceRouterTag": "本机",
+      "sourceExternalTag": "外部来源",
+      "sourceUnidentifiedTag": "未识别来源",
+      "windowLabel": "时间窗口",
+      "directionLabel": "流量方向",
+      "windows": {
+        "live": "实时",
+        "5m": "5m",
+        "15m": "15m",
+        "1h": "1h",
+        "24h": "24h"
+      },
+      "windowLong": {
+        "5m": "近 5 分钟",
+        "15m": "近 15 分钟",
+        "1h": "近 1 小时",
+        "24h": "近 24 小时"
+      },
+      "directions": {
+        "total": "总流量",
+        "download": "下载",
+        "upload": "上传"
+      },
+      "pause": "暂停",
+      "resume": "继续",
+      "pausedBadge": "已暂停",
+      "switchingWindow": "切换窗口中",
+      "refresh": "刷新",
+      "historyScopeNote": "窗口内活跃连接的累计流量（长连接包含其生命周期累计字节）",
+      "asOf": "截至 {{time}}",
+      "partialNotice": "部分统计：{{reasons}}",
+      "partialReasons": {
+        "flows_unavailable": "未能读取完整分流配置",
+        "row_limit": "单条流命中 200 条记录上限",
+        "partial_failure": "部分分流查询失败"
+      },
+      "connectionsCount": "{{count}} 次连接",
+      "connectionsShort": "连接",
+      "historyUnavailable": "当前路由器未开启历史连接统计，已自动停留在实时流向。开启持久化历史连接统计后，可按 5m / 15m / 1h / 24h 回看累计流量归因。",
+      "historyLoadError": "未能读取该时间窗口的历史统计，请点击刷新重试。",
+      "table": {
+        "title": "归因明细",
+        "entriesCount": "{{count}} 个来源",
+        "filteredBy": "已筛选：{{label}}",
+        "clearFilter": "清除筛选",
+        "inspectDevice": "设备详情",
+        "traceFlow": "分流追踪",
+        "colDevice": "设备 / 来源",
+        "colFlowExit": "流 → 出口",
+        "colFlow": "流",
+        "colExit": "出口",
+        "colDownload": "下载",
+        "colUpload": "上传",
+        "colShare": "占比",
+        "colConnections": "连接数",
+        "colTotal": "总速率",
+        "moreFlows": "+ {{count}} 条流",
+        "expandFlows": "展开各流明细",
+        "collapseFlows": "收起各流明细",
+        "multiExit": "{{primary}} 等 {{count}} 个",
+        "empty": "当前窗口下暂无可归因的流量明细。",
+        "emptyFiltered": "当前筛选条件下没有匹配的明细记录。",
+        "showMoreBatch": "再显示 {{next}} 条（共 {{total}} 条）",
+        "showLess": "收起"
+      }
+    }
   }
 }

@@ -5,9 +5,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/ui/toast";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
+import { MemoryPage } from "@/features/insights/MemoryPage";
+import { TrafficInsightsPage } from "@/features/insights/TrafficInsightsPage";
 import { OverviewPage } from "@/features/overview/OverviewPage";
 import { SectionPlaceholderPage } from "@/features/placeholder/SectionPlaceholderPage";
 import { AboutPage } from "@/features/system/AboutPage";
+import { BackupPage } from "@/features/system/BackupPage";
+import { SecurityPage } from "@/features/system/SecurityPage";
 import { queryClient } from "@/lib/query-client";
 import { ALL_SECTIONS, LOGIN_ROUTE } from "@/router/routes";
 
@@ -17,6 +21,13 @@ function RedirectPreservingSearch({ to }: { to: string }) {
 }
 
 const sectionRoutes: RouteObject[] = [];
+const pages = new Map([
+  ["insights-traffic", TrafficInsightsPage],
+  ["insights-memory", MemoryPage],
+  ["system-security", SecurityPage],
+  ["system-backup", BackupPage],
+  ["system-about", AboutPage],
+]);
 
 for (const section of ALL_SECTIONS) {
   if (section.path === "/") continue;
@@ -31,10 +42,11 @@ for (const section of ALL_SECTIONS) {
       });
     }
     for (const sub of section.subRoutes) {
+      const Page = pages.get(sub.id);
       sectionRoutes.push({
         path: sub.path.slice(1),
-        element: sub.id === "system-about"
-          ? <AboutPage section={section} />
+        element: Page
+          ? <Page section={section} />
           : <SectionPlaceholderPage section={section} activeSubRoute={sub} />,
       });
     }

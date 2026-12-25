@@ -36,6 +36,14 @@ const topics = {
     route: "/", category: "metrics",
     keywords: ["内存", "交换空间", "RAM", "swap", "memory"],
   },
+  processMemory: {
+    route: "/insights/memory", category: "metrics",
+    keywords: ["常驻内存", "活跃内存", "子系统", "内存追踪", "RSS", "live bytes", "allocation", "subsystem"],
+  },
+  initConfig: {
+    route: "/system/backup", category: "concept",
+    keywords: ["备份", "恢复", "启动配置", "初始化锁", "TOML", "restore", "backup", "restart", "initialization"],
+  },
   connections: {
     route: "/", category: "concept",
     keywords: ["连接", "会话", "连接跟踪", "TCP", "UDP", "conntrack", "sessions"],
@@ -67,6 +75,10 @@ const topics = {
   mark: {
     route: "/", category: "routing", surface: "trace", docsUrl: docs,
     keywords: ["分流", "分流动作", "标记", "重定向", "mark", "redirect", "flow id"],
+  },
+  trafficAttribution: {
+    route: "/insights/traffic", category: "metrics",
+    keywords: ["流量归因", "累计流量", "活跃连接", "本机", "外部来源", "traffic attribution", "cumulative", "router", "external", "history"],
   },
 } satisfies Record<string, GuideDefinition>;
 

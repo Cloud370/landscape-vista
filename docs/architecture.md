@@ -20,12 +20,12 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
 | **Observe & Diagnostics** | `/insights/connections` | `Live Connections` (`/metrics/conn/live`) + `Iface Metric` (`/metrics/conn/iface`) + `Src/Dst IP` (`/metrics/conn/src`, `/metrics/conn/dst`) + `Connection History` (`/metrics/conn/history*`) | `metric_persistent` (history tabs) |
 | **Observe & Diagnostics** | `/insights/dns` | `DNS Metrics & Logs` (`/metrics/dns`) | — |
-| **Observe & Diagnostics** | `/insights/memory` | `Self Monitor Memory` (`/self-monitor/memory`) | `mem_track` |
+| **Observe & Diagnostics** | `/insights/memory` | Process RSS, tracked live allocations and subsystem shares from a single snapshot | `mem_track` |
 | **Observe & Diagnostics** | Drawer (`⌘K` / Trace) | Cross-page `Domain Route Trace` (DNS Rule -> Flow Mark -> WAN/Container Exit) | — |
 | **System** | `/system/general` | `Config` (`/config` — core services, UI/API defaults, time, logging) | — |
 | **System** | `/system/appearance` | Full-page theme & palette studio (backed by shared `src/lib/theme/` + `AppearancePanel`) | — |
-| **System** | `/system/security` | Auth & password management, session & API access controls | — |
-| **System** | `/system/backup` | Config export/import, snapshot restore, safe rollback | — |
+| **System** | `/system/security` | Current session, sign-out and administrator password change | — |
+| **System** | `/system/backup` | Export a TOML backup, validate a same-version file and confirm staging for the next router start | — |
 | **System** | `/system/about` | `About` (`/about` — router version, capabilities, OpenAPI `/scalar` docs link) | — |
 
 > Parent paths (`/network`, `/services`, `/insights`, `/system`) redirect immediately to their default sub-route so deep links and breadcrumbs remain canonical. Every multi-page section caps its secondary navigation (`SectionSubNav`) at **3–5 items (hard max 5)** using a unified top hairline-underline bar (desktop `40px` with `14px` icons; mobile `44px` single-line horizontal scroll with short labels). Raw backend capability flags (`gateway`, `mem_track`, `metric_persistent`, `container`) stay strictly in route metadata and `⌘K` search keywords, never rendered on tabs or badges.
@@ -39,25 +39,37 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 - **Dual-mode switch**:
   - **Logical Topology Canvas**: Interactive graph connecting `WAN Uplinks <-> Router Core <-> LAN Bridges / Ports <-> VLAN / PPPoE` sessions. Clicking any node opens a right frosted-glass detail drawer to adjust Zone assignment, bridge membership, PPPoE/DHCPv4/IPv6-PD, MSS clamping, health checks, bandwidth shaping (`HTB/Cake`), and CPU `RPS/XPS` softirq queue affinity without hunting across separate menus.
   - **Physical NIC Port Matrix**: Hardware-oriented port layout showing physical link speed, duplex, carrier state, and offload settings, collapsing cleanly to a scannable vertical list on mobile (`390px`).
-- **Anti-lockout safety guard (`IfaceDisableGuard`)**: Disabling, unbridging, or changing the zone of the interface carrying the active admin session surfaces an explicit impact summary and confirmation step before committing, reducing accidental lockout.
+- **Topology and lockout prevention** use the same graph of physical ports, VLAN parents, bridge controllers, LAN memberships and WAN carriers. Evaluate disruptive actions with `assessInterfaceActionRisk` before submitting them. A known management path, possible paths through several live members and an unknown caller have distinct risk levels. Missing caller data requires confirmation for active network changes. Link speed and duplex stay unknown until the router supplies them.
+- **LAN edits** use the topology endpoint’s consistent snapshot of networks and members. Replacing one port’s memberships echoes every original version, including removed memberships, alongside the complete desired set.
 
 ### 2. Overview & Custom Dashboard Evolution
 
 - The default Overview (`/`) stays a high-signal troubleshooting workbench: objective WAN cards, synchronized traffic/latency, hardware performance, LAN port tree, route distribution, DNS health, and the right live dock. Clicking any WAN or LAN node opens its detail drawer with quick actions and a direct link into `/network/topology`.
+- Live Overview joins WAN, interface, LAN and service snapshots with optional connection and DNS metrics. It retains only the current session’s last 15 minutes of chart samples in memory. Missing readings leave gaps. DNS uses the router’s own five-minute window.
+- Domain inspection uses the router’s read-only DNS check. The returned rule ID selects the upstream and routing action. Configured exits describe policy, while live connection metrics describe observed traffic. Only the offline demo and local replay use sample policies.
 - State persistence is designed to align with Landscape's `GET/PUT /api/v1/system/dashboard/{profile}` preference model so power users can later opt into pinning an interactive mini-topology widget or rearranging overview modules without bloating the default home screen.
 
 ### 3. Progressive Disclosure (90% Clean Surface, 100% Underlying Power)
 
-- **Smart Routing (`/network/flows`)**: Visual lane cards map devices and domains to exits (`WAN`, `container netns`, or explicit `block`), pairing inline `WanShaperPanel` queue tuning with end-to-end `RouteTrace` verification.
+- **Smart Routing (`/network/flows`)** groups entry matches and destination rules by flow ID. WAN exits join their CAKE egress shaper by link ID. Container exits and explicit blocks have no WAN queue. Keep the implicit default flow visible. Route verdicts and DNS diagnostics are read-only, with separate actions for cache changes.
+- **DNS and destination rules** retain the original flow ID on edits. Imports use the router’s batch creation endpoints. A successful write refreshes the dependent policy views.
+- **GeoSite and GeoIP** keep source IDs, cache keys and refresh tasks scoped by kind. A missing file can start a refresh. Report this separately from a running task or a failed download.
+- **Security** keeps firewall sources and IPv4 port translations distinct from IPv6 port policies. The IPv4 port check is advisory and the router enforces conflicts on save.
 - **IPv6-PD Visual Prefix Planner**: Turns raw delegated prefixes and IAID/subnet math into a visual allocation view inside `/network/topology` while preserving exact raw parameters for advanced editing.
-- **Devices (`/devices`)**: Unifies discovered ARP/DHCP hosts, MAC bindings, and live per-device rates into one searchable list, folding DHCP Custom Options, static lease tuning, and custom device icons/tags inside a clean collapsible "Advanced" section of the device drawer.
-- **Unified Containers & Web PTY (`/services/containers`)**: Consolidates Docker and Landscape native containers (gated by `container` capability) into a single workbench with exit-route visibility and an integrated WebSocket PTY console (`/api/ws/pty`).
-- **End-to-End Domain Chain (`/services/domains` & `/services/gateway`)**: Links DNS Provider Profiles -> DDNS jobs -> ACME Cert Accounts & Orders -> HTTPS Reverse Proxy Gateway routes so users can trace why a public hostname is live or failing from a single flow.
+- **Devices (`/devices`)** joins the live directory with enrolled devices by device ID, with unique MAC addresses as a fallback. Retain offline bindings and temporary visitors. Attribute traffic only to uniquely owned online addresses. Missing statistics stay unknown. The device drawer groups DHCP options, static assignments, icons and tags under Advanced.
+- **Unified Containers & Web PTY (`/services/containers`)** keeps Docker and native container identities separate. Only probe the native runtime with the `container` capability. Image task streams and the terminal use session-bound WebSockets. Logs and editable configuration are separate from list summaries.
+- **Domain chains (`/services/domains` and `/services/gateway`)** join DDNS and DNS providers, certificate coverage and optional HTTPS routes by hostname. Router list responses can contain credentials and private keys. Project public fields before caching summaries and load edit payloads separately.
+- **Insights** distinguishes unavailable collectors and unsupported persistent history from a measured zero. Query bounds and timestamps use the units of the corresponding router service.
 
 ## Core Engineering Invariants
 
 1. **HashRouter for static `ServeDir` safety**: `src/App.tsx` uses `createHashRouter` so refreshing any deep link (`#/network/topology`, `#/?guide=cores`) never triggers a 404 from Landscape's static file server. Guide deep links always follow `#/<route>?guide=<topic>`.
-2. **Optimistic concurrency (`409 expected_hash`) & unknown-field passthrough**: All configuration editors (DNS, Flow, Gateway, System Config) must carry forward the backend's `expected_hash` token, handle HTTP `409` conflicts explicitly (reload vs. merge without silent overwrite), and preserve unknown JSON fields returned by newer router versions.
+2. **Configuration writes** merge edits into the original JSON, preserving unknown fields and replacing arrays as units. Echo a file section’s `hash` as `expected_hash` or a database row’s exact `update_at`. Only HTTP 409 with `config.conflict` or `lan_ipv6.config_conflict` signals a stale version. Reload or reconcile explicitly. Other 409s require resolving a domain constraint. Never retry a write automatically.
+   - Use [query keys and invalidation groups](../src/lib/query-keys.ts) to refresh affected reads after a successful write. Session changes clear the query cache.
+   - [Managed sockets](../src/lib/api/ws.ts) read the current token on each connection and stop on session changes. Task streams reconnect with bounded backoff after transient closures. A PTY opens a new shell per connection and requires explicit opt-in to reconnect.
+   - Binary downloads use `fetchBinaryBlob` on the authenticated HTTP client. Only JSON responses carry the SDK’s `data` envelope.
+   - The initialization export is a JSON envelope containing TOML. Import validation and staging require separate submissions. Staging writes the initialization file for the next startup and leaves the running configuration unchanged. Dashboard profiles use their own `updated_at` revision and distinguish a missing layout from a saved empty one.
+   - Keep password submissions and backup contents out of the query cache and browser storage. Clear password fields on submit. Only the file that passed validation may be staged, and only after confirmation.
 3. **Three-tier build & data isolation**:
    - **Live local capture replay**: Loopback-only in `pnpm dev:mock` via `VISTA_CAPTURE_FILE` in ignored `.env.mock.local`; never committed or bundled.
    - **Public offline demo (`dist/demo/`)**: Uses sanitized static MSW scenarios (`onboarding`, `home`, `power`, `incident`) with relative `base: "./"`.

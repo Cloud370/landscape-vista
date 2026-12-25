@@ -1,0 +1,121 @@
+import type {
+  ApiFlowConfig, RouteStatusView, WanIpRuleConfig, WanLinkShaperConfig,
+} from "@landscape-router/types/api/schemas/index.ts";
+import { z } from "zod";
+import {
+  byFlowIndex, type ConfigEdit, flowId, geoReference, indexedRule, ipAddress, ipNetwork, portNumber, prepareConfig,
+} from "./policy.ts";
+
+interface FlowReadings {
+  flows: ApiFlowConfig[];
+  destinations: WanIpRuleConfig[];
+  shapers: WanLinkShaperConfig[] | null;
+  routing: RouteStatusView | null;
+}
+
+export function buildFlowsBundle({ flows, destinations, shapers, routing }: FlowReadings) {
+  const byLink = new Map(shapers?.map((shaper) => [shaper.link_id, shaper]));
+  const rules = new Map<number, WanIpRuleConfig[]>();
+  for (const rule of [...destinations].sort(byFlowIndex)) {
+    if (!rules.has(rule.flow_id)) rules.set(rule.flow_id, []);
+    rules.get(rule.flow_id)!.push(rule);
+  }
+
+  // The default flow has no row. Keep every editable UUID and any orphaned destination rules.
+  const missing = new Set([0, ...rules.keys()]);
+  const rows: { id: number; flow: ApiFlowConfig | null }[] = flows.map((flow) => {
+    missing.delete(flow.flow_id);
+    return { id: flow.flow_id, flow };
+  });
+  for (const id of missing) rows.push({ id, flow: null });
+  const lanes = rows.sort((a, b) => a.id - b.id).map(({ id, flow }) => {
+    const targets = flow?.flow_targets.map(({ target, weight }) => ({
+      target, weight: weight ?? 1,
+      shaper: target.t === "interface" ? byLink.get(target.link_id) ?? null : null,
+    })) ?? null;
+    const state = id === 0 ? "default" : !flow ? "unknown" : !flow.enable ? "disabled"
+      : flow.flow_targets.length ? "routed" : "blocked";
+    return {
+      flowId: id, state, flow, matches: flow?.flow_match_rules ?? [], targets, destinations: rules.get(id) ?? [],
+    } as const;
+  });
+  return { lanes, shapers, routing };
+}
+
+const entryMode = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("mac"), mac_addr: z.mac() }),
+  z.object({ t: z.literal("device"), device_id: z.guid() }),
+  z.object({ t: z.literal("ip"), ip: ipAddress, prefix_len: z.uint32() }),
+]);
+const flowSchema = z.object({
+  flow_id: flowId.min(1), enable: z.boolean(), remark: z.string(),
+  flow_match_rules: z.array(z.object({ mode: entryMode, qos: z.uint32().nullish() })),
+  flow_targets: z.array(z.object({
+    weight: z.uint32().optional(),
+    target: z.discriminatedUnion("t", [
+      z.object({ t: z.literal("interface"), link_id: z.guid() }),
+      z.object({ t: z.literal("netns"), container_name: z.string().trim().min(1) }),
+    ]),
+  })).max(16),
+  balance_mode: z.object({ t: z.enum(["dst_ip", "five_tuple", "failover"]) }).optional(),
+});
+
+export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
+  return prepareConfig<ApiFlowConfig>(edit, flowSchema, ({ flow_targets, flow_match_rules }) => {
+    const issues: string[] = [];
+    if (flow_targets.length && flow_targets.every((exit) => exit.weight === 0)) issues.push("flow_targets.weight");
+    const seen = new Set<string>();
+    for (const { mode } of flow_match_rules) {
+      if (mode.t === "ip" && mode.prefix_len > (mode.ip.includes(":") ? 128 : 32)) issues.push("flow_match_rules.prefix_len");
+      const key = mode.t === "mac" ? mode.mac_addr.toLowerCase()
+        : mode.t === "device" ? mode.device_id.toLowerCase() : `${mode.ip}/${mode.prefix_len}`;
+      if (seen.has(key)) issues.push("flow_match_rules.duplicate");
+      seen.add(key);
+    }
+    return issues;
+  });
+}
+
+const destinationSchema = z.object({
+  ...indexedRule, remark: z.string(), override_dns: z.boolean(),
+  source: z.array(z.discriminatedUnion("t", [
+    geoReference.extend({ t: z.literal("geo_key") }),
+    ipNetwork.safeExtend({ t: z.literal("config") }),
+    z.object({
+      t: z.literal("port"), protocol: z.enum(["tcp", "udp", "any"]).optional(), start_port: portNumber, end_port: portNumber,
+    }),
+  ])),
+});
+
+export function prepareDstIpRule(...edit: ConfigEdit<WanIpRuleConfig>) {
+  return prepareConfig<WanIpRuleConfig>(edit, destinationSchema, (rule, original) => {
+    const issues: string[] = [];
+    if (original && rule.flow_id !== original.flow_id) issues.push("dst_ip_rule.cannot_change_flow");
+    const ports = new Set<string>();
+    for (const source of rule.source) {
+      if (source.t !== "port") continue;
+      if (source.start_port > source.end_port) issues.push("source.port_range");
+      ports.add(`${source.protocol ?? "any"}/${source.start_port}/${source.end_port}`);
+    }
+    if (ports.size && rule.index >= 65535) issues.push("index");
+    if (ports.size > 32) issues.push("source.port_limit");
+    return issues;
+  });
+}
+
+// 0.29 exposes a per-link CAKE egress queue only. Ingress cannot be configured.
+const shaperSchema = z.object({
+  link_id: z.guid(), enable: z.boolean().optional(), egress_kbps: z.uint32().optional(),
+  diffserv: z.enum(["diffserv4", "best_effort"]).optional(),
+  overhead: z.int().min(-64).max(256).nullish(), mpu: z.int().min(0).max(256).nullish(),
+  ack_filter: z.boolean().optional(), wash: z.boolean().optional(),
+});
+
+export function prepareWanShaper(...edit: ConfigEdit<WanLinkShaperConfig>) {
+  return prepareConfig<WanLinkShaperConfig>(edit, shaperSchema, (data) => {
+    const issues: string[] = [];
+    if (data.enable && (!data.egress_kbps || data.egress_kbps > 10_000_000)) issues.push("egress_kbps");
+    if ("ingress_kbps" in edit[1]) issues.push("unsupported_ingress");
+    return issues;
+  });
+}

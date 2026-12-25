@@ -16,10 +16,11 @@
     "check:prod-guard": "node scripts/check-prod-guard.mjs",
     "check:ui": "node scripts/check-ui.mjs",
     "knip": "knip",
-    "check:compatibility": "node --experimental-strip-types --test scripts/compatibility.test.mjs",
-    "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm check:compatibility && pnpm knip"
+    "test": "node --experimental-strip-types --test scripts/*.test.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm test && pnpm knip"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "@landscape-router/types": "^0.29.0",
     "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-slot": "^1.2.3",

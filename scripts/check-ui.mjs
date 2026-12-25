@@ -16,6 +16,7 @@ const VIEWPORTS = [
 ];
 
 const LOCALES = ["zh-CN", "en-US"];
+const screenshotDir = process.env.VISTA_UI_SCREENSHOTS;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -325,6 +326,138 @@ async function inspectPageInvariants(page, viewport) {
   }, viewport.width);
 }
 
+async function capturePage(page, viewport, locale, name) {
+  if (!screenshotDir || locale !== "zh-CN" || (viewport.width !== 1920 && !(viewport.width === 390 && name === "system-backup"))) return;
+  fs.mkdirSync(screenshotDir, { recursive: true });
+  await page.mouse.move(0, 0);
+  await page.evaluate(async () => { window.scrollTo(0, 0); await document.fonts.ready; });
+  await page.screenshot({ path: path.join(screenshotDir, `${viewport.width}-${name}.png`), animations: "disabled", scale: "css" });
+}
+
+async function checkMaintenancePage(page, route, viewport, locale) {
+  if (route === "/system/security") {
+    await page.locator('[data-slot="current-session"]').filter({ hasText: "root" }).waitFor();
+    const form = page.locator('[data-slot="password-change"] form');
+    assert.equal(await form.locator('input[type="password"]').count(), 3);
+    assert.equal(await form.locator('[data-slot="password-toggle"]').count(), 3);
+    await capturePage(page, viewport, locale, "system-security");
+  } else if (route === "/system/backup") {
+    await page.locator('[data-action="export-config"]').waitFor();
+    assert.equal(await page.locator('[data-slot="config-restore"] input[type="file"]').getAttribute("accept"), ".toml");
+    assert.equal(await page.locator('[data-action="stage-config"]').isDisabled(), true);
+  } else if (route === "/insights/memory") {
+    await page.locator('[data-slot="memory-snapshot"] time[datetime]').waitFor();
+    const bars = page.locator('[data-slot="memory-modules"] li [aria-hidden="true"] > span[style]');
+    const shares = await bars.evaluateAll((items) => items.map((item) => parseFloat(item.style.width)));
+    assert.ok(shares.length > 1 && shares[0] > 0);
+    assert.deepEqual(shares, [...shares].sort((a, b) => b - a));
+    assert.doesNotMatch(await page.locator("main").innerText(), /mem_track|metric_persistent|memory\.modules\./);
+    await capturePage(page, viewport, locale, "insights-memory");
+  }
+}
+
+async function checkBackupFlow(page, baseUrl, viewport, locale, copy) {
+  await page.goto(`${baseUrl}/#/system/backup`);
+  const restore = page.locator('[data-slot="config-restore"]');
+  const write = restore.locator('[data-action="stage-config"]');
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.locator('[data-action="export-config"]').click(),
+  ]);
+  const name = download.suggestedFilename();
+  assert.equal(name, "landscape_init_v0.29.2.toml");
+  const buffer = fs.readFileSync(await download.path());
+  assert.match(buffer.toString(), /vista_demo_backup = true/);
+  await page.locator('[data-slot="last-export"]').filter({ hasText: name }).waitFor();
+  const calls = [];
+  const observe = (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/system/config/import") calls.push(url.searchParams.get("upload_only"));
+  };
+  page.on("request", observe);
+  const select = async (name, buffer, stage) => {
+    await restore.locator("input").setInputFiles({ name, buffer, mimeType: "application/toml" });
+    await page.locator(`[data-slot="config-restore"][data-stage="${stage}"]`).waitFor();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  };
+  await select(name, buffer, "validated");
+  assert.ok((await restore.innerText()).includes(name));
+  await capturePage(page, viewport, locale, "system-backup");
+  const dialog = page.locator('[data-slot="dialog"]');
+  await write.click();
+  await dialog.filter({ hasText: copy.backup.confirmDescription }).waitFor();
+  assert.ok((await dialog.innerText()).includes(name));
+  await dialog.getByRole("button", { name: copy.forms.cancel }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(calls, ["true"]);
+
+  // A different selection invalidates the previous approval, even when validation fails.
+  await select("old.toml", Buffer.from('version = "0.28.0"'), "failed");
+  assert.equal(await restore.getByRole("alert").innerText(), copy.backup.mismatch);
+  assert.equal(await write.isDisabled(), true);
+  await select("a".repeat(120) + ".toml", buffer, "validated");
+  await write.click();
+  await dialog.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await dialog.getByRole("button", { name: copy.backup.confirm }).click();
+  await page.locator('[data-slot="config-restore"][data-stage="staged"]').waitFor();
+  assert.deepEqual(calls, ["true", "true", "true", "false"]);
+  page.off("request", observe);
+}
+
+async function checkPasswordFlow(page, baseUrl, copy) {
+  const form = page.locator('[data-slot="password-change"] form');
+  const endpoint = `${baseUrl}/api/v1/system/config/edit/auth`;
+  let writes = 0;
+  const observe = (request) => { if (request.url() === endpoint) writes++; };
+  page.on("request", observe);
+  await page.goto(`${baseUrl}/#/system/security`);
+  await page.locator('[data-action="sign-out"]').click();
+  await page.locator('[data-slot="dialog"]').waitFor();
+  await page.keyboard.press("Escape");
+  const submit = async (next, confirm) => {
+    await form.locator("#current_password").fill("root");
+    await form.locator("#new_password").fill(next);
+    await form.locator("#confirm_password").fill(confirm);
+    await form.locator('[data-slot="password-toggle"]').first().click();
+    await form.locator('button[type="submit"]').click();
+    assert.deepEqual(await form.locator("input").evaluateAll((fields) =>
+      fields.map((field) => !field.value && field.type === "password")), [true, true, true]);
+  };
+  const sample = "VistaFixture7";
+  await submit("short", "short");
+  await form.getByRole("alert").filter({ hasText: copy.security.weak }).waitFor();
+  await submit(sample, "different");
+  await form.getByRole("alert").filter({ hasText: copy.security.mismatch }).waitFor();
+  assert.equal(writes, 0);
+  await page.goto(`${baseUrl}/#/system/security?mockPassword=managed`);
+  await submit(sample, sample);
+  await form.getByRole("alert").filter({ hasText: copy.security.managed }).waitFor();
+  await page.goto(`${baseUrl}/#/system/security`);
+  await submit(sample, sample);
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(writes, 2);
+  page.off("request", observe);
+}
+
+async function checkMemoryFlow(page, baseUrl, copy) {
+  await page.goto(`${baseUrl}/#/insights/memory`);
+  const snapshot = page.locator('[data-slot="memory-snapshot"]');
+  const previous = await snapshot.locator("time").getAttribute("datetime");
+  await snapshot.locator('[data-action="refresh-memory"]').click();
+  await snapshot.locator(`time:not([datetime="${previous}"])`).waitFor();
+  let probes = 0;
+  const observe = (request) => { if (request.url().endsWith("/self-monitor/memory/modules")) probes++; };
+  page.on("request", observe);
+  for (const mode of ["absent", "missing"]) {
+    await page.goto(`${baseUrl}/?mockMemory=${mode}#/insights/memory`);
+    await snapshot.getByRole("status").filter({ hasText: copy.memory.unavailable }).waitFor();
+    assert.equal(await page.locator('[data-slot="memory-modules"]').count(), 0);
+    assert.equal(probes, mode === "absent" ? 0 : 1);
+    assert.doesNotMatch(await snapshot.innerText(), /mem_track/);
+  }
+  page.off("request", observe);
+}
+
 async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
   const isMobile = viewportWidth < 768;
   const target = "/network/flows?filter=work%20devices&tab=2";
@@ -440,6 +573,17 @@ async function checkCompatibility(page, baseUrl, viewport) {
   await page.goto(`${baseUrl}/#/?routerVersion=0.30.0`);
   await banner.filter({ hasText: "v0.30.0" }).waitFor();
   assert.equal(await banner.getAttribute("data-status"), "newer");
+  await banner.locator(details).click();
+  await dialog.waitFor();
+  const newerLinks = await dialog
+    .locator('a[target="_blank"][rel~="noopener"][rel~="noreferrer"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
+  assert.equal(newerLinks.length, 2);
+  assert.ok(newerLinks.some((href) => href.includes("landscape-vista")));
+  assert.ok(newerLinks.some((href) => href.includes("/releases")));
+  assert.ok(!newerLinks.some((href) => href.includes("manual-deployment")));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 
   await page.goto(`${baseUrl}/?routerVersion=0.28.9#/system/about`);
   await about.locator(details).click();
@@ -468,6 +612,7 @@ async function main() {
 
   try {
     for (const locale of LOCALES) {
+      const copy = JSON.parse(fs.readFileSync(path.resolve("src/i18n/locales", locale + ".json"), "utf8"));
       for (const viewport of VIEWPORTS) {
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
@@ -492,6 +637,7 @@ async function main() {
               await page.waitForSelector('form input[autocomplete="current-password"]', { timeout: 5000 });
             }
             await page.waitForTimeout(120);
+            await checkMaintenancePage(page, route, viewport, locale);
 
             const issues = await inspectPageInvariants(page, viewport);
             if (pageErrors.length > 0) {
@@ -510,6 +656,9 @@ async function main() {
             }
           }
           pageErrors.length = 0;
+          await checkBackupFlow(page, baseUrl, viewport, locale, copy);
+          await checkPasswordFlow(page, baseUrl, copy);
+          await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
           assert.deepEqual(pageErrors, []);
@@ -535,7 +684,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus compatibility, sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus backup, password, memory, compatibility, sign-in and sign-out flows).`,
   );
 }
 

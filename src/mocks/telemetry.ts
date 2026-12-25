@@ -1,6 +1,29 @@
+import type { IpHistoryStat } from "@landscape-router/types/api/schemas/index.ts";
 import { mapSystemStatus, summarizeLan } from "@/lib/domain/telemetry";
 import { mapTracePolicy, type TracePolicy } from "@/lib/domain/trace";
+import type { OverviewSnapshot } from "@/lib/domain/overview";
 import type { MockScenarioId } from "./scenarios";
+import type { memorySnapshot } from "@/lib/domain/insights";
+
+export function memorySample(): Parameters<typeof memorySnapshot>[0] {
+  const modules = Object.entries({
+    dns: 34_890_752, geo: 18_471_296, route: 6_935_616, metric: 26_182_912, webserver: 4_368_192,
+    firewall: 2_719_744, gateway: 9_242_624, flow: 3_821_568, unattributed: 1_026_784,
+  }).map(([subsystem, live_bytes]) => {
+    const freed_bytes = live_bytes * 6;
+    const free_events = Math.floor(freed_bytes / 160);
+    return {
+      subsystem, live_bytes, allocated_bytes: live_bytes + freed_bytes, freed_bytes,
+      alloc_events: free_events + Math.floor(live_bytes / 192), free_events,
+    };
+  });
+  const total_live_bytes = modules.reduce((sum, item) => sum + item.live_bytes, 0);
+  const process_rss_bytes = 153_272_320;
+  return {
+    timestamp_ms: Date.now(), modules,
+    meta: { process_rss_bytes, total_live_bytes, untracked_bytes: process_rss_bytes - total_live_bytes },
+  };
+}
 
 type Port = [ifaceName: string, online: number, discovered: number, downloadBps: number, uploadBps: number, dhcp?: "running" | "disabled"];
 
@@ -52,9 +75,9 @@ export function traceSamples(scenario: MockScenarioId): TracePolicy[] {
           rule_filter: container ? "only_ipv4" : "unfilter",
           query_filtered: false,
           records: [record],
-          cache_records: cached ? [{ ...record, ttl: 214 }] : [],
+          cache_records: cached ? [{ ...record, ttl: 214 }] : undefined,
         },
-        geoKey,
+        ruleLabel: geoKey,
         upstream: container
           ? { protocol: "DoT", address: "192.0.2.53", port: 853 }
           : { protocol: "UDP", address: "198.51.100.53", port: 53 },
@@ -78,4 +101,109 @@ export function traceSamples(scenario: MockScenarioId): TracePolicy[] {
     policy(["blocked.example"], "domain:blocked.example", "Restricted", 108, "192.0.2.17", null),
     fallback,
   ];
+}
+
+function windowProfileFactor(kind: string, windowSec: number): { dl: number; ul: number; connPerMin: number } {
+  // Subtle realistic duty-cycle variation by window length so 5m / 15m / 1h / 24h tell distinct stories.
+  if (windowSec <= 360) {
+    // 5m: streaming burst dominates
+    if (kind === "tv") return { dl: 0.68, ul: 0.65, connPerMin: 28 };
+    if (kind === "nas") return { dl: 0.72, ul: 0.85, connPerMin: 18 };
+    if (kind === "laptop") return { dl: 0.64, ul: 0.68, connPerMin: 68 };
+    if (kind === "console") return { dl: 0.66, ul: 0.72, connPerMin: 14 };
+    return { dl: 0.62, ul: 0.62, connPerMin: 36 };
+  }
+  if (windowSec <= 1_200) {
+    // 15m: balanced work + streaming
+    if (kind === "tv") return { dl: 0.56, ul: 0.54, connPerMin: 20 };
+    if (kind === "nas") return { dl: 0.82, ul: 1.15, connPerMin: 22 };
+    if (kind === "laptop") return { dl: 0.78, ul: 0.84, connPerMin: 58 };
+    if (kind === "console") return { dl: 0.58, ul: 0.62, connPerMin: 12 };
+    return { dl: 0.54, ul: 0.56, connPerMin: 30 };
+  }
+  if (windowSec <= 7_200) {
+    // 1h: workstation downloads & NAS off-site sync rise
+    if (kind === "tv") return { dl: 0.34, ul: 0.34, connPerMin: 14 };
+    if (kind === "nas") return { dl: 0.96, ul: 1.85, connPerMin: 20 };
+    if (kind === "laptop") return { dl: 0.66, ul: 0.82, connPerMin: 48 };
+    if (kind === "console") return { dl: 0.44, ul: 0.52, connPerMin: 8 };
+    return { dl: 0.42, ul: 0.50, connPerMin: 24 };
+  }
+  // 24h: sustained NAS backup + daytime workstation + evening TV
+  if (kind === "tv") return { dl: 0.16, ul: 0.15, connPerMin: 7 };
+  if (kind === "nas") return { dl: 0.62, ul: 1.38, connPerMin: 15 };
+  if (kind === "laptop") return { dl: 0.36, ul: 0.42, connPerMin: 28 };
+  if (kind === "console") return { dl: 0.18, ul: 0.22, connPerMin: 4 };
+  return { dl: 0.22, ul: 0.26, connPerMin: 14 };
+}
+
+export function historySrcIpStatsSample(
+  snapshot: OverviewSnapshot,
+  params: {
+    startTime?: number;
+    endTime?: number;
+    flowId?: number;
+    sortKey?: string;
+    sortOrder?: string;
+    limit?: number;
+  },
+): IpHistoryStat[] {
+  const now = Date.now();
+  const endMs = params.endTime && params.endTime > 0 ? params.endTime : now;
+  const startMs = params.startTime && params.startTime > 0 ? params.startTime : endMs - 300_000;
+  const windowSec = Math.max(60, Math.round((endMs - startMs) / 1000));
+  const windowMin = Math.max(1, windowSec / 60);
+
+  const rows: IpHistoryStat[] = [];
+  for (const device of snapshot.topDevices) {
+    const profile = windowProfileFactor(device.kind, windowSec);
+    const shares = device.routeShares?.length
+      ? device.routeShares
+      : [{ flowId: 0, routeLabel: device.routeLabel, downloadBps: device.downloadBps, uploadBps: device.uploadBps }];
+    const totalBps = Math.max(1, shares.reduce((sum, s) => sum + s.downloadBps + s.uploadBps, 0));
+
+    for (const share of shares) {
+      const flowId = share.flowId ?? 0;
+      if (params.flowId !== undefined && flowId !== params.flowId) continue;
+
+      const dlBytes = Math.round((share.downloadBps / 8) * windowSec * profile.dl);
+      const ulBytes = Math.round((share.uploadBps / 8) * windowSec * profile.ul);
+      if (dlBytes + ulBytes <= 0) continue;
+
+      const shareWeight = (share.downloadBps + share.uploadBps) / totalBps;
+      const totalConns = Math.max(1, Math.round(profile.connPerMin * windowMin * shareWeight));
+
+      const pushRow = (ip: string, ratio: number) => {
+        const ingress = Math.round(dlBytes * ratio);
+        const egress = Math.round(ulBytes * ratio);
+        if (ingress + egress <= 0) return;
+        rows.push({
+          ip,
+          flow_id: flowId,
+          total_ingress_bytes: ingress,
+          total_egress_bytes: egress,
+          total_ingress_pkts: Math.max(1, Math.round(ingress / 1280)),
+          total_egress_pkts: Math.max(1, Math.round(egress / 960)),
+          connect_count: Math.max(1, Math.round(totalConns * ratio)),
+        });
+      };
+
+      if (device.ip && device.ipv6) {
+        // Split dual-stack devices across IPv4 and IPv6 so demo exercises real IPv4+IPv6 merging.
+        pushRow(device.ip, 0.72);
+        pushRow(device.ipv6, 0.28);
+      } else if (device.ip) {
+        pushRow(device.ip, 1);
+      } else if (device.ipv6) {
+        pushRow(device.ipv6, 1);
+      }
+    }
+  }
+
+  const sortCol = params.sortKey === "egress" ? "total_egress_bytes" : "total_ingress_bytes";
+  const dir = params.sortOrder === "asc" ? 1 : -1;
+  rows.sort((a, b) => (a[sortCol] - b[sortCol]) * dir || a.ip.localeCompare(b.ip));
+
+  const limit = params.limit && params.limit > 0 ? Math.min(200, params.limit) : 200;
+  return rows.slice(0, limit);
 }

@@ -8,6 +8,7 @@ import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { formatBitRateInline } from "@/lib/utils";
+import { formatFlowLabel } from "./useOverviewMotion";
 
 export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
   device: TopDeviceSummary;
@@ -17,6 +18,13 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const multiShares = device.routeShares && device.routeShares.length > 1 ? device.routeShares : null;
+  const primaryShare = device.routeShares?.[0];
+  const primaryFlowName = primaryShare
+    ? formatFlowLabel(t, primaryShare)
+    : device.routeLabel
+      ? formatFlowLabel(t, { routeLabel: device.routeLabel })
+      : t("overview.deviceDrawer.notRecorded");
 
   return (
     <ResponsiveDrawer
@@ -49,30 +57,30 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             <DeviceArtwork kind={device.kind} className="h-5 w-5 shrink-0" />
             <div>
               <p className="text-sm font-semibold text-ink">{device.name}</p>
-              <Badge variant="accent">{device.routeLabel}</Badge>
+              <Badge variant="neutral">{primaryFlowName}</Badge>
             </div>
           </div>
           {!capture ? (
             <Button variant="secondary" size="xs" onClick={onTrace}>
-              <Compass className="h-3.5 w-3.5 text-accent" />
+              <Compass className="h-3.5 w-3.5 text-ink" />
               {t("overview.deviceDrawer.traceRoute")}
             </Button>
           ) : null}
         </div>
 
         <dl className="divide-y divide-hairline text-xs">
-          <KeyValueRow label={t("overview.deviceDrawer.liveSpeed")} mono>
+          <KeyValueRow label={t("overview.deviceDrawer.liveSpeed")}>
             ↓ {formatBitRateInline(device.downloadBps)} · ↑{" "}
             {formatBitRateInline(device.uploadBps)}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.activeRoute")}>
-            {device.routeLabel}
+            {primaryFlowName}
           </KeyValueRow>
-          <KeyValueRow label={t("overview.deviceDrawer.connection")}>
+          <KeyValueRow label={t("overview.deviceDrawer.connection")} mono>
             {device.ifaceName ?? t("overview.lan.unknown")}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.ipAddress")} mono>
-            {device.ip ?? t("overview.capture.hidden")}
+            {device.ip ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.ipv6Address")} mono>
             {device.ipv6 ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
@@ -81,6 +89,22 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             {device.mac ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
           </KeyValueRow>
         </dl>
+
+        {multiShares ? (
+          <div className="space-y-2 border-t border-hairline pt-3">
+            <h3 className="text-xs font-semibold text-ink">{t("overview.routeDist.title")}</h3>
+            <dl className="divide-y divide-hairline text-xs">
+              {multiShares.map((share) => (
+                <KeyValueRow
+                  key={share.isUnattributed ? "unattributed" : (share.flowId !== undefined ? `flow:${share.flowId}` : share.routeLabel)}
+                  label={formatFlowLabel(t, share)}
+                >
+                  ↓ {formatBitRateInline(share.downloadBps)} · ↑ {formatBitRateInline(share.uploadBps)}
+                </KeyValueRow>
+              ))}
+            </dl>
+          </div>
+        ) : null}
       </div>
     </ResponsiveDrawer>
   );

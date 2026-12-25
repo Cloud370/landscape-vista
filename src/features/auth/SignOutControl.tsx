@@ -11,7 +11,7 @@ function hideAppearancePopover() {
 }
 
 export function SignOutControl({ variant = "sidebar", accessory }: {
-  variant?: "sidebar" | "menu";
+  variant?: "sidebar" | "menu" | "button";
   accessory?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -33,6 +33,15 @@ export function SignOutControl({ variant = "sidebar", accessory }: {
       </div>
     </ConfirmDialog>
   );
+
+  if (variant === "button") {
+    return dialog(
+      <Button type="button" size="sm" data-action="sign-out">
+        <LogOut className="size-3.5 text-muted" strokeWidth={1.6} />
+        {t("auth.signOut")}
+      </Button>,
+    );
+  }
 
   if (variant === "menu") {
     return (

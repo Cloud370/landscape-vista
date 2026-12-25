@@ -96,6 +96,106 @@
       "apiHint": "Explore this router’s API"
     }
   },
+  "security": {
+    "session": "Current session",
+    "admin": "Administrator",
+    "signedIn": "Signed in",
+    "sessionHint": "Sign out when you finish using a shared device.",
+    "change": "Change administrator password",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Confirm new password",
+    "rules": "Use at least 8 bytes, including uppercase and lowercase English letters and a number.",
+    "save": "Update password",
+    "saving": "Updating",
+    "updated": "Administrator password updated.",
+    "required": "Enter a password.",
+    "incorrect": "The current password is incorrect.",
+    "weak": "Use at least 8 bytes with uppercase and lowercase English letters and a number.",
+    "unchanged": "Choose a different password.",
+    "mismatch": "The new passwords don’t match.",
+    "managed": "A startup argument or environment variable sets this password. Change it in the router’s startup settings.",
+    "failed": "Couldn’t confirm the password change. Check the router connection."
+  },
+  "backup": {
+    "export": "Export configuration",
+    "download": "Download backup",
+    "exporting": "Exporting",
+    "exportHint": "Download the current settings as a TOML file. Keep it safe, as it may contain passwords and keys.",
+    "lastExport": "Last export",
+    "filename": "File name",
+    "version": "Configuration version",
+    "exportFailed": "Couldn’t export the configuration. Check the router connection and try again.",
+    "restore": "Restore configuration",
+    "applies": "Takes effect",
+    "nextStart": "On next start",
+    "validate": "1. Validate a backup",
+    "validateHint": "Choose a TOML backup from the same router version. Validation changes no settings.",
+    "select": "Choose file",
+    "checking": "Validating",
+    "replace": "Choose another file",
+    "chooseToml": "Choose a nonempty .toml file.",
+    "tooLarge": "The file is too large. Choose a backup under 16 MiB.",
+    "mismatch": "The backup version doesn’t match this router. Choose a backup from the same version.",
+    "invalid": "Validation failed. Check the TOML syntax and settings.",
+    "unreadable": "Couldn’t read the file. Choose the backup again.",
+    "checkFailed": "Couldn’t validate the file. Check the router connection and try again.",
+    "writeFailed": "Couldn’t confirm the write. Check the initialization file on the router.",
+    "valid": "Validated",
+    "prepare": "2. Prepare for restart",
+    "prepareHint": "Changes take effect the next time Landscape Router starts.",
+    "write": "Write configuration",
+    "writing": "Writing",
+    "confirmTitle": "Write the startup configuration?",
+    "confirmDescription": "This replaces the initialization file and removes the initialization lock. The running configuration stays unchanged until you restart Landscape Router.",
+    "confirm": "Confirm write",
+    "staged": "Ready",
+    "ready": "The initialization file is ready. Landscape Router will use it on the next restart."
+  },
+  "memory": {
+    "title": "Process memory",
+    "refresh": "Refresh",
+    "rss": "Resident memory (RSS)",
+    "live": "Tracked live memory",
+    "sampled": "Sample time",
+    "bytes": "{{bytes}} bytes",
+    "modulesTitle": "Memory by subsystem",
+    "moduleCount": "Subsystems · {{count}}",
+    "unavailable": "Memory tracking isn’t enabled on this router.",
+    "unknown": "Couldn’t check whether the router supports memory tracking. Refresh to try again.",
+    "failed": "Couldn’t read the memory snapshot. Check the router connection and refresh.",
+    "stale": "Refresh failed. Showing the previous sample.",
+    "empty": "This sample has no subsystem readings.",
+    "other": "Unknown subsystem",
+    "modules": {
+      "dns": "DNS",
+      "gateway": "Web proxy",
+      "firewall": "Firewall",
+      "nat": "NAT",
+      "route": "Routing",
+      "metric": "Metrics",
+      "geo": "Region and service lists",
+      "docker": "Docker",
+      "wifi": "Wi-Fi",
+      "wan": "Internet links",
+      "lan": "LAN",
+      "pppoe": "PPPoE",
+      "cert": "Certificates",
+      "webserver": "Web server",
+      "event": "Events",
+      "ebpf": "eBPF",
+      "time": "Time sync",
+      "dump": "Packet capture",
+      "pty": "Terminal",
+      "service": "Services",
+      "netlink": "Netlink",
+      "flow": "Smart routes",
+      "arp": "ARP",
+      "sys": "System",
+      "pppd": "PPP service",
+      "unattributed": "Unattributed"
+    }
+  },
   "preview": {
     "onboarding": "New",
     "home": "Home",
@@ -119,6 +219,7 @@
       "servicesContainers": "Containers",
       "servicesDomains": "Domains & Certs",
       "servicesGateway": "Web Gateway",
+      "insightsTraffic": "Traffic Flow",
       "insightsConnections": "Connections",
       "insightsDns": "DNS Logs",
       "insightsMemory": "Memory",
@@ -137,6 +238,10 @@
       "servicesContainers": "Containers",
       "servicesDomains": "Domains",
       "servicesGateway": "Gateway",
+      "insightsTraffic": "Flow",
+      "insightsConnections": "Conns",
+      "insightsDns": "DNS",
+      "insightsMemory": "Memory",
       "systemGeneral": "General",
       "systemAppearance": "Theme",
       "systemSecurity": "Security",
@@ -147,7 +252,11 @@
     "searchPlaceholder": "Search or trace…",
     "diagnostics": "Observe & Debug",
     "traceDomain": "Domain Route Trace",
-    "dnsStatusTooltip": "DNS service: {{status}}"
+    "dnsStatusTooltip": "DNS service: {{status}}",
+    "routerIdentity": "This router",
+    "livePulse": "Live pulse",
+    "vitalsToMemory": "Open router memory & performance",
+    "vitalsToOverview": "Back to overview"
   },
   "command": {
     "triggerLabel": "Search & debug",
@@ -166,7 +275,7 @@
   "trace": {
     "title": "Domain Route Trace",
     "subtitle": "Follow the DNS rule, routing action and configured exit.",
-    "subtitleForDevice": "Inspect a sample domain and configured exit for {{device}}.",
+    "subtitleForDevice": "Inspect DNS and configured exits for {{device}}.",
     "placeholder": "Enter a domain, e.g. netflix.com or github.com",
     "run": "Trace",
     "close": "Close",
@@ -194,7 +303,21 @@
     "record": "{{type}}  {{data}} · TTL {{ttl}} s",
     "noRecord": "No answers",
     "cachedRecords": "Cached",
-    "redirect": "redirect → flow_id {{id}}",
+    "redirect": "Route to flow {{id}}",
+    "actions": {
+      "direct": "Direct",
+      "keep_going": "Keep current route",
+      "drop": "Block",
+      "redirect": "Redirect"
+    },
+    "filters": {
+      "unfilter": "No filter",
+      "only_ipv4": "IPv4 only",
+      "only_ipv6": "IPv6 only"
+    },
+    "liveNote": "Checks A records with DNS filters applied. Actual forwarding also depends on link health and weights.",
+    "failed": "Lookup failed. Try again.",
+    "noRule": "No rule reported",
     "blocked": "Blocked",
     "container": "Container {{name}}",
     "unknownExit": "Exit unavailable"
@@ -221,6 +344,43 @@
   },
   "overview": {
     "liveTraffic": "Live traffic & latency",
+    "liveThroughput": "Live throughput",
+    "collecting": "Collecting · {{elapsed}} recorded",
+    "routerHardware": "Router · Hardware",
+    "processor": "Processor",
+    "openMemory": "Memory check",
+    "deviceTrendTip": "1m speed trend · Peak {{peak}}",
+    "unnamedDevice": "Unnamed",
+    "bindDeviceName": "Bind name",
+    "sharedFlowAll": "All via {{flow}}",
+    "sharedFlowSingle": "Via {{flow}}",
+    "topDevicesIdle": "{{count}} other idle",
+    "topology": {
+      "wanColumn": "WAN uplinks",
+      "lanColumn": "LAN ports",
+      "defaultRoute": "Default",
+      "disconnected": "Disconnected",
+      "runningUnprobed": "Running · checks off",
+      "noRateStats": "No rate stats",
+      "noRateStatsTip": "No attributable rate counter on this port; not a fault",
+      "idlePort": "Idle",
+      "onlineCount": "{{count}} online",
+      "unassigned": "{{count}} unassigned",
+      "instantRate": "Raw rate",
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · Clients {{devices}}"
+    },
+    "flows": {
+      "title": "Flows & exits",
+      "defaultFlow": "Default",
+      "unattributed": "Unattributed",
+      "exitUnknown": "--",
+      "blockedExit": "Blocked",
+      "count": "{{count}} flows",
+      "otherCount": "{{count}} more",
+      "rulesMeta": "{{count}} active rules",
+      "stableOrder": "Ordered by config",
+      "viewTrafficFlow": "Traffic flow"
+    },
     "deviceShare": "{{direction}} share {{pct}}%",
     "lan": {
       "noRates": "No traffic samples",
@@ -254,10 +414,14 @@
     "vitalsHigh": "Elevated usage or temperature",
     "highUsage": "High usage",
     "peakUsage": "Peak {{peak}}%",
-    "sampleWindow": "Last 15 min",
+    "sampleWindow": "Last {{minutes}} min",
     "unusedMemory": "Unused memory",
     "swap": "Swap",
+    "swapShort": "Swap {{value}}",
     "loadAverage": "Load · 1 / 5 / 15 min",
+    "loadAverageShort": "Load average",
+    "loadCoreRatio": "/ {{count}} cores",
+    "loadWindowsShort": "5m {{m5}} · 15m {{m15}}",
     "core": "C{{index}}",
     "performance": "Router performance",
     "uptimeDays": "Up {{days}}d {{hours}}h",
@@ -280,20 +444,26 @@
     "dnsSummary": {
       "title": "DNS performance",
       "cacheHitRate": "Cache hit rate",
+      "blockRate": "Block rate",
       "openDnsRouting": "DNS settings",
+      "viewLogs": "View logs",
+      "outcomesTitle": "Query outcomes · Last {{minutes}}m",
+      "latencyTitle": "Latency",
+      "latencyTypical": "Typical",
+      "latencySlowest": "Slowest 5%",
       "qps": "{{count}}/s",
       "total": "Queries",
       "effective": "Effective queries",
-      "hits": "Cache hits",
+      "hits": "Cache hit",
       "filtered": "Filtered",
       "blocked": "Blocked",
-      "errors": "Lookup errors",
+      "errors": "Failed",
       "nonexistent": "NXDOMAIN",
       "average": "Mean",
       "percentile": "P{{percentile}}",
-      "cached": "Hits",
-      "misses": "Misses",
-      "failures": "Errors"
+      "cached": "Cache hit",
+      "misses": "Forwarded",
+      "failures": "Failed"
     },
     "quickTrace": {
       "title": "Domain lookup",
@@ -317,9 +487,10 @@
     "noReply": "No reply",
     "packetLoss": "{{pct}}% loss",
     "probeAgo": "Probed {{sec}}s ago",
-    "noProbeYet": "Waiting for first check",
+    "noProbeYet": "No probe reading",
     "staleNotice": "Live polling paused or unreachable. Showing last received snapshot.",
     "onboardingBannerTitle": "Welcome to Landscape Vista",
+    "setupWan": "Set up an internet link, then check your devices and routes.",
     "onboardingBannerDesc": "One internet link is active. Inspect connected devices or add smart routes and backup links anytime.",
     "configureNetwork": "Configure Network",
     "wanDrawer": {
@@ -362,7 +533,9 @@
       "openInDevices": "Jump to Devices",
       "close": "Close"
     },
+    "noMetrics": "Metrics unavailable.",
     "emptyDevices": "No active bandwidth consumers right now.",
+    "noEventData": "Event data unavailable.",
     "emptyEvents": "No notable network events recently.",
     "emptyIssues": "No active warnings or faults in recent events.",
     "probeOff": "Checks off",
@@ -403,7 +576,35 @@
     "coreCount": "{{count}} cores",
     "coreReading": "{{value}}% · {{mhz}} MHz",
     "busiestCore": "Busiest C{{index}}",
-    "linkName": "WAN link"
+    "linkName": "WAN link",
+    "watershed": {
+      "colDevices": "Active devices",
+      "colRoutes": "Flows",
+      "colExits": "Exits",
+      "liveRateTag": "Live rate",
+      "containerTag": "Container",
+      "defaultTag": "Default",
+      "containerSub": "Container · configured exit",
+      "defaultSub": "Default route · system exit",
+      "defaultExit": "Default exit",
+      "idleFlow": "Idle",
+      "noRecordFlow": "No records",
+      "flowMeta": "{{count}} devices · {{pct}}%",
+      "otherDevices": "{{count}} others",
+      "otherRoutes": "{{count}} other flows",
+      "idleExits": "+{{count}} idle exits",
+      "idleExitsSub": "Click to inspect idle exits",
+      "scopeHintLabel": "View data scope note",
+      "zeroTitle": "No active routed traffic",
+      "zeroDesc": "Flow bands appear as soon as devices send traffic. Configured flows and outbound links on the right stay visible.",
+      "historyZeroTitle": "No recorded traffic in this window",
+      "historyZeroDesc": "No cumulative connection bytes were recorded for the selected window. Try a wider window or switch to Live.",
+      "metricsOffTitle": "Connection metrics off",
+      "metricsOffDesc": "Enable connection metrics to map live device-to-flow traffic here. Configured exits remain visible on the right.",
+      "onboardingNote": "All devices currently share the default exit. Add smart flows or a backup link anytime.",
+      "sampleNote": "Device and flow rates come from active connections, while exit rates reflect independent link counters.",
+      "historyExitScopeNote": "Shows cumulative bytes of connections active in the selected window across currently configured and active flows (long-lived connections include lifetime totals); WAN exits show live link rates rather than synthetic per-WAN totals."
+    }
   },
   "events": {
     "wanRestoredTitle": "{{link}} restored online",
@@ -450,21 +651,23 @@
       "servicesContainersDesc": "Manage Docker and native containers, exits, and web terminals.",
       "servicesDomainsDesc": "Manage dynamic DNS and auto-renewing HTTPS certificates.",
       "servicesGatewayDesc": "Forward public HTTPS domains to local services.",
+      "insightsTrafficDesc": "Follow live connections from devices through smart routes to exits.",
       "insightsConnectionsDesc": "Inspect live and historical connections to find heavy traffic.",
       "insightsDnsDesc": "Browse DNS query logs, cache hits, and response times.",
-      "insightsMemoryDesc": "Inspect router process memory usage and trends.",
+      "insightsMemoryDesc": "Check process memory and usage by subsystem.",
       "systemGeneralDesc": "Configure core services, time zone, and logging.",
       "systemAppearanceDesc": "Pick light or dark mode, palettes, and glass opacity.",
-      "systemSecurityDesc": "Update passwords, sessions, and API access.",
-      "systemBackupDesc": "Export or restore router configuration backups.",
+      "systemSecurityDesc": "Check the current session and change the administrator password.",
+      "systemBackupDesc": "Export a backup or restore settings from the same version.",
       "systemAboutDesc": "View firmware version and built-in API docs."
     }
   },
   "common": {
     "retry": "Retry",
     "loading": "Loading network snapshot...",
-    "errorTitle": "Unable to reach router",
-    "errorDesc": "Check connectivity to Landscape backend or switch mock scenario."
+    "errorTitle": "Unable to load router status",
+    "errorDesc": "Check the connection to your Landscape router and try again.",
+    "errorOutdatedDesc": "This router is below {{minimum}}, so some overview endpoints aren’t compatible."
   },
   "appearance": {
     "title": "Appearance",
@@ -511,65 +714,75 @@
     "concept": "Concept",
     "metrics": "Metric",
     "routing": "Routing",
+    "processMemory": {
+      "title": "Resident and live memory",
+      "description": "RSS measures the process memory currently in physical RAM. Tracked live memory counts allocations the process hasn’t freed.",
+      "tip": "Each bar shows a share of tracked live memory. Refresh to compare usage over time."
+    },
+    "initConfig": {
+      "title": "Restoring at startup",
+      "description": "Validation checks the file and its version. Once you confirm the write, the router restores the file at the next startup.",
+      "tip": "Back up your current settings and check the sign-in address in the new configuration."
+    },
     "wan": {
-      "title": "Link roles and checks",
-      "description": "The primary link usually carries everyday traffic. Additional links can serve specific devices or provide failover.",
-      "tip": "A running session indicates a provider connection. Enable checks to measure reachability."
+      "title": "WAN links and checks",
+      "description": "The primary link carries default-route traffic, while secondary or backup links handle targeted flows or failover.",
+      "tip": "A solid green dot means health checks passed; a hollow green ring means the link is running with checks disabled."
     },
     "traffic": {
-      "title": "Download and upload",
-      "description": "Downloads arrive from the internet. Uploads go out to it. Each line shows how quickly data moved.",
-      "tip": "If video stalls, check whether a backup is using all your upload capacity."
+      "title": "Live throughput",
+      "description": "Aggregated live throughput from WAN eBPF connection counters (sampled every 5s from the client’s view: ↓ download, ↑ upload), excluding pure LAN-to-LAN traffic.",
+      "tip": "To see who is using bandwidth, open Traffic & Insights → Traffic Flow for per-device and flow attribution."
     },
     "latency": {
       "title": "Link latency",
-      "description": "Latency measures the round trip to a probe target. Shorter trips often mean more responsive games and websites.",
-      "tip": "If latency stays high, compare links and check upload activity at the same time."
+      "description": "Round-trip time and packet loss periodically measured by Landscape over the selected WAN when health checks are enabled.",
+      "tip": "If only one link spikes, check whether its upload bandwidth was saturated at the same time."
     },
     "load": {
-      "title": "CPU load averages",
-      "description": "Load counts tasks running or waiting for resources. Comparing three time windows helps distinguish a burst from sustained demand.",
-      "tip": "If load stays above the core count, check CPU and disk use."
+      "title": "CPU load average",
+      "description": "Linux 1 / 5 / 15-minute averages of runnable plus waiting tasks. Compared against logical cores, values below core count leave headroom while values sustained above it mean tasks are queueing.",
+      "tip": "A 1-minute spike is usually transient; inspect containers and services if the 15-minute average stays high."
     },
     "memory": {
       "title": "Memory and swap",
-      "description": "Memory holds active data. With swap enabled, the system can move less active pages to disk.",
-      "tip": "If swap use rises as the router slows down, check memory use by containers and services."
+      "description": "System-wide memory in use across Landscape, containers (including exit containers), and host services; swap reflects host configuration.",
+      "tip": "Open Memory diagnostics to inspect Landscape’s own subsystem allocations."
     },
     "connections": {
       "title": "Active connections",
-      "description": "Each device can have many connections. Web traffic often uses TCP, while games and calls often use UDP. Other traffic includes ICMP.",
-      "tip": "For a sudden spike, check devices running downloads or sync jobs first."
+      "description": "Active sessions tracked by Landscape’s WAN-side eBPF conntrack table, covering LAN-to-WAN forwarding and WAN sessions while excluding pure LAN-to-LAN traffic.",
+      "tip": "If sessions spike, check Traffic & Insights → Connections by device for heavy downloads or P2P activity."
     },
     "lan": {
       "title": "LAN interfaces",
-      "description": "Devices are grouped by router port. A switch or wireless access point can put many devices on a single port.",
-      "tip": "DHCP assigns addresses. Discovered devices include those currently offline."
+      "description": "Devices are discovered via DHCP leases and ARP and grouped under their uplink port (clients behind a switch or AP roll up to that port). LAN rates sum online source-IP stats on each port.",
+      "tip": "“No rate stats” means no attributable counter source on that port, not a fault; “Idle” means counters report zero."
     },
     "flow": {
-      "title": "How traffic is routed",
-      "description": "Rules use the device, domain and other conditions to select a route. A route may use a WAN link, a container or block access.",
-      "tip": "Select a route to inspect a sample domain and its configured exit."
+      "title": "Flows and exits",
+      "description": "Landscape matches traffic by source device or domain rule into a flow, then forwards it to weighted WAN or container exits. Flows without active exits drop matching traffic (⊘ Blocked).",
+      "tip": "Click a flow to trace a sample domain’s matched rule and candidate exits."
     },
     "dns": {
-      "title": "DNS cache hits",
-      "description": "DNS turns a domain into an address. A local cache hit saves a trip to an upstream resolver.",
-      "tip": "The hit rate uses effective queries. The bar includes all queries. Misses include local answers."
+      "title": "DNS cache hit rate",
+      "description": "Built-in Landscape DNS stats over the last 5 minutes. Cache hits answer locally without upstream trips; forwarded queries follow DNS rules to upstreams (normal). Hit rate divides by effective queries (excluding filtered, blocked, and failed), while the breakdown bar covers all queries.",
+      "tip": "A low hit rate usually just reflects diverse domains. Watch for red Failed segments instead."
     },
     "filters": {
-      "title": "Query breakdown",
-      "description": "Misses are effective queries served without cache. Filtering, blocks and errors are counted separately. NXDOMAIN can be a valid response.",
-      "tip": "If one site fails, trace its domain to see which rule matched."
+      "title": "Query outcomes",
+      "description": "Filtered (such as IPv4/IPv6-only) and blocked counts come from your configured DNS rules and represent expected policy actions. Only Failed (upstream timeout or lookup error) signals a fault.",
+      "tip": "When a site won’t open, run Domain Route Trace to verify which rule matched."
     },
     "percentile": {
       "title": "DNS response times",
-      "description": "Half of lookups finish within the P50 time. 95% finish within the P95 time.",
-      "tip": "The scale runs from 0 to {{limit}}. A steady P50 with a rising P95 suggests slower outliers. Check the upstream resolver."
+      "description": "Latency across all queries handled by Landscape over the last 5 minutes (including cache hits). Typical (P50) means half finish faster; Slowest 5% (P95) captures tail slowness.",
+      "tip": "If typical stays steady while slowest 5% rises, an upstream is likely lagging. Check DNS Logs by upstream."
     },
     "rule": {
       "title": "DNS rule matching",
       "description": "The domain or domain list selects a DNS rule. It determines the upstream resolver and can restrict the address type.",
-      "tip": "only_ipv4 keeps IPv4 addresses only. Check rule order in network settings."
+      "tip": "“IPv4 only (only_ipv4)” keeps IPv4 addresses only. Check rule order in Network settings."
     },
     "mark": {
       "title": "Flow marks",
@@ -577,12 +790,90 @@
       "tip": "These are configured exits. Actual forwarding also depends on link health and weights."
     },
     "cores": {
-      "title": "Busiest cores",
-      "description": "Each bar represents a logical core. The busiest four are listed below with their current clock speeds when available.",
-      "tip": "One core can be busy even at low overall usage. If the same core stays saturated, check network queues and how software interrupts are distributed."
+      "title": "Per-core load",
+      "description": "Landscape packet forwarding relies heavily on NIC interrupts and softirq, so a single saturated core can bottleneck throughput even when total CPU looks low.",
+      "tip": "If one core stays near 100%, inspect NIC multi-queue and RPS/RSS interrupt steering."
+    },
+    "trafficAttribution": {
+      "title": "Traffic attribution scope",
+      "description": "Groups traffic by source IP and matched flow. Live view covers identified online LAN devices; historical windows sum lifetime bytes of active connections and label router-originated WAN traffic, external sources, and unidentified IPs separately from LAN clients.",
+      "tip": "Click a device or flow in the diagram to filter the table below; exits on the right still show live rates in history mode."
     },
     "copyLink": "Copy guide link",
     "copied": "Copied",
     "copyManually": "Select and copy link"
+  },
+  "insights": {
+    "traffic": {
+      "title": "Live traffic flow",
+      "historyTitle": "Traffic attribution · {{window}} active connections",
+      "subtitle": "Inspect bandwidth and cumulative volume across devices, smart flows, and exits.",
+      "routerSelf": "This router",
+      "sourceRouterTag": "Router",
+      "sourceExternalTag": "External",
+      "sourceUnidentifiedTag": "Unidentified",
+      "windowLabel": "Time window",
+      "directionLabel": "Traffic direction",
+      "windows": {
+        "live": "Live",
+        "5m": "5m",
+        "15m": "15m",
+        "1h": "1h",
+        "24h": "24h"
+      },
+      "windowLong": {
+        "5m": "Last 5m",
+        "15m": "Last 15m",
+        "1h": "Last 1h",
+        "24h": "Last 24h"
+      },
+      "directions": {
+        "total": "Total",
+        "download": "Download",
+        "upload": "Upload"
+      },
+      "pause": "Pause",
+      "resume": "Resume",
+      "pausedBadge": "Paused",
+      "switchingWindow": "Loading window",
+      "refresh": "Refresh",
+      "historyScopeNote": "Cumulative traffic of connections active in this window (long-lived connections include lifetime bytes)",
+      "asOf": "As of {{time}}",
+      "partialNotice": "Partial stats: {{reasons}}",
+      "partialReasons": {
+        "flows_unavailable": "flow rules unavailable",
+        "row_limit": "a flow hit the 200-entry limit",
+        "partial_failure": "some flow queries failed"
+      },
+      "connectionsCount": "{{count}} connections",
+      "connectionsShort": "conns",
+      "historyUnavailable": "Persistent connection history isn’t enabled on this router, so live flow is shown. Enable history persistence to inspect 5m / 15m / 1h / 24h cumulative attribution.",
+      "historyLoadError": "Couldn’t load historical stats for this window. Refresh to try again.",
+      "table": {
+        "title": "Attribution details",
+        "entriesCount": "{{count}} sources",
+        "filteredBy": "Filtered: {{label}}",
+        "clearFilter": "Clear filter",
+        "inspectDevice": "Device details",
+        "traceFlow": "Trace route",
+        "colDevice": "Device / source",
+        "colFlowExit": "Flow → Exit",
+        "colFlow": "Flow",
+        "colExit": "Exit",
+        "colDownload": "Download",
+        "colUpload": "Upload",
+        "colShare": "Share",
+        "colConnections": "Connections",
+        "colTotal": "Total rate",
+        "moreFlows": "+ {{count}} flows",
+        "expandFlows": "Expand flow details",
+        "collapseFlows": "Collapse flow details",
+        "multiExit": "{{primary}} ({{count}})",
+        "empty": "No attributed traffic entries for this window.",
+        "emptyFiltered": "No matching entries for the current selection.",
+        "showMoreBatch": "Show {{next}} more ({{total}} total)",
+        "showLess": "Show less"
+      }
+    }
   }
 }
