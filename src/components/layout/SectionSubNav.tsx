@@ -1,8 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
+
+export function SectionPage({ section, children }: { section: VistaSectionMeta; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <SectionSubNav section={section} />
+      <div className="mx-auto grid w-full max-w-[61rem] gap-3 p-3 sm:gap-4 sm:p-5 xl:p-6 2xl:pt-9">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();

@@ -328,7 +328,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemSecurity",
         descriptionKey: "placeholder.sub.systemSecurityDesc",
         icon: Lock,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["security", "password", "auth", "session", "token", "access", "安全", "密码", "访问"],
       },
       {
@@ -338,7 +338,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemBackup",
         descriptionKey: "placeholder.sub.systemBackupDesc",
         icon: ArchiveRestore,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["backup", "restore", "export", "import", "snapshot", "rollback", "备份", "恢复", "导入", "导出"],
       },
       {
@@ -425,7 +425,7 @@ export const OBSERVE_ROUTES = [
         descriptionKey: "placeholder.sub.insightsMemoryDesc",
         icon: Cpu,
         capability: "mem_track",
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["memory", "self monitor", "mem_track", "heap", "ram", "内存", "内存自检", "自检"],
       },
     ],

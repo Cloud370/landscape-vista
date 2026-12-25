@@ -36,6 +36,14 @@ const topics = {
     route: "/", category: "metrics",
     keywords: ["内存", "交换空间", "RAM", "swap", "memory"],
   },
+  processMemory: {
+    route: "/insights/memory", category: "metrics",
+    keywords: ["常驻内存", "活跃内存", "子系统", "内存追踪", "RSS", "live bytes", "allocation", "subsystem"],
+  },
+  initConfig: {
+    route: "/system/backup", category: "concept",
+    keywords: ["备份", "恢复", "启动配置", "初始化锁", "TOML", "restore", "backup", "restart", "initialization"],
+  },
   connections: {
     route: "/", category: "concept",
     keywords: ["连接", "会话", "连接跟踪", "TCP", "UDP", "conntrack", "sessions"],

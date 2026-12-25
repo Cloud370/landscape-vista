@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import type { LucideIcon } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,15 @@ export function Card({ className, padding, tone, ...props }: CardProps) {
       className={cn(cardVariants({ padding, tone }), className)}
       {...props}
     />
+  );
+}
+
+export function CardTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.6} aria-hidden="true" />
+      {children}
+    </h2>
   );
 }
 

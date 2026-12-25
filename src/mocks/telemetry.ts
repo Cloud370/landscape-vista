@@ -1,6 +1,27 @@
 import { mapSystemStatus, summarizeLan } from "@/lib/domain/telemetry";
 import { mapTracePolicy, type TracePolicy } from "@/lib/domain/trace";
 import type { MockScenarioId } from "./scenarios";
+import type { memorySnapshot } from "@/lib/domain/insights";
+
+export function memorySample(): Parameters<typeof memorySnapshot>[0] {
+  const modules = Object.entries({
+    dns: 34_890_752, geo: 18_471_296, route: 6_935_616, metric: 26_182_912, webserver: 4_368_192,
+    firewall: 2_719_744, gateway: 9_242_624, flow: 3_821_568, unattributed: 1_026_784,
+  }).map(([subsystem, live_bytes]) => {
+    const freed_bytes = live_bytes * 6;
+    const free_events = Math.floor(freed_bytes / 160);
+    return {
+      subsystem, live_bytes, allocated_bytes: live_bytes + freed_bytes, freed_bytes,
+      alloc_events: free_events + Math.floor(live_bytes / 192), free_events,
+    };
+  });
+  const total_live_bytes = modules.reduce((sum, item) => sum + item.live_bytes, 0);
+  const process_rss_bytes = 153_272_320;
+  return {
+    timestamp_ms: Date.now(), modules,
+    meta: { process_rss_bytes, total_live_bytes, untracked_bytes: process_rss_bytes - total_live_bytes },
+  };
+}
 
 type Port = [ifaceName: string, online: number, discovered: number, downloadBps: number, uploadBps: number, dhcp?: "running" | "disabled"];
 

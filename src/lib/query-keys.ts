@@ -5,6 +5,7 @@ function scope<Name extends string>(name: Name) {
 }
 
 const system = scope("system");
+const insights = scope("insights");
 const trace = scope("trace");
 type TraceDevice = Pick<TopDeviceSummary, "entryId" | "ip" | "ipv6" | "mac">;
 
@@ -29,12 +30,12 @@ export const queryKeys = {
   containers: scope("containers"),
   domains: scope("domains"),
   gateway: scope("gateway"),
-  insights: scope("insights"),
+  insights: { ...insights, memory: [...insights.all, "memory"] as const },
   config: scope("config"),
 } as const;
 
 // Invalidate by prefix after a successful write, including any per-device or per-flow reads.
-const { overview, devices, topology, flows, dns, geo, security, containers, domains, gateway, insights, config } = queryKeys;
+const { overview, devices, topology, flows, dns, geo, security, containers, domains, gateway, config } = queryKeys;
 const networkViews = [overview.all, trace.all] as const;
 export const invalidationKeys = {
   topology: [topology.all, devices.all, flows.all, security.all, ...networkViews],

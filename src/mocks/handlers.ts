@@ -1,13 +1,16 @@
 import { http, HttpResponse, delay } from "msw";
 import { getOverviewForCurrentScenario } from "./scenarios";
+import { memorySample } from "./telemetry";
 
 export const demoCredentials = { username: "root", password: "root" };
 
-export function mockVersion() {
+function mockOption(name: string) {
   const { hash, search } = window.location;
-  return new URLSearchParams(hash.split("?")[1]).get("routerVersion")
-    ?? new URLSearchParams(search).get("routerVersion")
-    ?? "0.29.2";
+  return new URLSearchParams(hash.split("?")[1]).get(name) ?? new URLSearchParams(search).get(name);
+}
+
+export function mockVersion() {
+  return mockOption("routerVersion") ?? "0.29.2";
 }
 
 const bootTime = Math.floor(Date.now() / 1000) - 77 * 3600;
@@ -69,9 +72,42 @@ export const handlers = [
     },
   })),
 
-  http.get("/api/v1/system/info/capabilities", () => HttpResponse.json({
-    data: ["gateway", "metric_persistent", "mem_track", "container"],
-  })),
+  http.get("/api/v1/system/info/capabilities", () => {
+    const data = ["gateway", "metric_persistent", "container"];
+    if (mockOption("mockMemory") !== "absent") data.push("mem_track");
+    return HttpResponse.json({ data });
+  }),
+
+  http.post("/api/v1/system/config/edit/auth", async () => {
+    await delay(180);
+    if (mockOption("mockPassword") === "managed") {
+      return HttpResponse.json({ error_id: "auth.password_managed_externally" }, { status: 409 });
+    }
+    return HttpResponse.json({ data: null });
+  }),
+
+  http.get("/api/v1/system/config/export", () => {
+    const version = mockVersion();
+    // The unknown field keeps this sample from being installed on an actual router.
+    const content = `version = ${JSON.stringify(version)}\nvista_demo_backup = true\n`;
+    return HttpResponse.json({ data: { version, filename: `landscape_init_v${version}.toml`, content } });
+  }),
+
+  http.post("/api/v1/system/config/import", async ({ request }) => {
+    const upload_only = new URL(request.url).searchParams.get("upload_only") !== "false";
+    const file = (await request.formData()).get("file");
+    const text = file instanceof File ? await file.text() : "";
+    const version = /^version\s*=\s*"([^"]+)"\s*$/m.exec(text)?.[1];
+    if (!version) return HttpResponse.json({ error_id: "init_config.invalid" }, { status: 400 });
+    if (version !== mockVersion()) {
+      return HttpResponse.json({ error_id: "init_config.version_mismatch" }, { status: 409 });
+    }
+    return HttpResponse.json({ data: { version, upload_only, filename: upload_only ? null : "landscape_init.toml" } });
+  }),
+
+  http.get("/api/v1/self-monitor/memory/modules", () => mockOption("mockMemory") === "missing"
+    ? new HttpResponse(null, { status: 404 })
+    : HttpResponse.json({ data: memorySample() })),
 
   http.get("/api/v1/vista/overview", async () => {
     await delay(120);

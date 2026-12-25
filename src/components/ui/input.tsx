@@ -1,7 +1,28 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+
+export function FormError({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <p data-slot="form-error" id={id} role="alert" className="flex items-start gap-1.5 text-xs leading-5 text-danger">
+      <CircleAlert className="mt-[3px] size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
+
+export function FormField({ htmlFor, label, children, error }: {
+  htmlFor: string; label: string; children: ReactNode; error?: string;
+}) {
+  return (
+    <div data-slot="form-field" className="grid min-w-0 gap-1.5">
+      <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
+      {children}
+      {error && <FormError id={`${htmlFor}-error`}>{error}</FormError>}
+    </div>
+  );
+}
 
 type InputProps = Omit<ComponentProps<"input">, "size"> & {
   leading?: ReactNode;

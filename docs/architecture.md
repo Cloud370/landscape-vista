@@ -20,12 +20,12 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
 | **Observe & Diagnostics** | `/insights/connections` | `Live Connections` (`/metrics/conn/live`) + `Iface Metric` (`/metrics/conn/iface`) + `Src/Dst IP` (`/metrics/conn/src`, `/metrics/conn/dst`) + `Connection History` (`/metrics/conn/history*`) | `metric_persistent` (history tabs) |
 | **Observe & Diagnostics** | `/insights/dns` | `DNS Metrics & Logs` (`/metrics/dns`) | — |
-| **Observe & Diagnostics** | `/insights/memory` | `Self Monitor Memory` (`/self-monitor/memory`) | `mem_track` |
+| **Observe & Diagnostics** | `/insights/memory` | Process RSS, tracked live allocations and subsystem shares from a single snapshot | `mem_track` |
 | **Observe & Diagnostics** | Drawer (`⌘K` / Trace) | Cross-page `Domain Route Trace` (DNS Rule -> Flow Mark -> WAN/Container Exit) | — |
 | **System** | `/system/general` | `Config` (`/config` — core services, UI/API defaults, time, logging) | — |
 | **System** | `/system/appearance` | Full-page theme & palette studio (backed by shared `src/lib/theme/` + `AppearancePanel`) | — |
-| **System** | `/system/security` | Auth & password management, session & API access controls | — |
-| **System** | `/system/backup` | Config export/import, snapshot restore, safe rollback | — |
+| **System** | `/system/security` | Current session, sign-out and administrator password change | — |
+| **System** | `/system/backup` | Export a TOML backup, validate a same-version file and confirm staging for the next router start | — |
 | **System** | `/system/about` | `About` (`/about` — router version, capabilities, OpenAPI `/scalar` docs link) | — |
 
 > Parent paths (`/network`, `/services`, `/insights`, `/system`) redirect immediately to their default sub-route so deep links and breadcrumbs remain canonical. Every multi-page section caps its secondary navigation (`SectionSubNav`) at **3–5 items (hard max 5)** using a unified top hairline-underline bar (desktop `40px` with `14px` icons; mobile `44px` single-line horizontal scroll with short labels). Raw backend capability flags (`gateway`, `mem_track`, `metric_persistent`, `container`) stay strictly in route metadata and `⌘K` search keywords, never rendered on tabs or badges.
@@ -69,6 +69,7 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
    - [Managed sockets](../src/lib/api/ws.ts) read the current token on each connection and stop on session changes. Task streams reconnect with bounded backoff after transient closures. A PTY opens a new shell per connection and requires explicit opt-in to reconnect.
    - Binary downloads use `fetchBinaryBlob` on the authenticated HTTP client. Only JSON responses carry the SDK’s `data` envelope.
    - The initialization export is a JSON envelope containing TOML. Import validation and staging require separate submissions. Staging writes the initialization file for the next startup and leaves the running configuration unchanged. Dashboard profiles use their own `updated_at` revision and distinguish a missing layout from a saved empty one.
+   - Keep password submissions and backup contents out of the query cache and browser storage. Clear password fields on submit. Only the file that passed validation may be staged, and only after confirmation.
 3. **Three-tier build & data isolation**:
    - **Live local capture replay**: Loopback-only in `pnpm dev:mock` via `VISTA_CAPTURE_FILE` in ignored `.env.mock.local`; never committed or bundled.
    - **Public offline demo (`dist/demo/`)**: Uses sanitized static MSW scenarios (`onboarding`, `home`, `power`, `incident`) with relative `base: "./"`.
