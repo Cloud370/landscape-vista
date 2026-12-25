@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { SectionSubNav } from "@/components/layout/SectionSubNav";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
+import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import type { VistaSectionMeta, VistaSubRouteMeta } from "@/router/routes";
 
 export function SectionPlaceholderPage({
@@ -12,6 +13,7 @@ export function SectionPlaceholderPage({
   activeSubRoute?: VistaSubRouteMeta;
 }) {
   const { t } = useTranslation();
+  const { capabilities } = useRouterSystem();
 
   const Icon = activeSubRoute ? activeSubRoute.icon : section.icon;
   const titleKey = activeSubRoute ? activeSubRoute.labelKey : section.labelKey;
@@ -38,7 +40,7 @@ export function SectionPlaceholderPage({
 
           <div className="space-y-3 p-4">
             <p className="max-w-2xl text-sm leading-relaxed text-muted">{t(descriptionKey)}</p>
-            {capability ? (
+            {capability && capabilities && !capabilities.includes(capability) ? (
               <p className="text-xs leading-relaxed text-muted">
                 {t(`placeholder.capabilities.${capability}`)}
               </p>

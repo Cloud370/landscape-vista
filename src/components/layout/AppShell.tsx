@@ -7,6 +7,8 @@ import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navig
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { SignOutControl } from "@/features/auth/SignOutControl";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
+import { CompatibilityBanner, VersionPill } from "@/features/system/RouterCompatibility";
+import { useRouterSystemQuery } from "@/features/system/useRouterSystemQuery";
 import { guides } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
 import { OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
@@ -19,6 +21,10 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data } = useOverviewQuery();
+  const system = useRouterSystemQuery();
+  const { notice } = system;
+  const banner = notice && !notice.dismissed ? <CompatibilityBanner notice={notice} /> : null;
+  const versionPill = notice?.dismissed ? <VersionPill notice={notice} /> : null;
 
   const [drawer, setDrawer] = useState<"command" | "trace" | null>(null);
   const target = useGuideNavigation();
@@ -145,14 +151,19 @@ export function AppShell() {
           </div>
           <div className="mt-auto">
             {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
-            <SignOutControl variant="sidebar" />
+            <SignOutControl variant="sidebar" accessory={versionPill} />
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <WorkspaceHeader data={data} onCommand={() => setDrawer("command")} onTrace={openQuickTrace} />
-          <main className="min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
-            <Outlet />
+          <WorkspaceHeader data={data} versionPill={versionPill} onCommand={() => setDrawer("command")} onTrace={openQuickTrace} />
+          <main className={cn(
+            "min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0",
+            "[--workspace-top:calc(3rem+var(--notice-height,0px))] [--workspace-height:calc(100dvh-var(--workspace-top))]",
+            banner && "xl:[--notice-height:2.125rem]",
+          )}>
+            {banner}
+            <Outlet context={system} />
           </main>
         </div>
 

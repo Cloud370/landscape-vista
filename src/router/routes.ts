@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type BackendCapability = "gateway" | "metric_persistent" | "mem_track" | "container";
+import type { BackendCapability } from "@/lib/domain/compatibility";
 
 type RouteStatus = "shipped" | "planned";
 
@@ -347,7 +347,7 @@ export const TOP_ROUTES = [
         labelKey: "nav.sub.systemAbout",
         descriptionKey: "placeholder.sub.systemAboutDesc",
         icon: Info,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["about", "version", "openapi", "scalar", "docs", "关于", "版本", "文档"],
       },
     ],

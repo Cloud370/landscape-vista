@@ -7,6 +7,7 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { OverviewPage } from "@/features/overview/OverviewPage";
 import { SectionPlaceholderPage } from "@/features/placeholder/SectionPlaceholderPage";
+import { AboutPage } from "@/features/system/AboutPage";
 import { queryClient } from "@/lib/query-client";
 import { ALL_SECTIONS, LOGIN_ROUTE } from "@/router/routes";
 
@@ -32,7 +33,9 @@ for (const section of ALL_SECTIONS) {
     for (const sub of section.subRoutes) {
       sectionRoutes.push({
         path: sub.path.slice(1),
-        element: <SectionPlaceholderPage section={section} activeSubRoute={sub} />,
+        element: sub.id === "system-about"
+          ? <AboutPage section={section} />
+          : <SectionPlaceholderPage section={section} activeSubRoute={sub} />,
       });
     }
   } else {
@@ -43,7 +46,7 @@ for (const section of ALL_SECTIONS) {
   }
 }
 
-const router = createHashRouter([
+export const router = createHashRouter([
   { ...LOGIN_ROUTE, Component: LoginPage },
   {
     path: "/",

@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-Once live router API wiring lands, `dist/web/` is designed to drop directly into Landscape Router's `web_root` directory.
+Once live router API wiring lands, `dist/web/` is designed to drop directly into **Landscape Router `0.29.x` (`>= 0.29.0`)**'s `web_root` directory. Older routers remain safely detected at runtime with a non-blocking upgrade prompt.
 
 > [!IMPORTANT]
 > When deploying `dist/web/` into Landscape's `web_root`, always keep the existing `/scalar/*` files intact. Removing `/scalar/*` will cause `/api/docs` to render blank.
@@ -199,7 +199,7 @@ See [docs/architecture.md](./docs/architecture.md) for the complete 100% page-by
 Every change is verified across static rules, production isolation, and real headless browser layout invariants:
 
 ```bash
-pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n parity + Knip
+pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n parity + compatibility tests + Knip
 pnpm build && pnpm check:prod-guard
 pnpm build:demo && pnpm check:ui   # all registered routes × 3 viewports (390/1366/1920) × EN/zh-CN
 ```

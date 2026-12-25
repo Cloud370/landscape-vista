@@ -69,10 +69,10 @@ export function OverviewPage() {
   const closeDrawer = () => setDrawer(null);
 
   return (
-    <div className="flex flex-col xl:min-h-[calc(100dvh-3rem)] xl:flex-row">
+    <div className="flex flex-col xl:min-h-(--workspace-height) xl:flex-row">
       {/* Left Primary Telemetry Canvas */}
       <div className="@container/workspace min-w-0 flex-1 p-3 sm:p-4 md:short:py-3 2xl:tall:p-5">
-        <div className="mx-auto flex w-full max-w-[102rem] flex-col gap-3 sm:gap-4 sm:short:gap-3 @min-[65rem]/workspace:min-h-[min(88rem,calc(100dvh-5rem))] @min-[65rem]/workspace:tall:min-h-[min(88rem,calc(100dvh-5.5rem))] @min-[65rem]/workspace:short:min-h-[calc(100dvh-4.5rem)]">
+        <div className="mx-auto flex w-full max-w-[102rem] flex-col gap-3 sm:gap-4 sm:short:gap-3 @min-[65rem]/workspace:min-h-[min(88rem,calc(var(--workspace-height)-2rem))] @min-[65rem]/workspace:tall:min-h-[min(88rem,calc(var(--workspace-height)-2.5rem))] @min-[65rem]/workspace:short:min-h-[calc(var(--workspace-height)-1.5rem)]">
           {/* Compact notice bar */}
           {data.isStale ? (
             <div className="flex items-center gap-2 rounded-[var(--radius-card)] border border-warn/35 bg-warn-soft/60 px-3.5 py-2 text-xs font-medium text-warn">

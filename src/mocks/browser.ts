@@ -1,9 +1,20 @@
 import { setupWorker } from "msw/browser";
 import i18n from "i18next";
+import { routerInfoKey } from "@/features/system/useRouterSystemQuery";
+import { queryClient } from "@/lib/query-client";
 import { loadLocalCapture } from "./scenarios";
-import { demoToken, handlers } from "./handlers";
+import { demoToken, handlers, mockVersion } from "./handlers";
 
 export const worker = setupWorker(...handlers);
+
+let version = mockVersion();
+
+export function syncMockVersion() {
+  const next = mockVersion();
+  if (next === version) return;
+  version = next;
+  void queryClient.invalidateQueries({ queryKey: routerInfoKey });
+}
 
 export async function startMockWorker(): Promise<string> {
   i18n.addResources("zh-CN", "translation", {

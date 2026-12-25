@@ -5,15 +5,16 @@ import "./i18n";
 import { initApiClient } from "./lib/api/client";
 import { initializeSession } from "./lib/api/session";
 import { initializeAppearance } from "./lib/theme";
-import { App } from "./App";
+import { App, router } from "./App";
 
 async function bootstrap() {
   initializeAppearance();
   initApiClient();
 
   if (__VISTA_MOCK__) {
-    const { startMockWorker } = await import("./mocks/browser");
+    const { startMockWorker, syncMockVersion } = await import("./mocks/browser");
     initializeSession(await startMockWorker());
+    router.subscribe(syncMockVersion);
   } else {
     initializeSession();
   }

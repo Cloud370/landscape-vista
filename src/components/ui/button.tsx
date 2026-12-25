@@ -11,6 +11,7 @@ const buttonVariants = cva(
         primary: "bg-accent text-surface hover:bg-accent/90",
         secondary: "border border-hairline bg-surface text-ink hover:bg-surface-subtle",
         ghost: "text-muted hover:bg-surface-subtle hover:text-ink",
+        link: "text-accent hover:bg-accent-soft",
         subtle: "bg-surface-subtle text-ink hover:bg-hairline/70",
       },
       size: {
