@@ -1,6 +1,7 @@
 export {
   TRAFFIC_WINDOW_MS,
   resolveTrafficHistoryAvailability,
+  resolveTrafficWindowSelection,
   type HistoricalTrafficWindowKey,
   type TrafficAttributionRow,
   type TrafficExitCandidate,

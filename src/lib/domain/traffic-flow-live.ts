@@ -261,6 +261,8 @@ export function stepLiveTrafficSmoothing(
       }>();
       const rawShares = normalizeLiveShares(dev);
       const seenKeys = new Set<string>();
+      const hasCurrentAttributionMode = rawShares.length > 0;
+      const currentIsUnattributed = rawShares.some((s) => Boolean(s.isUnattributed));
 
       for (const share of rawShares) {
         const key = flowStableKey(share);
@@ -282,6 +284,12 @@ export function stepLiveTrafficSmoothing(
       if (prior) {
         for (const [key, priorShare] of prior.shares) {
           if (seenKeys.has(key)) continue;
+          // Attributed flow shares and unattributed srcIpStats fallback represent mutually
+          // exclusive sources for the same traffic; drop the old mode immediately on switch
+          // so totals are never double-counted across degradation or recovery.
+          if (hasCurrentAttributionMode && Boolean(priorShare.isUnattributed) !== currentIsUnattributed) {
+            continue;
+          }
           const dl = emaStep(0, priorShare.downloadBps, alpha) ?? 0;
           const ul = emaStep(0, priorShare.uploadBps, alpha) ?? 0;
           if (dl + ul >= 1) {

@@ -296,4 +296,41 @@ test("composite overview smoother is idempotent on identical snapshot and resets
     sDemo.view.flows.map((f) => [f.route.flowId, f.route.routeLabel, f.smoothedTotalBps]),
     [[0, "Direct", 6_500_000], [104, "Work", 4_500_000]],
   );
+
+  // Degrading to unattributed fallback and recovering never double-counts or leaves phantom default share
+  const attributedSnap = {
+    ...makeSnap("2026-01-01T00:00:00.000Z", 10_000_000),
+    routes: [{ flowId: 0, isDefault: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 }],
+  };
+  const degradedSnap = {
+    ...makeSnap("2026-01-01T00:00:05.000Z", 10_000_000),
+    routes: [
+      { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 0, downloadBps: 0, uploadBps: 0 },
+      { isUnattributed: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 },
+    ],
+  };
+  const recoveredSnap = {
+    ...makeSnap("2026-01-01T00:00:10.000Z", 10_000_000),
+    routes: [{ flowId: 0, isDefault: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 }],
+  };
+  const steadySnap = {
+    ...makeSnap("2026-01-01T00:00:15.000Z", 20_000_000),
+    routes: [{ flowId: 0, isDefault: true, routeLabel: "", deviceCount: 1, downloadBps: 20_000_000, uploadBps: 0 }],
+  };
+
+  const f1 = stepOverviewSmoothing(createOverviewSmootherState(), attributedSnap, { resetKey: "unattr-switch" });
+  assert.equal(f1.view.flows[0].sharePct, 100);
+  const f2 = stepOverviewSmoothing(f1.state, degradedSnap, { resetKey: "unattr-switch" });
+  assert.deepEqual(
+    f2.view.flows.map((f) => [f.key, f.smoothedDownloadBps, f.sharePct, f.isIdle]),
+    [["flow:0", 0, 0, true], ["unattributed", 10_000_000, 100, false]],
+  );
+  const f3 = stepOverviewSmoothing(f2.state, recoveredSnap, { resetKey: "unattr-switch" });
+  assert.deepEqual(
+    f3.view.flows.map((f) => [f.key, f.smoothedDownloadBps, f.sharePct]),
+    [["flow:0", 10_000_000, 100]],
+  );
+  // Subsequent steady-state attributed sample resumes normal EMA smoothing
+  const f4 = stepOverviewSmoothing(f3.state, steadySnap, { resetKey: "unattr-switch" });
+  assert.equal(f4.view.flows[0].smoothedDownloadBps, 13_500_000);
 });

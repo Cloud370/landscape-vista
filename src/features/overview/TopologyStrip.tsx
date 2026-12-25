@@ -292,7 +292,9 @@ export function TopologyStrip({
 }: TopologyStripProps) {
   const { t } = useTranslation();
   const pageHidden = usePageHidden();
-  const isWide = useMediaQuery("(min-width: 68.75rem)");
+  // Minimum wide 3-column width is 840px (240 + 40 + 260 + 40 + 260); with sidebar (228px)
+  // and page/card paddings (106px), 75rem (1200px) ensures the wide layout never overflows.
+  const isWide = useMediaQuery("(min-width: 75rem)");
 
   const visibleWans = sortVisibleWans(data.wanLinks);
   const visibleLans = data.lan.ports.filter((port) => Boolean(port.ifaceName));

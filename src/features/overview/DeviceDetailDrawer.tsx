@@ -20,13 +20,11 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
   const navigate = useNavigate();
   const multiShares = device.routeShares && device.routeShares.length > 1 ? device.routeShares : null;
   const primaryShare = device.routeShares?.[0];
-  const primaryFlowName = primaryShare || device.routeLabel
-    ? formatFlowLabel(t, {
-      flowId: primaryShare?.flowId,
-      isDefault: primaryShare?.isDefault,
-      routeLabel: primaryShare?.routeLabel ?? device.routeLabel,
-    })
-    : t("overview.deviceDrawer.notRecorded");
+  const primaryFlowName = primaryShare
+    ? formatFlowLabel(t, primaryShare)
+    : device.routeLabel
+      ? formatFlowLabel(t, { routeLabel: device.routeLabel })
+      : t("overview.deviceDrawer.notRecorded");
 
   return (
     <ResponsiveDrawer
@@ -98,7 +96,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             <dl className="divide-y divide-hairline text-xs">
               {multiShares.map((share) => (
                 <KeyValueRow
-                  key={share.flowId ?? share.routeLabel}
+                  key={share.isUnattributed ? "unattributed" : (share.flowId !== undefined ? `flow:${share.flowId}` : share.routeLabel)}
                   label={formatFlowLabel(t, share)}
                 >
                   ↓ {formatBitRateInline(share.downloadBps)} · ↑ {formatBitRateInline(share.uploadBps)}

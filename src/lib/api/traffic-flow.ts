@@ -98,7 +98,8 @@ export async function fetchTrafficFlowHistory(
   const flowIdSet = new Set<number>([0]);
   if (flows?.length) {
     for (const flow of flows) flowIdSet.add(flow.flow_id);
-  } else if (params.fallbackFlowIds?.length) {
+  }
+  if (params.fallbackFlowIds?.length) {
     for (const id of params.fallbackFlowIds) flowIdSet.add(id);
   }
   const flowIds = Array.from(flowIdSet).sort((a, b) => a - b);
@@ -140,6 +141,7 @@ export async function fetchTrafficFlowHistory(
   signal?.throwIfAborted();
 
   let succeededCount = 0;
+  let unsupportedCount = 0;
   let hitRowLimit = false;
   let firstError: unknown = null;
   let errorCount = 0;
@@ -150,6 +152,8 @@ export async function fetchTrafficFlowHistory(
       succeededCount++;
       if (outcome.hitLimit) hitRowLimit = true;
       for (const row of outcome.rows) stats.push(row);
+    } else if (outcome.kind === "unsupported") {
+      unsupportedCount++;
     } else if (outcome.kind === "error") {
       errorCount++;
       if (firstError === null) firstError = outcome.error;
@@ -175,7 +179,7 @@ export async function fetchTrafficFlowHistory(
   const partialReasons: TrafficHistoryPartialReason[] = [];
   if (!__VISTA_MOCK__ && flows === null) partialReasons.push("flows_unavailable");
   if (hitRowLimit) partialReasons.push("row_limit");
-  if (errorCount > 0) partialReasons.push("partial_failure");
+  if (errorCount > 0 || unsupportedCount > 0) partialReasons.push("partial_failure");
 
   return {
     supported: true,

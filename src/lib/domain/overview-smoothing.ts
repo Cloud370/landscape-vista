@@ -423,10 +423,18 @@ export function stepFlowsSmoothing(
   alpha = EMA_ALPHA,
   noiseFloorBps = NOISE_FLOOR_BPS,
 ): { rates: Map<string, { downloadBps: number; uploadBps: number }>; items: SmoothedFlowItem[] } {
+  // When live data degrades to or recovers from unattributed srcIpStats fallback, reset prior
+  // per-flow EMA entries so attributed flows never decay alongside the unattributed total.
+  const prevHadUnattributed = prevRates.has("unattributed");
+  const currentHasUnattributed = routes.some((route) => Boolean(route.isUnattributed));
+  const effectivePrevRates = currentHasUnattributed !== prevHadUnattributed
+    ? new Map<string, { downloadBps: number; uploadBps: number }>()
+    : prevRates;
+
   const nextRates = new Map<string, { downloadBps: number; uploadBps: number }>();
   const staged = routes.map((route) => {
     const key = flowStableKey(route);
-    const prior = prevRates.get(key);
+    const prior = effectivePrevRates.get(key);
     const smoothedDownloadBps = emaStep(route.downloadBps, prior?.downloadBps, alpha) ?? 0;
     const smoothedUploadBps = emaStep(route.uploadBps, prior?.uploadBps, alpha) ?? 0;
     nextRates.set(key, { downloadBps: smoothedDownloadBps, uploadBps: smoothedUploadBps });

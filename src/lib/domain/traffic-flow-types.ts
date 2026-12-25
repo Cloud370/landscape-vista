@@ -62,6 +62,38 @@ export function resolveTrafficHistoryAvailability(
   };
 }
 
+export function resolveTrafficWindowSelection(params: {
+  availability: TrafficHistoryAvailability;
+  selectedWindow: TrafficWindowKey | null;
+  endpointUnsupported: boolean;
+  isCaptureReplay: boolean;
+  pageHidden: boolean;
+  livePaused: boolean;
+}): {
+  historySupported: boolean;
+  effectiveWindow: TrafficWindowKey;
+  isLiveMode: boolean;
+  historyEnabled: boolean;
+  livePollingPaused: boolean;
+} {
+  const historySupported =
+    params.availability.historySupported && !params.endpointUnsupported && !params.isCaptureReplay;
+  const candidate = params.selectedWindow ?? params.availability.defaultWindow;
+  const effectiveWindow: TrafficWindowKey = historySupported
+    ? (params.availability.windows.includes(candidate) ? candidate : params.availability.defaultWindow)
+    : "live";
+  const isLiveMode = effectiveWindow === "live";
+  const historyEnabled = historySupported && !isLiveMode;
+  const livePollingPaused = params.pageHidden || !isLiveMode || params.livePaused;
+  return {
+    historySupported,
+    effectiveWindow,
+    isLiveMode,
+    historyEnabled,
+    livePollingPaused,
+  };
+}
+
 export function selectMetricValue(download: number, upload: number, direction: TrafficDirection): number {
   if (direction === "download") return Math.max(0, download);
   if (direction === "upload") return Math.max(0, upload);

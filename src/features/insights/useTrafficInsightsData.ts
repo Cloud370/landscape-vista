@@ -12,6 +12,7 @@ import {
   buildHistoricalTrafficFlow,
   createLiveTrafficSmootherState,
   resolveTrafficHistoryAvailability,
+  resolveTrafficWindowSelection,
   stepLiveTrafficSmoothing,
   type HistoricalTrafficWindowKey,
   type LiveTrafficSmootherState,
@@ -80,16 +81,27 @@ export function useTrafficInsightsData(options: {
     [capabilities, metricConfigQuery.data],
   );
 
-  const candidateWindow = selectedWindow ?? baseAvailability.defaultWindow;
-  const preliminaryWindow: TrafficWindowKey = baseAvailability.windows.includes(candidateWindow)
-    ? candidateWindow
-    : baseAvailability.defaultWindow;
+  // Track when the history endpoint itself returned `supported: false` for the current session
+  // and capability set so fallback-to-live immediately resumes 5s live polling.
+  const endpointScope = `${session.sessionId ?? "anon"}:${capabilities?.join(",") ?? "null"}:${metricConfigQuery.data?.connect?.enabled ?? "u"}`;
+  const [unsupportedEndpointScope, setUnsupportedEndpointScope] = useState<string | null>(null);
+  const endpointKnownUnsupported = unsupportedEndpointScope === endpointScope;
 
-  const isPollingPaused = pageHidden || preliminaryWindow !== "live" || livePaused;
-  const { data: liveData, isLoading, isError, refetch } = useOverviewQuery({ paused: isPollingPaused });
+  const preliminarySelection = resolveTrafficWindowSelection({
+    availability: baseAvailability,
+    selectedWindow,
+    endpointUnsupported: endpointKnownUnsupported,
+    isCaptureReplay: false,
+    pageHidden,
+    livePaused,
+  });
+
+  const { data: liveData, isLoading, isError, refetch } = useOverviewQuery({
+    paused: preliminarySelection.livePollingPaused,
+  });
 
   const isCaptureReplay = Boolean(liveData?.capture);
-  const displaySnapshot = preliminaryWindow === "live" && livePaused && frozenLiveSnapshot
+  const displaySnapshot = preliminarySelection.isLiveMode && livePaused && frozenLiveSnapshot
     ? frozenLiveSnapshot
     : liveData;
 
@@ -97,8 +109,9 @@ export function useTrafficInsightsData(options: {
   const fallbackFlowIds = useMemo(() => deriveFallbackFlowIds(liveData), [liveData]);
   const flowScopeKey = `${resetKey ?? "default"}:${fallbackFlowIds.join(",")}`;
 
-  const historyEnabled = baseAvailability.historySupported && !isCaptureReplay && preliminaryWindow !== "live";
-  const historyWindowKey: HistoricalTrafficWindowKey = preliminaryWindow === "live" ? "5m" : preliminaryWindow;
+  const historyEnabled = preliminarySelection.historyEnabled && !isCaptureReplay;
+  const historyWindowKey: HistoricalTrafficWindowKey =
+    preliminarySelection.effectiveWindow === "live" ? "5m" : preliminarySelection.effectiveWindow;
 
   const historyQuery = useQuery({
     queryKey: queryKeys.insights.trafficHistory(historyWindowKey, direction, flowScopeKey),
@@ -113,10 +126,22 @@ export function useTrafficInsightsData(options: {
     ),
   });
 
-  const endpointUnsupported = historyQuery.data?.supported === false;
-  const historySupported = baseAvailability.historySupported && !endpointUnsupported && !isCaptureReplay;
-  const effectiveWindow: TrafficWindowKey = historySupported ? preliminaryWindow : "live";
-  const isLiveMode = effectiveWindow === "live";
+  const endpointUnsupported = endpointKnownUnsupported || historyQuery.data?.supported === false;
+  if (historyQuery.data?.supported === false && unsupportedEndpointScope !== endpointScope) {
+    setUnsupportedEndpointScope(endpointScope);
+  } else if (historyQuery.data?.supported === true && unsupportedEndpointScope === endpointScope) {
+    setUnsupportedEndpointScope(null);
+  }
+
+  const finalSelection = resolveTrafficWindowSelection({
+    availability: baseAvailability,
+    selectedWindow,
+    endpointUnsupported,
+    isCaptureReplay,
+    pageHidden,
+    livePaused,
+  });
+  const { historySupported, effectiveWindow, isLiveMode } = finalSelection;
 
   const activeLiveSnapshot = isLiveMode && livePaused && frozenLiveSnapshot ? frozenLiveSnapshot : liveData;
   const liveStep = isLiveMode && activeLiveSnapshot

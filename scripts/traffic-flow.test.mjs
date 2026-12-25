@@ -5,6 +5,7 @@ import {
   buildHistoricalTrafficFlow,
   createLiveTrafficSmootherState,
   resolveTrafficHistoryAvailability,
+  resolveTrafficWindowSelection,
   stepLiveTrafficSmoothing,
 } from "../src/lib/domain/traffic-flow.ts";
 import {
@@ -877,4 +878,166 @@ test("live direction switch keeps top-device slots consistent with EMA shares, a
   assert.ok(promotedOrder.includes(6));
   assert.ok(!promotedOrder.includes(5));
   assert.equal(promotedOrder.at(-1), "other");
+});
+
+test("stepLiveTrafficSmoothing clears mutually exclusive EMA shares across attributed -> unattributed -> recovered polls", () => {
+  const mkSnap = (offsetMs, mode) => {
+    const share = mode === "unattributed"
+      ? { isUnattributed: true, routeLabel: "", downloadBps: 10_000_000, uploadBps: 0 }
+      : { flowId: 0, isDefault: true, routeLabel: "", downloadBps: 10_000_000, uploadBps: 0 };
+    const routes = mode === "unattributed"
+      ? [
+          { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 0, downloadBps: 0, uploadBps: 0 },
+          { isUnattributed: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 },
+        ]
+      : [
+          { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 },
+        ];
+    return baseSnapshot({
+      updatedAtIso: new Date(at + offsetMs).toISOString(),
+      routes,
+      topDevices: [
+        {
+          entryId: "dev-steady",
+          deviceId: null,
+          kind: "laptop",
+          name: "Laptop",
+          ip: "192.0.2.10",
+          ipv6: null,
+          mac: null,
+          ifaceName: "br0",
+          online: true,
+          routeLabel: mode === "unattributed" ? "" : "Direct",
+          downloadBps: 10_000_000,
+          uploadBps: 0,
+          sharePct: 100,
+          routeShares: [share],
+        },
+      ],
+    });
+  };
+
+  // Round 1: attributed flow 0 at 10 Mbps
+  const r1 = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), mkSnap(0, "attributed"), { resetKey: "degrade" });
+  assert.equal(r1.view.model.totalFlowDownloadBps, 10_000_000);
+  assert.equal(r1.view.model.routes.find((r) => r.flowId === 0)?.downloadBps, 10_000_000);
+  assert.equal(r1.view.model.routes.find((r) => r.isUnattributed), undefined);
+  assert.equal(r1.view.attributionRows.length, 1);
+  assert.equal(r1.view.attributionRows[0]?.sharePct, 100);
+
+  // Round 2: connections=null degrades to unattributed 10 Mbps — flow total MUST stay 10 Mbps (not 16.5 Mbps)
+  const r2 = stepLiveTrafficSmoothing(r1.state, mkSnap(5_000, "unattributed"), { resetKey: "degrade" });
+  assert.equal(r2.view.model.totalFlowDownloadBps, 10_000_000);
+  assert.equal(r2.view.model.routes.find((r) => r.isUnattributed)?.downloadBps, 10_000_000);
+  assert.equal(r2.view.model.routes.find((r) => r.flowId === 0)?.downloadBps ?? 0, 0);
+  assert.equal(r2.view.attributionRows.length, 1);
+  assert.equal(r2.view.attributionRows[0]?.isUnattributed, true);
+  assert.equal(r2.view.attributionRows[0]?.sharePct, 100);
+
+  // Round 3: connections recovers to flow 0 at 10 Mbps — flow total MUST stay 10 Mbps (not 14.225 Mbps)
+  const r3 = stepLiveTrafficSmoothing(r2.state, mkSnap(10_000, "attributed"), { resetKey: "degrade" });
+  assert.equal(r3.view.model.totalFlowDownloadBps, 10_000_000);
+  assert.equal(r3.view.model.routes.find((r) => r.flowId === 0)?.downloadBps, 10_000_000);
+  assert.equal(r3.view.model.routes.find((r) => r.isUnattributed), undefined);
+  assert.equal(r3.view.attributionRows.length, 1);
+  assert.equal(r3.view.attributionRows[0]?.flowId, 0);
+  assert.equal(r3.view.attributionRows[0]?.sharePct, 100);
+});
+
+test("fetchTrafficFlowHistory unions fallbackFlowIds with configured flows and flags mixed unsupported queries as partial", async (t) => {
+  globalThis.__VISTA_MOCK__ = false;
+  t.after(() => {
+    delete globalThis.__VISTA_MOCK__;
+  });
+
+  const { apiHttp, api } = await loadApi(() => import("../src/lib/api/traffic-flow.ts"));
+
+  // Configured flows 1..24 PLUS live-observed fallbackFlowIds [0, 102] -> must query all 26 IDs including 102
+  const configured = Array.from({ length: 24 }, (_, idx) => ({ enable: true, flow_id: idx + 1, name: `Flow-${idx + 1}` }));
+  const unionReqs = interceptRouter(t, apiHttp, ({ url, params }) => {
+    if (url === "/api/v1/flow/rules") return configured;
+    if (url === "/api/v1/metrics/connections/history/src_ip_stats") {
+      if (params?.flow_id === 102) {
+        return [{ ip: "192.0.2.77", flow_id: 0, total_ingress_bytes: 1234, total_egress_bytes: 56, total_ingress_pkts: 6, total_egress_pkts: 2, connect_count: 3 }];
+      }
+      return [];
+    }
+    return [];
+  });
+
+  const unionRes = await api.fetchTrafficFlowHistory({
+    window: "15m",
+    direction: "total",
+    fallbackFlowIds: [0, 102],
+  });
+  const unionQueried = unionReqs
+    .filter((r) => r.url === "/api/v1/metrics/connections/history/src_ip_stats")
+    .map((r) => r.params.flow_id);
+  assert.equal(unionQueried.length, 26);
+  assert.ok(unionQueried.includes(102));
+  assert.equal(unionRes.supported, true);
+  assert.equal(unionRes.partial, false);
+  assert.deepEqual(unionRes.stats.map((r) => [r.ip, r.flow_id]), [["192.0.2.77", 102]]);
+
+  // Mixed outcome: one flow returns 404/501 while others succeed -> supported: true AND partial: true
+  interceptRouter(t, apiHttp, ({ url, params }) => {
+    if (url === "/api/v1/flow/rules") return [{ enable: true, flow_id: 102, name: "HK Stream" }];
+    if (url === "/api/v1/metrics/connections/history/src_ip_stats") {
+      if (params?.flow_id === 102) {
+        throw { response: { status: 404 } };
+      }
+      return [{ ip: "192.0.2.10", flow_id: 0, total_ingress_bytes: 500, total_egress_bytes: 10, total_ingress_pkts: 2, total_egress_pkts: 1, connect_count: 1 }];
+    }
+    return [];
+  });
+  const mixedRes = await api.fetchTrafficFlowHistory({ window: "5m", direction: "total" });
+  assert.equal(mixedRes.supported, true);
+  assert.equal(mixedRes.partial, true);
+  assert.deepEqual(mixedRes.partialReasons, ["partial_failure"]);
+});
+
+test("resolveTrafficWindowSelection resumes live polling when history endpoint falls back to unsupported", () => {
+  const availability = resolveTrafficHistoryAvailability(["metric_persistent"], {
+    connect: { enabled: true, store: { backend: "sqlite" }, summary_retention_days: 7 },
+    dns: { enabled: true, store: { backend: "sqlite" } },
+  });
+
+  // Normal historical window pauses 5s live overview polling
+  const hist = resolveTrafficWindowSelection({
+    availability,
+    selectedWindow: null,
+    endpointUnsupported: false,
+    isCaptureReplay: false,
+    pageHidden: false,
+    livePaused: false,
+  });
+  assert.equal(hist.effectiveWindow, "5m");
+  assert.equal(hist.isLiveMode, false);
+  assert.equal(hist.historyEnabled, true);
+  assert.equal(hist.livePollingPaused, true);
+
+  // Endpoint reports supported: false -> falls back to live AND unpauses 5s live polling
+  const fallback = resolveTrafficWindowSelection({
+    availability,
+    selectedWindow: null,
+    endpointUnsupported: true,
+    isCaptureReplay: false,
+    pageHidden: false,
+    livePaused: false,
+  });
+  assert.equal(fallback.effectiveWindow, "live");
+  assert.equal(fallback.isLiveMode, true);
+  assert.equal(fallback.historyEnabled, false);
+  assert.equal(fallback.livePollingPaused, false);
+
+  // Respects manual pause even in fallback live mode
+  const fallbackPaused = resolveTrafficWindowSelection({
+    availability,
+    selectedWindow: null,
+    endpointUnsupported: true,
+    isCaptureReplay: false,
+    pageHidden: false,
+    livePaused: true,
+  });
+  assert.equal(fallbackPaused.livePollingPaused, true);
 });
