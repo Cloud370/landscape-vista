@@ -347,6 +347,7 @@ export function TrafficAttributionTable({
   const renderSourceIdentity = (row: TrafficAttributionRow) => {
     const isRouter = row.sourceKind === "router";
     const isExternal = row.sourceKind === "external";
+    const isUnidentified = row.sourceKind === "unidentified";
     const primaryLabel = isRouter ? t("insights.traffic.routerSelf") : row.deviceDisplayName;
 
     return (
@@ -360,7 +361,7 @@ export function TrafficAttributionTable({
             <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
           )}
         </IconTile>
-        {row.device && !isRouter && !isExternal ? (
+        {row.device && !isRouter && !isExternal && !isUnidentified ? (
           <button
             type="button"
             onClick={() => onSelectDevice(row.device!)}
@@ -385,7 +386,7 @@ export function TrafficAttributionTable({
             <span
               className={cn(
                 "truncate text-[0.8125rem] font-medium text-ink",
-                isExternal && "font-mono text-xs",
+                (isExternal || isUnidentified) && "font-mono text-xs",
               )}
             >
               {primaryLabel}
@@ -397,6 +398,10 @@ export function TrafficAttributionTable({
             ) : isExternal ? (
               <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-hint">
                 {t("insights.traffic.sourceExternalTag")}
+              </span>
+            ) : isUnidentified ? (
+              <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-hint">
+                {t("insights.traffic.sourceUnidentifiedTag")}
               </span>
             ) : null}
             {isRouter && row.deviceIp ? (

@@ -796,7 +796,7 @@
     },
     "trafficAttribution": {
       "title": "Traffic attribution scope",
-      "description": "Groups traffic by source IP and matched flow. Historical windows sum lifetime bytes of connections active in the window; router-originated WAN traffic and external sources are labeled separately from LAN clients.",
+      "description": "Groups traffic by source IP and matched flow. Live view covers identified online LAN devices; historical windows sum lifetime bytes of active connections and label router-originated WAN traffic, external sources, and unidentified IPs separately from LAN clients.",
       "tip": "Click a device or flow in the diagram to filter the table below; exits on the right still show live rates in history mode."
     },
     "copyLink": "Copy guide link",
@@ -811,6 +811,7 @@
       "routerSelf": "This router",
       "sourceRouterTag": "Router",
       "sourceExternalTag": "External",
+      "sourceUnidentifiedTag": "Unidentified",
       "windowLabel": "Time window",
       "directionLabel": "Traffic direction",
       "windows": {

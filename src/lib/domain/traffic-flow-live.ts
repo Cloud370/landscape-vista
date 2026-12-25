@@ -107,9 +107,8 @@ function classifyLiveSourceKind(
   }
   const cleanName = stripLanSuffix(device.name);
   if (wanIps.has(normalizeIp(cleanName))) return "router";
-  if (!device.ifaceName && !device.mac && !device.deviceId && isBareIpAddress(cleanName)) {
-    return "external";
-  }
+  // Live topDevices are already matched against online LAN devices in mapLiveOverview;
+  // never misclassify an unnamed LAN device lacking optional MAC/iface fields as external.
   return "lan";
 }
 

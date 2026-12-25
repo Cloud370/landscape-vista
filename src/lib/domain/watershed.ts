@@ -15,7 +15,7 @@ export { isIpv4Address };
 export type WatershedFlowColorKey = FlowColorKey;
 export type TrafficDirection = "total" | "download" | "upload";
 export type TrafficUnitMode = "bps" | "bytes";
-export type TrafficSourceKind = "lan" | "router" | "external";
+export type TrafficSourceKind = "lan" | "router" | "external" | "unidentified";
 
 const FLOW_COLOR_KEYS: readonly Exclude<WatershedFlowColorKey, "slate">[] = [
   "0",
@@ -283,8 +283,10 @@ export function sortDevicesByRouteBarycenter<
     barycenter.set(dev.id, weightSum > 0 ? weighted / weightSum : routes.length);
   }
 
-  const regular = devices.filter((d) => d.kind !== "other" && d.sourceKind !== "router" && d.sourceKind !== "external");
-  const nonLan = devices.filter((d) => d.kind !== "other" && (d.sourceKind === "router" || d.sourceKind === "external"));
+  const isNonLan = (d: D) =>
+    d.sourceKind === "router" || d.sourceKind === "external" || d.sourceKind === "unidentified";
+  const regular = devices.filter((d) => d.kind !== "other" && !isNonLan(d));
+  const nonLan = devices.filter((d) => d.kind !== "other" && isNonLan(d));
   const others = devices.filter((d) => d.kind === "other");
 
   regular.sort((a, b) => {
@@ -314,7 +316,7 @@ export function sortDevicesByRouteBarycenter<
   }
 
   nonLan.sort((a, b) => {
-    const rank = (d: D) => (d.sourceKind === "router" ? 0 : 1);
+    const rank = (d: D) => (d.sourceKind === "router" ? 0 : d.sourceKind === "external" ? 1 : 2);
     const rd = rank(a) - rank(b);
     if (rd !== 0) return rd;
     if (b.totalBps !== a.totalBps) return b.totalBps - a.totalBps;

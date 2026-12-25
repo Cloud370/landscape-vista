@@ -99,6 +99,8 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
   let totalUpload = 0;
   let totalConnectCount = 0;
 
+  const hasLanDirectory = Array.isArray(input.lanDevices);
+
   for (const stat of input.stats) {
     const dl = Math.max(0, Number.isFinite(stat.total_ingress_bytes) ? stat.total_ingress_bytes : 0);
     const ul = Math.max(0, Number.isFinite(stat.total_egress_bytes) ? stat.total_egress_bytes : 0);
@@ -106,9 +108,21 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
     if (dl + ul <= 0) continue;
 
     const normIp = normalizeIp(stat.ip);
+    const hasDirectoryEntry = byIp.has(normIp);
     const matched = byIp.get(normIp) ?? null;
-    const sourceKind: TrafficSourceKind = matched ? "lan" : wanIps.has(normIp) ? "router" : "external";
-    const devKey = matched ? matched.key : sourceKind === "router" ? `router:${normIp}` : `ip:${normIp}`;
+    const isAmbiguousLanIp = hasDirectoryEntry && matched === null;
+    const sourceKind: TrafficSourceKind = matched
+      ? "lan"
+      : wanIps.has(normIp)
+        ? "router"
+        : isAmbiguousLanIp || !hasLanDirectory
+          ? "unidentified"
+          : "external";
+    const devKey = matched
+      ? matched.key
+      : sourceKind === "router"
+        ? `router:${normIp}`
+        : `ip:${normIp}`;
 
     let accum = devicesMap.get(devKey);
     if (!accum) {

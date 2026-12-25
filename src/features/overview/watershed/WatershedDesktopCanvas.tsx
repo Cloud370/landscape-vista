@@ -174,6 +174,7 @@ export function WatershedDesktopCanvas({
                 const highlighted = isSelected || (active !== null && active.devices.has(node.id));
                 const isRouter = node.sourceKind === "router";
                 const isExternal = node.sourceKind === "external";
+                const isUnidentified = node.sourceKind === "unidentified";
                 const rawLabel = node.kind === "other"
                   ? t("overview.watershed.otherDevices", { count: node.otherCount ?? 0 })
                   : isRouter
@@ -182,14 +183,16 @@ export function WatershedDesktopCanvas({
                 const isIp = node.kind !== "other" && !isRouter && isIpv4Address(rawLabel);
                 const visibleLabel = node.kind === "other" || isRouter || isIp
                   ? rawLabel
-                  : middleEllipsis(rawLabel, isExternal ? 16 : 20);
+                  : middleEllipsis(rawLabel, isExternal || isUnidentified ? 16 : 20);
                 const tipHead = node.kind === "other"
                   ? rawLabel
                   : isRouter
                     ? `${rawLabel} (${node.displayName})`
                     : isExternal
                       ? `${node.displayName} · ${t("insights.traffic.sourceExternalTag")}`
-                      : node.name;
+                      : isUnidentified
+                        ? `${node.displayName} · ${t("insights.traffic.sourceUnidentifiedTag")}`
+                        : node.name;
                 const baseTip = `${tipHead} · ↓ ${formatInlineMetric(node.downloadBps, unitMode)} · ↑ ${formatInlineMetric(node.uploadBps, unitMode)}`;
                 const tooltipText = unitMode === "bytes" && node.connectCount !== undefined
                   ? `${baseTip} · ${t("insights.traffic.connectionsCount", { count: formatNumber(node.connectCount) })}`
@@ -225,7 +228,7 @@ export function WatershedDesktopCanvas({
                         <span
                           className={cn(
                             "min-w-0 truncate font-medium text-ink",
-                            (isIp || isExternal) ? "font-mono text-[0.78125rem]" : "text-[0.8125rem]",
+                            (isIp || isExternal || isUnidentified) ? "font-mono text-[0.78125rem]" : "text-[0.8125rem]",
                           )}
                         >
                           {visibleLabel}
@@ -237,6 +240,10 @@ export function WatershedDesktopCanvas({
                         ) : isExternal ? (
                           <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
                             {t("insights.traffic.sourceExternalTag")}
+                          </span>
+                        ) : isUnidentified ? (
+                          <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
+                            {t("insights.traffic.sourceUnidentifiedTag")}
                           </span>
                         ) : null}
                       </span>

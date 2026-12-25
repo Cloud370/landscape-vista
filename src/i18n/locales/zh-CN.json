@@ -796,7 +796,7 @@
     },
     "trafficAttribution": {
       "title": "流量归因口径",
-      "description": "按源 IP 与分流归属汇总流量；历史窗口展示窗口内活跃连接的生命周期累计字节，路由器本机经 WAN 发起或外部入站流量单独标注，不混入局域网设备。",
+      "description": "按源 IP 与分流归属汇总流量。实时视图统计已识别的在线局域网设备；历史窗口统计窗口内活跃连接的生命周期累计字节，并将路由器本机经 WAN 发起的流量、外部来源与未识别来源与局域网设备分开标注。",
       "tip": "点击桑基图中的设备或流可联动筛选下方明细表；历史模式下右侧出口仍展示实时速率。"
     },
     "copyLink": "复制定位链接",
@@ -811,6 +811,7 @@
       "routerSelf": "路由器本机",
       "sourceRouterTag": "本机",
       "sourceExternalTag": "外部来源",
+      "sourceUnidentifiedTag": "未识别来源",
       "windowLabel": "时间窗口",
       "directionLabel": "流量方向",
       "windows": {

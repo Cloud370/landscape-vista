@@ -1121,3 +1121,78 @@ test("historical and live traffic flows distinguish router WAN source and extern
   assert.deepEqual(liveBlocked.exitIds, []);
   assert.ok(liveStep.view.model.exitEdges.every((e) => e.routeId !== liveBlocked.id));
 });
+
+test("bare-IP LAN devices stay 'lan' with detail drawer in live mode, and missing directory or IP conflict stays 'unidentified' instead of 'external'", () => {
+  // 1. Live mode: online LAN device with only a bare IP (no hostname, MAC, ifaceName, or deviceId)
+  const bareLanSnap = baseSnapshot({
+    topDevices: [
+      {
+        entryId: "lan-bare-ip",
+        deviceId: null,
+        kind: "unknown",
+        name: "192.0.2.77",
+        isUnnamed: true,
+        ip: "192.0.2.77",
+        ipv6: null,
+        mac: null,
+        ifaceName: null,
+        online: true,
+        routeLabel: "HK Stream",
+        downloadBps: 5_000_000,
+        uploadBps: 500_000,
+        sharePct: 100,
+        routeShares: [{ flowId: 102, routeLabel: "HK Stream", downloadBps: 5_000_000, uploadBps: 500_000 }],
+      },
+    ],
+  });
+  const liveStep = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), bareLanSnap, { resetKey: "bare-lan" });
+  const liveNode = liveStep.view.model.devices.find((d) => d.entryId === "lan-bare-ip");
+  const liveRow = liveStep.view.attributionRows.find((r) => r.deviceId === "dev:lan-bare-ip");
+  assert.equal(liveNode?.sourceKind, "lan");
+  assert.ok(liveNode?.device, "bare-IP LAN device must retain device payload for detail drawer");
+  assert.equal(liveRow?.sourceKind, "lan");
+  assert.ok(liveRow?.device);
+
+  // 2. Historical mode: same bare-IP LAN device stays 'lan' when present in lanDevices
+  const histWithDir = buildHistoricalTrafficFlow({
+    stats: [
+      { ip: "192.0.2.77", flow_id: 102, total_ingress_bytes: 2_000_000, total_egress_bytes: 100_000, total_ingress_pkts: 10, total_egress_pkts: 2, connect_count: 3 },
+      { ip: "192.0.2.2", flow_id: 0, total_ingress_bytes: 1_000_000, total_egress_bytes: 50_000, total_ingress_pkts: 8, total_egress_pkts: 1, connect_count: 2 },
+    ],
+    snapshot: bareLanSnap,
+    lanDevices: [
+      { entry_id: "lan-bare-ip", online: true, ipv4: { ip: "192.0.2.77" }, ipv6_addrs: [] },
+      { entry_id: "dev-nas", hostname: "NAS.lan", online: false, ipv4: { ip: "192.0.2.2" }, ipv6_addrs: [] },
+    ],
+    direction: "total",
+  });
+  assert.equal(histWithDir.model.devices.find((d) => d.entryId === "lan-bare-ip")?.sourceKind, "lan");
+  assert.equal(histWithDir.model.devices.find((d) => d.entryId === "dev-nas")?.sourceKind, "lan");
+
+  // 3. Historical mode: when lanDevices directory failed to load (null), unmatched offline NAS is 'unidentified', NOT 'external'
+  const histMissingDir = buildHistoricalTrafficFlow({
+    stats: [
+      { ip: "192.0.2.2", flow_id: 0, total_ingress_bytes: 1_000_000, total_egress_bytes: 50_000, total_ingress_pkts: 8, total_egress_pkts: 1, connect_count: 2 },
+    ],
+    snapshot: bareLanSnap,
+    lanDevices: null,
+    direction: "total",
+  });
+  assert.equal(histMissingDir.model.devices[0]?.sourceKind, "unidentified");
+  assert.equal(histMissingDir.attributionRows[0]?.sourceKind, "unidentified");
+
+  // 4. Historical mode: ambiguous LAN IP shared by two conflicting directory records is 'unidentified', NOT 'external'
+  const histConflict = buildHistoricalTrafficFlow({
+    stats: [
+      { ip: "192.0.2.55", flow_id: 0, total_ingress_bytes: 1_000_000, total_egress_bytes: 50_000, total_ingress_pkts: 8, total_egress_pkts: 1, connect_count: 2 },
+    ],
+    snapshot: bareLanSnap,
+    lanDevices: [
+      { entry_id: "lan-a", display_name: "Host A", online: true, ipv4: { ip: "192.0.2.55" }, ipv6_addrs: [] },
+      { entry_id: "lan-b", display_name: "Host B", online: true, ipv4: { ip: "192.0.2.55" }, ipv6_addrs: [] },
+    ],
+    direction: "total",
+  });
+  assert.equal(histConflict.model.devices[0]?.sourceKind, "unidentified");
+  assert.equal(histConflict.attributionRows[0]?.sourceKind, "unidentified");
+});

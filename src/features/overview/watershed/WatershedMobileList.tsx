@@ -224,6 +224,7 @@ export function WatershedMobileList({
                         if (!dev) return null;
                         const isRouter = dev.sourceKind === "router";
                         const isExternal = dev.sourceKind === "external";
+                        const isUnidentified = dev.sourceKind === "unidentified";
                         const devLabel = dev.kind === "other"
                           ? t("overview.watershed.otherDevices", { count: dev.otherCount ?? 0 })
                           : isRouter
@@ -251,6 +252,10 @@ export function WatershedMobileList({
                               ) : isExternal ? (
                                 <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
                                   {t("insights.traffic.sourceExternalTag")}
+                                </span>
+                              ) : isUnidentified ? (
+                                <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
+                                  {t("insights.traffic.sourceUnidentifiedTag")}
                                 </span>
                               ) : null}
                             </span>
