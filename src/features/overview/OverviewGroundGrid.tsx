@@ -183,15 +183,16 @@ export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; 
 export function LocalNetworkCard({ lan }: { lan: OverviewSnapshot["lan"] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const namedPortCount = lan.ports.filter((port) => port.ifaceName).length;
 
   return (
     <section className={CARD_SURFACE}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-[0.875rem] font-semibold text-ink">
           <GuideHoverCard
             topic="lan"
             facts={[
-              { label: t("overview.lan.ports"), value: lan.ports.filter((port) => port.ifaceName).length },
+              { label: t("overview.lan.ports"), value: namedPortCount },
               { label: t("overview.lan.active"), value: lan.online },
               { label: t("overview.lan.discovered"), value: lan.discovered },
               { label: t("overview.lan.boundLabel"), value: lan.bound },
@@ -200,51 +201,75 @@ export function LocalNetworkCard({ lan }: { lan: OverviewSnapshot["lan"] }) {
             {t("overview.lan.title")}
           </GuideHoverCard>
         </h2>
-        <Badge variant="accent" size="sm">
-          {t("overview.lan.online", { online: lan.online, total: lan.discovered })}
-        </Badge>
+        <span className="text-xs text-hint">
+          {t("overview.lan.ports")} · {namedPortCount}
+        </span>
       </div>
 
-      <ul className="flex-1 divide-y divide-hairline">
-        {lan.ports.map((port) => (
-          <li key={port.ifaceName ?? "?"} className="space-y-1 py-2 first:pt-0">
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <div className="flex min-w-0 items-baseline gap-2">
-                <span className="font-mono text-[0.8125rem] font-medium text-ink">
-                  {port.ifaceName ?? t("overview.lan.unknown")}
-                </span>
-                <span className="text-hint">
-                  {port.dhcp === "running"
-                    ? t("overview.lan.dhcp")
-                    : t("overview.lan.dhcpState", {
-                      state: t(port.dhcp === "unknown" ? "status.unknownService" : `status.${port.dhcp}`),
-                    })}
-                </span>
+      {/* Hero KPI pair matching DNS & Router Status visual cadence */}
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs text-muted">{t("overview.lan.active")}</p>
+          <p className="mt-0.5 flex items-baseline gap-1 leading-none">
+            <strong className="text-lg font-semibold text-ink">{formatNumber(lan.online)}</strong>
+            <span className="text-xs font-normal text-hint">/ {formatNumber(lan.discovered)}</span>
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-muted">{t("overview.lan.boundLabel")}</p>
+          <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{formatNumber(lan.bound)}</p>
+        </div>
+      </div>
+
+      {/* Per-port compact instrument rows with inline occupancy meter */}
+      <ul className="flex-1 divide-y divide-hairline border-t border-hairline">
+        {lan.ports.map((port) => {
+          const pct = port.discovered > 0 ? Math.round((port.online / port.discovered) * 100) : 0;
+          return (
+            <li key={port.ifaceName ?? "?"} className="flex items-center justify-between gap-3 py-2 first:pt-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <span className="truncate font-mono text-[0.8125rem] font-medium text-ink">
+                    {port.ifaceName ?? t("overview.lan.unknown")}
+                  </span>
+                  <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-muted">
+                    {port.dhcp === "running"
+                      ? t("overview.lan.dhcp")
+                      : t("overview.lan.dhcpState", {
+                        state: t(port.dhcp === "unknown" ? "status.unknownService" : `status.${port.dhcp}`),
+                      })}
+                  </span>
+                </div>
+                {port.downloadBps === null || port.uploadBps === null ? (
+                  <p className="text-xs text-hint">{t("overview.lan.noRates")}</p>
+                ) : (
+                  <div className="flex items-center gap-2.5 text-xs text-muted">
+                    <span className="inline-flex items-center gap-0.5">
+                      <ArrowDown className="size-3 text-download" strokeWidth={2} aria-label={t("overview.download")} />
+                      <span className="font-medium text-ink">{formatBitRateInline(port.downloadBps)}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <ArrowUp className="size-3 text-upload" strokeWidth={2} aria-label={t("overview.upload")} />
+                      <span className="font-medium text-ink">{formatBitRateInline(port.uploadBps)}</span>
+                    </span>
+                  </div>
+                )}
               </div>
-              <span className="shrink-0 text-muted">
-                {t("overview.lan.counts", { online: port.online, total: port.discovered })}
-              </span>
-            </div>
-            {port.downloadBps === null || port.uploadBps === null ? (
-              <p className="text-xs text-hint">{t("overview.lan.noRates")}</p>
-            ) : (
-              <div className="flex items-center gap-3 text-xs text-muted">
-                <span className="inline-flex items-center gap-1">
-                  <ArrowDown className="size-3 text-download" strokeWidth={2} aria-label={t("overview.download")} />
-                  <span className="font-medium text-ink">{formatBitRateInline(port.downloadBps)}</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <ArrowUp className="size-3 text-upload" strokeWidth={2} aria-label={t("overview.upload")} />
-                  <span className="font-medium text-ink">{formatBitRateInline(port.uploadBps)}</span>
-                </span>
+
+              <div className="w-16 shrink-0 space-y-1 text-right">
+                <p className="text-xs leading-none">
+                  <strong className="font-semibold text-ink">{port.online}</strong>
+                  <span className="text-hint">/{port.discovered}</span>
+                </p>
+                <MeterBar size="sm" tone="cpu" percent={pct} />
               </div>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
-        <span>{t("overview.lan.bound", { count: lan.bound })}</span>
+        <span>{t("overview.lan.discovered")} · {formatNumber(lan.discovered)}</span>
         <Button variant="ghost" size="xs" onClick={() => navigate("/devices")}>
           {t("overview.viewAllDevices")}
           <ChevronRight className="size-3.5" />
@@ -324,7 +349,7 @@ export function DnsCard({ dns, status }: {
             </div>
             <div>
               <p className="text-xs text-muted">{t("overview.dnsSummary.cacheHitRate")}</p>
-              <p className="mt-0.5 text-lg leading-none font-semibold text-healthy">{cacheRate}</p>
+              <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{cacheRate}</p>
             </div>
           </div>
 

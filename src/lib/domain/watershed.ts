@@ -669,17 +669,20 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
   const placedRoutes = layoutColumnWithTargets(routeTargets, ROUTE_GAP, height);
   for (const [k, v] of placedRoutes) routeSlots.set(k, v);
 
-  // Exits align toward the average center of their connected routes (unconnected WANs sit cleanly below)
-  let fallbackCursor = height - exitTotal / 2;
-  const exitTargets = exitHeights.map((item, idx) => {
+  // Exits align toward the average center of their connected routes;
+  // unconnected WANs stack cleanly just below connected exits rather than dropping into a gap.
+  let lastTarget = 0;
+  const exitTargets = exitHeights.map((item) => {
     const incomingEdges = model.exitEdges.filter((edge) => edge.exitId === item.id);
     const centers = incomingEdges
       .map((edge) => routeSlots.get(edge.routeId)?.centerY)
       .filter((v): v is number => v !== undefined);
     const targetCenter = centers.length
       ? centers.reduce((s, v) => s + v, 0) / centers.length
-      : Math.min(height - item.h / 2, fallbackCursor + idx * (item.h + EXIT_GAP));
-    if (!centers.length) fallbackCursor += item.h + EXIT_GAP;
+      : lastTarget > 0
+        ? Math.min(height - item.h / 2, lastTarget + item.h / 2 + EXIT_GAP * 2)
+        : Math.min(height - item.h / 2, height / 2);
+    lastTarget = targetCenter + item.h / 2;
     return { ...item, targetCenter };
   });
   const placedExits = layoutColumnWithTargets(exitTargets, EXIT_GAP, height);

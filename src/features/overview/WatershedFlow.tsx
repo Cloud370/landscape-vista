@@ -457,7 +457,7 @@ export function WatershedFlow({
               })}
             </div>
 
-            {/* Col 2: Device -> Route Dual-Color Bezier Ribbons */}
+            {/* Col 2: Device -> Route Dual-Color Translucent Bezier Ribbons */}
             <svg
               viewBox={`0 0 240 ${geo.height}`}
               height={geo.height}
@@ -466,11 +466,23 @@ export function WatershedFlow({
               className="block w-full overflow-visible"
               aria-hidden="true"
             >
+              <defs>
+                <linearGradient id="vista-ribbon-dl" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="var(--vista-download)" stopOpacity={0.86} />
+                  <stop offset="50%" stopColor="var(--vista-download)" stopOpacity={0.62} />
+                  <stop offset="100%" stopColor="var(--vista-download)" stopOpacity={0.84} />
+                </linearGradient>
+                <linearGradient id="vista-ribbon-ul" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="var(--vista-upload)" stopOpacity={0.84} />
+                  <stop offset="50%" stopColor="var(--vista-upload)" stopOpacity={0.58} />
+                  <stop offset="100%" stopColor="var(--vista-upload)" stopOpacity={0.82} />
+                </linearGradient>
+              </defs>
               {geo.ribbons.map((item) => {
                 const isLit = active === null || active.ribbons.has(item.ribbon.id);
                 const isStrong = active !== null && active.ribbons.has(item.ribbon.id);
-                const dlOpacity = isStrong ? 0.96 : isLit ? 0.84 : 0.1;
-                const ulOpacity = isStrong ? 0.95 : isLit ? 0.82 : 0.1;
+                const dlOpacity = isStrong ? 1 : isLit ? 0.85 : 0.1;
+                const ulOpacity = isStrong ? 1 : isLit ? 0.82 : 0.1;
                 const hasDl = item.dlSrcY1 - item.srcY0 > 0.05;
                 const hasUl = item.srcY1 - item.dlSrcY1 > 0.05;
                 return (
@@ -483,14 +495,14 @@ export function WatershedFlow({
                     {hasDl ? (
                       <path
                         d={ribbonPath(item.srcY0, item.dlSrcY1, item.dstY0, item.dlDstY1)}
-                        fill="var(--vista-download)"
+                        fill="url(#vista-ribbon-dl)"
                         fillOpacity={dlOpacity}
                       />
                     ) : null}
                     {hasUl ? (
                       <path
                         d={ribbonPath(item.dlSrcY1, item.srcY1, item.dlDstY1, item.dstY1)}
-                        fill="var(--vista-upload)"
+                        fill="url(#vista-ribbon-ul)"
                         fillOpacity={ulOpacity}
                       />
                     ) : null}

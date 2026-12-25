@@ -1,32 +1,32 @@
 /* Vibrant theme presets: each carries its own crisp brand accent, light airy ground, and harmonious data colors. */
 [data-vista-palette="sea"] {
-  --palette-hue: #2563eb;
-  --palette-accent: #2563eb;
-  --palette-a: #0891b2;
-  --palette-b: #2563eb;
-  --palette-c: #0d9488;
+  --palette-hue: #0284c7;
+  --palette-accent: #0284c7;
+  --palette-a: #0284c7;
+  --palette-b: #0d9488;
+  --palette-c: #0e7490;
 }
 
 .dark[data-vista-palette="sea"] {
-  --palette-hue: #3b82f6;
-  --palette-accent: #60a5fa;
-  --palette-a: #22d3ee;
-  --palette-b: #60a5fa;
-  --palette-c: #2dd4bf;
+  --palette-hue: #38bdf8;
+  --palette-accent: #38bdf8;
+  --palette-a: #38bdf8;
+  --palette-b: #2dd4bf;
+  --palette-c: #22d3ee;
 }
 
 [data-vista-palette="pine"] {
-  --palette-hue: #059669;
-  --palette-accent: #059669;
-  --palette-a: #059669;
-  --palette-b: #0284c7;
-  --palette-c: #0d9488;
+  --palette-hue: #16795a;
+  --palette-accent: #16795a;
+  --palette-a: #16795a;
+  --palette-b: #0e7490;
+  --palette-c: #0f766e;
 }
 
 .dark[data-vista-palette="pine"] {
-  --palette-hue: #10b981;
-  --palette-accent: #34d399;
-  --palette-a: #34d399;
+  --palette-hue: #2eb886;
+  --palette-accent: #34c78e;
+  --palette-a: #34c78e;
   --palette-b: #38bdf8;
   --palette-c: #2dd4bf;
 }
@@ -112,8 +112,8 @@
 
 [data-vista-palette="vista"].vista-swatch {
   background:
-    radial-gradient(ellipse at 18% 85%, color-mix(in srgb, var(--palette-a) 82%, transparent), transparent 64%),
-    radial-gradient(ellipse at 82% 18%, color-mix(in srgb, var(--palette-accent) 88%, transparent), transparent 64%),
+    radial-gradient(ellipse at 18% 85%, color-mix(in srgb, var(--palette-b) 82%, transparent), transparent 64%),
+    radial-gradient(ellipse at 82% 18%, color-mix(in srgb, var(--palette-accent) 90%, transparent), transparent 64%),
     var(--palette-canvas);
 }
 
