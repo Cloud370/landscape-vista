@@ -30,20 +30,20 @@ export function PresenceRibbon({
             className={cn("inline-flex items-center gap-1.5 text-xs text-hint", className)}
           >
             <svg
-              viewBox="0 0 96 14"
-              className="h-3.5 w-24 shrink-0"
+              viewBox="0 0 96 12"
+              className="h-3 w-[5.25rem] shrink-0"
               aria-hidden="true"
             >
               {Array.from({ length: UNKNOWN_SLOT_COUNT }, (_, idx) => (
                 <rect
                   key={idx}
                   x={idx * 4 + 0.5}
-                  y={9}
+                  y={8}
                   width={2.5}
-                  height={2.5}
+                  height={2}
                   rx={0.75}
                   fill="var(--vista-hairline)"
-                  fillOpacity={0.75}
+                  fillOpacity={0.65}
                 />
               ))}
             </svg>
@@ -92,24 +92,24 @@ export function PresenceRibbon({
           className={cn("inline-flex items-center gap-2", className)}
         >
           <svg
-            viewBox="0 0 96 14"
-            className="h-3.5 w-24 shrink-0"
+            viewBox="0 0 96 12"
+            className="h-3 w-[5.25rem] shrink-0"
             aria-hidden="true"
           >
             {slots.map((active, idx) => (
               <rect
                 key={idx}
                 x={idx * slotPitch + 0.4}
-                y={active ? 2 : 9.5}
+                y={active ? 1.5 : 8.5}
                 width={barWidth}
-                height={active ? 10 : 2.5}
-                rx={1}
+                height={active ? 9 : 2}
+                rx={0.9}
                 fill={active ? "var(--vista-healthy)" : "var(--vista-hairline)"}
-                fillOpacity={active ? 0.85 : 0.9}
+                fillOpacity={active ? 0.62 : 0.85}
               />
             ))}
           </svg>
-          <span className="w-8 text-right text-[0.6875rem] text-hint tabular-nums">
+          <span className="w-7 text-right text-[0.6875rem] text-hint tabular-nums">
             {activeCount}/{totalCount}
           </span>
         </span>
@@ -149,7 +149,7 @@ export function PresenceRibbon({
               onMouseEnter={() => setHoveredIdx(idx)}
               className={cn(
                 "block w-full rounded-[2px] transition-opacity",
-                active ? "h-full bg-healthy" : "h-1 bg-hairline",
+                active ? "h-full bg-healthy/75" : "h-1 bg-hairline",
                 hoveredIdx !== null && !isHovered && "opacity-45",
               )}
             />

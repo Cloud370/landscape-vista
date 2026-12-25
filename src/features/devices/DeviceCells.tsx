@@ -1,4 +1,4 @@
-import { CircleDashed, Clock, Pin } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
@@ -9,30 +9,12 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn, formatNumber } from "@/lib/utils";
 import { DeviceIcon } from "./DeviceIcon";
-import {
-  formatLeaseDuration,
-  formatRelativeTime,
-  type DeviceRowView,
-} from "./devices-model";
+import { IpSourceBadge } from "./IpSourceGlyph";
+import { PresenceRibbon } from "./PresenceRibbon";
+import { formatRelativeTime, type DeviceRowView } from "./devices-model";
+import { computeRateBarSegments } from "./devices-stage-model";
 
-function formatLeaseRemainingLabel(
-  t: TFunction,
-  remainingMs: number | null,
-): string | null {
-  const parts = formatLeaseDuration(remainingMs);
-  if (!parts) return null;
-  if (parts.expired) return t("devices.source.leaseExpired");
-  if (parts.days > 0) {
-    return t("devices.source.leaseRemainingDays", { days: parts.days, hours: parts.hours });
-  }
-  if (parts.hours > 0) {
-    return t("devices.source.leaseRemainingHours", { hours: parts.hours, minutes: parts.minutes });
-  }
-  if (parts.minutes > 0) {
-    return t("devices.source.leaseRemainingMinutes", { minutes: parts.minutes });
-  }
-  return t("devices.source.leaseRemainingSoon");
-}
+export { IpSourceBadge };
 
 export function formatDeviceLastActive(
   t: TFunction,
@@ -56,78 +38,6 @@ export function formatDeviceLastActive(
     case "days":
       return t("devices.lastActive.daysAgo", { count: rel.count });
   }
-}
-
-export function IpSourceBadge({
-  row,
-  compact = false,
-}: {
-  row: DeviceRowView;
-  compact?: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-
-  if (row.ipSource === "none") return null;
-
-  if (row.ipSource === "static") {
-    const tooltip = row.online
-      ? t("devices.source.staticTooltip")
-      : t("devices.source.staticOfflineTooltip");
-    return (
-      <Tooltip content={tooltip}>
-        <span
-          data-slot="ip-source-badge"
-          data-source="static"
-          className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-accent/25 bg-accent-soft px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium whitespace-nowrap text-accent"
-        >
-          <Pin className="size-2.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-          {!compact ? <span>{t("devices.source.static")}</span> : null}
-        </span>
-      </Tooltip>
-    );
-  }
-
-  if (row.ipSource === "lease") {
-    const remaining = formatLeaseRemainingLabel(t, row.leaseRemainingMs);
-    const expiresText = row.leaseExpiresAt
-      ? new Date(row.leaseExpiresAt).toLocaleString(i18n.language, {
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        })
-      : null;
-    const tooltip = expiresText
-      ? t("devices.source.leaseTooltip", { expires: expiresText })
-      : t("devices.source.leaseNoExpiryTooltip");
-
-    return (
-      <Tooltip content={tooltip}>
-        <span
-          data-slot="ip-source-badge"
-          data-source="lease"
-          className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium whitespace-nowrap text-muted tabular-nums"
-        >
-          <Clock className="size-2.5 shrink-0 text-hint" strokeWidth={1.9} aria-hidden="true" />
-          {!compact ? <span>{remaining ?? t("devices.source.lease")}</span> : null}
-        </span>
-      </Tooltip>
-    );
-  }
-
-  return (
-    <Tooltip content={t("devices.source.arpTooltip")}>
-      <span
-        data-slot="ip-source-badge"
-        data-source="arp"
-        className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-dashed border-hairline bg-transparent px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium whitespace-nowrap text-hint"
-      >
-        <CircleDashed className="size-2.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-        {!compact ? <span>{t("devices.source.arp")}</span> : null}
-      </span>
-    </Tooltip>
-  );
 }
 
 export function DeviceIdentityCell({
@@ -175,14 +85,14 @@ export function DeviceIdentityCell({
             ) : row.identityKind === "hostname-only" ? (
               <TruncateMiddle
                 value={row.observedHostname!}
-                maxLen={24}
+                maxLen={28}
                 tone="ink"
                 className="font-medium"
               />
             ) : (
               <TruncateMiddle
                 value={row.registeredName!}
-                maxLen={24}
+                maxLen={28}
                 tone="ink"
                 className="font-medium"
               />
@@ -220,7 +130,7 @@ export function DeviceIdentityCell({
                 <span className="shrink-0 text-hint">
                   {t("devices.identity.hostnamePrefix")}:
                 </span>
-                <TruncateMiddle value={row.observedHostname} maxLen={22} mono tone="muted" />
+                <TruncateMiddle value={row.observedHostname} maxLen={24} mono tone="muted" />
               </span>
             </Tooltip>
           ) : row.identityKind === "hostname-only" ? (
@@ -236,24 +146,28 @@ export function DeviceIdentityCell({
               {t("devices.identity.unregisteredAction")}
             </button>
           ) : row.identityKind === "unnamed" ? (
-            <div className="flex min-w-0 items-center gap-1.5 font-mono">
-              {row.ipv4 ? (
-                <span className="truncate font-semibold text-ink">{row.ipv4}</span>
-              ) : row.ipv6Addrs[0] ? (
-                <TruncateMiddle value={row.ipv6Addrs[0].ip} maxLen={20} mono tone="ink" className="font-semibold" />
-              ) : null}
+            <div className="flex min-w-0 items-center gap-1">
               {row.mac && row.macTail ? (
-                <>
-                  {row.ipv4 || row.ipv6Addrs[0] ? <span aria-hidden="true">·</span> : null}
-                  <CopyChip
-                    value={row.mac}
-                    display={row.macTail}
-                    copyLabel={t("devices.identity.macTailTooltip", { mac: row.mac })}
-                    copiedLabel={t("collection.copied")}
-                    className="-ml-0.5"
-                  />
-                </>
+                <CopyChip
+                  value={row.mac}
+                  display={row.macTail}
+                  copyLabel={t("devices.identity.macTailTooltip", { mac: row.mac })}
+                  copiedLabel={t("collection.copied")}
+                  className="-ml-1"
+                />
               ) : null}
+              {row.mac && row.macTail ? <span aria-hidden="true">·</span> : null}
+              <button
+                type="button"
+                data-action="quick-name-device"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onQuickName(row);
+                }}
+                className="cursor-pointer truncate text-left text-[0.6875rem] text-muted transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {t("devices.identity.nameItShort")}
+              </button>
             </div>
           ) : row.mac && row.macTail ? (
             <CopyChip
@@ -272,54 +186,89 @@ export function DeviceIdentityCell({
   );
 }
 
-export function DeviceIpv4Cell({ row }: { row: DeviceRowView }) {
+/**
+ * Reading Zone 2: Network & IP Source.
+ * Pairs IPv4 (with copy affordance) and graphical IP source badge above a compact subnet/interface sub-line.
+ */
+export function DeviceNetworkCell({
+  row,
+  nowMs,
+}: {
+  row: DeviceRowView;
+  nowMs: number;
+}) {
   const { t } = useTranslation();
 
-  if (!row.ipv4) {
-    if (row.ipv6Addrs[0]) {
-      return (
-        <CopyChip
-          value={row.ipv6Addrs[0].ip}
-          display={row.ipv6Addrs[0].ip}
-          copyLabel={t("collection.copyValue", { value: row.ipv6Addrs[0].ip })}
-          copiedLabel={t("collection.copied")}
-          size="sm"
-          className="-ml-1 max-w-[11rem]"
-        />
-      );
-    }
-    return <span className="font-mono text-xs text-hint">{t("devices.modal.facts.none")}</span>;
-  }
-
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      {row.identityKind === "unnamed" ? (
-        <span className="inline-flex min-w-0 items-center gap-0.5">
-          <span className="truncate font-mono text-xs font-semibold text-ink">{row.ipv4}</span>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 items-center gap-1.5">
+        {row.ipv4 ? (
+          row.identityKind === "unnamed" ? (
+            <span className="inline-flex min-w-0 items-center gap-0.5">
+              <span className="truncate font-mono text-xs font-semibold text-ink">{row.ipv4}</span>
+              <CopyChip
+                value={row.ipv4}
+                display=""
+                copyLabel={t("collection.copyValue", { value: row.ipv4 })}
+                copiedLabel={t("collection.copied")}
+                size="xs"
+                className="shrink-0"
+              />
+            </span>
+          ) : (
+            <CopyChip
+              value={row.ipv4}
+              copyLabel={t("collection.copyValue", { value: row.ipv4 })}
+              copiedLabel={t("collection.copied")}
+              size="sm"
+              className="-ml-1"
+            />
+          )
+        ) : row.ipv6Addrs[0] ? (
           <CopyChip
-            value={row.ipv4}
-            display=""
-            copyLabel={t("collection.copyValue", { value: row.ipv4 })}
+            value={row.ipv6Addrs[0].ip}
+            display={row.ipv6Addrs[0].ip}
+            copyLabel={t("collection.copyValue", { value: row.ipv6Addrs[0].ip })}
             copiedLabel={t("collection.copied")}
-            size="xs"
-            className="shrink-0"
+            size="sm"
+            className="-ml-1 max-w-[11rem]"
           />
-        </span>
-      ) : (
-        <CopyChip
-          value={row.ipv4}
-          copyLabel={t("collection.copyValue", { value: row.ipv4 })}
-          copiedLabel={t("collection.copied")}
-          size="sm"
-          className="-ml-1"
-        />
-      )}
-      <IpSourceBadge row={row} />
+        ) : (
+          <span className="font-mono text-xs text-hint">{t("devices.modal.facts.none")}</span>
+        )}
+        <IpSourceBadge row={row} nowMs={nowMs} />
+      </div>
+
+      <div className="flex min-w-0 items-center gap-1 text-[0.6875rem] leading-tight text-hint">
+        {row.interfaceLabel ? (
+          <>
+            <span className="truncate text-muted">{row.interfaceLabel}</span>
+            {row.lanName && row.ifaceName && row.lanName !== row.ifaceName ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="shrink-0 font-mono text-hint">{row.ifaceName}</span>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <span>{t("devices.facets.unassignedIface")}</span>
+        )}
+      </div>
     </div>
   );
 }
 
-export function DeviceRateCell({ row }: { row: DeviceRowView }) {
+/**
+ * Reading Zone 3: Live Activity.
+ * Combines a shared-scale Sapphire/Cyan dual-tone micro-bar with exact download/upload rates and active connections.
+ */
+export function DeviceRateCell({
+  row,
+  maxDeviceRateBps,
+}: {
+  row: DeviceRowView;
+  maxDeviceRateBps: number;
+}) {
   const { t } = useTranslation();
 
   if (row.rateState === "unavailable") {
@@ -355,24 +304,45 @@ export function DeviceRateCell({ row }: { row: DeviceRowView }) {
     return <span className="text-xs text-hint">{t("devices.rate.idle")}</span>;
   }
 
+  const segments = computeRateBarSegments(row.downloadBps, row.uploadBps, maxDeviceRateBps);
+
   return (
-    <div className="inline-flex flex-col items-end gap-0.5">
+    <div className="inline-flex flex-col items-end gap-1">
       <RateStack
         download={row.downloadBps}
         upload={row.uploadBps}
         unitMode="bps"
         layout="inline"
       />
-      {row.activeConnections !== null && row.activeConnections > 0 ? (
-        <span className="text-[0.6875rem] text-hint tabular-nums">
-          {t("devices.rate.connections", { count: formatNumber(row.activeConnections) })}
+      <div className="flex items-center justify-end gap-2">
+        <span
+          aria-hidden="true"
+          className="flex h-1.5 w-20 overflow-hidden rounded-full bg-surface-subtle @min-[68rem]/dataview:w-24"
+        >
+          {segments.downloadPct > 0 ? (
+            <span
+              className="vista-smooth-bar block h-full bg-download"
+              style={{ width: `${segments.downloadPct}%` }}
+            />
+          ) : null}
+          {segments.uploadPct > 0 ? (
+            <span
+              className="vista-smooth-bar block h-full bg-upload"
+              style={{ width: `${segments.uploadPct}%` }}
+            />
+          ) : null}
         </span>
-      ) : null}
+        {row.activeConnections !== null && row.activeConnections > 0 ? (
+          <span className="min-w-[3.5rem] text-right text-[0.6875rem] whitespace-nowrap text-hint tabular-nums">
+            {t("devices.rate.connections", { count: formatNumber(row.activeConnections) })}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-export function DeviceLastActiveCell({
+function DeviceLastActiveReadout({
   row,
   nowMs,
 }: {
@@ -406,5 +376,38 @@ export function DeviceLastActiveCell({
         {label}
       </span>
     </Tooltip>
+  );
+}
+
+/**
+ * Reading Zone 4: Recent 24-Scan Presence & Last Active.
+ */
+export function DeviceActivityTrailCell({
+  row,
+  nowMs,
+  onOpen,
+}: {
+  row: DeviceRowView;
+  nowMs: number;
+  onOpen: (row: DeviceRowView) => void;
+}) {
+  return (
+    <div className="inline-flex items-center justify-end gap-2.5">
+      <PresenceRibbon presence={row.presence} variant="compact" className="hidden @min-[54rem]/dataview:inline-flex" />
+      <div className="inline-flex min-w-[4.5rem] items-center justify-end gap-1">
+        <DeviceLastActiveReadout row={row} nowMs={nowMs} />
+        <button
+          type="button"
+          aria-label={row.primaryName}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(row);
+          }}
+          className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-hint transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }

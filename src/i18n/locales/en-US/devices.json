@@ -6,8 +6,8 @@
       "tip": "A new static IP takes effect on the client's next DHCP renewal; persistent ARP only usually means a manually configured client IP or an external DHCP server."
     },
     "devicePresence": {
-      "title": "24-slot presence trail",
-      "description": "Records ARP reachability across the last 24 scan intervals from Landscape's LAN device directory (oldest left to latest right). It tracks neighbor liveness, not WAN throughput.",
+      "title": "Recent 24-scan presence",
+      "description": "Records ARP reachability across the most recent 24 scan intervals in Landscape's LAN device directory (oldest left to latest right). It tracks neighbor scan responses, not a 24-hour clock or WAN throughput.",
       "tip": "Sleeping phones or rotating MAC addresses can leave gaps; if an active client shows no trail, check discovery on its LAN interface."
     }
   },
@@ -54,17 +54,49 @@
       "unnamed": "Unnamed",
       "mismatch": "Name mismatch"
     },
+    "liveLock": {
+      "live": "Live order",
+      "locked": "Order locked",
+      "pending": "{{count}} pending",
+      "tipLive": "Row order updates live. Hover or click to lock order.",
+      "tipLocked": "Row order is locked while reading; live rates keep updating. Click to unlock.",
+      "tipPending": "{{count}} devices changed rank. Click to re-sort now."
+    },
+    "stage": {
+      "ofTotal": "/ {{total}} online",
+      "attributableLabel": "Attributable",
+      "rateCoverageTooltip": "Live rates observed on {{measured}} of {{online}} online devices",
+      "rateUnavailableTooltip": "Live LAN device rate telemetry is unavailable",
+      "subnetRateCoverage": "Live rates observed on {{measured}} of {{online}} online devices in this subnet",
+      "subnetRateNoSamples": "No attributable live rate readings in this subnet",
+      "colSubnetPulse": "Subnet & recent 24 scans",
+      "colDevices": "Devices",
+      "colSubnetRate": "Subnet rate",
+      "recentScansShort": "{{count}} scans",
+      "pulseSlotShort": "#{{slot}} · {{active}}/{{tracked}}",
+      "pulseSlotReadout": "Scan {{slot}}/{{total}}: {{active}} of {{tracked}} devices responded",
+      "pulseSummaryTooltip": "Recent {{slots}} ARP scans: peak {{peak}} of {{tracked}} responded, latest {{latest}} of {{tracked}}",
+      "pulseUnknownTooltip": "No ARP scan trail recorded for this subnet yet",
+      "overflowTooltip": "{{count}} more devices. Click to filter this subnet",
+      "overflowWithOfflineTooltip": "{{count}} more devices ({{offline}} offline). Click to filter this subnet",
+      "expandSubnets": "Show {{count}} more subnets",
+      "collapseSubnets": "Show fewer subnets"
+    },
     "columns": {
       "device": "Device",
       "ipv4": "IPv4 / Source",
+      "network": "Network & source",
       "iface": "Network",
       "rate": "Live rate",
-      "presence": "24h presence",
+      "activity": "Live activity",
+      "presence": "Recent 24 scans",
+      "trail": "Scan trail & last seen",
       "lastActive": "Last active"
     },
     "identity": {
       "unnamed": "Unnamed device",
       "unregisteredAction": "Unregistered · Name it",
+      "nameItShort": "Name it",
       "hostnamePrefix": "hostname",
       "hostnameTooltip": "Device reported hostname \"{{hostname}}\" via DHCP or LAN discovery, which differs from its registered name.",
       "macTailTooltip": "Copy full MAC: {{mac}}",
@@ -103,14 +135,14 @@
     },
     "presence": {
       "unknown": "No trail",
-      "unknownTooltip": "No ARP presence trail has been recorded for this device yet.",
-      "summaryTooltip": "Active in {{active}} of {{total}} recent scan intervals (oldest → latest).",
-      "activeRatio": "{{active}}/{{total}} active",
+      "unknownTooltip": "No ARP scan trail has been recorded for this device yet.",
+      "summaryTooltip": "Responded in {{active}} of the last {{total}} ARP scans (oldest → latest).",
+      "activeRatio": "{{active}}/{{total}} scans active",
       "oldest": "Oldest",
       "latest": "Now",
-      "slotActive": "Slot {{index}}/{{total}} · Active",
-      "slotInactive": "Slot {{index}}/{{total}} · Absent",
-      "ariaLabel": "ARP presence trail: {{active}} of {{total}} active"
+      "slotActive": "Scan {{index}}/{{total}} · Responded",
+      "slotInactive": "Scan {{index}}/{{total}} · Absent",
+      "ariaLabel": "Recent {{total}} ARP scans: {{active}} responded"
     },
     "lastActive": {
       "onlineNow": "Online",
@@ -155,7 +187,7 @@
       "live": {
         "rate": "Live rate",
         "connections": "Active conns",
-        "presence": "24-slot presence"
+        "presence": "Recent 24 scans"
       },
       "form": {
         "name": "Device name",

@@ -6,8 +6,8 @@
       "tip": "刚固定 IP 后仍显示「租约」，待终端下次续约生效；长期「仅 ARP」多为设备手动设了静态 IP 或使用了外部 DHCP。"
     },
     "devicePresence": {
-      "title": "24 槽在线轨迹",
-      "description": "记录 Landscape 局域网设备目录近 24 个 ARP 探测周期的在线状态（从左到右由早到近），反映终端是否响应局域网探测，不代表公网吞吐大小。",
+      "title": "最近 24 次扫描轨迹",
+      "description": "记录 Landscape 局域网设备目录最近 24 次 ARP 扫描的在线响应情况（从左到右由早到近），反映终端是否响应局域网探测，不代表固定 24 小时或公网吞吐。",
       "tip": "手机息屏省电或开启随机 MAC 时可能出现间隔断续；若终端持续在线却无轨迹，可检查对应 LAN 接口的设备发现状态。"
     }
   },
@@ -54,17 +54,49 @@
       "unnamed": "未命名",
       "mismatch": "名称不一致"
     },
+    "liveLock": {
+      "live": "实时排序",
+      "locked": "顺序已锁定",
+      "pending": "{{count}} 项待重排",
+      "tipLive": "行序随实时速率自动更新，悬停或点击可锁定顺序",
+      "tipLocked": "行序已锁定以方便查看，速率数值仍实时刷新，点击解除",
+      "tipPending": "已有 {{count}} 台设备速率排名变化，点击立即重排"
+    },
+    "stage": {
+      "ofTotal": "/ {{total}} 台在线",
+      "attributableLabel": "可归因速率",
+      "rateCoverageTooltip": "已统计 {{measured}} / {{online}} 台在线设备的实时速率",
+      "rateUnavailableTooltip": "当前未采集局域网设备的实时速率统计",
+      "subnetRateCoverage": "该网段已统计 {{measured}} / {{online}} 台在线设备的实时速率",
+      "subnetRateNoSamples": "该网段暂无可归因的实时速率读数",
+      "colSubnetPulse": "网段与最近 24 次扫描",
+      "colDevices": "在线与已登记设备",
+      "colSubnetRate": "网段可归因速率",
+      "recentScansShort": "近 {{count}} 次扫描",
+      "pulseSlotShort": "第 {{slot}} 次 · {{active}}/{{tracked}}",
+      "pulseSlotReadout": "第 {{slot}}/{{total}} 次扫描：{{active}} / {{tracked}} 台设备有响应",
+      "pulseSummaryTooltip": "最近 {{slots}} 次 ARP 扫描：峰值 {{peak}} / {{tracked}} 台响应，最近一次 {{latest}} / {{tracked}} 台",
+      "pulseUnknownTooltip": "该网段暂无 ARP 扫描轨迹记录",
+      "overflowTooltip": "另有 {{count}} 台设备，点击筛选此网段查看全部",
+      "overflowWithOfflineTooltip": "另有 {{count}} 台设备（含 {{offline}} 台离线），点击筛选此网段",
+      "expandSubnets": "展开其余 {{count}} 个网段",
+      "collapseSubnets": "收起网段"
+    },
     "columns": {
-      "device": "设备",
+      "device": "设备身份",
       "ipv4": "IPv4 / 来源",
+      "network": "网络与来源",
       "iface": "局域网",
       "rate": "实时速率",
-      "presence": "24h 轨迹",
+      "activity": "实时活动",
+      "presence": "最近 24 次扫描",
+      "trail": "活跃轨迹与最近活跃",
       "lastActive": "最近活跃"
     },
     "identity": {
       "unnamed": "未命名设备",
       "unregisteredAction": "未登记 · 起个名字",
+      "nameItShort": "起个名字",
       "hostnamePrefix": "主机名",
       "hostnameTooltip": "设备通过 DHCP 或局域网探测上报的主机名为「{{hostname}}」，与当前登记名称不同。",
       "macTailTooltip": "点击复制完整 MAC：{{mac}}",
@@ -103,14 +135,14 @@
     },
     "presence": {
       "unknown": "暂无轨迹",
-      "unknownTooltip": "该设备尚未记录 ARP 活跃轨迹。",
-      "summaryTooltip": "近 {{total}} 个扫描周期活跃 {{active}} 次（从左到右：早 → 近）。",
-      "activeRatio": "近 {{total}} 槽活跃 {{active}} 次",
+      "unknownTooltip": "该设备尚未记录 ARP 扫描轨迹。",
+      "summaryTooltip": "最近 {{total}} 次 ARP 扫描中响应 {{active}} 次（从左到右：早 → 近）。",
+      "activeRatio": "近 {{total}} 次扫描响应 {{active}} 次",
       "oldest": "较早",
       "latest": "现在",
-      "slotActive": "第 {{index}}/{{total}} 槽 · 活跃",
-      "slotInactive": "第 {{index}}/{{total}} 槽 · 未见",
-      "ariaLabel": "ARP 活跃轨迹：{{active}}/{{total}} 活跃"
+      "slotActive": "第 {{index}}/{{total}} 次扫描 · 有响应",
+      "slotInactive": "第 {{index}}/{{total}} 次扫描 · 未响应",
+      "ariaLabel": "最近 {{total}} 次 ARP 扫描：{{active}} 次响应"
     },
     "lastActive": {
       "onlineNow": "在线",
@@ -155,7 +187,7 @@
       "live": {
         "rate": "实时速率",
         "connections": "活跃连接",
-        "presence": "24 槽在线轨迹"
+        "presence": "最近 24 次扫描"
       },
       "form": {
         "name": "设备名称",

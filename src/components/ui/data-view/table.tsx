@@ -163,6 +163,7 @@ interface DataTableProps<T> {
   onRowHoverChange?: (row: T | null) => void;
   onTableHoverChange?: (hovered: boolean) => void;
   onFocusLockChange?: (focused: boolean) => void;
+  highlightedRowId?: string | null;
   enableKeyboardNav?: boolean;
   className?: string;
 }
@@ -201,6 +202,7 @@ export function DataTable<T>({
   onRowHoverChange,
   onTableHoverChange,
   onFocusLockChange,
+  highlightedRowId = null,
   enableKeyboardNav = true,
   className,
 }: DataTableProps<T>) {
@@ -358,12 +360,15 @@ export function DataTable<T>({
   const renderDataRow = (row: T) => {
     const id = getRowId(row);
     const isKeyboardFocused = id === focusedRowId && focusMode === "keyboard";
+    const isExternalHighlighted = highlightedRowId !== null && id === highlightedRowId;
+    const isRowEmphasized = isKeyboardFocused || isExternalHighlighted;
     const isRovingTarget = id === rovingId;
     return (
       <Fragment key={id}>
         <tr
           data-row-id={id}
           data-focused={isKeyboardFocused ? "true" : undefined}
+          data-highlighted={isExternalHighlighted ? "true" : undefined}
           tabIndex={enableKeyboardNav ? (isRovingTarget ? 0 : -1) : undefined}
           onMouseEnter={() => setHoveredRowId(id)}
           onMouseLeave={() => setHoveredRowId((prev) => (prev === id ? null : prev))}
@@ -402,12 +407,12 @@ export function DataTable<T>({
           className={cn(
             "group/row outline-none transition-colors hover:bg-surface-subtle/60",
             onRowClick && "cursor-pointer",
-            isKeyboardFocused && "bg-accent-soft/45",
+            isRowEmphasized && "bg-accent-soft/45",
           )}
         >
           {columns.map((col, idx) => (
             <td key={col.id} className={cn("py-2.5 align-middle", idx === 0 && "relative", getCellClass(idx))}>
-              {idx === 0 && isKeyboardFocused ? (
+              {idx === 0 && isRowEmphasized ? (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent"

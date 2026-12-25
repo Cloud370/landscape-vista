@@ -20,6 +20,14 @@ import {
   getDeviceHysteresisMetric,
   matchesDeviceToken,
 } from "../src/features/devices/devices-query-model.ts";
+import {
+  buildSubnetSwimlanes,
+  computeLeaseRemainingRatio,
+  computeRateBarSegments,
+  computeSubnetPresencePulse,
+  formatChipShortName,
+  summarizeDevicesStage,
+} from "../src/features/devices/devices-stage-model.ts";
 import { sortCollectionItems } from "../src/lib/domain/collection/index.ts";
 import { buildDeviceInventory, prepareDeviceBinding } from "../src/lib/domain/devices.ts";
 
@@ -335,4 +343,144 @@ test("regression: DHCP filter/vendor validation and Option 42 NTP vs Option 162 
   assert.deepEqual(classifyPreservedDhcpOption({ RelayAgentInformation: {} }), { kind: "relay" });
   assert.deepEqual(classifyPreservedDhcpOption({ Dnr: { mode: "local" } }), { kind: "dnr" });
   assert.deepEqual(classifyPreservedDhcpOption({ FutureCustomOpt: "v1" }), { kind: "unknown", key: "FutureCustomOpt" });
+});
+
+test("stage swimlanes aggregate subnets stably, sort online before offline, and keep rates honest", () => {
+  const { devices, networks, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  // Reverse configured networks order to prove swimlane ordering follows router config, not traffic.
+  const reversedNetworks = [...networks].reverse();
+  const lanes = buildSubnetSwimlanes(rows, reversedNetworks, trafficAvailable, "Unassigned");
+
+  assert.deepEqual(lanes.map((lane) => lane.name), ["Guest VLAN", "Home LAN"]);
+
+  const homeLane = lanes.find((lane) => lane.name === "Home LAN");
+  const guestLane = lanes.find((lane) => lane.name === "Guest VLAN");
+  assert.ok(homeLane && guestLane);
+
+  assert.equal(homeLane.totalCount, 4);
+  assert.equal(homeLane.onlineCount, 3);
+  assert.equal(homeLane.offlineCount, 1);
+  assert.equal(homeLane.downloadBps, 62_000_000);
+  assert.equal(homeLane.uploadBps, 4_000_000);
+  // Online named chips come first, unnamed online chip next, offline ghost chip at the tail.
+  assert.equal(homeLane.devices.at(-1).id, "device:dev-offline");
+  assert.equal(homeLane.devices.at(-1).online, false);
+  assert.equal(homeLane.devices.at(-2).identityKind, "unnamed");
+
+  const summary = summarizeDevicesStage(rows, lanes, trafficAvailable);
+  assert.equal(summary.onlineCount, 4);
+  assert.equal(summary.totalCount, 5);
+  assert.equal(summary.totalDownloadBps, 62_000_000);
+  assert.equal(summary.totalUploadBps, 4_000_000);
+  assert.equal(summary.maxDeviceRateBps, 51_000_000);
+  assert.equal(summary.maxSubnetRateBps, 66_000_000);
+
+  // Unassigned enrolled devices always sort into a trailing unassigned lane, and disabled metrics stay null.
+  const offlineMetrics = sampleInventory(false);
+  const rowsWithUnassigned = buildDeviceRows(
+    [
+      ...offlineMetrics.devices,
+      {
+        id: "device:dev-unassigned",
+        name: "Spare Switch",
+        mac: "02:aa:bb:00:09:99",
+        hostname: null,
+        ipv4: null,
+        ipv6: [],
+        ifaceName: null,
+        lanNetworkId: null,
+        lanName: null,
+        tags: [],
+        online: false,
+        bound: true,
+        lastActive: null,
+        downloadBps: null,
+        uploadBps: null,
+        activeConnections: null,
+        observation: null,
+        binding: { id: "dev-unassigned", name: "Spare Switch", mac: "02:aa:bb:00:09:99", tag_ids: [] },
+      },
+    ],
+    false,
+    NOW,
+  );
+  const noTrafficLanes = buildSubnetSwimlanes(rowsWithUnassigned, networks, false, "Unassigned");
+  assert.equal(noTrafficLanes.at(-1).isUnassigned, true);
+  assert.equal(noTrafficLanes.at(-1).name, "Unassigned");
+  assert.ok(noTrafficLanes.every((lane) => lane.downloadBps === null && lane.uploadBps === null));
+});
+
+test("24-scan subnet pulse aggregates per-slot counts, right-aligns shorter trails, and handles unknown state", () => {
+  const { devices, networks, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  const homeLane = buildSubnetSwimlanes(rows, networks, trafficAvailable, "Unassigned")
+    .find((lane) => lane.name === "Home LAN");
+
+  // Home LAN has 2 devices with known 24-slot presence (dev-match: all 24 true; dev-mismatch: slots 6..23 true)
+  assert.equal(homeLane.pulse.known, true);
+  assert.equal(homeLane.pulse.slotCount, 24);
+  assert.equal(homeLane.pulse.trackedCount, 2);
+  assert.equal(homeLane.pulse.counts[0], 1);
+  assert.equal(homeLane.pulse.counts[5], 1);
+  assert.equal(homeLane.pulse.counts[6], 2);
+  assert.equal(homeLane.pulse.counts[23], 2);
+  assert.equal(homeLane.pulse.peakCount, 2);
+  assert.equal(homeLane.pulse.latestCount, 2);
+
+  // Shorter trail right-aligns to latest scan slot
+  const shortTrailDevice = {
+    ...rows[0],
+    presence: summarizePresence([true, false, true]),
+  };
+  const alignedPulse = computeSubnetPresencePulse([shortTrailDevice], 6);
+  assert.deepEqual(alignedPulse.counts, [0, 0, 0, 1, 0, 1]);
+  assert.equal(alignedPulse.latestCount, 1);
+
+  // Devices without presence data yield honest unknown pulse
+  const unknownPulse = computeSubnetPresencePulse([
+    rows.find((row) => row.id === "entry:ent-unnamed"),
+    rows.find((row) => row.id === "device:dev-offline"),
+  ]);
+  assert.equal(unknownPulse.known, false);
+  assert.equal(unknownPulse.trackedCount, 0);
+  assert.deepEqual(unknownPulse.counts, []);
+});
+
+test("DHCP lease remaining ratio and dual-tone rate bar scaling cover all boundary conditions", () => {
+  // Missing / invalid timestamps or non-positive lease duration -> null (triggers Clock fallback)
+  assert.equal(computeLeaseRemainingRatio(null, NOW + 1000, NOW), null);
+  assert.equal(computeLeaseRemainingRatio(NOW - 1000, null, NOW), null);
+  assert.equal(computeLeaseRemainingRatio(NOW, NOW, NOW), null);
+  assert.equal(computeLeaseRemainingRatio(NOW + 5000, NOW, NOW), null);
+  assert.equal(computeLeaseRemainingRatio(Number.NaN, NOW + 1000, NOW), null);
+
+  // Expired -> 0, midpoint -> 0.5, clock skew before last_request -> clamped to 1
+  assert.equal(computeLeaseRemainingRatio(NOW - 10_000, NOW - 1, NOW), 0);
+  assert.equal(computeLeaseRemainingRatio(NOW - 10_000, NOW, NOW), 0);
+  assert.equal(computeLeaseRemainingRatio(NOW - 5_000, NOW + 5_000, NOW), 0.5);
+  assert.equal(computeLeaseRemainingRatio(NOW + 1_000, NOW + 11_000, NOW), 1);
+
+  // Dual-tone rate bar: zero or invalid stays strictly silent (0%), positive rates scale monotonically
+  assert.deepEqual(computeRateBarSegments(0, 0, 100_000_000), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
+  assert.deepEqual(computeRateBarSegments(null, null, 100_000_000), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
+  assert.deepEqual(computeRateBarSegments(10_000, 5_000, 0), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
+
+  const full = computeRateBarSegments(75_000_000, 25_000_000, 100_000_000);
+  assert.equal(Math.round(full.totalPct), 100);
+  assert.equal(Math.round(full.downloadPct), 75);
+  assert.equal(Math.round(full.uploadPct), 25);
+
+  const trickle = computeRateBarSegments(100, 0, 100_000_000);
+  assert.ok(trickle.totalPct >= 6 && trickle.totalPct < full.totalPct);
+  assert.equal(trickle.uploadPct, 0);
+
+  // Short chip name keeps long hostnames compact and unnamed devices anchored to last octets
+  const { devices, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  const longHost = rows.find((r) => r.id === "entry:ent-host-only");
+  const unnamed = rows.find((r) => r.id === "entry:ent-unnamed");
+  const shortHost = formatChipShortName(longHost, "Unnamed device");
+  assert.ok(shortHost.length <= 13 && shortHost.includes("…"));
+  assert.equal(formatChipShortName(unnamed, "Unnamed device"), ".2.2");
 });

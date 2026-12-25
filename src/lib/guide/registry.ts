@@ -94,7 +94,7 @@ const topics = {
   },
   devicePresence: {
     route: "/devices", category: "metrics",
-    keywords: ["在线轨迹", "活跃轨迹", "24h", "ARP", "设备发现", "presence", "arp_presence", "liveness", "trail"],
+    keywords: ["在线轨迹", "活跃轨迹", "24次扫描", "ARP", "设备发现", "presence", "arp_presence", "scans", "24 scans", "liveness", "trail"],
   },
   connectionsLive: {
     route: "/insights/connections", category: "metrics",

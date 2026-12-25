@@ -73,16 +73,16 @@ export function DeviceMobileRow({
             {row.ipv4 ? (
               <span
                 className={cn(
-                  "truncate",
+                  "shrink-0",
                   row.identityKind === "unnamed" ? "font-semibold text-ink" : "text-muted",
                 )}
               >
                 {row.ipv4}
               </span>
             ) : row.macTail ? (
-              <span className="truncate">{row.macTail}</span>
+              <span className="shrink-0">{row.macTail}</span>
             ) : null}
-            <IpSourceBadge row={row} compact />
+            <IpSourceBadge row={row} nowMs={nowMs} compact />
             {row.identityKind === "registered-mismatch" && row.observedHostname ? (
               <span className="truncate text-hint">{row.observedHostname}</span>
             ) : row.identityKind === "hostname-only" ? (

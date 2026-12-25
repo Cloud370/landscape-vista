@@ -1,35 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ChevronRight, Laptop, Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { DataToolbar } from "@/components/ui/data-view/data-toolbar";
 import { DataView } from "@/components/ui/data-view/data-view";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { LiveLock } from "@/components/ui/data-view/live-lock";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch } from "@/components/ui/data-view/search-field";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
 import { ViewPresets } from "@/components/ui/data-view/view-presets";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { PageStateCard } from "@/components/ui/page-state";
 import type { EmptyRecoveryHint } from "@/lib/domain/collection";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
-import { cn } from "@/lib/utils";
 import {
+  DeviceActivityTrailCell,
   DeviceIdentityCell,
-  DeviceIpv4Cell,
-  DeviceLastActiveCell,
+  DeviceNetworkCell,
   DeviceRateCell,
 } from "./DeviceCells";
 import { DeviceMobileRow } from "./DeviceMobileRow";
 import { DeviceModal } from "./DeviceModal";
-import { PresenceRibbon } from "./PresenceRibbon";
+import { DevicesStage } from "./DevicesStage";
 import { buildDeviceRows, type DeviceRowView } from "./devices-model";
 import { findDeepLinkedDevice } from "./devices-query-model";
+import { buildSubnetSwimlanes, summarizeDevicesStage } from "./devices-stage-model";
 import { DEVICES_INITIAL_PAGE_SIZE, useDevicesCollection } from "./useDevicesCollection";
 import { useDevicesQuery } from "./useDevicesQuery";
 
@@ -44,6 +39,8 @@ export function DevicesWorkbench() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [modal, setModal] = useState<ModalState>({ open: false });
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [stageHoveredId, setStageHoveredId] = useState<string | null>(null);
+  const [tableHoveredId, setTableHoveredId] = useState<string | null>(null);
 
   const query = useDevicesQuery({ paused: modal.open });
   const data = query.data;
@@ -52,12 +49,23 @@ export function DevicesWorkbench() {
     if (query.dataUpdatedAt > 0) setNowMs(Date.now());
   }, [query.dataUpdatedAt]);
 
+  const trafficAvailable = data?.trafficAvailable ?? false;
   const rows = useMemo(
     () => (data ? buildDeviceRows(data.devices, data.trafficAvailable, nowMs) : []),
     [data, nowMs],
   );
   const tags = useMemo(() => data?.tags ?? [], [data?.tags]);
   const networks = useMemo(() => data?.networks ?? [], [data?.networks]);
+
+  const unassignedIfaceLabel = t("devices.facets.unassignedIface");
+  const subnetLanes = useMemo(
+    () => buildSubnetSwimlanes(rows, networks, trafficAvailable, unassignedIfaceLabel),
+    [rows, networks, trafficAvailable, unassignedIfaceLabel],
+  );
+  const stageSummary = useMemo(
+    () => summarizeDevicesStage(rows, subnetLanes, trafficAvailable),
+    [rows, subnetLanes, trafficAvailable],
+  );
 
   const { collection, getRowId, presetItems, sortOptions, suggestionGroups } =
     useDevicesCollection(rows, tags);
@@ -129,6 +137,50 @@ export function DevicesWorkbench() {
     (focused: boolean) => setAutoLock("focus", focused),
     [setAutoLock],
   );
+  const handleChipHoverChange = useCallback(
+    (deviceId: string | null) => {
+      setStageHoveredId(deviceId);
+      setAutoLock("stage-hover", deviceId !== null);
+    },
+    [setAutoLock],
+  );
+  const handleRowHoverChange = useCallback((row: DeviceRowView | null) => {
+    setTableHoveredId(row?.id ?? null);
+  }, []);
+
+  const selectedIfaceKeys = useMemo(
+    () => collection.selectedFacets.iface ?? [],
+    [collection.selectedFacets.iface],
+  );
+  const { clearFacet, setFacetValues } = collection;
+  const handleToggleSubnet = useCallback(
+    (subnetKey: string) => {
+      if (selectedIfaceKeys.length === 1 && selectedIfaceKeys[0] === subnetKey) {
+        clearFacet("iface");
+      } else {
+        setFacetValues("iface", [subnetKey]);
+      }
+    },
+    [selectedIfaceKeys, clearFacet, setFacetValues],
+  );
+
+  const hasNonIfaceFilter = useMemo(
+    () => collection.activeConditions.some((cond) => !(cond.kind === "facet" && cond.key === "iface")),
+    [collection.activeConditions],
+  );
+  const matchedDeviceIds = useMemo(
+    () => new Set(collection.allMatchedItems.map((item) => item.id)),
+    [collection.allMatchedItems],
+  );
+
+  // Shared-scale denominator for table rate bars (keeps scale coherent across visible rows).
+  const tableMaxRateBps = useMemo(() => {
+    let max = 0;
+    for (const item of collection.allMatchedItems) {
+      if (item.totalBps !== null && item.totalBps > max) max = item.totalBps;
+    }
+    return max > 0 ? max : stageSummary.maxDeviceRateBps;
+  }, [collection.allMatchedItems, stageSummary.maxDeviceRateBps]);
 
   const columns = useMemo<DataTableColumn<DeviceRowView>[]>(
     () => [
@@ -147,73 +199,39 @@ export function DevicesWorkbench() {
       },
       {
         id: "ipv4",
-        label: t("devices.columns.ipv4"),
+        label: t("devices.columns.network"),
         sortKey: "ipv4",
         priority: 0,
-        renderCell: (row) => <DeviceIpv4Cell row={row} />,
-      },
-      {
-        id: "iface",
-        label: t("devices.columns.iface"),
-        sortKey: "iface",
-        priority: 1,
-        renderCell: (row) =>
-          row.interfaceLabel ? (
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-xs font-medium text-ink">{row.interfaceLabel}</span>
-              {row.lanName && row.ifaceName && row.lanName !== row.ifaceName ? (
-                <span className="truncate font-mono text-[0.6875rem] text-hint">{row.ifaceName}</span>
-              ) : null}
-            </div>
-          ) : (
-            <span className="text-xs text-hint">{t("devices.facets.unassignedIface")}</span>
-          ),
+        widthClass: "w-[17rem] @min-[76rem]/dataview:w-[21rem]",
+        renderCell: (row) => <DeviceNetworkCell row={row} nowMs={nowMs} />,
       },
       {
         id: "rate",
-        label: t("devices.columns.rate"),
+        label: t("devices.columns.activity"),
         align: "right",
         sortKey: "rate",
         priority: 0,
-        renderCell: (row) => <DeviceRateCell row={row} />,
+        widthClass: "w-[14rem] @min-[76rem]/dataview:w-[17.5rem]",
+        renderCell: (row) => <DeviceRateCell row={row} maxDeviceRateBps={tableMaxRateBps} />,
       },
       {
         id: "presence",
-        label: t("devices.columns.presence"),
-        sortKey: "presence",
-        priority: 2,
-        widthClass: "w-[9.5rem]",
-        renderCell: (row) => <PresenceRibbon presence={row.presence} variant="compact" />,
-      },
-      {
-        id: "lastActive",
-        label: t("devices.columns.lastActive"),
+        label: t("devices.columns.trail"),
         align: "right",
         sortKey: "lastActive",
         priority: 1,
+        widthClass: "w-[15rem] @min-[76rem]/dataview:w-[18.5rem]",
         renderCell: (row) => (
-          <div className="inline-flex items-center justify-end gap-1.5">
-            <DeviceLastActiveCell row={row} nowMs={nowMs} />
-            <button
-              type="button"
-              aria-label={row.primaryName}
-              onClick={(event) => {
-                event.stopPropagation();
-                openDeviceModal(row, false);
-              }}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-hint transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          </div>
+          <DeviceActivityTrailCell
+            row={row}
+            nowMs={nowMs}
+            onOpen={(target) => openDeviceModal(target, false)}
+          />
         ),
       },
     ],
-    [t, nowMs, openDeviceModal, handleQuickName],
+    [t, nowMs, tableMaxRateBps, openDeviceModal, handleQuickName],
   );
-
-  const onlineCount = useMemo(() => rows.filter((row) => row.online).length, [rows]);
-  const staticCount = useMemo(() => rows.filter((row) => row.hasStaticIp).length, [rows]);
 
   const activeModalRow = useMemo(() => {
     if (!modal.open || modal.mode !== "inspect") return null;
@@ -252,13 +270,6 @@ export function DevicesWorkbench() {
     );
   }
 
-  const liveLockTooltip =
-    collection.liveLock.isFrozen && collection.liveLock.pendingReorderCount > 0
-      ? t("collection.liveLockTipPending", { count: collection.liveLock.pendingReorderCount })
-      : collection.liveLock.isFrozen
-        ? t("collection.liveLockTipFrozen")
-        : t("collection.liveLockTipLive");
-
   const canCollapsePager =
     collection.totalMatchedCount > DEVICES_INITIAL_PAGE_SIZE
     && collection.visibleCount > DEVICES_INITIAL_PAGE_SIZE;
@@ -268,179 +279,143 @@ export function DevicesWorkbench() {
 
   return (
     <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 sm:py-5 lg:px-7">
-      <DataView
-        dataSlot="devices-workbench"
-        header={
-          <>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Laptop className="size-4 shrink-0 text-muted" strokeWidth={1.7} aria-hidden="true" />
-              <h2 className="text-sm font-semibold tracking-tight text-ink">
-                {t("devices.title")}
-              </h2>
-              <Badge variant="neutral">
-                {t("devices.onlineCountBadge", { online: onlineCount, total: rows.length })}
-              </Badge>
-              <GuideHoverCard
-                topic="deviceIpSource"
-                facts={[
-                  { label: t("devices.presets.online"), value: `${onlineCount} / ${rows.length}` },
-                  { label: t("devices.presets.static"), value: staticCount },
-                ]}
-              />
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <LiveLock
-                isFrozen={collection.liveLock.isFrozen}
-                manualPaused={collection.liveLock.manualPaused}
-                pendingReorderCount={collection.liveLock.pendingReorderCount}
-                liveLabel={t("collection.live")}
-                frozenLabel={t("collection.frozen")}
-                pendingLabel={t("collection.pendingUpdates", {
-                  count: collection.liveLock.pendingReorderCount,
-                })}
-                tooltip={liveLockTooltip}
-                onToggleManual={collection.liveLock.toggleManualLock}
-                onApplyOrder={collection.liveLock.applyPendingOrder}
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                data-action="refresh-devices"
-                disabled={query.isFetching}
-                onClick={() => void query.refetch()}
-              >
-                <RefreshCw
-                  className={cn("size-3.5", query.isFetching && "motion-safe:animate-spin")}
-                  strokeWidth={1.7}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">{t("devices.refresh")}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="xs"
-                data-action="add-device"
-                onClick={() => setModal({ open: true, mode: "create" })}
-              >
-                <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-                <span>{t("devices.addDevice")}</span>
-              </Button>
-            </div>
-          </>
-        }
-        toolbar={
-          <div className="space-y-2.5">
-            <ViewPresets
-              items={presetItems}
-              value={collection.effectivePreset}
-              onChange={collection.setPreset}
-              ariaLabel={t("devices.presetsLabel")}
-            />
-            <DataToolbar
-              search={
-                <QuerySearch
-                  value={collection.rawQuery}
-                  onChange={collection.setQuery}
-                  placeholder={t("devices.searchPlaceholder")}
-                  clearLabel={t("collection.searchClear")}
-                  suggestionsLabel={t("collection.suggestionsLabel")}
-                  suggestions={suggestionGroups}
-                  onSelectToken={collection.upsertToken}
-                  onFocusChange={handleSearchFocusChange}
-                />
-              }
-              facets={collection.computedFacets}
-              onToggleFacet={collection.toggleFacetValue}
-              onClearFacet={collection.clearFacet}
-              onClearAllFacets={collection.clearAllFacets}
-              onPopoverOpenChange={handlePopoverOpenChange}
-              sort={collection.sort}
-              sortOptions={sortOptions}
-              onToggleSort={collection.toggleSort}
-              labels={{
-                facetSearchPlaceholder: t("collection.facetSearch"),
-                facetClear: t("collection.facetClear"),
-                facetEmpty: t("collection.facetEmpty"),
-                mobileFilterButton: t("collection.filterAndSort"),
-                mobileDrawerTitle: t("collection.mobileDrawerTitle"),
-                mobileDrawerClose: t("collection.mobileDrawerClose"),
-                mobileSortTitle: t("collection.mobileSortTitle"),
-                mobileClearAll: t("collection.mobileClearAll"),
-                mobileDone: t("collection.mobileDone"),
-              }}
-            />
-          </div>
-        }
-        activeFilters={
-          <ActiveFilterBar
-            conditions={collection.activeConditions}
-            resultSummary={t("collection.resultCount", { count: collection.totalMatchedCount })}
-            clearAllLabel={t("collection.clearAll")}
-            removeLabel={(label) => t("collection.removeCondition", { label })}
-            onRemove={collection.removeCondition}
-            onClearAll={collection.clearAllFilters}
-          />
-        }
-        footer={
-          hasVisibleRows ? (
-            <LoadMoreBar
-              summary={t("collection.showingSummary", {
-                shown: collection.visibleItems.length,
-                total: collection.totalMatchedCount,
-              })}
-              remainingCount={collection.remainingCount}
-              canCollapse={canCollapsePager}
-              loadMoreLabel={t("devices.pager.showMore", {
-                next: collection.nextBatchCount,
-                total: collection.totalMatchedCount,
-              })}
-              collapseLabel={t("devices.pager.showLess")}
-              onLoadMore={collection.loadMore}
-              onCollapse={collection.resetPagination}
-            />
-          ) : null
-        }
+      <section
+        data-slot="devices-workbench"
+        className="rounded-card border border-hairline bg-surface shadow-card"
       >
-        {!hasVisibleRows ? (
-          <EmptyResult
-            kind={isFilteredEmpty ? "filtered" : "empty"}
-            title={t(isFilteredEmpty ? "collection.emptyFilteredTitle" : "devices.empty.title")}
-            description={t(isFilteredEmpty ? "collection.emptyFilteredDesc" : "devices.empty.desc")}
-            recoveryHints={collection.recoveryHints}
-            formatRecoveryLabel={formatRecoveryLabel}
-            clearAllLabel={t("collection.clearAllFilters")}
-            onRemoveCondition={collection.removeCondition}
-            onClearAll={isFilteredEmpty ? collection.clearAllFilters : undefined}
-          />
-        ) : isDesktop ? (
-          <DataTable
-            columns={columns}
-            rows={collection.visibleItems}
-            getRowId={getRowId}
-            sort={collection.sort}
-            onToggleSort={collection.toggleSort}
-            onRowActivate={(row) => openDeviceModal(row, false)}
-            onRowClick={(row) => openDeviceModal(row, false)}
-            onTableHoverChange={handleTableHoverChange}
-            onFocusLockChange={handleFocusLockChange}
-          />
-        ) : (
-          <DataList
-            rows={collection.visibleItems}
-            getRowId={getRowId}
-            renderItem={(row) => (
-              <DeviceMobileRow
-                row={row}
-                nowMs={nowMs}
-                onOpen={(target) => openDeviceModal(target, false)}
+        <DevicesStage
+          summary={stageSummary}
+          lanes={subnetLanes}
+          selectedIfaceKeys={selectedIfaceKeys}
+          hasNonIfaceFilter={hasNonIfaceFilter}
+          matchedDeviceIds={matchedDeviceIds}
+          highlightedDeviceId={tableHoveredId}
+          nowMs={nowMs}
+          isFetching={query.isFetching}
+          liveLock={collection.liveLock}
+          onToggleSubnet={handleToggleSubnet}
+          onSelectDevice={(row) => openDeviceModal(row, false)}
+          onChipHoverChange={handleChipHoverChange}
+          onRefresh={() => void query.refetch()}
+          onAddDevice={() => setModal({ open: true, mode: "create" })}
+        />
+
+        <DataView
+          variant="embedded"
+          dataSlot="devices-directory"
+          toolbar={
+            <div className="space-y-2.5">
+              <ViewPresets
+                items={presetItems}
+                value={collection.effectivePreset}
+                onChange={collection.setPreset}
+                ariaLabel={t("devices.presetsLabel")}
               />
-            )}
-          />
-        )}
-      </DataView>
+              <DataToolbar
+                search={
+                  <QuerySearch
+                    value={collection.rawQuery}
+                    onChange={collection.setQuery}
+                    placeholder={t("devices.searchPlaceholder")}
+                    clearLabel={t("collection.searchClear")}
+                    suggestionsLabel={t("collection.suggestionsLabel")}
+                    suggestions={suggestionGroups}
+                    onSelectToken={collection.upsertToken}
+                    onFocusChange={handleSearchFocusChange}
+                  />
+                }
+                facets={collection.computedFacets}
+                onToggleFacet={collection.toggleFacetValue}
+                onClearFacet={collection.clearFacet}
+                onClearAllFacets={collection.clearAllFacets}
+                onPopoverOpenChange={handlePopoverOpenChange}
+                sort={collection.sort}
+                sortOptions={sortOptions}
+                onToggleSort={collection.toggleSort}
+                labels={{
+                  facetSearchPlaceholder: t("collection.facetSearch"),
+                  facetClear: t("collection.facetClear"),
+                  facetEmpty: t("collection.facetEmpty"),
+                  mobileFilterButton: t("collection.filterAndSort"),
+                  mobileDrawerTitle: t("collection.mobileDrawerTitle"),
+                  mobileDrawerClose: t("collection.mobileDrawerClose"),
+                  mobileSortTitle: t("collection.mobileSortTitle"),
+                  mobileClearAll: t("collection.mobileClearAll"),
+                  mobileDone: t("collection.mobileDone"),
+                }}
+              />
+            </div>
+          }
+          activeFilters={
+            <ActiveFilterBar
+              conditions={collection.activeConditions}
+              resultSummary={t("collection.resultCount", { count: collection.totalMatchedCount })}
+              clearAllLabel={t("collection.clearAll")}
+              removeLabel={(label) => t("collection.removeCondition", { label })}
+              onRemove={collection.removeCondition}
+              onClearAll={collection.clearAllFilters}
+            />
+          }
+          footer={
+            hasVisibleRows ? (
+              <LoadMoreBar
+                summary={t("collection.showingSummary", {
+                  shown: collection.visibleItems.length,
+                  total: collection.totalMatchedCount,
+                })}
+                remainingCount={collection.remainingCount}
+                canCollapse={canCollapsePager}
+                loadMoreLabel={t("devices.pager.showMore", {
+                  next: collection.nextBatchCount,
+                  total: collection.totalMatchedCount,
+                })}
+                collapseLabel={t("devices.pager.showLess")}
+                onLoadMore={collection.loadMore}
+                onCollapse={collection.resetPagination}
+              />
+            ) : null
+          }
+        >
+          {!hasVisibleRows ? (
+            <EmptyResult
+              kind={isFilteredEmpty ? "filtered" : "empty"}
+              title={t(isFilteredEmpty ? "collection.emptyFilteredTitle" : "devices.empty.title")}
+              description={t(isFilteredEmpty ? "collection.emptyFilteredDesc" : "devices.empty.desc")}
+              recoveryHints={collection.recoveryHints}
+              formatRecoveryLabel={formatRecoveryLabel}
+              clearAllLabel={t("collection.clearAllFilters")}
+              onRemoveCondition={collection.removeCondition}
+              onClearAll={isFilteredEmpty ? collection.clearAllFilters : undefined}
+            />
+          ) : isDesktop ? (
+            <DataTable
+              columns={columns}
+              rows={collection.visibleItems}
+              getRowId={getRowId}
+              sort={collection.sort}
+              onToggleSort={collection.toggleSort}
+              onRowActivate={(row) => openDeviceModal(row, false)}
+              onRowClick={(row) => openDeviceModal(row, false)}
+              onRowHoverChange={handleRowHoverChange}
+              onTableHoverChange={handleTableHoverChange}
+              onFocusLockChange={handleFocusLockChange}
+              highlightedRowId={stageHoveredId}
+            />
+          ) : (
+            <DataList
+              rows={collection.visibleItems}
+              getRowId={getRowId}
+              renderItem={(row) => (
+                <DeviceMobileRow
+                  row={row}
+                  nowMs={nowMs}
+                  onOpen={(target) => openDeviceModal(target, false)}
+                />
+              )}
+            />
+          )}
+        </DataView>
+      </section>
 
       <DeviceModal
         open={modal.open}
