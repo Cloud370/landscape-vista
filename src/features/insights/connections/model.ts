@@ -170,9 +170,11 @@ export function decomposeDuration(durationMs: number):
 export function buildIfaceDirectory(
   liveMap: Readonly<Record<number, IfaceDirectoryEntry>>,
   overview?: OverviewSnapshot,
+  allowSyntheticFallback = false,
 ): Readonly<Record<number, IfaceDirectoryEntry>> {
   if (Object.keys(liveMap).length > 0) return liveMap;
-  if (!overview) return {};
+  // Never invent sequential ifindexes in production when getIfaces fails — unknown interfaces stay `#ifindex`.
+  if (!allowSyntheticFallback || !overview) return {};
   const fallback: Record<number, IfaceDirectoryEntry> = {};
   let nextIdx = 2;
   const seen = new Set<string>();

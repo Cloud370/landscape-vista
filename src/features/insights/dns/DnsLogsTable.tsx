@@ -18,6 +18,7 @@ import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatLatency, formatNumber } from "@/lib/utils";
+import { computeServerPageBounds } from "../connections/guards";
 import type { FlowDisplayMeta } from "../connections/model";
 import { DnsOutcomePill } from "./DnsLogDetailModal";
 import { SLOW_QUERY_THRESHOLD_MS, type DnsPresetId } from "./model";
@@ -212,10 +213,12 @@ export function DnsLogsTable({
     [deviceByIp, flows, i18n.language, onSelectToken, t],
   );
 
-  const from = total > 0 && indexedRows.length > 0 ? offset + 1 : 0;
-  const to = offset + indexedRows.length;
-  const hasPrev = offset > 0;
-  const hasNext = offset + pageSize < total;
+  const page = computeServerPageBounds({
+    total,
+    offset,
+    pageSize,
+    shownCount: indexedRows.length,
+  });
   const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
 
   return (
@@ -261,18 +264,25 @@ export function DnsLogsTable({
           data-slot="dns-server-pager"
           className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
         >
-          <span className="text-hint tabular-nums">
-            {total > 0
-              ? t("dnsLogs.table.pageSummary", { from, to, total: formatNumber(total) })
-              : t("dnsLogs.table.pageEmpty")}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-hint tabular-nums">
+            <span>
+              {total > 0
+                ? t("dnsLogs.table.pageSummary", { from: page.from, to: page.to, total: formatNumber(total) })
+                : t("dnsLogs.table.pageEmpty")}
+            </span>
+            {page.truncated ? (
+              <span>
+                {`· ${t("dnsLogs.table.offsetCapped", { max: formatNumber(page.maxReachableItems) })}`}
+              </span>
+            ) : null}
+          </div>
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
               variant="secondary"
               size="xs"
-              disabled={!hasPrev || isFetching}
-              onClick={() => onChangeOffset(Math.max(0, offset - pageSize))}
+              disabled={!page.hasPrev || isFetching}
+              onClick={() => onChangeOffset(page.prevOffset)}
             >
               <ChevronLeft className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
               {t("dnsLogs.table.prevPage")}
@@ -281,8 +291,8 @@ export function DnsLogsTable({
               type="button"
               variant="secondary"
               size="xs"
-              disabled={!hasNext || isFetching}
-              onClick={() => onChangeOffset(offset + pageSize)}
+              disabled={!page.hasNext || isFetching}
+              onClick={() => onChangeOffset(page.nextOffset)}
             >
               {t("dnsLogs.table.nextPage")}
               <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />

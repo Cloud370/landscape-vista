@@ -449,13 +449,20 @@ function buildDnsLogs(snapshot: OverviewSnapshot, scenario: MockScenarioId): Dns
 
 export const insightsMockHandlers = [
   http.get("/api/v1/metrics/status", () => {
-    if (mockOption("mockMetrics") === "disabled") {
+    const mode = mockOption("mockMetrics");
+    if (mode === "disabled") {
       return HttpResponse.json({ data: { t: "disabled" } });
+    }
+    if (mode === "partial_fail") {
+      return HttpResponse.json({ data: { t: "failed" } });
     }
     return HttpResponse.json({ data: { t: "running" } });
   }),
 
   http.get("/api/v1/metrics/connections", async () => {
+    if (mockOption("mockLive") === "missing") {
+      return new HttpResponse(null, { status: 404 });
+    }
     await delay(60);
     livePollTick += 1;
     const data = buildLiveConnections(getOverviewForCurrentScenario(), getMockScenario(), livePollTick);
@@ -520,7 +527,7 @@ export const insightsMockHandlers = [
 
     const metricFor = (row: ConnectHistoryStatus): number => {
       switch (sortKey) {
-        case "port": return row.dst_port;
+        case "port": return row.src_port;
         case "ingress": return row.total_ingress_bytes;
         case "egress": return row.total_egress_bytes;
         case "duration": return row.last_report_time - row.create_time_ms;

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  computeServerPageBounds,
+  isModuleCollectorDisabled,
+  MAX_SERVER_OFFSET,
+  resolvePersistenceProbeState,
+} from "../src/features/insights/connections/guards.ts";
+import {
   buildDeviceNameByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
@@ -24,6 +30,7 @@ import {
 import {
   buildDnsCompositionSegments,
   buildDnsHistoryServerParams,
+  extractManagedDnsSearchSlice,
   formatDnsCacheHitRate,
   formatDnsSharePct,
   isValidDnsOutcome,
@@ -33,6 +40,7 @@ import {
   readDnsStateFromSearchParams,
   resolveFlowTokenToId,
   SLOW_QUERY_THRESHOLD_MS,
+  stripStatusTokens,
   writeDnsStateToSearchParams,
 } from "../src/features/insights/dns/model.ts";
 import { dnsSummary } from "../src/lib/domain/insights.ts";
@@ -100,14 +108,19 @@ test("connections helpers parse tabs, protocols, statuses, endpoints, and durati
   assert.deepEqual(decomposeDuration(90_000_000), { kind: "days", d: 1, h: 1 });
 });
 
-test("directory builders resolve fallback ifaces, strict flow #0 default, and unique device ownership", () => {
-  const ifaces = buildIfaceDirectory({}, sampleOverview);
+test("directory builders never invent synthetic ifindexes in production, resolve fallback only in mock, and preserve flow #0 default", () => {
+  // Production mode (default allowSyntheticFallback=false): never guess ifindexes when liveMap is empty.
+  assert.deepEqual(buildIfaceDirectory({}, sampleOverview), {});
+  assert.deepEqual(buildIfaceDirectory({}, sampleOverview, false), {});
+
+  // Mock mode (allowSyntheticFallback=true): resolves deterministic fallback names.
+  const ifaces = buildIfaceDirectory({}, sampleOverview, true);
   assert.deepEqual(ifaces[2], { name: "ppp1", role: "wan" });
   assert.deepEqual(ifaces[3], { name: "enp1s0", role: "wan" });
   assert.deepEqual(ifaces[4], { name: "enp2s0", role: "lan" });
 
   // Live iface map wins over fallback when populated.
-  const liveIfaces = buildIfaceDirectory({ 9: { name: "eth0", role: "wan" } }, sampleOverview);
+  const liveIfaces = buildIfaceDirectory({ 9: { name: "eth0", role: "wan" } }, sampleOverview, true);
   assert.deepEqual(liveIfaces[9], { name: "eth0", role: "wan" });
   assert.equal(liveIfaces[2], undefined);
 
@@ -129,7 +142,7 @@ test("directory builders resolve fallback ifaces, strict flow #0 default, and un
 
 test("live and history connection mapping preserves 64-bit IDs, computes global summary honestly, and maps server filters", () => {
   const flows = buildFlowDirectory({}, sampleOverview, "Default");
-  const ifaces = buildIfaceDirectory({}, sampleOverview);
+  const ifaces = buildIfaceDirectory({}, sampleOverview, true);
   const deviceByIp = buildDeviceNameByIp(sampleOverview);
   const ctx = { flows, ifaces, deviceByIp, defaultFlowLabel: "Default" };
 
@@ -299,4 +312,89 @@ test("DNS URL codec, filter parsing, server params, and honest composition metri
       ["failures", "dnsError", 25],
     ],
   );
+});
+
+test("collector isolation, persistence probe states, server offset capping, and DNS status conflict resolution", () => {
+  // Aggregate metric status `failed` (e.g. unrelated DPI collector error) never disables connection/DNS modules.
+  assert.equal(
+    isModuleCollectorDisabled({ moduleEnabled: true, hasMetricConfig: true, aggregateStatus: "failed" }),
+    false,
+  );
+  assert.equal(
+    isModuleCollectorDisabled({ moduleEnabled: undefined, hasMetricConfig: false, aggregateStatus: "failed" }),
+    false,
+  );
+  assert.equal(
+    isModuleCollectorDisabled({ moduleEnabled: false, hasMetricConfig: true, aggregateStatus: "running" }),
+    true,
+  );
+  assert.equal(
+    isModuleCollectorDisabled({ moduleEnabled: undefined, hasMetricConfig: false, aggregateStatus: "disabled" }),
+    true,
+  );
+
+  // Distinguish pending, transient probe error (503 -> capabilities=null), confirmed absent, and null endpoint.
+  assert.equal(
+    resolvePersistenceProbeState({
+      capabilities: undefined, contextPending: false, contextError: false,
+      availabilityEnabled: false, collectorDisabled: false,
+    }),
+    "pending",
+  );
+  assert.equal(
+    resolvePersistenceProbeState({
+      capabilities: null, contextPending: false, contextError: false,
+      availabilityEnabled: false, collectorDisabled: false,
+    }),
+    "probe_error",
+  );
+  assert.equal(
+    resolvePersistenceProbeState({
+      capabilities: ["gateway"], contextPending: false, contextError: false,
+      availabilityEnabled: false, collectorDisabled: false,
+    }),
+    "unavailable",
+  );
+  assert.equal(
+    resolvePersistenceProbeState({
+      capabilities: ["metric_persistent"], contextPending: false, contextError: false,
+      availabilityEnabled: true, collectorDisabled: false, endpointReturnedNull: true,
+    }),
+    "unavailable",
+  );
+  assert.equal(
+    resolvePersistenceProbeState({
+      capabilities: ["metric_persistent"], contextPending: false, contextError: false,
+      availabilityEnabled: true, collectorDisabled: false,
+    }),
+    "available",
+  );
+
+  // Server max offset (10,000) clamping and truncation disclosure.
+  const mid = computeServerPageBounds({ total: 25_000, offset: 9_950, pageSize: 50, shownCount: 50 });
+  assert.equal(mid.hasNext, true);
+  assert.equal(mid.nextOffset, MAX_SERVER_OFFSET);
+  assert.equal(mid.truncated, true);
+  assert.equal(mid.maxReachableItems, 10_050);
+
+  const atCap = computeServerPageBounds({ total: 25_000, offset: 10_000, pageSize: 50, shownCount: 50 });
+  assert.equal(atCap.hasNext, false);
+  assert.equal(atCap.hasPrev, true);
+  assert.equal(atCap.from, 10_001);
+  assert.equal(atCap.to, 10_050);
+
+  const small = computeServerPageBounds({ total: 180, offset: 0, pageSize: 50, shownCount: 50 });
+  assert.equal(small.truncated, false);
+  assert.equal(small.hasNext, true);
+
+  // DNS outcome presets always replace conflicting `status:` tokens; managed URL slice ignores unrelated params.
+  const flows = buildFlowDirectory({}, sampleOverview, "Default");
+  assert.equal(stripStatusTokens("domain:example.com status:normal type:A"), "domain:example.com type:A");
+  const overridden = parseDnsFilters("status:normal domain:example.com", "block", flows);
+  assert.equal(overridden.status, "block");
+  assert.equal(overridden.domain, "example.com");
+
+  const sliceA = extractManagedDnsSearchSlice(new URLSearchParams("guide=dnsLogStatus&preset=block&q=foo"));
+  const sliceB = extractManagedDnsSearchSlice(new URLSearchParams("mockCaps=503&preset=block&q=foo"));
+  assert.equal(sliceA, sliceB);
 });

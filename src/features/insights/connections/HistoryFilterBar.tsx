@@ -37,6 +37,7 @@ export function buildHistoryConnectionColumns(
     {
       id: "source",
       label: t("connections.history.colSource"),
+      sortKey: "port",
       priority: 0,
       renderCell: (row) => {
         const ep = formatEndpoint(row.srcIp, row.srcPort, row.l4Proto);
@@ -59,7 +60,6 @@ export function buildHistoryConnectionColumns(
     {
       id: "destination",
       label: t("connections.history.colDestination"),
-      sortKey: "port",
       priority: 0,
       renderCell: (row) => {
         const ep = formatEndpoint(row.dstIp, row.dstPort, row.l4Proto);

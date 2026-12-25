@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Database } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatCompactBytes, formatNumber } from "@/lib/utils";
 import { formatProtoLabel } from "./ConnectionDetailModal";
+import { computeServerPageBounds, type PersistenceProbeState } from "./guards";
 import { buildHistoryConnectionColumns, formatHistoryTime, HistoryFilterBar } from "./HistoryFilterBar";
 import {
   EMPTY_HISTORY_FILTERS,
@@ -29,7 +30,7 @@ import {
 } from "./model";
 
 interface HistoryConnectionsViewProps {
-  available: boolean;
+  persistenceState: PersistenceProbeState;
   rows: readonly HistoryConnectionRow[] | null;
   total: number;
   globalStats: ConnectGlobalStats | null;
@@ -41,6 +42,7 @@ interface HistoryConnectionsViewProps {
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
+  onRetryProbes: () => void;
   onChangeFilters: (next: HistoryFilterDraft) => void;
   onChangeSort: (next: { key: ConnectSortKey; order: SortOrder }) => void;
   onChangeOffset: (next: number) => void;
@@ -48,7 +50,7 @@ interface HistoryConnectionsViewProps {
 }
 
 export function HistoryConnectionsView({
-  available,
+  persistenceState,
   rows,
   total,
   globalStats,
@@ -60,6 +62,7 @@ export function HistoryConnectionsView({
   isLoading,
   isFetching,
   isError,
+  onRetryProbes,
   onChangeFilters,
   onChangeSort,
   onChangeOffset,
@@ -141,7 +144,28 @@ export function HistoryConnectionsView({
     );
   };
 
-  if (!available) {
+  if (persistenceState === "pending") {
+    return <p className="border-t border-hairline py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
+  }
+
+  if (persistenceState === "probe_error") {
+    return (
+      <div
+        data-slot="connections-history-probe-error"
+        role="status"
+        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
+      >
+        <AlertTriangle className="size-5 text-warn" strokeWidth={1.7} aria-hidden="true" />
+        <p className="text-sm font-medium text-ink">{t("connections.probeErrorTitle")}</p>
+        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.probeErrorDesc")}</p>
+        <Button type="button" variant="secondary" size="xs" onClick={onRetryProbes}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (persistenceState === "unavailable") {
     return (
       <div
         data-slot="connections-history-unavailable"
@@ -179,11 +203,12 @@ export function HistoryConnectionsView({
     onChangeFilters(next);
   };
 
-  const shownCount = rows?.length ?? 0;
-  const from = total > 0 && shownCount > 0 ? offset + 1 : 0;
-  const to = offset + shownCount;
-  const hasPrev = offset > 0;
-  const hasNext = offset + pageSize < total;
+  const page = computeServerPageBounds({
+    total,
+    offset,
+    pageSize,
+    shownCount: rows?.length ?? 0,
+  });
   const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
 
   return (
@@ -254,18 +279,25 @@ export function HistoryConnectionsView({
           data-slot="server-pager"
           className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
         >
-          <span className="text-hint tabular-nums">
-            {total > 0
-              ? t("connections.history.pageSummary", { from, to, total: formatNumber(total) })
-              : t("connections.history.pageEmpty")}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-hint tabular-nums">
+            <span>
+              {total > 0
+                ? t("connections.history.pageSummary", { from: page.from, to: page.to, total: formatNumber(total) })
+                : t("connections.history.pageEmpty")}
+            </span>
+            {page.truncated ? (
+              <span>
+                {`· ${t("connections.history.offsetCapped", { max: formatNumber(page.maxReachableItems) })}`}
+              </span>
+            ) : null}
+          </div>
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
               variant="secondary"
               size="xs"
-              disabled={!hasPrev || isFetching}
-              onClick={() => onChangeOffset(Math.max(0, offset - pageSize))}
+              disabled={!page.hasPrev || isFetching}
+              onClick={() => onChangeOffset(page.prevOffset)}
             >
               <ChevronLeft className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
               {t("connections.history.prevPage")}
@@ -274,8 +306,8 @@ export function HistoryConnectionsView({
               type="button"
               variant="secondary"
               size="xs"
-              disabled={!hasNext || isFetching}
-              onClick={() => onChangeOffset(offset + pageSize)}
+              disabled={!page.hasNext || isFetching}
+              onClick={() => onChangeOffset(page.nextOffset)}
             >
               {t("connections.history.nextPage")}
               <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />

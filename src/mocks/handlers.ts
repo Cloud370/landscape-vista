@@ -74,6 +74,9 @@ export const handlers = [
   })),
 
   http.get("/api/v1/system/info/capabilities", () => {
+    if (mockOption("mockCaps") === "503") {
+      return HttpResponse.json({ error_id: "service.unavailable" }, { status: 503 });
+    }
     const data = ["gateway", "container"];
     if (mockOption("mockHistory") !== "absent") data.push("metric_persistent");
     if (mockOption("mockMemory") !== "absent") data.push("mem_track");

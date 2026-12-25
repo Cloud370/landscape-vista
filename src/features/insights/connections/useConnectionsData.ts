@@ -14,6 +14,10 @@ import {
 import { useSession } from "@/lib/api/session";
 import { queryKeys } from "@/lib/query-keys";
 import {
+  isModuleCollectorDisabled,
+  resolvePersistenceProbeState,
+} from "./guards";
+import {
   buildDeviceNameByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
@@ -35,12 +39,12 @@ export function useConnectionsData(options: {
   historySort: { key: ConnectSortKey; order: SortOrder };
   historyOffset: number;
   historyPageSize: number;
-  historyRefreshNonce: number;
+  historyAnchorMs: number;
   ipDirection: "source" | "destination";
   ipScope: "live" | "history";
   ipHistoryRange: HistoryRangeKey;
   ipSort: { key: "ingress" | "egress"; order: SortOrder };
-  ipRefreshNonce: number;
+  ipHistoryAnchorMs: number;
 }) {
   const { t } = useTranslation();
   const session = useSession();
@@ -59,8 +63,9 @@ export function useConnectionsData(options: {
     ].join("|");
   }, [session.sessionId, overview]);
 
+  const sessionScope = session.sessionId ?? "anon";
   const contextQuery = useQuery({
-    queryKey: [...queryKeys.insights.all, "context", scopeKey] as const,
+    queryKey: [...queryKeys.insights.all, "context", sessionScope] as const,
     queryFn: ({ signal }) => fetchInsightsContext(signal),
     staleTime: 60_000,
     retry: false,
@@ -74,7 +79,7 @@ export function useConnectionsData(options: {
   );
 
   const metricStatusQuery = useQuery({
-    queryKey: [...queryKeys.insights.all, "metric-status", scopeKey] as const,
+    queryKey: [...queryKeys.insights.all, "metric-status", sessionScope] as const,
     queryFn: ({ signal }) => insights.status(signal),
     staleTime: 30_000,
     retry: false,
@@ -82,15 +87,25 @@ export function useConnectionsData(options: {
   });
 
   const metricStatus = metricStatusQuery.data;
-  const statusStopped = metricStatus?.t === "disabled" || metricStatus?.t === "stop" || metricStatus?.t === "failed";
-  const collectorDisabled = metricConfig?.connect.enabled === false || statusStopped;
-  const connectionsAvailable = insights.availability.connections && !collectorDisabled;
-  const historyAvailable = insights.availability.connectionHistory && !collectorDisabled;
-  const capabilitiesResolved = system.capabilities !== undefined && !contextQuery.isPending;
+  const collectorDisabled = isModuleCollectorDisabled({
+    moduleEnabled: metricConfig?.connect.enabled,
+    hasMetricConfig: metricConfig != null,
+    aggregateStatus: metricStatus?.t ?? null,
+  });
+  const partialCollectorWarning = !collectorDisabled && metricStatus?.t === "failed";
+  const connectionsEnabled = !contextQuery.isPending && insights.availability.connections && !collectorDisabled;
+  const baseHistoryState = resolvePersistenceProbeState({
+    capabilities: system.capabilities,
+    contextPending: contextQuery.isPending,
+    contextError: contextQuery.isError,
+    availabilityEnabled: insights.availability.connectionHistory,
+    collectorDisabled,
+  });
+  const historyQueryEnabled = baseHistoryState === "available";
 
   const defaultFlowLabel = t("overview.flows.defaultFlow");
   const ifaces = useMemo(
-    () => buildIfaceDirectory(contextQuery.data?.ifaceByIndex ?? {}, overview),
+    () => buildIfaceDirectory(contextQuery.data?.ifaceByIndex ?? {}, overview, __VISTA_MOCK__),
     [contextQuery.data?.ifaceByIndex, overview],
   );
   const flows = useMemo(
@@ -103,27 +118,28 @@ export function useConnectionsData(options: {
     [flows, ifaces, deviceByIp, defaultFlowLabel],
   );
 
-  // Live connections query (active on Live tab, plus lightweight initial fetch so global header strip has live stats).
+  // Live connections query (polled every 5s when Live tab is active and visible).
   const liveConnectionsQuery = useQuery({
     queryKey: [...queryKeys.insights.all, "connections-live", scopeKey] as const,
-    enabled: capabilitiesResolved && connectionsAvailable,
+    enabled: connectionsEnabled,
+    placeholderData: keepPreviousData,
     refetchInterval: !pageHidden && options.activeTab === "live" ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: ({ signal }) => insights.connections({ limit: 0 }, signal),
   });
 
-  // Persisted global stats from getConnectGlobalStats (honestly gated by connectionHistory).
+  // Persisted global stats from getConnectGlobalStats (honestly gated by confirmed persistence).
   const globalStatsQuery = useQuery({
     queryKey: [...queryKeys.insights.all, "connections-global-stats", scopeKey] as const,
-    enabled: capabilitiesResolved && historyAvailable,
+    enabled: historyQueryEnabled,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: ({ signal }) => insights.globalStats(false, signal),
   });
 
-  // Server-side Connection History query.
+  // Server-side Connection History query with anchored time window across pagination.
   const historyQuery = useQuery({
     queryKey: [
       ...queryKeys.insights.all,
@@ -133,9 +149,9 @@ export function useConnectionsData(options: {
       options.historySort,
       options.historyOffset,
       options.historyPageSize,
-      options.historyRefreshNonce,
+      options.historyAnchorMs,
     ] as const,
-    enabled: capabilitiesResolved && historyAvailable && options.activeTab === "history",
+    enabled: historyQueryEnabled && options.activeTab === "history",
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     retry: false,
@@ -147,15 +163,24 @@ export function useConnectionsData(options: {
           sortOrder: options.historySort.order,
           limit: options.historyPageSize,
           offset: options.historyOffset,
-          nowMs: Date.now(),
+          nowMs: options.historyAnchorMs,
         }),
         signal,
       ),
   });
 
-  // IP Stats query (live or historical).
+  const historyState = resolvePersistenceProbeState({
+    capabilities: system.capabilities,
+    contextPending: contextQuery.isPending,
+    contextError: contextQuery.isError,
+    availabilityEnabled: insights.availability.connectionHistory,
+    collectorDisabled,
+    endpointReturnedNull: historyQuery.isSuccess && historyQuery.data === null,
+  });
+
+  // IP Stats query (live or historical with anchored time window).
   const effectiveIpScope: "live" | "history" =
-    options.ipScope === "history" && historyAvailable ? "history" : "live";
+    options.ipScope === "history" && historyState === "available" ? "history" : "live";
   const ipStatsQuery = useQuery<IpRankingResult | null>({
     queryKey: [
       ...queryKeys.insights.all,
@@ -165,12 +190,11 @@ export function useConnectionsData(options: {
       effectiveIpScope,
       effectiveIpScope === "history" ? options.ipHistoryRange : "live",
       options.ipSort,
-      options.ipRefreshNonce,
+      effectiveIpScope === "history" ? options.ipHistoryAnchorMs : 0,
     ] as const,
     enabled:
-      capabilitiesResolved
-      && options.activeTab === "ip"
-      && (effectiveIpScope === "live" ? connectionsAvailable : historyAvailable),
+      options.activeTab === "ip"
+      && (effectiveIpScope === "live" ? connectionsEnabled : historyState === "available"),
     placeholderData: keepPreviousData,
     refetchInterval: !pageHidden && options.activeTab === "ip" && effectiveIpScope === "live" ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
@@ -183,12 +207,12 @@ export function useConnectionsData(options: {
           signal,
         );
       }
-      const now = Date.now();
+      const anchor = options.ipHistoryAnchorMs;
       return insights.historicalIpStats(
         options.ipDirection,
         {
-          start_time: Math.max(0, now - HISTORY_RANGE_MS[options.ipHistoryRange]),
-          end_time: now,
+          start_time: Math.max(0, anchor - HISTORY_RANGE_MS[options.ipHistoryRange]),
+          end_time: anchor,
           limit: 100,
           sort_key: options.ipSort.key,
           sort_order: options.ipSort.order,
@@ -201,13 +225,14 @@ export function useConnectionsData(options: {
   // Interface metrics query.
   const ifaceStatsQuery = useQuery({
     queryKey: [...queryKeys.insights.all, "connections-iface-stats", scopeKey] as const,
-    enabled: capabilitiesResolved && connectionsAvailable && options.activeTab === "iface",
+    enabled: connectionsEnabled && options.activeTab === "iface",
     refetchInterval: !pageHidden && options.activeTab === "iface" ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: ({ signal }) => insights.interfaceStats(signal),
   });
 
+  const liveUnavailable = liveConnectionsQuery.isSuccess && liveConnectionsQuery.data === null;
   const liveRows = useMemo(
     () => (liveConnectionsQuery.data ? mapLiveConnections(liveConnectionsQuery.data.items, enrichCtx) : null),
     [liveConnectionsQuery.data, enrichCtx],
@@ -220,52 +245,70 @@ export function useConnectionsData(options: {
   );
 
   const isFetchingActive =
-    (options.activeTab === "live" && liveConnectionsQuery.isFetching)
+    system.isFetching
+    || contextQuery.isFetching
+    || (options.activeTab === "live" && liveConnectionsQuery.isFetching)
     || (options.activeTab === "history" && historyQuery.isFetching)
     || (options.activeTab === "ip" && ipStatsQuery.isFetching)
     || (options.activeTab === "iface" && ifaceStatsQuery.isFetching);
 
+  function retryProbes() {
+    system.refresh();
+    void contextQuery.refetch();
+    void metricStatusQuery.refetch();
+  }
+
   function refreshActive() {
+    if (system.capabilities === null || contextQuery.isError) {
+      system.refresh();
+      void contextQuery.refetch();
+    }
     void metricStatusQuery.refetch();
     if (options.activeTab === "live") {
-      void liveConnectionsQuery.refetch();
-      if (historyAvailable) void globalStatsQuery.refetch();
+      if (connectionsEnabled) void liveConnectionsQuery.refetch();
+      if (historyQueryEnabled) void globalStatsQuery.refetch();
     } else if (options.activeTab === "history") {
-      void historyQuery.refetch();
-      void globalStatsQuery.refetch();
+      if (historyQueryEnabled) {
+        void historyQuery.refetch();
+        void globalStatsQuery.refetch();
+      }
     } else if (options.activeTab === "ip") {
       void ipStatsQuery.refetch();
-    } else {
+    } else if (connectionsEnabled) {
       void ifaceStatsQuery.refetch();
     }
   }
 
   return {
-    capabilitiesResolved,
     collectorDisabled,
-    connectionsAvailable,
-    historyAvailable,
+    partialCollectorWarning,
+    historyState,
+    historyAvailable: historyState === "available",
     ifaces,
     flows,
     deviceByIp,
     liveRows,
     liveSummary,
-    liveLoading: !capabilitiesResolved || (connectionsAvailable && liveConnectionsQuery.isPending),
-    liveError: connectionsAvailable && liveConnectionsQuery.isError,
-    globalStats: historyAvailable ? (globalStatsQuery.data ?? null) : null,
+    liveUnavailable,
+    liveLoading: contextQuery.isPending || (connectionsEnabled && liveConnectionsQuery.isPending),
+    liveError: connectionsEnabled && liveConnectionsQuery.isError,
+    globalStats: historyQueryEnabled ? (globalStatsQuery.data ?? null) : null,
     historyRows,
     historyTotal: historyQuery.data?.total ?? 0,
-    historyLoading: historyAvailable && historyQuery.isPending && !historyQuery.data,
+    historyLoading: historyState === "available" && historyQuery.isPending && !historyQuery.data,
     historyFetching: historyQuery.isFetching,
-    historyError: historyAvailable && historyQuery.isError,
+    historyError: historyState === "available" && historyQuery.isError,
     effectiveIpScope,
     ipStats: ipStatsQuery.data ?? null,
+    ipUnavailable: ipStatsQuery.isSuccess && ipStatsQuery.data === null,
     ipLoading: ipStatsQuery.isPending && !ipStatsQuery.data,
     ipError: ipStatsQuery.isError,
     ifaceStats: ifaceStatsQuery.data ?? null,
+    ifaceUnavailable: ifaceStatsQuery.isSuccess && ifaceStatsQuery.data === null,
     ifaceLoading: ifaceStatsQuery.isPending && !ifaceStatsQuery.data,
     ifaceError: ifaceStatsQuery.isError,
     isFetchingActive,
+    retryProbes,
     refreshActive,
   };
 }

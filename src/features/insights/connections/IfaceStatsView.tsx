@@ -17,6 +17,7 @@ interface IfaceStatsViewProps {
   stats: readonly IfaceRealtimeStat[] | null;
   ifaces: Readonly<Record<number, IfaceDirectoryEntry>>;
   isLoading: boolean;
+  isUnavailable: boolean;
   isError: boolean;
 }
 
@@ -35,7 +36,7 @@ interface IfaceMetricRow {
   sharePct: number;
 }
 
-export function IfaceStatsView({ stats, ifaces, isLoading, isError }: IfaceStatsViewProps) {
+export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isError }: IfaceStatsViewProps) {
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [sort, setSort] = useState<SortSpec>({ key: "ingress", dir: "desc" });
@@ -202,6 +203,8 @@ export function IfaceStatsView({ stats, ifaces, isLoading, isError }: IfaceStats
     >
       {isLoading ? (
         <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+      ) : isUnavailable ? (
+        <EmptyResult kind="empty" title={t("connections.iface.unavailableTitle")} />
       ) : isError ? (
         <div className="py-10 text-center text-xs text-muted">
           <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>

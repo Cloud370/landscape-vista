@@ -5,7 +5,7 @@ import type {
   GetDnsHistoryParams,
   SortOrder,
 } from "../../../lib/api/insights-meta.ts";
-import { parseQuery, upsertQueryToken } from "../../../lib/domain/collection/query.ts";
+import { parseQuery, serializeQuery, upsertQueryToken } from "../../../lib/domain/collection/query.ts";
 import { isBareIpAddress } from "../../../lib/domain/flow-identity.ts";
 import { dnsQuery } from "../../../lib/domain/insights.ts";
 import type { FlowDisplayMeta } from "../connections/model.ts";
@@ -89,9 +89,27 @@ export function readDnsStateFromSearchParams(params: URLSearchParams): DnsUrlSta
   return { window, preset, rawQuery };
 }
 
+const DNS_MANAGED_URL_KEYS = ["window", "preset", "q", "domain", "src", "type", "flow", "status"] as const;
+
+export function extractManagedDnsSearchSlice(params: URLSearchParams): string {
+  const slice = new URLSearchParams();
+  for (const key of DNS_MANAGED_URL_KEYS) {
+    for (const val of params.getAll(key)) {
+      slice.append(key, val);
+    }
+  }
+  return slice.toString();
+}
+
+export function stripStatusTokens(raw: string): string {
+  const parsed = parseQuery(raw, DNS_TOKEN_KEY_SET);
+  const remaining = parsed.tokens.filter((token) => token.key !== "status");
+  return serializeQuery({ tokens: remaining, terms: parsed.terms });
+}
+
 export function writeDnsStateToSearchParams(base: URLSearchParams, state: DnsUrlState): URLSearchParams {
   const next = new URLSearchParams(base);
-  for (const key of ["window", "preset", "q", "domain", "src", "type", "flow", "status"]) {
+  for (const key of DNS_MANAGED_URL_KEYS) {
     next.delete(key);
   }
   if (state.window !== "5m") next.set("window", state.window);
@@ -162,7 +180,8 @@ export function parseDnsFilters(
   let minDurationMs: number | undefined;
   if (preset === "slow") {
     minDurationMs = SLOW_QUERY_THRESHOLD_MS;
-  } else if (preset !== "all" && !status) {
+  } else if (preset !== "all") {
+    // Explicit outcome presets always override any leftover `status:` token.
     status = preset;
   }
 

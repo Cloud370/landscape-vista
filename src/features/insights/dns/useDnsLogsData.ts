@@ -12,6 +12,10 @@ import {
 } from "@/lib/api/insights-meta";
 import { useSession } from "@/lib/api/session";
 import { queryKeys } from "@/lib/query-keys";
+import {
+  isModuleCollectorDisabled,
+  resolvePersistenceProbeState,
+} from "../connections/guards";
 import { buildDeviceNameByIp, buildFlowDirectory } from "../connections/model";
 import {
   buildDnsHistoryServerParams,
@@ -30,7 +34,8 @@ export function useDnsLogsData(options: {
   sort: { key: DnsSortKey; order: SortOrder };
   offset: number;
   pageSize: number;
-  refreshNonce: number;
+  windowAnchorMs: number;
+  onLivePollTimestamp?: (ms: number) => void;
 }) {
   const { t } = useTranslation();
   const session = useSession();
@@ -48,8 +53,9 @@ export function useDnsLogsData(options: {
     ].join("|");
   }, [session.sessionId, overview]);
 
+  const sessionScope = session.sessionId ?? "anon";
   const contextQuery = useQuery({
-    queryKey: [...queryKeys.insights.all, "context", scopeKey] as const,
+    queryKey: [...queryKeys.insights.all, "context", sessionScope] as const,
     queryFn: ({ signal }) => fetchInsightsContext(signal),
     staleTime: 60_000,
     retry: false,
@@ -63,7 +69,7 @@ export function useDnsLogsData(options: {
   );
 
   const metricStatusQuery = useQuery({
-    queryKey: [...queryKeys.insights.all, "metric-status", scopeKey] as const,
+    queryKey: [...queryKeys.insights.all, "metric-status", sessionScope] as const,
     queryFn: ({ signal }) => insights.status(signal),
     staleTime: 30_000,
     retry: false,
@@ -71,11 +77,21 @@ export function useDnsLogsData(options: {
   });
 
   const metricStatus = metricStatusQuery.data;
-  const statusStopped = metricStatus?.t === "disabled" || metricStatus?.t === "stop" || metricStatus?.t === "failed";
-  const collectorDisabled = metricConfig?.dns.enabled === false || statusStopped;
-  const dnsLiveAvailable = insights.availability.dns && !collectorDisabled;
-  const dnsHistoryAvailable = insights.availability.dnsHistory && !collectorDisabled;
-  const capabilitiesResolved = system.capabilities !== undefined && !contextQuery.isPending;
+  const collectorDisabled = isModuleCollectorDisabled({
+    moduleEnabled: metricConfig?.dns.enabled,
+    hasMetricConfig: metricConfig != null,
+    aggregateStatus: metricStatus?.t ?? null,
+  });
+  const partialCollectorWarning = !collectorDisabled && metricStatus?.t === "failed";
+  const dnsLiveEnabled = !contextQuery.isPending && insights.availability.dns && !collectorDisabled;
+  const baseHistoryState = resolvePersistenceProbeState({
+    capabilities: system.capabilities,
+    contextPending: contextQuery.isPending,
+    contextError: contextQuery.isError,
+    availabilityEnabled: insights.availability.dnsHistory,
+    collectorDisabled,
+  });
+  const historyQueryEnabled = baseHistoryState === "available";
 
   const defaultFlowLabel = t("overview.flows.defaultFlow");
   const flows = useMemo(
@@ -90,8 +106,9 @@ export function useDnsLogsData(options: {
   );
 
   const effectiveWindow: DnsWindowKey =
-    options.window !== "5m" && dnsHistoryAvailable ? options.window : "5m";
+    options.window !== "5m" && historyQueryEnabled ? options.window : "5m";
   const isLiveSummary = effectiveWindow === "5m";
+  const isLiveFirstPage = isLiveSummary && options.offset === 0;
 
   const liveDashboardQuery = useQuery({
     queryKey: [
@@ -99,9 +116,9 @@ export function useDnsLogsData(options: {
       "dns-live-dashboard",
       scopeKey,
       parsedFilters.flowId ?? "all",
-      options.refreshNonce,
     ] as const,
-    enabled: capabilitiesResolved && dnsLiveAvailable && isLiveSummary,
+    enabled: dnsLiveEnabled && isLiveSummary,
+    placeholderData: keepPreviousData,
     refetchInterval: !pageHidden && isLiveSummary ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
     retry: false,
@@ -115,18 +132,18 @@ export function useDnsLogsData(options: {
       scopeKey,
       effectiveWindow,
       parsedFilters.flowId ?? "all",
-      options.refreshNonce,
+      options.windowAnchorMs,
     ] as const,
-    enabled: capabilitiesResolved && dnsHistoryAvailable && !isLiveSummary,
+    enabled: historyQueryEnabled && !isLiveSummary,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: ({ signal }) => {
-      const now = Date.now();
+      const anchor = options.windowAnchorMs;
       return insights.dnsSummary(
         {
-          start_time: Math.max(0, now - DNS_WINDOW_MS[effectiveWindow]),
-          end_time: now,
+          start_time: Math.max(0, anchor - DNS_WINDOW_MS[effectiveWindow]),
+          end_time: anchor,
           flow_id: parsedFilters.flowId,
         },
         signal,
@@ -134,6 +151,7 @@ export function useDnsLogsData(options: {
     },
   });
 
+  // Anchor query window strictly while paging (offset > 0) or on historical windows.
   const logsQuery = useQuery({
     queryKey: [
       ...queryKeys.insights.all,
@@ -145,15 +163,17 @@ export function useDnsLogsData(options: {
       options.sort,
       options.offset,
       options.pageSize,
-      options.refreshNonce,
+      options.windowAnchorMs,
     ] as const,
-    enabled: capabilitiesResolved && dnsHistoryAvailable,
+    enabled: historyQueryEnabled,
     placeholderData: keepPreviousData,
-    refetchInterval: !pageHidden && isLiveSummary && options.offset === 0 ? LIVE_POLL_MS : false,
+    refetchInterval: !pageHidden && isLiveFirstPage ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
     retry: false,
-    queryFn: ({ signal }) =>
-      insights.dnsHistory(
+    queryFn: ({ signal }) => {
+      const nowMs = isLiveFirstPage ? Date.now() : options.windowAnchorMs;
+      if (isLiveFirstPage) options.onLivePollTimestamp?.(nowMs);
+      return insights.dnsHistory(
         buildDnsHistoryServerParams({
           rawQuery: options.debouncedQuery,
           preset: options.preset,
@@ -162,50 +182,81 @@ export function useDnsLogsData(options: {
           sortOrder: options.sort.order,
           limit: options.pageSize,
           offset: options.offset,
-          nowMs: Date.now(),
+          nowMs,
           flows,
         }),
         signal,
-      ),
+      );
+    },
+  });
+
+  const historyState = resolvePersistenceProbeState({
+    capabilities: system.capabilities,
+    contextPending: contextQuery.isPending,
+    contextError: contextQuery.isError,
+    availabilityEnabled: insights.availability.dnsHistory,
+    collectorDisabled,
+    endpointReturnedNull: logsQuery.isSuccess && logsQuery.data === null,
   });
 
   const summary = isLiveSummary
     ? (liveDashboardQuery.data?.summary ?? null)
     : (summaryQuery.data ?? null);
-  const summaryLoading = !capabilitiesResolved
-    || (isLiveSummary ? (dnsLiveAvailable && liveDashboardQuery.isPending) : (dnsHistoryAvailable && summaryQuery.isPending && !summaryQuery.data));
+  const summaryUnavailable = isLiveSummary
+    ? (liveDashboardQuery.isSuccess && liveDashboardQuery.data === null)
+    : (summaryQuery.isSuccess && summaryQuery.data === null);
+  const summaryLoading = contextQuery.isPending
+    || (isLiveSummary
+      ? (dnsLiveEnabled && liveDashboardQuery.isPending)
+      : (historyQueryEnabled && summaryQuery.isPending && !summaryQuery.data));
   const summaryError = isLiveSummary
-    ? (dnsLiveAvailable && liveDashboardQuery.isError)
-    : (dnsHistoryAvailable && summaryQuery.isError);
+    ? (dnsLiveEnabled && liveDashboardQuery.isError)
+    : (historyQueryEnabled && summaryQuery.isError);
 
   const isFetching =
-    liveDashboardQuery.isFetching || summaryQuery.isFetching || logsQuery.isFetching;
+    system.isFetching
+    || contextQuery.isFetching
+    || liveDashboardQuery.isFetching
+    || summaryQuery.isFetching
+    || logsQuery.isFetching;
+
+  function retryProbes() {
+    system.refresh();
+    void contextQuery.refetch();
+    void metricStatusQuery.refetch();
+  }
 
   function refreshAll() {
+    if (system.capabilities === null || contextQuery.isError) {
+      system.refresh();
+      void contextQuery.refetch();
+    }
     void metricStatusQuery.refetch();
-    if (isLiveSummary && dnsLiveAvailable) void liveDashboardQuery.refetch();
-    if (!isLiveSummary && dnsHistoryAvailable) void summaryQuery.refetch();
-    if (dnsHistoryAvailable) void logsQuery.refetch();
+    if (isLiveSummary && dnsLiveEnabled) void liveDashboardQuery.refetch();
+    if (!isLiveSummary && historyQueryEnabled) void summaryQuery.refetch();
+    if (historyQueryEnabled) void logsQuery.refetch();
   }
 
   return {
     overview,
-    capabilitiesResolved,
     collectorDisabled,
-    dnsLiveAvailable,
-    dnsHistoryAvailable,
+    partialCollectorWarning,
+    historyState,
+    dnsHistoryAvailable: historyState === "available",
     effectiveWindow,
     flows,
     deviceByIp,
     parsedFilters,
     summary,
+    summaryUnavailable,
     summaryLoading,
     summaryError,
     logsPage: logsQuery.data ?? null,
-    logsLoading: dnsHistoryAvailable && logsQuery.isPending && !logsQuery.data,
+    logsLoading: historyState === "available" && logsQuery.isPending && !logsQuery.data,
     logsFetching: logsQuery.isFetching,
-    logsError: dnsHistoryAvailable && logsQuery.isError,
+    logsError: historyState === "available" && logsQuery.isError,
     isFetching,
+    retryProbes,
     refreshAll,
   };
 }

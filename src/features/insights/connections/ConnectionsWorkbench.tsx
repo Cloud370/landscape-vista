@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Activity, CircleAlert, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, CircleAlert, RefreshCw } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -20,12 +20,18 @@ import {
   readInitialHistoryFiltersFromParams,
   type ConnectionDetailItem,
   type ConnectionsTabId,
+  type HistoryConnectionRow,
   type HistoryFilterDraft,
   type HistoryRangeKey,
+  type LiveConnectionRow,
 } from "./model";
 import { useConnectionsData } from "./useConnectionsData";
 
 const HISTORY_PAGE_SIZE = 50;
+
+type SelectedConnectionRef =
+  | { kind: "live"; id: string; fallback: LiveConnectionRow }
+  | { kind: "history"; row: HistoryConnectionRow };
 
 export function ConnectionsWorkbench() {
   const { t } = useTranslation();
@@ -44,13 +50,14 @@ export function ConnectionsWorkbench() {
     order: "desc",
   });
   const [historyOffset, setHistoryOffset] = useState(0);
-  const [historyRefreshNonce, setHistoryRefreshNonce] = useState(0);
+  const [historyAnchorMs, setHistoryAnchorMs] = useState(() => Date.now());
 
   if (lastHistoryDeepLinkSig !== historyDeepLinkSig) {
     setLastHistoryDeepLinkSig(historyDeepLinkSig);
     if (activeTab === "history") {
       setHistoryFilters(readInitialHistoryFiltersFromParams(searchParams));
       setHistoryOffset(0);
+      setHistoryAnchorMs(Date.now());
     }
   }
 
@@ -61,9 +68,9 @@ export function ConnectionsWorkbench() {
     key: "ingress",
     order: "desc",
   });
-  const [ipRefreshNonce, setIpRefreshNonce] = useState(0);
+  const [ipHistoryAnchorMs, setIpHistoryAnchorMs] = useState(() => Date.now());
 
-  const [selectedDetail, setSelectedDetail] = useState<ConnectionDetailItem | null>(null);
+  const [selectedRef, setSelectedRef] = useState<SelectedConnectionRef | null>(null);
 
   const vm = useConnectionsData({
     activeTab,
@@ -71,13 +78,22 @@ export function ConnectionsWorkbench() {
     historySort,
     historyOffset,
     historyPageSize: HISTORY_PAGE_SIZE,
-    historyRefreshNonce,
+    historyAnchorMs,
     ipDirection,
     ipScope,
     ipHistoryRange,
     ipSort,
-    ipRefreshNonce,
+    ipHistoryAnchorMs,
   });
+
+  // Resolve open live detail modal against current live rows so rates/durations stay synced.
+  const resolvedDetail = useMemo<{ item: ConnectionDetailItem | null; endedFromLive: boolean }>(() => {
+    if (!selectedRef) return { item: null, endedFromLive: false };
+    if (selectedRef.kind === "history") return { item: selectedRef.row, endedFromLive: false };
+    const fresh = vm.liveRows?.find((row) => row.id === selectedRef.id);
+    if (fresh) return { item: fresh, endedFromLive: false };
+    return { item: selectedRef.fallback, endedFromLive: vm.liveRows !== null };
+  }, [selectedRef, vm.liveRows]);
 
   const tabOptions = useMemo<SegmentedOption<ConnectionsTabId>[]>(
     () => CONNECTIONS_TABS.map((tab) => ({ value: tab, label: t(`connections.tabs.${tab}`) })),
@@ -85,6 +101,8 @@ export function ConnectionsWorkbench() {
   );
 
   const handleTabChange = (nextTab: ConnectionsTabId) => {
+    if (nextTab === "history") setHistoryAnchorMs(Date.now());
+    if (nextTab === "ip" && ipScope === "history") setIpHistoryAnchorMs(Date.now());
     const next = new URLSearchParams(searchParams);
     if (nextTab === "live") next.delete("tab");
     else next.set("tab", nextTab);
@@ -99,6 +117,7 @@ export function ConnectionsWorkbench() {
         dstIp: direction === "destination" ? ip : prev.dstIp,
       }));
       setHistoryOffset(0);
+      setHistoryAnchorMs(Date.now());
       return;
     }
     const next = new URLSearchParams(searchParams);
@@ -115,8 +134,8 @@ export function ConnectionsWorkbench() {
   };
 
   const handleRefresh = () => {
-    if (activeTab === "history") setHistoryRefreshNonce((n) => n + 1);
-    else if (activeTab === "ip") setIpRefreshNonce((n) => n + 1);
+    if (activeTab === "history") setHistoryAnchorMs(Date.now());
+    else if (activeTab === "ip" && ipScope === "history") setIpHistoryAnchorMs(Date.now());
     vm.refreshActive();
   };
 
@@ -154,7 +173,7 @@ export function ConnectionsWorkbench() {
               </GuideHoverCard>
             </h1>
 
-            {vm.collectorDisabled ? (
+            {vm.collectorDisabled || vm.liveUnavailable ? (
               <Badge variant="warn" size="sm">
                 {t("connections.stats.unavailable")}
               </Badge>
@@ -221,6 +240,17 @@ export function ConnectionsWorkbench() {
           </div>
         </div>
 
+        {vm.partialCollectorWarning ? (
+          <div
+            data-slot="metric-status-warning"
+            role="status"
+            className="mx-4 mb-3 flex items-start gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn sm:mx-5 lg:mx-6"
+          >
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span>{t("connections.partialCollectorWarning")}</span>
+          </div>
+        ) : null}
+
         {/* Sub-view content */}
         {vm.collectorDisabled ? (
           <div
@@ -237,13 +267,14 @@ export function ConnectionsWorkbench() {
             rows={vm.liveRows ?? []}
             flows={vm.flows}
             isLoading={vm.liveLoading}
+            isUnavailable={vm.liveUnavailable}
             isError={vm.liveError}
             onRetry={handleRefresh}
-            onSelectRow={setSelectedDetail}
+            onSelectRow={(row) => setSelectedRef({ kind: "live", id: row.id, fallback: row })}
           />
         ) : activeTab === "history" ? (
           <HistoryConnectionsView
-            available={vm.historyAvailable}
+            persistenceState={vm.historyState}
             rows={vm.historyRows}
             total={vm.historyTotal}
             globalStats={vm.globalStats}
@@ -255,16 +286,18 @@ export function ConnectionsWorkbench() {
             isLoading={vm.historyLoading}
             isFetching={vm.historyFetching}
             isError={vm.historyError}
+            onRetryProbes={vm.retryProbes}
             onChangeFilters={(next) => {
               setHistoryFilters(next);
               setHistoryOffset(0);
+              setHistoryAnchorMs(Date.now());
             }}
             onChangeSort={(next) => {
               setHistorySort(next);
               setHistoryOffset(0);
             }}
             onChangeOffset={setHistoryOffset}
-            onSelectRow={setSelectedDetail}
+            onSelectRow={(row) => setSelectedRef({ kind: "history", row })}
           />
         ) : activeTab === "ip" ? (
           <IpStatsView
@@ -276,10 +309,17 @@ export function ConnectionsWorkbench() {
             data={vm.ipStats}
             deviceByIp={vm.deviceByIp}
             isLoading={vm.ipLoading}
+            isUnavailable={vm.ipUnavailable}
             isError={vm.ipError}
             onChangeDirection={setIpDirection}
-            onChangeScope={setIpScope}
-            onChangeHistoryRange={setIpHistoryRange}
+            onChangeScope={(nextScope) => {
+              setIpScope(nextScope);
+              if (nextScope === "history") setIpHistoryAnchorMs(Date.now());
+            }}
+            onChangeHistoryRange={(nextRange) => {
+              setIpHistoryRange(nextRange);
+              setIpHistoryAnchorMs(Date.now());
+            }}
             onChangeSort={setIpSort}
             onFilterConnections={handleFilterConnectionsByIp}
             onInspectTraffic={handleInspectDeviceTraffic}
@@ -289,14 +329,16 @@ export function ConnectionsWorkbench() {
             stats={vm.ifaceStats}
             ifaces={vm.ifaces}
             isLoading={vm.ifaceLoading}
+            isUnavailable={vm.ifaceUnavailable}
             isError={vm.ifaceError}
           />
         )}
       </section>
 
       <ConnectionDetailModal
-        item={selectedDetail}
-        onClose={() => setSelectedDetail(null)}
+        item={resolvedDetail.item}
+        endedFromLive={resolvedDetail.endedFromLive}
+        onClose={() => setSelectedRef(null)}
         onFilterBySource={(srcIp) => handleFilterConnectionsByIp(srcIp, "source")}
         onInspectDeviceTraffic={handleInspectDeviceTraffic}
       />

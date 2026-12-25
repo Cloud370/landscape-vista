@@ -12,6 +12,7 @@ import { decomposeDuration, formatEndpoint, type ConnectionDetailItem } from "./
 
 interface ConnectionDetailModalProps {
   item: ConnectionDetailItem | null;
+  endedFromLive?: boolean;
   onClose: () => void;
   onFilterBySource: (srcIp: string) => void;
   onInspectDeviceTraffic: (srcIp: string) => void;
@@ -46,6 +47,7 @@ function formatTimestamp(ms: number, locale: string): string {
 
 export function ConnectionDetailModal({
   item,
+  endedFromLive = false,
   onClose,
   onFilterBySource,
   onInspectDeviceTraffic,
@@ -59,7 +61,9 @@ export function ConnectionDetailModal({
   const l3Label = item.l3Proto === 1 ? t("connections.proto.ipv6") : t("connections.proto.ipv4");
   const l4Label = formatProtoLabel(t, item.l4Proto);
   const gressLabel = t(`connections.gress.${item.gressKey}`);
-  const statusVariant = item.status === "active" ? "healthy" : "neutral";
+  const isLiveActive = item.status === "active" && !endedFromLive;
+  const statusVariant = isLiveActive ? "healthy" : "neutral";
+  const statusLabel = endedFromLive ? t("connections.detail.endedInLive") : t(`connections.status.${item.status}`);
 
   return (
     <ModalDialog
@@ -70,8 +74,8 @@ export function ConnectionDetailModal({
       title={
         <span className="flex flex-wrap items-center gap-2">
           <span>{t(item.kind === "live" ? "connections.detail.titleLive" : "connections.detail.titleHistory")}</span>
-          <Badge variant={statusVariant} dot={item.status === "active"}>
-            {t(`connections.status.${item.status}`)}
+          <Badge variant={statusVariant} dot={isLiveActive}>
+            {statusLabel}
           </Badge>
           <Badge variant="neutral">{l4Label}</Badge>
         </span>
@@ -110,6 +114,15 @@ export function ConnectionDetailModal({
         </>
       }
     >
+      {endedFromLive ? (
+        <p
+          data-slot="connection-ended-note"
+          role="status"
+          className="mb-3 rounded-control bg-surface-subtle px-3 py-2 text-xs text-muted"
+        >
+          {t("connections.detail.lastObservedNote")}
+        </p>
+      ) : null}
       <dl className="divide-y divide-hairline text-xs">
         <KeyValueRow label={t("connections.detail.source")} variant="status">
           {item.srcDeviceName ? (

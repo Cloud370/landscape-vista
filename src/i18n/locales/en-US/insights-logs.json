@@ -26,8 +26,11 @@
       "iface": "Interfaces"
     },
     "refresh": "Refresh",
+    "partialCollectorWarning": "Another router metric collector reported an error. Connection data remains available.",
     "collectorDisabledTitle": "Connection metrics are disabled",
     "collectorDisabledDesc": "Connection metric collection is turned off or stopped on this router. Enable it in System settings to inspect live and historical sessions.",
+    "probeErrorTitle": "Couldn’t verify persistence support",
+    "probeErrorDesc": "Failed to read router capabilities or metric settings. Refresh to try again.",
     "loadErrorTitle": "Couldn’t load connection metrics",
     "loadErrorDesc": "Check the router connection and refresh to try again.",
     "stats": {
@@ -58,7 +61,9 @@
       "egress": "Egress"
     },
     "live": {
-      "searchPlaceholder": "Search IP, device, or proto: / flow: / src: / dst: / port: / status:",
+      "searchPlaceholder": "Search IP, device, or proto: / flow:",
+      "unavailableTitle": "Live connections unavailable",
+      "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
       "facetProto": "Protocol",
       "facetFlow": "Flow",
       "facetStatus": "Status",
@@ -122,6 +127,7 @@
       "emptyFiltered": "No stored connections match these filters. Broaden the criteria or expand the time range.",
       "pageSummary": "{{from}}–{{to}} of {{total}}",
       "pageEmpty": "0 results",
+      "offsetCapped": "Browsing capped at first {{max}} results; refine filters to narrow",
       "prevPage": "Previous",
       "nextPage": "Next",
       "moreFilters": "Filters"
@@ -134,6 +140,7 @@
       "live": "Live rate",
       "history": "History bytes",
       "historyUnavailableTip": "Persistent history isn’t enabled on this router",
+      "unavailableTitle": "IP stats endpoint unavailable",
       "colIp": "IP address",
       "colConns": "Conns",
       "colDownload": "Download",
@@ -160,12 +167,15 @@
       "roleLan": "LAN",
       "roleOther": "System",
       "indexTag": "idx #{{index}}",
+      "unavailableTitle": "Interface stats endpoint unavailable",
       "empty": "No live interface statistics reported.",
       "totalSummary": "{{count}} interfaces · {{conns}} active connections"
     },
     "detail": {
       "titleLive": "Live connection",
       "titleHistory": "Stored connection",
+      "endedInLive": "Ended",
+      "lastObservedNote": "This connection is no longer in the live table. Showing the last observed snapshot.",
       "close": "Close",
       "source": "Source",
       "destination": "Destination",
@@ -204,13 +214,17 @@
       "24h": "24h"
     },
     "refresh": "Refresh",
+    "partialCollectorWarning": "Another router metric collector reported an error. DNS metrics remain available.",
     "collectorDisabledTitle": "DNS metrics are disabled",
     "collectorDisabledDesc": "DNS metric collection is turned off or stopped on this router. Enable it in System settings to inspect DNS metrics and logs.",
+    "probeErrorTitle": "Couldn’t verify DNS log support",
+    "probeErrorDesc": "Failed to read router capabilities or metric settings. Refresh to try again.",
     "historyUnavailableTitle": "Persistent DNS logs aren’t available",
     "historyUnavailableDesc": "This router doesn’t have persistent DNS log storage enabled. The live 5-minute summary above remains available.",
     "loadErrorTitle": "Couldn’t load DNS metrics",
     "loadErrorDesc": "Check the router connection and refresh to try again.",
     "summary": {
+      "unavailable": "This router didn’t expose the DNS summary endpoint for this window.",
       "totalQueries": "Total queries",
       "effectiveQueries": "Effective {{count}}",
       "cacheHitRate": "Cache hit rate",
@@ -267,6 +281,7 @@
       "emptyFiltered": "No DNS queries match the current filters.",
       "pageSummary": "{{from}}–{{to}} of {{total}}",
       "pageEmpty": "0 results",
+      "offsetCapped": "Browsing capped at first {{max}} results; refine filters to narrow",
       "prevPage": "Previous",
       "nextPage": "Next"
     },

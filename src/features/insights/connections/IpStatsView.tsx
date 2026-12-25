@@ -26,6 +26,7 @@ interface IpStatsViewProps {
   data: IpRankingResult | null;
   deviceByIp: ReadonlyMap<string, string>;
   isLoading: boolean;
+  isUnavailable: boolean;
   isError: boolean;
   onChangeDirection: (next: "source" | "destination") => void;
   onChangeScope: (next: "live" | "history") => void;
@@ -44,6 +45,7 @@ export function IpStatsView({
   data,
   deviceByIp,
   isLoading,
+  isUnavailable,
   isError,
   onChangeDirection,
   onChangeScope,
@@ -231,6 +233,8 @@ export function IpStatsView({
     >
       {isLoading ? (
         <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+      ) : isUnavailable ? (
+        <EmptyResult kind="empty" title={t("connections.ip.unavailableTitle")} />
       ) : isError ? (
         <div className="py-10 text-center text-xs text-muted">
           <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>

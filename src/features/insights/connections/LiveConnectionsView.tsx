@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
@@ -48,6 +49,7 @@ interface LiveConnectionsViewProps {
   rows: readonly LiveConnectionRow[];
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   isLoading: boolean;
+  isUnavailable: boolean;
   isError: boolean;
   onRetry: () => void;
   onSelectRow: (row: LiveConnectionRow) => void;
@@ -57,6 +59,7 @@ export function LiveConnectionsView({
   rows,
   flows,
   isLoading,
+  isUnavailable,
   isError,
   onRetry,
   onSelectRow,
@@ -268,6 +271,20 @@ export function LiveConnectionsView({
 
   if (isLoading) {
     return <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
+  }
+
+  if (isUnavailable) {
+    return (
+      <div
+        data-slot="connections-live-unavailable"
+        role="status"
+        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
+      >
+        <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
+        <p className="text-sm font-medium text-ink">{t("connections.live.unavailableTitle")}</p>
+        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.live.unavailableDesc")}</p>
+      </div>
+    );
   }
 
   if (isError) {

@@ -21,6 +21,7 @@ interface DnsSummaryStripProps {
   window: DnsWindowKey;
   historyAvailable: boolean;
   isLoading: boolean;
+  isUnavailable: boolean;
   isFetching: boolean;
   isError: boolean;
   onWindowChange: (next: DnsWindowKey) => void;
@@ -32,6 +33,7 @@ export function DnsSummaryStrip({
   window,
   historyAvailable,
   isLoading,
+  isUnavailable,
   isFetching,
   isError,
   onWindowChange,
@@ -104,6 +106,10 @@ export function DnsSummaryStrip({
 
       {isLoading ? (
         <p className="py-5 text-xs text-muted">{t("common.loading")}</p>
+      ) : isUnavailable ? (
+        <p data-slot="dns-summary-unavailable" role="status" className="py-4 text-xs text-muted">
+          {t("dnsLogs.summary.unavailable")}
+        </p>
       ) : isError ? (
         <p className="py-4 text-xs text-muted">{t("dnsLogs.loadErrorDesc")}</p>
       ) : summary ? (
