@@ -44,7 +44,7 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
   }
 
   return (
-    <aside className="flex min-w-0 shrink-0 flex-col divide-y divide-hairline border-t border-hairline bg-surface lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:divide-y-0 xl:sticky xl:top-12 xl:h-[calc(100dvh-3rem)] xl:w-[clamp(22rem,26.4vw,26.25rem)] xl:overflow-y-auto xl:border-t-0 xl:border-l">
+    <aside className="flex min-w-0 shrink-0 flex-col divide-y divide-hairline border-t border-hairline bg-surface lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:divide-y-0 xl:sticky xl:top-(--workspace-top) xl:h-(--workspace-height) xl:w-[clamp(22rem,26.4vw,26.25rem)] xl:overflow-y-auto xl:border-t-0 xl:border-l">
       <div className="divide-y divide-hairline lg:max-xl:contents lg:max-xl:divide-y-0 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {/* Active devices */}
         <section className="lg:max-xl:border-r lg:max-xl:border-hairline">

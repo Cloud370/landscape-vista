@@ -31,7 +31,12 @@ export async function loadLocalCapture() {
 
 function loadInitialScenario(): MockScenarioId {
   if (typeof window === "undefined") return "power";
-  const saved = window.localStorage.getItem(SCENARIO_STORAGE_KEY);
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem(SCENARIO_STORAGE_KEY);
+  } catch {
+    // Fall back to default mock scenario when storage is disabled.
+  }
   if (sample && new URLSearchParams(window.location.search).get("scenario") === "sample") return "sample";
   return scenarios.find((id) => id === saved) ?? (sample ? "sample" : "power");
 }
@@ -43,7 +48,11 @@ export function getMockScenario(): MockScenarioId {
 export function setMockScenario(next: MockScenarioId): void {
   currentScenario = next;
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(SCENARIO_STORAGE_KEY, next);
+    try {
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, next);
+    } catch {
+      // Keep scenario switch in memory when storage is unavailable.
+    }
   }
   for (const listener of listeners) {
     listener(next);

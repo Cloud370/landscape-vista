@@ -35,6 +35,67 @@
     "unreachable": "无法连接路由器，请检查网络和地址。",
     "failed": "暂时无法登录，请稍后重试。"
   },
+  "compat": {
+    "title": "版本兼容性",
+    "router": "当前路由器",
+    "support": "Vista 支持范围",
+    "minimum": "最低版本 {{minimum}}",
+    "current": "Landscape {{version}}",
+    "reopen": "查看 Landscape {{version}} 的兼容性",
+    "details": "查看详情",
+    "dismiss": "暂不提醒此版本",
+    "guide": "升级指南",
+    "releases": "Landscape 发布记录",
+    "vista": "Vista 项目主页",
+    "status": {
+      "supported": "兼容",
+      "outdated": "建议升级",
+      "newer": "版本较新",
+      "unknown": "兼容性未知"
+    },
+    "banner": {
+      "outdated": "低于 Vista 支持的最低版本 {{minimum}}。",
+      "newer": "高于 Vista 支持的 {{series}} 系列。"
+    },
+    "summary": {
+      "outdated": "可继续使用当前版本，部分数据可能无法显示。",
+      "newer": "路由器版本较新，当前 Vista 可能无法显示部分数据或设置。"
+    },
+    "guidance": {
+      "outdated": "Landscape {{series}} 提供稳定的 WAN/LAN 拓扑和 VLAN 桥接 API。选用内置原生容器的版本，还能在路由器上运行应用。",
+      "newer": "建议将 Vista 更新到支持此路由器的版本。路由器可以保持现有版本。"
+    }
+  },
+  "about": {
+    "product": "Landscape Router",
+    "refresh": "重新读取路由器信息",
+    "version": "路由器版本",
+    "baseline": "Vista 支持 {{series}}.x 系列，最低版本为 v{{minimum}}。",
+    "hostname": "主机名",
+    "system": "操作系统",
+    "kernel": "内核版本",
+    "architecture": "CPU 架构",
+    "modules": "内置模块",
+    "resources": "文档与资源",
+    "loading": "正在读取",
+    "notReported": "未获取",
+    "modulesUnknown": "暂时无法确认这台路由器内置了哪些模块。",
+    "noModules": "当前构建未包含这些可选模块。",
+    "module": {
+      "gateway": "反向代理",
+      "metric_persistent": "历史连接统计",
+      "mem_track": "内存自检",
+      "container": "原生容器"
+    },
+    "links": {
+      "docs": "Landscape 官方文档",
+      "docsHint": "安装、配置与使用说明",
+      "releases": "版本发布记录",
+      "releasesHint": "查看变更和下载文件",
+      "api": "本机 OpenAPI",
+      "apiHint": "查看此路由器提供的接口"
+    }
+  },
   "preview": {
     "onboarding": "新手",
     "home": "居家",

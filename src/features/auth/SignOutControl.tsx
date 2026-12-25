@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { LogOut, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,10 @@ function hideAppearancePopover() {
   popover?.hidePopover?.();
 }
 
-export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | "menu" }) {
+export function SignOutControl({ variant = "sidebar", accessory }: {
+  variant?: "sidebar" | "menu";
+  accessory?: ReactNode;
+}) {
   const { t } = useTranslation();
   const { username } = useSession();
   const displayName = username ?? "";
@@ -34,10 +37,11 @@ export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | 
   if (variant === "menu") {
     return (
       <div className="flex items-center justify-between gap-2 border-b border-hairline pb-2.5">
-        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-ink">
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-ink">
           <UserRound className="size-3.5 shrink-0 text-muted" strokeWidth={1.6} />
           <span className="truncate">{displayName}</span>
         </span>
+        {accessory}
         {dialog(
           <Button
             type="button"
@@ -55,18 +59,23 @@ export function SignOutControl({ variant = "sidebar" }: { variant?: "sidebar" | 
     );
   }
 
-  return dialog(
-    <button
-      type="button"
-      data-slot="account"
-      aria-label={t("auth.account", { username: displayName })}
-      className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 border-t border-hairline px-4 text-xs font-medium text-muted outline-accent transition-colors hover:bg-surface/60 hover:text-ink focus-visible:outline-2"
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <UserRound className="size-3.5 shrink-0 text-muted" strokeWidth={1.6} />
-        <span className="truncate text-ink">{displayName}</span>
-      </span>
-      <LogOut className="size-3.5 shrink-0" strokeWidth={1.6} />
-    </button>,
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center">
+      {dialog(
+        <button
+          type="button"
+          data-slot="account"
+          aria-label={t("auth.account", { username: displayName })}
+          className="col-span-full row-start-1 grid h-11 cursor-pointer grid-cols-subgrid items-center border-t border-hairline text-xs font-medium text-muted outline-accent transition-colors hover:bg-surface/60 hover:text-ink focus-visible:outline-2"
+        >
+          <span className="flex min-w-0 items-center gap-2 pr-2 pl-4">
+            <UserRound className="size-3.5 shrink-0 text-muted" strokeWidth={1.6} />
+            <span className="truncate text-ink">{displayName}</span>
+          </span>
+          <LogOut className="col-start-3 mr-4 size-3.5 justify-self-end" strokeWidth={1.6} />
+        </button>,
+      )}
+      {accessory && <div className="relative col-start-2 row-start-1">{accessory}</div>}
+    </div>
   );
 }

@@ -35,6 +35,67 @@
     "unreachable": "Can’t reach the router. Check the address and your connection.",
     "failed": "Can’t sign in right now. Try again later."
   },
+  "compat": {
+    "title": "Version compatibility",
+    "router": "This router",
+    "support": "Vista supports",
+    "minimum": "Minimum version {{minimum}}",
+    "current": "Landscape {{version}}",
+    "reopen": "View compatibility for Landscape {{version}}",
+    "details": "View details",
+    "dismiss": "Dismiss for this version",
+    "guide": "Upgrade guide",
+    "releases": "Landscape releases",
+    "vista": "Vista project",
+    "status": {
+      "supported": "Compatible",
+      "outdated": "Upgrade advised",
+      "newer": "Newer version",
+      "unknown": "Compatibility unknown"
+    },
+    "banner": {
+      "outdated": "is below Vista’s minimum version of {{minimum}}.",
+      "newer": "is newer than the {{series}} series Vista supports."
+    },
+    "summary": {
+      "outdated": "You can keep using this version. Some data or settings may be unavailable.",
+      "newer": "This router is ahead of Vista. Some data or settings may be unavailable."
+    },
+    "guidance": {
+      "outdated": "Landscape {{series}} provides stable APIs for WAN/LAN topology and VLAN bridging. Builds with native containers also let you run apps on the router.",
+      "newer": "Update Vista to a version that supports your router. You can keep the router on its current version."
+    }
+  },
+  "about": {
+    "product": "Landscape Router",
+    "refresh": "Refresh router information",
+    "version": "Router version",
+    "baseline": "Vista supports {{series}}.x, starting with v{{minimum}}.",
+    "hostname": "Hostname",
+    "system": "Operating system",
+    "kernel": "Kernel version",
+    "architecture": "CPU architecture",
+    "modules": "Built-in modules",
+    "resources": "Documentation and resources",
+    "loading": "Reading",
+    "notReported": "Unavailable",
+    "modulesUnknown": "Couldn’t determine which modules this router includes.",
+    "noModules": "This build includes none of these optional modules.",
+    "module": {
+      "gateway": "Reverse proxy",
+      "metric_persistent": "Connection history",
+      "mem_track": "Memory diagnostics",
+      "container": "Native containers"
+    },
+    "links": {
+      "docs": "Landscape documentation",
+      "docsHint": "Installation, configuration and usage",
+      "releases": "Release notes",
+      "releasesHint": "See changes and download builds",
+      "api": "Local OpenAPI",
+      "apiHint": "Explore this router’s API"
+    }
+  },
   "preview": {
     "onboarding": "New",
     "home": "Home",

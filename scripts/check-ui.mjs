@@ -395,6 +395,64 @@ async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
   }
 }
 
+async function checkCompatibility(page, baseUrl, viewport) {
+  const banner = page.locator('[data-slot="compatibility-banner"]');
+  const dialog = page.locator('[data-slot="dialog"]');
+  const about = page.locator('[data-slot="router-info"]');
+  const mobile = viewport.width < 768;
+  const pill = page.locator(`${mobile ? "#vista-appearance" : "aside"} [data-slot="version-pill"]`);
+  const dismiss = '[data-action="dismiss-version"]';
+  const details = '[data-action="version-details"]';
+
+  // Wait for the actual version, so an unfinished probe cannot pass a silence check.
+  await page.goto(`${baseUrl}/#/system/about`);
+  await about.locator('[data-slot="router-version"]').filter({ hasText: "v0.29.2" }).waitFor();
+  assert.equal(await about.getAttribute("data-status"), "supported");
+  assert.equal(await banner.count(), 0);
+  assert.equal(await pill.count(), 0);
+  assert.equal(await page.locator('a[href="/api/docs"]').count(), 1);
+
+  await page.goto(`${baseUrl}/#/?routerVersion=0.26.3`);
+  await banner.filter({ hasText: "v0.26.3" }).waitFor();
+  assert.equal(await banner.getAttribute("data-status"), "outdated");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await banner.locator(details).click();
+  await dialog.waitFor();
+  const text = await dialog.innerText();
+  for (const value of ["v0.26.3", "vista-edge", "v0.29.0"]) assert.ok(text.includes(value), value);
+  assert.equal(await dialog.locator('a[target="_blank"][rel~="noopener"][rel~="noreferrer"]').count(), 2);
+  await dialog.locator(dismiss).click();
+  await banner.waitFor({ state: "hidden" });
+  await page.reload();
+  if (mobile) await page.locator('button[popovertarget="vista-appearance"]:visible').first().click();
+  await pill.filter({ hasText: "v0.26.3" }).waitFor();
+  assert.equal(await banner.count(), 0);
+  await pill.click();
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /v0\.26\.3/);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  await page.goto(`${baseUrl}/#/?routerVersion=0.27.0`);
+  await banner.filter({ hasText: "v0.27.0" }).waitFor();
+  await banner.locator(dismiss).click();
+  await banner.waitFor({ state: "hidden" });
+  await page.goto(`${baseUrl}/#/?routerVersion=0.30.0`);
+  await banner.filter({ hasText: "v0.30.0" }).waitFor();
+  assert.equal(await banner.getAttribute("data-status"), "newer");
+
+  await page.goto(`${baseUrl}/?routerVersion=0.28.9#/system/about`);
+  await about.locator(details).click();
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /v0\.28\.9/);
+  await page.keyboard.press("Escape");
+  await page.goto(`${baseUrl}/#/system/about?routerVersion=dev`);
+  await about.locator('[data-slot="router-version"]').filter({ hasText: "dev" }).waitFor();
+  assert.equal(await about.getAttribute("data-status"), "unknown");
+  assert.equal(await banner.count(), 0);
+  assert.equal(await pill.count(), 0);
+}
+
 async function main() {
   if (!fs.existsSync(DIST_DEMO_DIR)) {
     console.error("dist/demo/ does not exist. Run `pnpm build:demo` before `pnpm check:ui`.");
@@ -452,6 +510,7 @@ async function main() {
             }
           }
           pageErrors.length = 0;
+          await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
           assert.deepEqual(pageErrors, []);
         } finally {
@@ -476,7 +535,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus compatibility, sign-in and sign-out flows).`,
   );
 }
 

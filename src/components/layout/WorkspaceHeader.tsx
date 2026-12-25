@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { Compass, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -16,8 +16,9 @@ const PreviewToolbar = __VISTA_MOCK__
     )
   : null;
 
-export function WorkspaceHeader({ data, onCommand, onTrace }: {
+export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
   data?: OverviewSnapshot;
+  versionPill?: ReactNode;
   onCommand: () => void;
   onTrace: () => void;
 }) {
@@ -86,7 +87,7 @@ export function WorkspaceHeader({ data, onCommand, onTrace }: {
       {/* Right Actions */}
       <div className="flex shrink-0 items-center gap-2">
         <AppearancePanel
-          account={<SignOutControl variant="menu" />}
+          account={<SignOutControl variant="menu" accessory={versionPill} />}
           extra={PreviewToolbar ? (
             <Suspense fallback={null}><PreviewToolbar /></Suspense>
           ) : null}

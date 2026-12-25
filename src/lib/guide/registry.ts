@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { LANDSCAPE_DOCS_URL as docs } from "@/lib/domain/compatibility";
 import type { ReachableRoutePath } from "@/router/routes";
 
 interface GuideDefinition {
@@ -10,7 +11,6 @@ interface GuideDefinition {
 }
 
 // Topic IDs are public URL fragments. Keep labels and explanations in both locales.
-const docs = "https://landscape.whileaway.dev/";
 const topics = {
   wan: {
     route: "/", category: "concept", docsUrl: docs,

@@ -12,6 +12,7 @@ const forbiddenSubstrings = [
   "mockServiceWorker.js", "VISTA_DEV_PREVIEW_TOOLBAR", "landscape_vista_mock_scenario", "blocked.example",
   "/__vista/capture", "VISTA_CAPTURE_FILE",
   "landscape_vista_mock_session", "vista-demo", "auth.fillDemo", "auth.demoConnection", "demo-fill",
+  "routerVersion", "vista-edge", "landscape_vista_mock_compat",
   "填入演示账号", "Fill demo credentials", "离线演示，仅在本机验证", "Offline demo · Verified in this browser",
 ];
 let hasAppearance = false;

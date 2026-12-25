@@ -7,15 +7,23 @@ const STORAGE_KEY = "landscape_vista_locale";
 
 function resolveInitialLocale(): "zh-CN" | "en-US" {
   if (typeof window === "undefined") return "zh-CN";
-  const saved = window.localStorage.getItem(STORAGE_KEY);
-  if (saved === "zh-CN" || saved === "en-US") return saved;
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === "zh-CN" || saved === "en-US") return saved;
+  } catch {
+    // Keep browser language detection working when storage is disabled.
+  }
   return window.navigator.language.toLowerCase().startsWith("en") ? "en-US" : "zh-CN";
 }
 
 export function setAppLocale(locale: "zh-CN" | "en-US"): void {
   void i18n.changeLanguage(locale);
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(STORAGE_KEY, locale);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, locale);
+    } catch {
+      // Keep language switch in memory when browser storage is unavailable.
+    }
     document.documentElement.lang = locale;
   }
 }
