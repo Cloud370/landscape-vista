@@ -16,7 +16,7 @@ export function SidebarVitalsCard({ vitals }: { vitals: RouterVitals }) {
 
   return (
     <div className="p-3">
-      <div className="space-y-3 rounded-card bg-surface p-3 tabular-nums">
+      <div className="space-y-2.5 rounded-card border border-hairline/85 bg-surface p-3 shadow-card tabular-nums">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <DeviceArtwork kind="router" className="h-4 w-4 shrink-0" />
@@ -42,6 +42,8 @@ export function SidebarVitalsCard({ vitals }: { vitals: RouterVitals }) {
                 <CircleAlert className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
               ) : dnsDegraded ? (
                 <AlertTriangle className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+              ) : vitals.dnsStatus === "online" ? (
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-healthy" />
               ) : null}
               <span>{t("overview.dnsLabel")}</span>
             </span>

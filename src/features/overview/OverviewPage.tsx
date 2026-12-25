@@ -20,7 +20,7 @@ import {
 } from "@/lib/domain/overview";
 import { cn, formatBitRate, formatBitRateInline, formatLatency } from "@/lib/utils";
 import { DeviceDetailDrawer } from "./DeviceDetailDrawer";
-import { OverviewGroundGrid } from "./OverviewGroundGrid";
+import { DnsCard, EventsCard, LocalNetworkCard, RouterStatusCard } from "./OverviewGroundGrid";
 import { LatencyPlot, ThroughputPlot } from "./TrafficPlots";
 import { WanDetailDrawer } from "./WanDetailDrawer";
 import { WanSelector } from "./WanSelector";
@@ -122,17 +122,17 @@ export function OverviewPage() {
   const closeDrawer = () => setDrawer(null);
 
   return (
-    <div className="@container/workspace mx-auto w-full max-w-[104rem] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
-      <div className="space-y-6 lg:space-y-7">
+    <div className="@container/workspace mx-auto w-full max-w-[104rem] px-4 py-3 sm:px-6 lg:px-7 lg:py-3.5">
+      <div className="space-y-3 lg:space-y-3.5">
         {data.isStale ? (
-          <div className="flex items-center gap-2 rounded-card bg-warn-soft px-4 py-2.5 text-xs font-medium text-warn">
+          <div className="flex items-center gap-2 rounded-card border border-warn/25 bg-warn-soft px-4 py-2 text-xs font-medium text-warn">
             <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
             <span>{t("overview.staleNotice")}</span>
           </div>
         ) : null}
 
         {data.needsInitialSetup && !data.wanLinks.some((link) => link.state !== "unconfigured") ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hairline/85 bg-surface px-4 py-2.5 text-xs shadow-card">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-semibold text-ink">{t("overview.onboardingBannerTitle")}</span>
               <span className="text-hint">·</span>
@@ -144,14 +144,13 @@ export function OverviewPage() {
           </div>
         ) : null}
 
-        {/* Upper Half: Watershed Hero Paper */}
-        <section className="rounded-card bg-surface p-5 sm:p-6 lg:px-8 lg:py-6">
-          {/* Hero Readout Band + Lightweight Controls */}
-          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-            <div className="flex flex-wrap items-baseline gap-x-8 gap-y-4 sm:gap-x-12 lg:gap-x-16 tabular-nums">
-              <div>
-                <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-download" />
+        {/* Row 1: Compact Vivid Watershed Flow Hero Card */}
+        <section className="rounded-card border border-hairline/85 bg-surface px-4 py-3.5 shadow-card sm:px-5 lg:px-6 lg:py-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 sm:gap-x-8 tabular-nums">
+              <div className="flex items-baseline gap-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-download" />
                   <GuideHoverCard
                     topic="traffic"
                     tip={data.capture ? t("overview.capture.scope") : undefined}
@@ -163,53 +162,54 @@ export function OverviewPage() {
                     {t("overview.download")}
                   </GuideHoverCard>
                 </div>
-                <div className="mt-1.5 flex items-baseline">
-                  <strong className="text-[2.25rem] leading-none font-medium tracking-[-0.03em] text-ink sm:text-[3rem] lg:text-[3.75rem]">
+                <div className="flex items-baseline">
+                  <strong className="text-[1.75rem] leading-none font-semibold tracking-[-0.025em] text-ink sm:text-[2.125rem]">
                     {dlRate.value}
                   </strong>
                   {dlRate.unit ? (
-                    <span className="ml-1.5 text-[0.9375rem] font-normal text-muted sm:text-base">
+                    <span className="ml-1 text-xs font-medium text-muted sm:text-[0.8125rem]">
                       {dlRate.unit}
                     </span>
                   ) : null}
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-upload" />
+              <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
+
+              <div className="flex items-baseline gap-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-upload" />
                   <span>{t("overview.upload")}</span>
                 </div>
-                <div className="mt-1.5 flex items-baseline">
-                  <strong className="text-[2.25rem] leading-none font-medium tracking-[-0.03em] text-ink sm:text-[3rem] lg:text-[3.75rem]">
+                <div className="flex items-baseline">
+                  <strong className="text-[1.75rem] leading-none font-semibold tracking-[-0.025em] text-ink sm:text-[2.125rem]">
                     {ulRate.value}
                   </strong>
                   {ulRate.unit ? (
-                    <span className="ml-1.5 text-[0.9375rem] font-normal text-muted sm:text-base">
+                    <span className="ml-1 text-xs font-medium text-muted sm:text-[0.8125rem]">
                       {ulRate.unit}
                     </span>
                   ) : null}
                 </div>
               </div>
-            </div>
 
-            <div className="flex flex-col items-start gap-2 sm:items-end">
-              <div className="flex flex-wrap items-center gap-2">
-                <WanSelector links={data.wanLinks} selected={activeWanLink} onSelect={setWanFilter} />
-                {!("sample" in data.seriesByRange) ? (
-                  <SegmentedControl
-                    options={rangeOptions}
-                    value={timeRange}
-                    onChange={setTimeRange}
-                    ariaLabel={t("overview.filterRange")}
-                  />
-                ) : null}
-              </div>
-              <p className="text-xs text-hint tabular-nums">
+              <p className="hidden text-xs text-hint xl:block">
                 {data.capture
                   ? `${t("overview.capture.period", { minutes: data.capture.minutes })} · ${t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}`
                   : t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}
               </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <WanSelector links={data.wanLinks} selected={activeWanLink} onSelect={setWanFilter} />
+              {!("sample" in data.seriesByRange) ? (
+                <SegmentedControl
+                  options={rangeOptions}
+                  value={timeRange}
+                  onChange={setTimeRange}
+                  ariaLabel={t("overview.filterRange")}
+                />
+              ) : null}
             </div>
           </div>
 
@@ -223,87 +223,95 @@ export function OverviewPage() {
           />
         </section>
 
-        {/* Lower Half Part 1: Time Trend Paper */}
-        <section className="rounded-card bg-surface p-5 sm:p-6 lg:px-8 lg:py-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h2 className="text-[0.9375rem] font-semibold text-ink">
-                {t(data.capture ? "overview.capture.traffic" : "overview.liveTraffic")}
-              </h2>
-              <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 rounded-full bg-download" />
-                  {t("overview.download")}
+        {/* Row 2: Live Traffic & Latency Chart (8 cols) + Router Vitals (4 cols) */}
+        <div className="grid grid-cols-1 gap-3.5 lg:gap-4 @min-[64rem]/workspace:grid-cols-12">
+          <section className="flex min-w-0 flex-col justify-between rounded-card border border-hairline/85 bg-surface p-4 shadow-card @min-[64rem]/workspace:col-span-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1.5">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h2 className="text-[0.875rem] font-semibold text-ink">
+                  {t(data.capture ? "overview.capture.traffic" : "overview.liveTraffic")}
+                </h2>
+                <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 rounded-full bg-download" />
+                    {t("overview.download")}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 rounded-full bg-upload" />
+                    {t("overview.upload")}
+                  </span>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 rounded-full bg-upload" />
-                  {t("overview.upload")}
-                </span>
-              </span>
-            </div>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
-              <span className="text-muted">
-                <GuideHoverCard
-                  topic="latency"
-                  facts={[
-                    ...(activeWanLink ? [{ label: t("overview.linkName"), value: activeWanLink.name }] : []),
-                    { label: t("overview.wanDrawer.iface"), value: latencyLink?.session.physicalIface ?? "--" },
-                    { label: t("overview.probeLabel"), value: probeOff ? t("status.disabled") : formatLatency(trafficView.latencyMs) },
-                  ]}
-                >
-                  {latencyLabel}
-                </GuideHoverCard>
-                {activeWanLink ? <span className="ml-1.5 text-hint">{activeWanLink.name}</span> : null}
-              </span>
-              {trafficStats.minLatencyMs !== null && trafficStats.maxLatencyMs !== null ? (
-                <span className="text-hint">
-                  {t("overview.latencyRange", {
-                    min: trafficStats.minLatencyMs,
-                    max: trafficStats.maxLatencyMs,
-                  })}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+                <span className="text-muted">
+                  <GuideHoverCard
+                    topic="latency"
+                    facts={[
+                      ...(activeWanLink ? [{ label: t("overview.linkName"), value: activeWanLink.name }] : []),
+                      { label: t("overview.wanDrawer.iface"), value: latencyLink?.session.physicalIface ?? "--" },
+                      { label: t("overview.probeLabel"), value: probeOff ? t("status.disabled") : formatLatency(trafficView.latencyMs) },
+                    ]}
+                  >
+                    {latencyLabel}
+                  </GuideHoverCard>
+                  {activeWanLink ? <span className="ml-1.5 text-hint">{activeWanLink.name}</span> : null}
                 </span>
-              ) : null}
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 text-[0.8125rem] font-medium",
-                  latencyOffline ? "text-danger" : latencyHot ? "text-warn" : "text-ink",
-                )}
-              >
-                {latencyOffline ? (
-                  <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                ) : latencyHot ? (
-                  <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                {trafficStats.minLatencyMs !== null && trafficStats.maxLatencyMs !== null ? (
+                  <span className="text-hint">
+                    {t("overview.latencyRange", {
+                      min: trafficStats.minLatencyMs,
+                      max: trafficStats.maxLatencyMs,
+                    })}
+                  </span>
                 ) : null}
-                {probeOff
-                  ? t("overview.probeOff")
-                  : latencyOffline && trafficView.latencyMs === null
-                    ? t("overview.noReply")
-                    : formatLatency(trafficView.latencyMs)}
-              </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 text-[0.8125rem] font-semibold",
+                    latencyOffline ? "text-danger" : latencyHot ? "text-warn" : probeOff ? "text-hint" : "text-latency",
+                  )}
+                >
+                  {latencyOffline ? (
+                    <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                  ) : latencyHot ? (
+                    <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                  ) : null}
+                  {probeOff
+                    ? t("overview.probeOff")
+                    : latencyOffline && trafficView.latencyMs === null
+                      ? t("overview.noReply")
+                      : formatLatency(trafficView.latencyMs)}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <ThroughputPlot series={trafficView.series} capture={!!data.capture} />
+            <ThroughputPlot series={trafficView.series} capture={!!data.capture} />
 
-          <div className="mt-3 border-t border-hairline pt-2.5">
-            {probeOff ? (
-              <p className="flex items-center gap-2 py-1 text-xs leading-relaxed text-muted">
-                <Radio className="size-3.5 shrink-0 text-hint" aria-hidden="true" />
-                {t("overview.noLatency")}
-              </p>
-            ) : (
-              <LatencyPlot
-                series={trafficView.series}
-                latencyLabel={latencyLabel}
-                elevated={latencyHot || latencyOffline}
-              />
-            )}
-          </div>
-        </section>
+            <div className="mt-2 border-t border-hairline pt-2">
+              {probeOff ? (
+                <p className="flex items-center gap-2 py-0.5 text-xs leading-relaxed text-muted">
+                  <Radio className="size-3.5 shrink-0 text-hint" aria-hidden="true" />
+                  {t("overview.noLatency")}
+                </p>
+              ) : (
+                <LatencyPlot
+                  series={trafficView.series}
+                  latencyLabel={latencyLabel}
+                  elevated={latencyHot || latencyOffline}
+                />
+              )}
+            </div>
+          </section>
 
-        {/* Lower Half Part 2: 4-Column Quiet Ground Utility Strip */}
-        <OverviewGroundGrid data={data} />
+          <RouterStatusCard data={data} className="@min-[64rem]/workspace:col-span-4" />
+        </div>
+
+        {/* Row 3: Local Network + DNS + Recent Events */}
+        <div className="grid grid-cols-1 gap-3.5 lg:gap-4 md:grid-cols-2 @min-[64rem]/workspace:grid-cols-3">
+          <LocalNetworkCard lan={data.lan} />
+          <DnsCard dns={data.kpis.dns} status={data.vitals.dnsStatus} />
+          <EventsCard data={data} />
+        </div>
       </div>
 
       {selectedWan ? (

@@ -482,14 +482,14 @@ export function buildWatershedModel(
   };
 }
 
-const DEVICE_MIN_H = 42;
-const DEVICE_GAP = 6;
-const ROUTE_MIN_H = 48;
-const ROUTE_GAP = 12;
-const WAN_EXIT_H = 62;
-const COMPACT_EXIT_H = 42;
-const EXIT_GAP = 8;
-const RIBBON_MIN_H = 3.5;
+const DEVICE_MIN_H = 38;
+const DEVICE_GAP = 4;
+const ROUTE_MIN_H = 40;
+const ROUTE_GAP = 7;
+const WAN_EXIT_H = 50;
+const COMPACT_EXIT_H = 34;
+const EXIT_GAP = 6;
+const RIBBON_MIN_H = 3.2;
 const RIBBON_SEAM = 1;
 
 function layoutColumnWithTargets(
@@ -555,7 +555,7 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
     const routeHeights = model.routes.map((route) => ({ id: route.id, h: ROUTE_MIN_H }));
     const exitsTotal = exitHeights.reduce((s, item) => s + item.h, 0) + Math.max(0, exitHeights.length - 1) * EXIT_GAP;
     const routesTotal = routeHeights.reduce((s, item) => s + item.h, 0) + Math.max(0, routeHeights.length - 1) * ROUTE_GAP;
-    const height = Math.max(140, exitsTotal, routesTotal);
+    const height = Math.max(120, exitsTotal, routesTotal);
 
     let y = (height - exitsTotal) / 2;
     for (const item of exitHeights) {
@@ -578,7 +578,7 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
   }
 
   // Scale ribbon thicknesses proportionally with a legible floor for tiny non-zero flows.
-  const ribbonBudget = model.routes.length <= 1 ? 82 : Math.min(152, Math.max(98, model.routes.length * 38));
+  const ribbonBudget = model.routes.length <= 1 ? 68 : Math.min(114, Math.max(76, model.routes.length * 28));
   const thicknessByRibbon = new Map<string, number>();
   const smallFloorTotal = model.ribbons.reduce((sum, r) => {
     const natural = (r.totalBps / model.totalFlowBps) * ribbonBudget;
@@ -626,11 +626,11 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
 
   const deviceHeights = model.devices.map((d) => ({
     id: d.id,
-    h: Math.max(DEVICE_MIN_H, Math.ceil(stackHeight(ribbonsByDevice.get(d.id)) + 12)),
+    h: Math.max(DEVICE_MIN_H, Math.ceil(stackHeight(ribbonsByDevice.get(d.id)) + 10)),
   }));
   const routeHeights = model.routes.map((r) => ({
     id: r.id,
-    h: Math.max(ROUTE_MIN_H, Math.ceil(stackHeight(ribbonsByRoute.get(r.id)) + 14)),
+    h: Math.max(ROUTE_MIN_H, Math.ceil(stackHeight(ribbonsByRoute.get(r.id)) + 10)),
   }));
   const exitHeights = model.exits.map((e) => ({
     id: e.id,
@@ -640,7 +640,7 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
   const devTotal = deviceHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, deviceHeights.length - 1) * DEVICE_GAP;
   const routeTotal = routeHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, routeHeights.length - 1) * ROUTE_GAP;
   const exitTotal = exitHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, exitHeights.length - 1) * EXIT_GAP;
-  const height = Math.max(devTotal, routeTotal, exitTotal, 148);
+  const height = Math.max(devTotal, routeTotal, exitTotal, 132);
 
   // Devices stack smoothly centered vertically inside height
   let dy = (height - devTotal) / 2;

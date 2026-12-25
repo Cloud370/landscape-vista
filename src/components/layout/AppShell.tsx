@@ -93,19 +93,22 @@ export function AppShell() {
                   className={cn(
                     "flex items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "bg-surface font-semibold text-ink"
-                      : "text-muted hover:bg-surface/55 hover:text-ink",
+                      ? "bg-accent-soft font-semibold text-accent"
+                      : "text-muted hover:bg-surface/80 hover:text-ink",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
-                      className={cn("h-4 w-4 shrink-0", isActive ? "text-ink" : "text-muted")}
-                      strokeWidth={isActive ? 1.85 : 1.5}
+                      className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                      strokeWidth={isActive ? 1.9 : 1.5}
                     />
                     <span className="truncate">{t(route.labelKey)}</span>
                   </span>
                   {route.id === "devices" && data ? (
-                    <span className="shrink-0 text-xs text-hint tabular-nums">
+                    <span className={cn(
+                      "shrink-0 rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium tabular-nums",
+                      isActive ? "bg-accent/15 text-accent" : "bg-surface-subtle text-muted",
+                    )}>
                       {data.lan.online}
                     </span>
                   ) : null}
@@ -128,13 +131,13 @@ export function AppShell() {
                   className={cn(
                     "flex items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
                     isActive
-                      ? "bg-surface font-semibold text-ink"
-                      : "text-muted hover:bg-surface/55 hover:text-ink",
+                      ? "bg-accent-soft font-semibold text-accent"
+                      : "text-muted hover:bg-surface/80 hover:text-ink",
                   )}
                 >
                   <Icon
-                    className={cn("h-4 w-4 shrink-0", isActive ? "text-ink" : "text-muted")}
-                    strokeWidth={isActive ? 1.85 : 1.5}
+                    className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-muted")}
+                    strokeWidth={isActive ? 1.9 : 1.5}
                   />
                   <span className="truncate">{t(route.labelKey)}</span>
                 </NavLink>
@@ -185,7 +188,7 @@ export function AppShell() {
                   to={route.path}
                   className={cn(
                     "flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
-                    isActive ? "font-semibold text-ink" : "text-muted",
+                    isActive ? "font-semibold text-accent" : "text-muted",
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2 : 1.5} />

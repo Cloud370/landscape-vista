@@ -87,6 +87,10 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
             {statusIcon}
             {statusText}
           </Badge>
+        ) : statusVariant === "healthy" ? (
+          <Badge variant="healthy" size="md" dot>
+            {statusText}
+          </Badge>
         ) : (
           <span className="text-xs text-muted">{statusText}</span>
         )}
@@ -119,6 +123,10 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
               {statusIcon}
               {statusText}
             </Badge>
+          ) : statusVariant === "healthy" ? (
+            <Badge variant="healthy" size="sm" dot>
+              {statusText}
+            </Badge>
           ) : (
             <span className="text-xs text-muted">{statusText}</span>
           )}
@@ -126,7 +134,7 @@ export function WorkspaceHeader({ data, versionPill, onCommand, onTrace }: {
 
         <div className="hidden items-center gap-2 md:flex">
           <Button variant="secondary" size="xs" onClick={onTrace}>
-            <Compass className="h-3.5 w-3.5 text-muted" strokeWidth={1.6} />
+            <Compass className="h-3.5 w-3.5 text-accent" strokeWidth={1.7} />
             <span className="lg:max-xl:sr-only">{t("sidebar.traceDomain")}</span>
           </Button>
         </div>

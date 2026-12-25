@@ -4,7 +4,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const cardVariants = cva(
-  "rounded-[var(--radius-card)] bg-surface",
+  "rounded-[var(--radius-card)] border border-hairline/85 bg-surface shadow-card",
   {
     variants: {
       padding: {
@@ -15,9 +15,9 @@ const cardVariants = cva(
       },
       tone: {
         default: "",
-        subtle: "bg-surface-subtle/75",
-        warn: "bg-warn-soft",
-        danger: "bg-danger-soft",
+        subtle: "border-hairline/60 bg-surface-subtle/75 shadow-none",
+        warn: "border-warn/25 bg-warn-soft shadow-none",
+        danger: "border-danger/25 bg-danger-soft shadow-none",
       },
     },
     defaultVariants: {
@@ -44,7 +44,7 @@ export function Card({ className, padding, tone, ...props }: CardProps) {
 export function CardTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
     <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-      <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.6} aria-hidden="true" />
+      <Icon className="size-4 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
       {children}
     </h2>
   );

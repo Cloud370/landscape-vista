@@ -114,6 +114,21 @@ function exitCurvePath(srcY: number, dstY: number) {
   return `M 0 ${srcY} C 102 ${srcY}, 138 ${dstY}, 240 ${dstY}`;
 }
 
+const FLOW_COLOR_VARS = [
+  "var(--vista-flow-0)",
+  "var(--vista-flow-1)",
+  "var(--vista-flow-2)",
+  "var(--vista-flow-3)",
+  "var(--vista-flow-4)",
+] as const;
+
+function routeAccentColor(route: { flowId?: number; routeLabel: string }, index: number): string {
+  const isNeutralDefault =
+    route.flowId === 0 || route.routeLabel === "Default" || route.routeLabel === "Direct";
+  if (isNeutralDefault) return "var(--vista-text-tertiary)";
+  return FLOW_COLOR_VARS[index % FLOW_COLOR_VARS.length]!;
+}
+
 function WanExitStatus({ link }: { link: WanLinkSummary }) {
   const { t } = useTranslation();
   if (link.state === "offline") {
@@ -136,13 +151,17 @@ function WanExitStatus({ link }: { link: WanLinkSummary }) {
   }
   if (link.probeEnabled && link.latencyMs !== null) {
     return (
-      <span className="shrink-0 text-xs text-muted tabular-nums">
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-healthy tabular-nums">
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-healthy" />
         {formatLatency(link.latencyMs)}
       </span>
     );
   }
   return (
-    <span className="shrink-0 text-xs text-hint">
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted">
+      {link.state === "online" || link.state === "running" ? (
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-healthy" />
+      ) : null}
       {t(`status.${link.state}`)}
     </span>
   );
@@ -201,7 +220,7 @@ function ExitRowContent({ exit }: { exit: WatershedExitNode }) {
     return (
       <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Box className="size-3.5 shrink-0 text-muted" strokeWidth={1.6} aria-hidden="true" />
+          <Box className="size-3.5 shrink-0 text-accent" strokeWidth={1.8} aria-hidden="true" />
           <span className="truncate font-mono text-[0.8125rem] font-medium text-ink">
             {exit.containerName}
           </span>
@@ -245,9 +264,22 @@ export function WatershedFlow({
   const [focus, setFocus] = useState<FocusTarget | null>(null);
   const [expandedRouteId, setExpandedRouteId] = useState<string | null>(null);
 
-  const model = useMemo(() => buildWatershedModel(data, { maxDevices: 6 }), [data]);
+  const model = useMemo(() => buildWatershedModel(data, { maxDevices: 5 }), [data]);
   const geo = useMemo(() => computeWatershedGeometry(model), [model]);
   const active = useMemo(() => computeActiveGraph(model, focus), [model, focus]);
+
+  const routeColors = useMemo(() => {
+    const map = new Map<string, string>();
+    let colorIndex = 0;
+    for (const route of model.routes) {
+      const isNeutral =
+        route.flowId === 0 || route.routeLabel === "Default" || route.routeLabel === "Direct";
+      const color = routeAccentColor(route, colorIndex);
+      if (!isNeutral) colorIndex++;
+      map.set(route.id, color);
+    }
+    return map;
+  }, [model.routes]);
 
   const exitById = useMemo(() => new Map(model.exits.map((e) => [e.id, e])), [model.exits]);
   const deviceById = useMemo(() => new Map(model.devices.map((d) => [d.id, d])), [model.devices]);
@@ -273,11 +305,11 @@ export function WatershedFlow({
   const isEmpty = model.mode !== "active";
 
   return (
-    <div className="mt-5 lg:mt-6">
+    <div className="mt-3">
       {/* Desktop 3-column Watershed SVG + HTML aligned diagram */}
       <div className="hidden md:block">
         {/* Column headers */}
-        <div className="mb-3 grid grid-cols-[minmax(12.5rem,16.5rem)_minmax(5.5rem,1.25fr)_minmax(9.5rem,13rem)_minmax(4.5rem,0.8fr)_minmax(14.5rem,19rem)] items-baseline gap-0 text-xs">
+        <div className="mb-2 grid grid-cols-[minmax(12rem,16rem)_minmax(5.5rem,1.25fr)_minmax(9.5rem,13rem)_minmax(4.5rem,0.8fr)_minmax(14.5rem,19rem)] items-baseline gap-0 text-xs">
           <div className="flex items-baseline justify-between gap-2 px-2.5 text-hint">
             <span className="font-medium">{t("overview.watershed.colDevices")}</span>
             {!isEmpty ? (
@@ -346,7 +378,7 @@ export function WatershedFlow({
           </div>
         ) : (
           <div
-            className="grid grid-cols-[minmax(12.5rem,16.5rem)_minmax(5.5rem,1.25fr)_minmax(9.5rem,13rem)_minmax(4.5rem,0.8fr)_minmax(14.5rem,19rem)] grid-rows-[100%] items-stretch gap-0"
+            className="grid grid-cols-[minmax(12rem,16rem)_minmax(5.5rem,1.25fr)_minmax(9.5rem,13rem)_minmax(4.5rem,0.8fr)_minmax(14.5rem,19rem)] grid-rows-[100%] items-stretch gap-0"
             style={{ height: geo.height }}
           >
             {/* Col 1: Devices (Source) */}
@@ -437,8 +469,8 @@ export function WatershedFlow({
               {geo.ribbons.map((item) => {
                 const isLit = active === null || active.ribbons.has(item.ribbon.id);
                 const isStrong = active !== null && active.ribbons.has(item.ribbon.id);
-                const dlOpacity = isStrong ? 0.94 : isLit ? 0.78 : 0.09;
-                const ulOpacity = isStrong ? 0.92 : isLit ? 0.74 : 0.09;
+                const dlOpacity = isStrong ? 0.96 : isLit ? 0.84 : 0.1;
+                const ulOpacity = isStrong ? 0.95 : isLit ? 0.82 : 0.1;
                 const hasDl = item.dlSrcY1 - item.srcY0 > 0.05;
                 const hasUl = item.srcY1 - item.dlSrcY1 > 0.05;
                 return (
@@ -495,10 +527,11 @@ export function WatershedFlow({
                   >
                     <span
                       aria-hidden="true"
-                      className={cn(
-                        "w-0.5 self-stretch rounded-full transition-colors",
-                        highlighted ? "bg-ink" : "bg-hairline",
-                      )}
+                      className="w-[3px] self-stretch rounded-full transition-opacity"
+                      style={{
+                        backgroundColor: routeColors.get(route.id) ?? "var(--vista-accent)",
+                        opacity: dimmed ? 0.3 : 1,
+                      }}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
@@ -536,21 +569,20 @@ export function WatershedFlow({
                 const isLit = active === null || active.exitEdges.has(line.edge.id);
                 const isStrong = active !== null && active.exitEdges.has(line.edge.id);
                 const targetExit = exitById.get(line.edge.exitId);
+                const routeColor = routeColors.get(line.edge.routeId) ?? "var(--vista-accent)";
                 const strokeColor = targetExit?.state === "offline"
                   ? "var(--vista-danger)"
                   : targetExit?.state === "degraded"
                     ? "var(--vista-warn)"
-                    : isStrong
-                      ? "var(--vista-text-primary)"
-                      : "var(--vista-text-tertiary)";
+                    : routeColor;
                 return (
                   <path
                     key={line.edge.id}
                     d={exitCurvePath(line.srcY, line.dstY)}
                     fill="none"
                     stroke={strokeColor}
-                    strokeWidth={isStrong ? 2 : 1.35}
-                    strokeOpacity={isStrong ? 0.95 : isLit ? 0.65 : 0.12}
+                    strokeWidth={isStrong ? 2.25 : 1.5}
+                    strokeOpacity={isStrong ? 0.96 : isLit ? 0.72 : 0.14}
                     strokeDasharray={line.edge.isFallbackDefault ? "4 3" : undefined}
                     vectorEffect="non-scaling-stroke"
                     className="transition-opacity duration-150"
@@ -572,16 +604,16 @@ export function WatershedFlow({
                 const isOffline = wan?.state === "offline";
 
                 const baseClass = cn(
-                  "group absolute inset-x-0 flex items-center rounded-control px-3 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent",
+                  "group absolute inset-x-0 flex items-center rounded-control border px-3 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent",
                   isOffline
-                    ? "bg-danger-soft"
+                    ? "border-danger/25 bg-danger-soft"
                     : isDegraded
-                      ? "bg-warn-soft"
+                      ? "border-warn/25 bg-warn-soft"
                       : highlighted || isSelectedWan
-                        ? "bg-surface-subtle/85"
+                        ? "border-accent/35 bg-accent-soft/75"
                         : wan
-                          ? "bg-surface-subtle/40 hover:bg-surface-subtle/85"
-                          : "hover:bg-surface-subtle/60",
+                          ? "border-hairline/80 bg-surface-subtle/45 hover:border-accent/30 hover:bg-surface-subtle/85"
+                          : "border-transparent hover:border-hairline/70 hover:bg-surface-subtle/60",
                   dimmed && "opacity-25",
                 );
 
@@ -816,14 +848,14 @@ export function WatershedFlow({
 
       {/* Onboarding single-route quiet guidance or capture scope footnote */}
       {model.isOnboardingSingleRoute && !isEmpty ? (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 text-xs">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-xs">
           <p className="min-w-0 text-muted">{t("overview.watershed.onboardingNote")}</p>
           <Button variant="primary" size="xs" onClick={onConfigureNetwork}>
             {t("overview.configureNetwork")}
           </Button>
         </div>
       ) : data.capture ? (
-        <p className="mt-4 border-t border-hairline pt-3 text-xs text-hint">
+        <p className="mt-3 border-t border-hairline pt-2.5 text-xs text-hint">
           {t("overview.watershed.sampleNote")}
         </p>
       ) : null}

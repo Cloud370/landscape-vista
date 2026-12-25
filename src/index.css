@@ -4,51 +4,77 @@
 @custom-variant short (@media (height < 50rem));
 @custom-variant tall (@media (height >= 60rem));
 
-/* Palette values. Two-layer Watershed material system: ground + paper, ink accents, download/upload only. */
+/* Palette values. Luminous Ocean-Teal visual system: crisp pearl surfaces, vibrant brand accent, clear semantic data roles. */
 :where(:root, .vista-theme) {
   color-scheme: light;
-  --palette-canvas: #e3e9e7;
-  --palette-rail: #e3e9e7;
-  --palette-paper: #fafcfb;
-  --palette-well: #e9efed;
-  --palette-ink: #13211f;
-  --palette-muted: #445955;
-  --palette-hint: #536a65;
-  --palette-line: #cfd8d5;
+  --palette-canvas: #f2f5f9;
+  --palette-rail: #f7f9fc;
+  --palette-paper: #ffffff;
+  --palette-well: #edf2f7;
+  --palette-ink: #0f172a;
+  --palette-muted: #475569;
+  --palette-hint: #64748b;
+  --palette-line: #dce4ee;
   --palette-contrast: black;
-  --palette-accent: #13211f;
-  --palette-a: #0a7a62;
-  --palette-b: #2f4fb5;
-  --palette-c: #445955;
-  --palette-green: #0a7a62;
-  --palette-amber: #9a5b00;
-  --palette-red: #b8321f;
-  --palette-tint: 9%;
+  --palette-accent: #0077cc;
+  --palette-on-accent: #ffffff;
+  --palette-a: #059669;
+  --palette-b: #0284c7;
+  --palette-c: #0d9488;
+  --palette-cpu: #2563eb;
+  --palette-memory: #0d9488;
+  --palette-cache: #10b981;
+  --palette-dns-miss: #0ea5e9;
+  --palette-dns-filter: #f59e0b;
+  --palette-dns-block: #f43f5e;
+  --palette-flow-0: #0284c7;
+  --palette-flow-1: #059669;
+  --palette-flow-2: #d97706;
+  --palette-flow-3: #e11d48;
+  --palette-flow-4: #0d9488;
+  --palette-green: #10b981;
+  --palette-amber: #d97706;
+  --palette-red: #e11d48;
+  --palette-tint: 11%;
+  --vista-card-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 6px 20px -12px rgb(15 23 42 / 10%);
   --vista-graticule-alpha: 42%;
-  --vista-glass-filter: blur(12px) saturate(1.1);
+  --vista-glass-filter: blur(12px) saturate(1.15);
 }
 
 .dark {
   color-scheme: dark;
-  --palette-canvas: #0f1a1c;
-  --palette-rail: #0f1a1c;
-  --palette-paper: #182628;
-  --palette-well: #213336;
-  --palette-ink: #e8efec;
-  --palette-muted: #93aaa5;
-  --palette-hint: #7d9691;
-  --palette-line: #25373a;
+  --palette-canvas: #0b111c;
+  --palette-rail: #0e1624;
+  --palette-paper: #131d2e;
+  --palette-well: #1b283d;
+  --palette-ink: #f1f5f9;
+  --palette-muted: #94a3b8;
+  --palette-hint: #7587a0;
+  --palette-line: #223149;
   --palette-contrast: white;
-  --palette-accent: #e8efec;
-  --palette-a: #46c9a2;
-  --palette-b: #8ea6ff;
-  --palette-c: #93aaa5;
-  --palette-green: #46c9a2;
-  --palette-amber: #e8ad4e;
-  --palette-red: #ff7d68;
-  --palette-tint: 14%;
+  --palette-accent: #38bdf8;
+  --palette-on-accent: #071320;
+  --palette-a: #34d399;
+  --palette-b: #38bdf8;
+  --palette-c: #2dd4bf;
+  --palette-cpu: #60a5fa;
+  --palette-memory: #2dd4bf;
+  --palette-cache: #34d399;
+  --palette-dns-miss: #38bdf8;
+  --palette-dns-filter: #fbbf24;
+  --palette-dns-block: #fb7185;
+  --palette-flow-0: #38bdf8;
+  --palette-flow-1: #34d399;
+  --palette-flow-2: #fbbf24;
+  --palette-flow-3: #fb7185;
+  --palette-flow-4: #2dd4bf;
+  --palette-green: #34d399;
+  --palette-amber: #fbbf24;
+  --palette-red: #fb7185;
+  --palette-tint: 16%;
+  --vista-card-shadow: inset 0 1px 0 rgb(255 255 255 / 5%), 0 6px 24px -12px rgb(0 0 0 / 50%);
   --vista-graticule-alpha: 32%;
-  --vista-glass-filter: blur(16px) saturate(1.06);
+  --vista-glass-filter: blur(16px) saturate(1.1);
 }
 
 /* Semantic roles. Contrast affects type and rules independently of flow colors. */
@@ -81,18 +107,24 @@
     var(--vista-text-primary) calc(var(--vista-boost) / 4));
 
   --vista-accent: var(--palette-accent);
+  --vista-on-accent: var(--palette-on-accent);
   --vista-accent-soft: color-mix(in srgb, var(--vista-accent) var(--palette-tint), var(--vista-surface));
   --vista-download: var(--palette-a);
   --vista-upload: var(--palette-b);
   --vista-latency: var(--palette-c);
-  --vista-cpu: color-mix(in srgb, var(--vista-text-primary) 72%, var(--vista-surface));
-  --vista-memory: color-mix(in srgb, var(--vista-text-primary) 48%, var(--vista-surface));
-  --vista-cache: color-mix(in srgb, var(--vista-text-primary) 76%, var(--vista-surface));
-  --vista-dns-miss: color-mix(in srgb, var(--vista-text-primary) 46%, var(--vista-surface));
-  --vista-dns-filter: color-mix(in srgb, var(--vista-text-primary) 28%, var(--vista-surface));
-  --vista-dns-block: color-mix(in srgb, var(--vista-text-primary) 16%, var(--vista-surface));
-  --vista-tcp: color-mix(in srgb, var(--vista-text-primary) 70%, var(--vista-surface));
-  --vista-udp: color-mix(in srgb, var(--vista-text-primary) 40%, var(--vista-surface));
+  --vista-cpu: var(--palette-cpu);
+  --vista-memory: var(--palette-memory);
+  --vista-cache: var(--palette-cache);
+  --vista-dns-miss: var(--palette-dns-miss);
+  --vista-dns-filter: var(--palette-dns-filter);
+  --vista-dns-block: var(--palette-dns-block);
+  --vista-tcp: var(--vista-accent);
+  --vista-udp: var(--vista-download);
+  --vista-flow-0: var(--palette-flow-0);
+  --vista-flow-1: var(--palette-flow-1);
+  --vista-flow-2: var(--palette-flow-2);
+  --vista-flow-3: var(--palette-flow-3);
+  --vista-flow-4: var(--palette-flow-4);
 
   --vista-healthy: var(--palette-green);
   --vista-warn: var(--palette-amber);
@@ -113,6 +145,7 @@
   --color-hint: var(--vista-text-tertiary);
   --color-hairline: var(--vista-hairline);
   --color-accent: var(--vista-accent);
+  --color-on-accent: var(--vista-on-accent);
   --color-accent-soft: var(--vista-accent-soft);
   --color-download: var(--vista-download);
   --color-upload: var(--vista-upload);
@@ -132,12 +165,12 @@
   --color-danger: var(--vista-danger);
   --color-danger-soft: var(--vista-danger-soft);
 
-  --radius-badge: 4px;
-  --radius-control: 6px;
-  --radius-card: 8px;
-  --radius-drawer: 10px;
+  --radius-badge: 5px;
+  --radius-control: 7px;
+  --radius-card: 10px;
+  --radius-drawer: 12px;
 
-  --shadow-card: none;
+  --shadow-card: var(--vista-card-shadow);
   --shadow-overlay: 0 18px 48px -18px rgb(0 0 0 / 28%), 0 4px 12px rgb(0 0 0 / 6%);
   --shadow-float: 0 8px 24px -6px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 5%);
 

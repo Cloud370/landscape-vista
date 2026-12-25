@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, CircleAlert, Thermometer } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MeterBar, meterColors } from "@/components/ui/meter-bar";
@@ -13,12 +14,14 @@ import { CoreLoad } from "./CoreLoad";
 
 type EventFilterKey = "all" | "issues";
 
+const CARD_SURFACE = "flex min-w-0 flex-col gap-2.5 rounded-card border border-hairline/85 bg-surface p-3.5 shadow-card tabular-nums";
+
 function formatBytes(bytes: number) {
   if (bytes < 1024 ** 3) return `${Math.round(bytes / 1024 ** 2)} MiB`;
   return `${Number((bytes / 1024 ** 3).toFixed(2))} GiB`;
 }
 
-function RouterStatusColumn({ data }: { data: OverviewSnapshot }) {
+export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; className?: string }) {
   const { t } = useTranslation();
   const { vitals, kpis } = data;
   const { cpuPct, memoryPct, hardware, temperatureC, uptimeHours } = vitals;
@@ -32,88 +35,97 @@ function RouterStatusColumn({ data }: { data: OverviewSnapshot }) {
   const swap = hardware.totalSwapBytes > 0
     ? `${formatBytes(hardware.usedSwapBytes)} / ${formatBytes(hardware.totalSwapBytes)}`
     : t("status.disabled");
+  const connectionSegments = kpis.tcpConnections !== null && kpis.udpConnections !== null
+    ? [
+      { tone: "tcp" as const, value: kpis.tcpConnections },
+      { tone: "udp" as const, value: kpis.udpConnections },
+      ...(other > 0 ? [{ tone: "other" as const, value: other }] : []),
+    ]
+    : null;
 
   return (
-    <section className="flex min-w-0 flex-col gap-3.5 tabular-nums">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[0.875rem] font-semibold text-ink">{t("overview.routerVitals")}</h2>
-        <span className="text-xs text-hint">{formatUptime(t, uptimeHours)}</span>
-      </div>
+    <section className={cn(CARD_SURFACE, "justify-between", className)}>
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[0.875rem] font-semibold text-ink">{t("overview.routerVitals")}</h2>
+          <span className="text-xs text-hint">{formatUptime(t, uptimeHours)}</span>
+        </div>
 
-      {/* CPU & Memory: quiet ink normally, enlarged amber + icon when elevated */}
-      <div className="grid grid-cols-2 gap-5">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center justify-between gap-1 text-xs text-muted">
-            <span className="truncate font-medium">
-              {hardware.coreUsagePct.length === 1 ? (
-                <GuideHoverCard
-                  topic="cores"
-                  facts={[{ label: t("overview.core", { index: 0 }), value: `${cpuPct}%` }]}
-                >
-                  {t("overview.cpu")}
-                </GuideHoverCard>
-              ) : t("overview.cpu")}
-            </span>
-            {temperatureC !== null ? (
-              <span className={cn("inline-flex shrink-0 items-center gap-0.5 text-xs", highTemp ? "font-medium text-warn" : "text-hint")}>
-                <Thermometer className="size-3" strokeWidth={1.7} aria-hidden="true" />
-                {temperatureC}°C
+        {/* CPU & Memory */}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center justify-between gap-1 text-xs text-muted">
+              <span className="truncate font-medium">
+                {hardware.coreUsagePct.length === 1 ? (
+                  <GuideHoverCard
+                    topic="cores"
+                    facts={[{ label: t("overview.core", { index: 0 }), value: `${cpuPct}%` }]}
+                  >
+                    {t("overview.cpu")}
+                  </GuideHoverCard>
+                ) : t("overview.cpu")}
               </span>
-            ) : null}
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <strong
-              className={cn(
-                "leading-none font-medium tracking-tight",
-                highCpu ? "text-[1.75rem] tracking-[-0.02em] text-warn" : "text-lg text-ink",
-              )}
-            >
-              {cpuPct}%
-            </strong>
-            {highCpu ? (
-              <AlertTriangle className="size-4 shrink-0 self-center text-warn" aria-label={t("overview.highUsage")} />
-            ) : null}
-          </div>
-          <MeterBar size="sm" tone={highCpu ? "hot" : "cpu"} percent={cpuPct} />
-        </div>
-
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center justify-between gap-1 text-xs text-muted">
-            <span className="truncate font-medium">
-              <GuideHoverCard
-                topic="memory"
-                facts={[
-                  { label: t("overview.memoryUsed"), value: formatBytes(hardware.usedMemoryBytes) },
-                  { label: t("overview.unusedMemory"), value: formatBytes(hardware.totalMemoryBytes - hardware.usedMemoryBytes) },
-                  { label: t("overview.swap"), value: swap },
-                ]}
+              {temperatureC !== null ? (
+                <span className={cn("inline-flex shrink-0 items-center gap-0.5 text-xs", highTemp ? "font-medium text-warn" : "text-hint")}>
+                  <Thermometer className="size-3" strokeWidth={1.7} aria-hidden="true" />
+                  {temperatureC}°C
+                </span>
+              ) : null}
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <strong
+                className={cn(
+                  "leading-none font-semibold tracking-tight",
+                  highCpu ? "text-2xl text-warn" : "text-xl text-ink",
+                )}
               >
-                {t("overview.memory")}
-              </GuideHoverCard>
-            </span>
-            <span className="shrink-0 text-xs text-hint">
-              {formatBytes(hardware.usedMemoryBytes)}
-            </span>
+                {cpuPct}%
+              </strong>
+              {highCpu ? (
+                <AlertTriangle className="size-4 shrink-0 self-center text-warn" aria-label={t("overview.highUsage")} />
+              ) : null}
+            </div>
+            <MeterBar size="md" tone={highCpu ? "hot" : "cpu"} percent={cpuPct} />
           </div>
-          <div className="flex items-baseline gap-1.5">
-            <strong
-              className={cn(
-                "leading-none font-medium tracking-tight",
-                highMem ? "text-[1.75rem] tracking-[-0.02em] text-warn" : "text-lg text-ink",
-              )}
-            >
-              {memoryPct !== null ? `${memoryPct}%` : "--"}
-            </strong>
-            {highMem ? (
-              <AlertTriangle className="size-4 shrink-0 self-center text-warn" aria-label={t("overview.highUsage")} />
-            ) : null}
-          </div>
-          <MeterBar size="sm" tone={highMem ? "hot" : "memory"} percent={memoryPct ?? 0} />
-        </div>
-      </div>
 
-      {/* Multi-core compact column */}
-      <CoreLoad hardware={hardware} />
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center justify-between gap-1 text-xs text-muted">
+              <span className="truncate font-medium">
+                <GuideHoverCard
+                  topic="memory"
+                  facts={[
+                    { label: t("overview.memoryUsed"), value: formatBytes(hardware.usedMemoryBytes) },
+                    { label: t("overview.unusedMemory"), value: formatBytes(hardware.totalMemoryBytes - hardware.usedMemoryBytes) },
+                    { label: t("overview.swap"), value: swap },
+                  ]}
+                >
+                  {t("overview.memory")}
+                </GuideHoverCard>
+              </span>
+              <span className="shrink-0 text-xs text-hint">
+                {formatBytes(hardware.usedMemoryBytes)}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <strong
+                className={cn(
+                  "leading-none font-semibold tracking-tight",
+                  highMem ? "text-2xl text-warn" : "text-xl text-ink",
+                )}
+              >
+                {memoryPct !== null ? `${memoryPct}%` : "--"}
+              </strong>
+              {highMem ? (
+                <AlertTriangle className="size-4 shrink-0 self-center text-warn" aria-label={t("overview.highUsage")} />
+              ) : null}
+            </div>
+            <MeterBar size="md" tone={highMem ? "hot" : "memory"} percent={memoryPct ?? 0} />
+          </div>
+        </div>
+
+        {/* Multi-core compact column */}
+        <CoreLoad hardware={hardware} />
+      </div>
 
       {/* Load average & active connections */}
       <dl className="divide-y divide-hairline border-t border-hairline text-xs">
@@ -136,40 +148,45 @@ function RouterStatusColumn({ data }: { data: OverviewSnapshot }) {
             {hardware.loadAverage.map((n) => n.toFixed(2)).join(" / ")}
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-2 py-2">
-          <dt className="text-muted">
-            <GuideHoverCard
-              topic="connections"
-              facts={[
-                { label: t("overview.tcp"), value: formatNumber(kpis.tcpConnections) },
-                { label: t("overview.udp"), value: formatNumber(kpis.udpConnections) },
-                ...(other ? [{ label: t("overview.other"), value: formatNumber(other) }] : []),
-              ]}
-            >
-              {t("overview.kpi.connections")}
-            </GuideHoverCard>
-          </dt>
-          <dd className="text-right font-medium text-ink">
-            {formatNumber(totalConnections)}
-            {kpis.tcpConnections !== null && kpis.udpConnections !== null ? (
-              <span className="ml-1.5 font-normal text-hint">
-                {t("overview.tcpCount", { value: formatNumber(kpis.tcpConnections) })} · {t("overview.udpCount", { value: formatNumber(kpis.udpConnections) })}
-              </span>
-            ) : null}
-          </dd>
+        <div className="space-y-1.5 pt-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-muted">
+              <GuideHoverCard
+                topic="connections"
+                facts={[
+                  { label: t("overview.tcp"), value: formatNumber(kpis.tcpConnections) },
+                  { label: t("overview.udp"), value: formatNumber(kpis.udpConnections) },
+                  ...(other ? [{ label: t("overview.other"), value: formatNumber(other) }] : []),
+                ]}
+              >
+                {t("overview.kpi.connections")}
+              </GuideHoverCard>
+            </dt>
+            <dd className="text-right font-medium text-ink">
+              {formatNumber(totalConnections)}
+              {kpis.tcpConnections !== null && kpis.udpConnections !== null ? (
+                <span className="ml-1.5 font-normal text-hint">
+                  {t("overview.tcpCount", { value: formatNumber(kpis.tcpConnections) })} · {t("overview.udpCount", { value: formatNumber(kpis.udpConnections) })}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+          {connectionSegments && totalConnections && totalConnections > 0 ? (
+            <MeterBar segments={connectionSegments} gap="hairline" size="sm" />
+          ) : null}
         </div>
       </dl>
     </section>
   );
 }
 
-function LocalNetworkColumn({ lan }: { lan: OverviewSnapshot["lan"] }) {
+export function LocalNetworkCard({ lan }: { lan: OverviewSnapshot["lan"] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 tabular-nums">
-      <div className="flex items-baseline justify-between gap-2">
+    <section className={CARD_SURFACE}>
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.875rem] font-semibold text-ink">
           <GuideHoverCard
             topic="lan"
@@ -183,14 +200,14 @@ function LocalNetworkColumn({ lan }: { lan: OverviewSnapshot["lan"] }) {
             {t("overview.lan.title")}
           </GuideHoverCard>
         </h2>
-        <span className="text-xs text-hint">
+        <Badge variant="accent" size="sm">
           {t("overview.lan.online", { online: lan.online, total: lan.discovered })}
-        </span>
+        </Badge>
       </div>
 
       <ul className="flex-1 divide-y divide-hairline">
         {lan.ports.map((port) => (
-          <li key={port.ifaceName ?? "?"} className="space-y-1 py-2.5 first:pt-0">
+          <li key={port.ifaceName ?? "?"} className="space-y-1 py-2 first:pt-0">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <div className="flex min-w-0 items-baseline gap-2">
                 <span className="font-mono text-[0.8125rem] font-medium text-ink">
@@ -213,12 +230,12 @@ function LocalNetworkColumn({ lan }: { lan: OverviewSnapshot["lan"] }) {
             ) : (
               <div className="flex items-center gap-3 text-xs text-muted">
                 <span className="inline-flex items-center gap-1">
-                  <ArrowDown className="size-3 text-download" strokeWidth={1.9} aria-label={t("overview.download")} />
-                  <span className="text-ink">{formatBitRateInline(port.downloadBps)}</span>
+                  <ArrowDown className="size-3 text-download" strokeWidth={2} aria-label={t("overview.download")} />
+                  <span className="font-medium text-ink">{formatBitRateInline(port.downloadBps)}</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <ArrowUp className="size-3 text-upload" strokeWidth={1.9} aria-label={t("overview.upload")} />
-                  <span className="text-ink">{formatBitRateInline(port.uploadBps)}</span>
+                  <ArrowUp className="size-3 text-upload" strokeWidth={2} aria-label={t("overview.upload")} />
+                  <span className="font-medium text-ink">{formatBitRateInline(port.uploadBps)}</span>
                 </span>
               </div>
             )}
@@ -226,7 +243,7 @@ function LocalNetworkColumn({ lan }: { lan: OverviewSnapshot["lan"] }) {
         ))}
       </ul>
 
-      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-xs text-hint">
+      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
         <span>{t("overview.lan.bound", { count: lan.bound })}</span>
         <Button variant="ghost" size="xs" onClick={() => navigate("/devices")}>
           {t("overview.viewAllDevices")}
@@ -237,7 +254,7 @@ function LocalNetworkColumn({ lan }: { lan: OverviewSnapshot["lan"] }) {
   );
 }
 
-function DnsColumn({ dns, status }: {
+export function DnsCard({ dns, status }: {
   dns: OverviewSnapshot["kpis"]["dns"];
   status: OverviewSnapshot["vitals"]["dnsStatus"];
 }) {
@@ -262,8 +279,8 @@ function DnsColumn({ dns, status }: {
   const fmtDnsLatency = (ms: number) => (dns && dns.effective ? formatLatency(ms) : "--");
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 tabular-nums">
-      <div className="flex items-baseline justify-between gap-2">
+    <section className={CARD_SURFACE}>
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.875rem] font-semibold text-ink">
           <GuideHoverCard
             topic="dns"
@@ -278,15 +295,19 @@ function DnsColumn({ dns, status }: {
           </GuideHoverCard>
         </h2>
         {isOffline ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-danger">
-            <CircleAlert className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+          <Badge variant="danger" size="sm">
+            <CircleAlert className="size-3" strokeWidth={1.8} aria-hidden="true" />
             {t("status.offline")}
-          </span>
+          </Badge>
         ) : isDegraded ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-warn">
-            <AlertTriangle className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+          <Badge variant="warn" size="sm">
+            <AlertTriangle className="size-3" strokeWidth={1.8} aria-hidden="true" />
             {t("status.degraded")}
-          </span>
+          </Badge>
+        ) : status === "online" ? (
+          <Badge variant="healthy" size="sm" dot>
+            {t("status.online")}
+          </Badge>
         ) : (
           <span className="text-xs text-hint">
             {t(status === "unknown" ? "status.unknownService" : `status.${status}`)}
@@ -295,15 +316,15 @@ function DnsColumn({ dns, status }: {
       </div>
 
       {dns ? (
-        <div className="flex flex-1 flex-col gap-3">
+        <div className="flex flex-1 flex-col gap-2.5">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted">{t("overview.dnsSummary.total")}</p>
-              <p className="mt-0.5 text-lg leading-none font-medium text-ink">{formatNumber(dns.queries)}</p>
+              <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{formatNumber(dns.queries)}</p>
             </div>
             <div>
               <p className="text-xs text-muted">{t("overview.dnsSummary.cacheHitRate")}</p>
-              <p className="mt-0.5 text-lg leading-none font-medium text-ink">{cacheRate}</p>
+              <p className="mt-0.5 text-lg leading-none font-semibold text-healthy">{cacheRate}</p>
             </div>
           </div>
 
@@ -322,7 +343,7 @@ function DnsColumn({ dns, status }: {
               {slices.map(({ label, value, tone }) => (
                 <span key={label} className="grid gap-0.5">
                   <span className="flex items-center gap-1 text-xs text-hint">
-                    <span className={cn("size-1.5 shrink-0 rounded-full", meterColors[tone])} />
+                    <span className={cn("size-2 shrink-0 rounded-full", meterColors[tone])} />
                     {label}
                   </span>
                   <span className="text-xs font-medium text-ink">{formatNumber(value)}</span>
@@ -331,7 +352,7 @@ function DnsColumn({ dns, status }: {
             </span>
           </GuideHoverCard>
 
-          <div className="border-t border-hairline pt-2.5">
+          <div className="border-t border-hairline pt-2">
             <GuideHoverCard
               variant="region"
               topic="percentile"
@@ -347,19 +368,19 @@ function DnsColumn({ dns, status }: {
               <span className="flex items-center gap-2 text-xs text-hint">
                 <span>{t("overview.dnsSummary.percentile", { percentile: 50 })}</span>
                 <span className="font-medium text-ink">{fmtDnsLatency(dns.p50Ms)}</span>
-                <span aria-hidden="true" className="relative mx-1 h-1 flex-1 rounded-full bg-ink/10">
+                <span aria-hidden="true" className="relative mx-1 h-1.5 flex-1 rounded-full bg-surface-subtle">
                   {dns.effective > 0 && Number.isFinite(low) && Number.isFinite(high) ? (
                     <>
                       <span
-                        className={cn("absolute inset-y-0 rounded-full", p95Degraded ? "bg-warn/70" : "bg-ink/45")}
+                        className={cn("absolute inset-y-0 rounded-full", p95Degraded ? "bg-warn/65" : "bg-accent/35")}
                         style={{ left: `${low}%`, width: `${high - low}%` }}
                       />
                       <span
-                        className="absolute top-1/2 size-1.5 -translate-1/2 rounded-full bg-ink/70"
+                        className={cn("absolute top-1/2 size-1.5 -translate-1/2 rounded-full", p95Degraded ? "bg-warn/85" : "bg-accent/80")}
                         style={{ left: `${low}%` }}
                       />
                       <span
-                        className={cn("absolute top-1/2 size-2 -translate-1/2 rounded-full", p95Degraded ? "bg-warn" : "bg-ink")}
+                        className={cn("absolute top-1/2 size-2 -translate-1/2 rounded-full", p95Degraded ? "bg-warn" : "bg-accent")}
                         style={{ left: `${high}%` }}
                       />
                     </>
@@ -374,10 +395,10 @@ function DnsColumn({ dns, status }: {
           </div>
         </div>
       ) : (
-        <p className="flex-1 py-6 text-xs text-muted">{t("overview.noMetrics")}</p>
+        <p className="flex-1 py-4 text-xs text-muted">{t("overview.noMetrics")}</p>
       )}
 
-      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-xs text-hint">
+      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
         <span>
           {dns ? (
             <>
@@ -395,7 +416,7 @@ function DnsColumn({ dns, status }: {
   );
 }
 
-function EventsColumn({ data }: { data: OverviewSnapshot }) {
+export function EventsCard({ data }: { data: OverviewSnapshot }) {
   const { t } = useTranslation();
   const { capture } = data;
   const [eventFilter, setEventFilter] = useState<EventFilterKey>("all");
@@ -410,7 +431,7 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
   const visibleEvents = !capture && eventFilter === "issues" ? events.filter(isIssueEvent) : events;
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 tabular-nums">
+    <section className={CARD_SURFACE}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.875rem] font-semibold text-ink">
           {t(capture ? "overview.capture.summary" : "overview.recentEvents")}
@@ -433,7 +454,7 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
       </div>
 
       {visibleEvents.length === 0 ? (
-        <p className="flex-1 py-6 text-xs text-muted">
+        <p className="flex-1 py-4 text-xs text-muted">
           {t(!data.events ? "overview.noEventData" : eventFilter === "issues" ? "overview.emptyIssues" : "overview.emptyEvents")}
         </p>
       ) : (
@@ -442,7 +463,7 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
             const isWarn = ev.level === "warn";
             const isDanger = ev.level === "danger";
             return (
-              <li key={ev.id} className="space-y-0.5 py-2.5 first:pt-0">
+              <li key={ev.id} className="space-y-0.5 py-2 first:pt-0">
                 <div className="flex items-start justify-between gap-2">
                   <p className={cn(
                     "flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium",
@@ -452,13 +473,15 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
                       <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                     ) : isWarn ? (
                       <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                    ) : null}
+                    ) : (
+                      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
+                    )}
                     <span className="min-w-0 [overflow-wrap:anywhere]">{t(ev.titleKey, ev.params)}</span>
                   </p>
                   <span className="shrink-0 text-xs text-hint">{ev.timeLabel}</span>
                 </div>
                 {ev.detailKey ? (
-                  <p className="text-xs text-muted">{t(ev.detailKey, ev.params)}</p>
+                  <p className="pl-3 text-xs text-muted">{t(ev.detailKey, ev.params)}</p>
                 ) : null}
               </li>
             );
@@ -467,7 +490,7 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
       )}
 
       {capture ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-hairline pt-2.5 text-xs text-hint">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-hairline pt-2 text-xs text-hint">
           {(["netns", "interfaces", "blocked", "dnsRules"] as const).map((kind) => (
             <div key={kind} className="flex items-baseline justify-between gap-2">
               <dt>{t(`overview.capture.${kind}`)}</dt>
@@ -477,16 +500,5 @@ function EventsColumn({ data }: { data: OverviewSnapshot }) {
         </dl>
       ) : null}
     </section>
-  );
-}
-
-export function OverviewGroundGrid({ data }: { data: OverviewSnapshot }) {
-  return (
-    <div className="grid grid-cols-1 gap-x-9 gap-y-8 md:grid-cols-2 @min-[84rem]/workspace:grid-cols-4">
-      <RouterStatusColumn data={data} />
-      <LocalNetworkColumn lan={data.lan} />
-      <DnsColumn dns={data.kpis.dns} status={data.vitals.dnsStatus} />
-      <EventsColumn data={data} />
-    </div>
   );
 }
