@@ -1,0 +1,364 @@
+import { useMemo } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CopyChip } from "@/components/ui/cells/copy-chip";
+import { FlowChip } from "@/components/ui/cells/flow-chip";
+import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
+import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
+import { DataView } from "@/components/ui/data-view/data-view";
+import { EmptyResult } from "@/components/ui/data-view/empty";
+import { DataList } from "@/components/ui/data-view/list";
+import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
+import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
+import { ViewPresets, type ViewPresetItem } from "@/components/ui/data-view/view-presets";
+import type { DnsLogItem, DnsSortKey, SortOrder } from "@/lib/api/insights-meta";
+import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
+import { normalizeIp } from "@/lib/domain/flow-identity";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { cn, formatLatency, formatNumber } from "@/lib/utils";
+import type { FlowDisplayMeta } from "../connections/model";
+import { DnsOutcomePill } from "./DnsLogDetailModal";
+import { SLOW_QUERY_THRESHOLD_MS, type DnsPresetId } from "./model";
+
+function formatLogTime(ms: number, locale: string): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "--";
+  return new Date(ms).toLocaleTimeString(locale, { hour12: false });
+}
+
+interface IndexedDnsLogRow {
+  item: DnsLogItem;
+  rowId: string;
+}
+
+interface DnsLogsTableProps {
+  items: readonly DnsLogItem[];
+  total: number;
+  offset: number;
+  pageSize: number;
+  preset: DnsPresetId;
+  presetItems: readonly ViewPresetItem[];
+  rawQuery: string;
+  suggestionGroups: readonly QuerySuggestionGroup[];
+  activeConditions: readonly ActiveCondition[];
+  sort: { key: DnsSortKey; order: SortOrder };
+  flows: ReadonlyMap<number, FlowDisplayMeta>;
+  deviceByIp: ReadonlyMap<string, string>;
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  onPresetChange: (id: string) => void;
+  onQueryChange: (next: string) => void;
+  onSelectToken: (key: string, value: string) => void;
+  onRemoveCondition: (id: string) => void;
+  onClearAll: () => void;
+  onToggleSort: (key: string) => void;
+  onChangeOffset: (next: number) => void;
+  onRetry: () => void;
+  onSelectRow: (item: DnsLogItem) => void;
+}
+
+export function DnsLogsTable({
+  items,
+  total,
+  offset,
+  pageSize,
+  preset,
+  presetItems,
+  rawQuery,
+  suggestionGroups,
+  activeConditions,
+  sort,
+  flows,
+  deviceByIp,
+  isLoading,
+  isFetching,
+  isError,
+  onPresetChange,
+  onQueryChange,
+  onSelectToken,
+  onRemoveCondition,
+  onClearAll,
+  onToggleSort,
+  onChangeOffset,
+  onRetry,
+  onSelectRow,
+}: DnsLogsTableProps) {
+  const { t, i18n } = useTranslation();
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+
+  const indexedRows = useMemo<IndexedDnsLogRow[]>(
+    () =>
+      items.map((item, idx) => ({
+        item,
+        rowId: `${item.timestampMs}:${item.client}:${item.domain}:${item.queryType}:${offset + idx}`,
+      })),
+    [items, offset],
+  );
+
+  const columns = useMemo<DataTableColumn<IndexedDnsLogRow>[]>(
+    () => [
+      {
+        id: "time",
+        label: t("dnsLogs.table.colTime"),
+        sortKey: "time",
+        priority: 1,
+        renderCell: ({ item }) => (
+          <span className="font-mono text-xs text-muted">{formatLogTime(item.timestampMs, i18n.language)}</span>
+        ),
+      },
+      {
+        id: "domain",
+        label: t("dnsLogs.table.colDomain"),
+        sortKey: "domain",
+        priority: 0,
+        renderCell: ({ item }) => (
+          <div className="min-w-0 max-w-[20rem]">
+            <div className="flex items-center gap-1 text-xs font-medium">
+              <TruncateMiddle value={item.domain} maxLen={36} mono tone="ink" />
+              <CopyChip
+                value={item.domain}
+                display=""
+                copyLabel={t("collection.copyValue", { value: item.domain })}
+                copiedLabel={t("collection.copied")}
+              />
+            </div>
+            {item.answers.length > 0 ? (
+              <p className="truncate font-mono text-[0.6875rem] text-hint">
+                {item.answers[0]}
+                {item.answers.length > 1
+                  ? ` · ${t("dnsLogs.table.answersCount", { count: item.answers.length })}`
+                  : ""}
+              </p>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: "type",
+        label: t("dnsLogs.table.colType"),
+        priority: 1,
+        renderCell: ({ item }) => (
+          <Badge variant="neutral" size="sm">
+            <span className="font-mono">{item.queryType}</span>
+          </Badge>
+        ),
+      },
+      {
+        id: "outcome",
+        label: t("dnsLogs.table.colStatus"),
+        priority: 0,
+        renderCell: ({ item }) => (
+          <div className="inline-flex items-center gap-1.5">
+            <DnsOutcomePill outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+            {item.responseCode && item.responseCode !== "NOERROR" ? (
+              <span className="font-mono text-[0.6875rem] text-hint">{item.responseCode}</span>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: "duration",
+        label: t("dnsLogs.table.colLatency"),
+        align: "right",
+        sortKey: "duration",
+        priority: 0,
+        renderCell: ({ item }) => {
+          const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
+          return (
+            <span className={cn("text-xs whitespace-nowrap", slow ? "font-semibold text-warn" : "text-ink")}>
+              {formatLatency(item.durationMs)}
+            </span>
+          );
+        },
+      },
+      {
+        id: "client",
+        label: t("dnsLogs.table.colClient"),
+        priority: 2,
+        renderCell: ({ item }) => {
+          const devName = deviceByIp.get(normalizeIp(item.client));
+          return (
+            <div className="min-w-0 max-w-[14rem]">
+              <CopyChip
+                value={item.client}
+                size="sm"
+                copyLabel={t("collection.copyValue", { value: item.client })}
+                copiedLabel={t("collection.copied")}
+              />
+              {devName ? <p className="truncate pl-1 text-[0.6875rem] text-hint">{devName}</p> : null}
+            </div>
+          );
+        },
+      },
+      {
+        id: "flow",
+        label: t("dnsLogs.table.colFlow"),
+        priority: 3,
+        renderCell: ({ item }) => {
+          const meta = flows.get(item.flowId);
+          return (
+            <FlowChip
+              label={meta?.label ?? `#${item.flowId}`}
+              color={meta?.color ?? "var(--vista-flow-slate)"}
+              muted={item.flowId === 0}
+              onClick={() => onSelectToken("flow", String(item.flowId))}
+            />
+          );
+        },
+      },
+    ],
+    [deviceByIp, flows, i18n.language, onSelectToken, t],
+  );
+
+  const from = total > 0 && indexedRows.length > 0 ? offset + 1 : 0;
+  const to = offset + indexedRows.length;
+  const hasPrev = offset > 0;
+  const hasNext = offset + pageSize < total;
+  const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
+
+  return (
+    <DataView
+      variant="embedded"
+      dataSlot="dns-logs-table"
+      header={
+        <ViewPresets
+          items={presetItems}
+          value={preset}
+          onChange={onPresetChange}
+          ariaLabel={t("dnsLogs.presetsLabel")}
+        />
+      }
+      toolbar={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <QuerySearch
+            value={rawQuery}
+            onChange={onQueryChange}
+            placeholder={t("dnsLogs.searchPlaceholder")}
+            clearLabel={t("collection.searchClear")}
+            suggestionsLabel={t("collection.suggestionsLabel")}
+            suggestions={suggestionGroups}
+            onSelectToken={onSelectToken}
+          />
+          <span className="text-xs text-hint tabular-nums">
+            {t("collection.resultCount", { count: formatNumber(total) })}
+          </span>
+        </div>
+      }
+      activeFilters={
+        <ActiveFilterBar
+          conditions={activeConditions}
+          resultSummary={t("collection.resultCount", { count: formatNumber(total) })}
+          clearAllLabel={t("collection.clearAll")}
+          removeLabel={(label) => t("collection.removeCondition", { label })}
+          onRemove={onRemoveCondition}
+          onClearAll={onClearAll}
+        />
+      }
+      footer={
+        <div
+          data-slot="dns-server-pager"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
+        >
+          <span className="text-hint tabular-nums">
+            {total > 0
+              ? t("dnsLogs.table.pageSummary", { from, to, total: formatNumber(total) })
+              : t("dnsLogs.table.pageEmpty")}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={!hasPrev || isFetching}
+              onClick={() => onChangeOffset(Math.max(0, offset - pageSize))}
+            >
+              <ChevronLeft className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+              {t("dnsLogs.table.prevPage")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={!hasNext || isFetching}
+              onClick={() => onChangeOffset(offset + pageSize)}
+            >
+              {t("dnsLogs.table.nextPage")}
+              <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      {isLoading ? (
+        <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+      ) : isError ? (
+        <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
+          <p className="font-medium text-ink">{t("dnsLogs.loadErrorTitle")}</p>
+          <p>{t("dnsLogs.loadErrorDesc")}</p>
+          <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : indexedRows.length === 0 ? (
+        <EmptyResult
+          kind={activeConditions.length > 0 ? "filtered" : "empty"}
+          title={t(activeConditions.length > 0 ? "dnsLogs.table.emptyFiltered" : "dnsLogs.table.empty")}
+          clearAllLabel={t("collection.clearAllFilters")}
+          onClearAll={activeConditions.length > 0 ? onClearAll : undefined}
+        />
+      ) : isDesktop ? (
+        <DataTable
+          columns={columns}
+          rows={indexedRows}
+          getRowId={(r) => r.rowId}
+          sort={sortSpec}
+          onToggleSort={onToggleSort}
+          onRowActivate={(r) => onSelectRow(r.item)}
+          onRowClick={(r) => onSelectRow(r.item)}
+        />
+      ) : (
+        <DataList
+          rows={indexedRows}
+          getRowId={(r) => r.rowId}
+          renderItem={({ item }) => {
+            const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
+            return (
+              <button
+                type="button"
+                onClick={() => onSelectRow(item)}
+                className="flex w-full cursor-pointer flex-col gap-1.5 text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 text-xs font-medium">
+                    <TruncateMiddle value={item.domain} maxLen={28} mono tone="ink" />
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 text-xs tabular-nums",
+                      slow ? "font-semibold text-warn" : "text-muted",
+                    )}
+                  >
+                    {formatLatency(item.durationMs)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5">
+                    <DnsOutcomePill outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+                    <Badge variant="neutral" size="sm">
+                      <span className="font-mono">{item.queryType}</span>
+                    </Badge>
+                  </span>
+                  <span className="truncate font-mono text-[0.6875rem] text-hint">
+                    {`${item.client} · ${formatLogTime(item.timestampMs, i18n.language)}`}
+                  </span>
+                </div>
+              </button>
+            );
+          }}
+        />
+      )}
+    </DataView>
+  );
+}

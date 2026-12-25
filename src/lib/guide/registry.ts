@@ -80,6 +80,18 @@ const topics = {
     route: "/insights/traffic", category: "metrics",
     keywords: ["流量归因", "累计流量", "活跃连接", "本机", "外部来源", "traffic attribution", "cumulative", "router", "external", "history"],
   },
+  connectionsLive: {
+    route: "/insights/connections", category: "metrics",
+    keywords: ["实时连接", "五元组", "连接跟踪", "冻结行序", "协议", "live connections", "conntrack", "5-tuple", "order lock", "tcp", "udp"],
+  },
+  connectionHistory: {
+    route: "/insights/connections", category: "metrics",
+    keywords: ["历史连接", "持久化", "累计字节", "连接归档", "connection history", "persisted", "cumulative bytes", "metric_persistent"],
+  },
+  dnsLogStatus: {
+    route: "/insights/dns", category: "metrics",
+    keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

@@ -575,6 +575,135 @@ async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
+async function checkInsightsFlows(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+
+  // --- Page 1: /insights/connections ---
+  await page.goto(`${baseUrl}/#/insights/connections`);
+  const connWorkbench = page.locator('[data-slot="connections-workbench"]');
+  await connWorkbench.waitFor();
+  const liveView = connWorkbench.locator('[data-slot="connections-live-view"]');
+  await liveView.waitFor();
+  await connWorkbench.locator('[data-slot="connections-global-strip"]').waitFor();
+
+  // Critical UX: Live Connections MUST start order-frozen by default (`LiveLock` engaged).
+  const liveLock = liveView.locator('[data-slot="live-lock"]');
+  await liveLock.waitFor();
+  const initialLockState = await liveLock.getAttribute("data-state");
+  assert.ok(
+    initialLockState === "frozen" || initialLockState === "pending",
+    `Expected Live Connections LiveLock to start frozen/pending, got "${initialLockState}"`,
+  );
+  assert.equal(await liveLock.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // LoadMoreBar slices 620 power-scenario rows cleanly; clicking row opens centered wide ModalDialog.
+  await liveView.locator('[data-slot="load-more-bar"]').waitFor();
+  if (!isMobile) {
+    await liveView.locator('tbody tr[data-row-id]').first().locator("td").nth(5).click();
+  } else {
+    await liveView.locator('[data-slot="data-list"] li button').first().click();
+  }
+  const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
+  await dialog.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // Search filtering + empty recovery restores live rows.
+  const connSearch = liveView.locator('[data-slot="query-search"] input');
+  await connSearch.fill("zzznomatch999");
+  const connEmpty = liveView.locator('[data-slot="empty-result"][data-kind="filtered"]');
+  await connEmpty.waitFor();
+  await connEmpty.getByRole("button").first().click();
+  await connEmpty.waitFor({ state: "hidden" });
+
+  // Deep-link URL params (?src=&proto=) populate ActiveFilterBar cleanly.
+  await page.goto(`${baseUrl}/#/insights/connections?src=192.0.2.30&proto=tcp`);
+  const connActiveBar = page.locator('[data-slot="connections-live-view"] [data-slot="active-filter-bar"]');
+  await connActiveBar.filter({ hasText: "192.0.2.30" }).waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Switch SegmentedControl to History tab, verify server-side pagination + detail modal.
+  await page.goto(`${baseUrl}/#/insights/connections?tab=history`);
+  const histView = page.locator('[data-slot="connections-history-view"]');
+  await histView.waitFor();
+  await histView.locator('[data-slot="server-pager"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  if (!isMobile) {
+    await histView.locator('tbody tr[data-row-id]').first().locator("td").nth(5).click();
+  } else {
+    await histView.locator('[data-slot="data-list"] li button').first().click();
+  }
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // Switch to IP Stats and Interface Metrics tabs.
+  await page.getByRole("radio", { name: copy.connections.tabs.ip, exact: true }).click();
+  await page.locator('[data-slot="connections-ip-view"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await page.getByRole("radio", { name: copy.connections.tabs.iface, exact: true }).click();
+  await page.locator('[data-slot="connections-iface-view"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Honest gating when persisted history is unavailable: NEVER render raw `metric_persistent`.
+  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections?tab=history`);
+  const histUnavail = page.locator('[data-slot="connections-history-unavailable"]');
+  await histUnavail.waitFor();
+  assert.doesNotMatch(await connWorkbench.innerText(), /metric_persistent/);
+
+  // Honest collector-disabled state: never fakes zero.
+  await page.goto(`${baseUrl}/?mockMetrics=disabled#/insights/connections`);
+  await page.locator('[data-slot="connections-collector-disabled"]').waitFor();
+
+  // --- Page 2: /insights/dns ---
+  await page.goto(`${baseUrl}/#/insights/dns`);
+  const dnsWorkbench = page.locator('[data-slot="dns-logs-workbench"]');
+  await dnsWorkbench.waitFor();
+  await dnsWorkbench.locator('[data-slot="dns-summary-strip"]').waitFor();
+  const dnsTable = dnsWorkbench.locator('[data-slot="dns-logs-table"]');
+  await dnsTable.waitFor();
+  await dnsTable.locator('[data-slot="dns-server-pager"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Quick preset filter ([Slow >200ms] & [Blocked]) updates ActiveFilterBar honestly.
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.slow }).click();
+  await dnsTable.locator('[data-slot="active-filter-bar"]').waitFor();
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.block }).click();
+  await dnsTable.locator('[data-slot="active-filter-bar"]').waitFor();
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.all }).click();
+
+  // Click a DNS log row -> centered wide ModalDialog -> "Trace domain" opens DomainTraceDrawer.
+  if (!isMobile) {
+    await dnsTable.locator('tbody tr[data-row-id]').first().locator("td").nth(3).click();
+  } else {
+    await dnsTable.locator('[data-slot="data-list"] li button').first().click();
+  }
+  await dialog.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await dialog.locator('[data-action="trace-dns-domain"]').click();
+  await dialog.waitFor({ state: "hidden" });
+  const traceDrawer = page.locator('[data-slot="drawer"]');
+  await traceDrawer.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await traceDrawer.waitFor({ state: "hidden" });
+
+  // Deep-link URL params (?domain=&status=) work cleanly.
+  await page.goto(`${baseUrl}/#/insights/dns?domain=blocked.example&status=block`);
+  const dnsActiveBar = page.locator('[data-slot="dns-logs-table"] [data-slot="active-filter-bar"]');
+  await dnsActiveBar.filter({ hasText: "blocked.example" }).waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Honest gating when persisted DNS history is unavailable: summary stays visible, logs show explanation.
+  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/dns`);
+  await page.locator('[data-slot="dns-summary-strip"]').waitFor();
+  await page.locator('[data-slot="dns-history-unavailable"]').waitFor();
+  assert.doesNotMatch(await dnsWorkbench.innerText(), /metric_persistent/);
+}
+
 async function checkMemoryFlow(page, baseUrl, copy) {
   await page.goto(`${baseUrl}/#/insights/memory`);
   const snapshot = page.locator('[data-slot="memory-snapshot"]');
@@ -818,6 +947,7 @@ async function main() {
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);
           await checkTrafficAttributionFlow(page, baseUrl, viewport, copy);
+          await checkInsightsFlows(page, baseUrl, viewport, copy);
           await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
@@ -844,7 +974,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus backup, password, memory, compatibility, sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus backup, password, traffic, connections, dns, memory, compatibility, sign-in and sign-out flows).`,
   );
 }
 
