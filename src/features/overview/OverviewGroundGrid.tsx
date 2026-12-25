@@ -14,7 +14,7 @@ import { CoreLoad } from "./CoreLoad";
 
 type EventFilterKey = "all" | "issues";
 
-const CARD_SURFACE = "flex min-w-0 flex-col gap-2.5 rounded-card border border-hairline/85 bg-surface p-3.5 shadow-card tabular-nums";
+const CARD_SURFACE = "flex min-w-0 flex-col gap-2.5 rounded-card border border-hairline bg-surface p-3.5 shadow-card tabular-nums";
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 ** 3) return `${Math.round(bytes / 1024 ** 2)} MiB`;
@@ -162,17 +162,31 @@ export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; 
                 {t("overview.kpi.connections")}
               </GuideHoverCard>
             </dt>
-            <dd className="text-right font-medium text-ink">
-              {formatNumber(totalConnections)}
-              {kpis.tcpConnections !== null && kpis.udpConnections !== null ? (
-                <span className="ml-1.5 font-normal text-hint">
-                  {t("overview.tcpCount", { value: formatNumber(kpis.tcpConnections) })} · {t("overview.udpCount", { value: formatNumber(kpis.udpConnections) })}
-                </span>
-              ) : null}
-            </dd>
+            <dd className="font-semibold text-ink">{formatNumber(totalConnections)}</dd>
           </div>
           {connectionSegments && totalConnections && totalConnections > 0 ? (
             <MeterBar segments={connectionSegments} gap="hairline" size="sm" />
+          ) : null}
+          {kpis.tcpConnections !== null && kpis.udpConnections !== null ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-hint">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-tcp" />
+                <span>{t("overview.tcp")}</span>
+                <span className="font-medium text-ink">{formatNumber(kpis.tcpConnections)}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-udp" />
+                <span>{t("overview.udp")}</span>
+                <span className="font-medium text-ink">{formatNumber(kpis.udpConnections)}</span>
+              </span>
+              {other > 0 ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-muted/35" />
+                  <span>{t("overview.other")}</span>
+                  <span className="font-medium text-ink">{formatNumber(other)}</span>
+                </span>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </dl>

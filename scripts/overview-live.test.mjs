@@ -4,7 +4,15 @@ import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-
 import { createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
-import { buildWatershedModel, computeWatershedGeometry } from "../src/lib/domain/watershed.ts";
+import {
+  buildWatershedModel,
+  computeWatershedGeometry,
+  formatContainerDisplayNames,
+  middleEllipsis,
+  sortDevicesByRouteBarycenter,
+  stripCommonContainerPrefix,
+  stripLanSuffix,
+} from "../src/lib/domain/watershed.ts";
 
 const running = { t: "running" };
 const stopped = { t: "stop" };
@@ -148,13 +156,14 @@ test("watershed model preserves independent WAN rates, merges overflow/residual 
   const geo = computeWatershedGeometry(liveModel);
   assert.equal(geo.ribbons.length, 3);
   for (const r of geo.ribbons) {
-    assert.ok(r.thickness >= 3.5);
-    assert.ok(r.dlSrcY1 >= r.srcY0 && r.dlSrcY1 <= r.srcY1);
+    assert.ok(r.thickness >= 2);
+    assert.ok(r.srcY1 > r.srcY0 && r.dstY1 > r.dstY0);
   }
   const orderedDevices = liveModel.devices.map((d) => geo.deviceSlots.get(d.id));
   for (let i = 1; i < orderedDevices.length; i++) {
     assert.ok(orderedDevices[i - 1].y + orderedDevices[i - 1].h <= orderedDevices[i].y);
   }
+  assert.ok(geo.height >= 176);
 
   // Capture-style residual devices + independent WAN rates + fallback default exit
   const sampleLike = {
@@ -191,6 +200,113 @@ test("watershed model preserves independent WAN rates, merges overflow/residual 
   assert.equal(metricsOffModel.mode, "metricsOff");
   assert.equal(metricsOffModel.ribbons.length, 0);
   assert.equal(metricsOffModel.exits.length, 1);
+});
+
+test("watershed pure helpers strip .lan suffixes, deduplicate container prefixes, and middle-truncate long names", () => {
+  assert.equal(stripLanSuffix("DESKTOP-7K9P2Q1.lan"), "DESKTOP-7K9P2Q1");
+  assert.equal(stripLanSuffix("printer.LAN"), "printer");
+  assert.equal(stripLanSuffix("MacBook Pro"), "MacBook Pro");
+  assert.equal(stripLanSuffix(".lan"), ".lan");
+
+  const stripped = stripCommonContainerPrefix([
+    "landscape-proxy-hk-01",
+    "landscape-proxy-jp-02",
+    "landscape-proxy-sg-03",
+  ]);
+  assert.equal(stripped.get("landscape-proxy-hk-01"), "hk-01");
+  assert.equal(stripped.get("landscape-proxy-jp-02"), "jp-02");
+  assert.equal(stripped.get("landscape-proxy-sg-03"), "sg-03");
+
+  // Short prefixes that would leave bare numbers remain intact
+  const kept = stripCommonContainerPrefix(["mi-01", "mi-02"]);
+  assert.equal(kept.get("mi-01"), "mi-01");
+  assert.equal(kept.get("mi-02"), "mi-02");
+
+  // Middle ellipsis preserves head and tail context without em-dash
+  const longName = "landscape-singbox-edge-hk-01";
+  const shortened = middleEllipsis(longName, 17);
+  assert.equal(shortened.length, 17);
+  assert.ok(shortened.startsWith("landscape-"));
+  assert.ok(shortened.endsWith("-hk-01"));
+  assert.ok(shortened.includes("\u2026"));
+
+  const singleFormatted = formatContainerDisplayNames([longName], 17);
+  assert.equal(singleFormatted.get(longName), shortened);
+});
+
+test("watershed barycenter sorting reduces crossings, folds >6 flows into slate remainder, and folds >2 idle exits", () => {
+  // Barycenter ordering: routes ordered [R0, R1, R2]; devices initially inverted so ribbons would cross.
+  const sorted = sortDevicesByRouteBarycenter(
+    [
+      { id: "d-bottom", kind: "desktop", totalBps: 500 },
+      { id: "d-other", kind: "other", totalBps: 900 },
+      { id: "d-top", kind: "laptop", totalBps: 400 },
+      { id: "d-mid", kind: "phone", totalBps: 300 },
+    ],
+    [{ id: "r0" }, { id: "r1" }, { id: "r2" }],
+    [
+      { deviceId: "d-bottom", routeId: "r2", totalBps: 500 },
+      { deviceId: "d-top", routeId: "r0", totalBps: 400 },
+      { deviceId: "d-mid", routeId: "r1", totalBps: 300 },
+      { deviceId: "d-other", routeId: "r0", totalBps: 900 },
+    ],
+  );
+  assert.deepEqual(sorted.map((d) => d.id), ["d-top", "d-mid", "d-bottom", "d-other"]);
+
+  // Build snapshot with 7 active flows + 3 idle WAN exits
+  const base = mapLiveOverview(payload(), at);
+  const baseLink = base.wanLinks[0];
+  const makeFlow = (idx, bps) => ({
+    flowId: 200 + idx,
+    routeLabel: `Flow-${idx}`,
+    downloadBps: bps,
+    uploadBps: Math.round(bps * 0.2),
+    exits: [{ kind: "netns", id: `landscape-edge-node-${idx}` }],
+  });
+  const manyRoutes = [1, 2, 3, 4, 5, 6, 7].map((idx) => makeFlow(idx, (8 - idx) * 1_000_000));
+  const manySnapshot = {
+    ...base,
+    seriesByRange: { sample: { all: [], byWan: {} } },
+    routes: manyRoutes,
+    wanLinks: [
+      { ...baseLink, id: "wan-idle-1", name: "Idle WAN 1", role: "primary", state: "online" },
+      { ...baseLink, id: "wan-idle-2", name: "Idle WAN 2", role: "backup", state: "online" },
+      { ...baseLink, id: "wan-idle-3", name: "Idle WAN 3", role: "secondary", state: "online" },
+    ],
+    topDevices: [
+      {
+        ...base.topDevices[0],
+        entryId: "d1",
+        name: "WORKSTATION.lan",
+        downloadBps: 28_000_000,
+        uploadBps: 5_600_000,
+        routeShares: manyRoutes.map((r) => ({
+          flowId: r.flowId,
+          routeLabel: r.routeLabel,
+          downloadBps: r.downloadBps,
+          uploadBps: r.uploadBps,
+        })),
+      },
+    ],
+  };
+
+  const model = buildWatershedModel(manySnapshot);
+  // Device .lan suffix stripped in displayName
+  assert.equal(model.devices[0].displayName, "WORKSTATION");
+  // >6 flows folded into top 5 + 1 slate "other 2 flows"
+  assert.equal(model.routes.length, 6);
+  const foldedRoute = model.routes[5];
+  assert.equal(foldedRoute.isOtherRoutes, true);
+  assert.equal(foldedRoute.otherRoutesCount, 2);
+  assert.equal(foldedRoute.colorKey, "slate");
+  // Shared container prefix stripped on container exits
+  const containerExits = model.exits.filter((e) => e.kind === "container");
+  assert.ok(containerExits.every((e) => !e.displayName.startsWith("landscape-edge-")));
+  // >2 idle exits collapsed into a single idle-group row at the bottom of exits
+  const lastExit = model.exits.at(-1);
+  assert.equal(lastExit.kind, "idle-group");
+  assert.equal(lastExit.otherCount, 3);
+  assert.equal(lastExit.collapsedExits.length, 3);
 });
 
 test("no active acquisition requests setup, including idle native PPPoE with PD retained", () => {

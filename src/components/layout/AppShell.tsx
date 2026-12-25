@@ -153,7 +153,7 @@ export function AppShell() {
             </button>
           </div>
           <div className="mt-auto">
-            {data ? <SidebarVitalsCard vitals={data.vitals} /> : null}
+            {data && location.pathname !== "/" ? <SidebarVitalsCard vitals={data.vitals} /> : null}
             <SignOutControl variant="sidebar" accessory={versionPill} />
           </div>
         </aside>

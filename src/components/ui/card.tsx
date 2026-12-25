@@ -4,7 +4,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const cardVariants = cva(
-  "rounded-[var(--radius-card)] border border-hairline/85 bg-surface shadow-card",
+  "rounded-[var(--radius-card)] border border-hairline bg-surface shadow-card",
   {
     variants: {
       padding: {
@@ -15,9 +15,9 @@ const cardVariants = cva(
       },
       tone: {
         default: "",
-        subtle: "border-hairline/60 bg-surface-subtle/75 shadow-none",
-        warn: "border-warn/25 bg-warn-soft shadow-none",
-        danger: "border-danger/25 bg-danger-soft shadow-none",
+        subtle: "border-transparent bg-surface-subtle shadow-none",
+        warn: "border-warn/20 bg-warn/6 shadow-none",
+        danger: "border-danger/20 bg-danger/6 shadow-none",
       },
     },
     defaultVariants: {

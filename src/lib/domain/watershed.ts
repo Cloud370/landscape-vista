@@ -10,38 +10,57 @@ import {
   type WanLinkSummary,
 } from "./overview.ts";
 
+export type WatershedFlowColorKey = "0" | "1" | "2" | "3" | "4" | "slate";
+
+const FLOW_COLOR_KEYS: readonly Exclude<WatershedFlowColorKey, "slate">[] = [
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+];
+
 export interface WatershedDeviceNode {
   id: string;
   entryId: string | null;
   device: TopDeviceSummary | null;
   kind: DeviceKind | "other";
   name: string;
+  displayName: string;
   otherCount?: number;
   downloadBps: number;
   uploadBps: number;
   totalBps: number;
+  primaryRouteId: string | null;
+  colorKey: WatershedFlowColorKey;
 }
 
 export interface WatershedRouteNode {
   id: string;
   flowId?: number;
   routeLabel: string;
+  isOtherRoutes?: boolean;
+  otherRoutesCount?: number;
   downloadBps: number;
   uploadBps: number;
   totalBps: number;
   deviceCount: number;
   sampleDomain: string;
   exitIds: string[];
+  colorKey: WatershedFlowColorKey;
 }
 
-export type WatershedExitKind = "wan" | "container" | "default";
+export type WatershedExitKind = "wan" | "container" | "default" | "idle-group";
 
 export interface WatershedExitNode {
   id: string;
   kind: WatershedExitKind;
   name: string;
+  displayName: string;
   wanLink?: WanLinkSummary;
   containerName?: string;
+  otherCount?: number;
+  collapsedExits?: WatershedExitNode[];
   downloadBps: number | null;
   uploadBps: number | null;
   state: LinkHealthState | "configured";
@@ -56,6 +75,7 @@ export interface WatershedRibbon {
   downloadBps: number;
   uploadBps: number;
   totalBps: number;
+  colorKey: WatershedFlowColorKey;
 }
 
 export interface WatershedExitEdge {
@@ -92,8 +112,6 @@ interface PositionedRibbon {
   srcY1: number;
   dstY0: number;
   dstY1: number;
-  dlSrcY1: number;
-  dlDstY1: number;
   thickness: number;
 }
 
@@ -101,6 +119,8 @@ interface PositionedExitLine {
   edge: WatershedExitEdge;
   srcY: number;
   dstY: number;
+  strokeWidth: number;
+  isDashed: boolean;
 }
 
 interface WatershedGeometry {
@@ -108,12 +128,128 @@ interface WatershedGeometry {
   deviceSlots: Map<string, PositionedSlot>;
   routeSlots: Map<string, PositionedSlot>;
   exitSlots: Map<string, PositionedSlot>;
+  deviceBarHeights: Map<string, number>;
+  routeRailHeights: Map<string, number>;
   ribbons: PositionedRibbon[];
   exitLines: PositionedExitLine[];
 }
 
+/** Strips a trailing `.lan` mDNS/DHCP suffix (case-insensitive) while keeping hostnames intact. */
+export function stripLanSuffix(name: string): string {
+  const trimmed = name.trim();
+  return /^.+\.lan$/i.test(trimmed) ? trimmed.slice(0, -4) : trimmed;
+}
+
+/** Returns true when a display name is a raw IPv4 address. */
+export function isIpv4Address(name: string): boolean {
+  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name.trim());
+}
+
+/**
+ * Strips a shared segment-delimited prefix across multiple container names
+ * (e.g. `landscape-hk-01`, `landscape-jp-02` -> `hk-01`, `jp-02`), while preserving
+ * short prefixes that would leave bare numeric suffixes.
+ */
+export function stripCommonContainerPrefix(names: readonly string[]): Map<string, string> {
+  const unique = Array.from(new Set(names.filter((n) => n.length > 0)));
+  const result = new Map<string, string>();
+  for (const name of unique) result.set(name, name);
+  if (unique.length < 2) return result;
+
+  let prefix = unique[0]!;
+  for (let i = 1; i < unique.length; i++) {
+    const candidate = unique[i]!;
+    let match = 0;
+    const limit = Math.min(prefix.length, candidate.length);
+    while (match < limit && prefix[match] === candidate[match]) match++;
+    prefix = prefix.slice(0, match);
+    if (!prefix) break;
+  }
+
+  // Snap back to the last natural segment boundary (`-`, `_`, `.`, `/`).
+  const delimMatch = /^(.*[-_./])/.exec(prefix);
+  const segPrefix = delimMatch?.[1] ?? "";
+  if (segPrefix.length < 4) return result;
+
+  const stripped = unique.map((name) => name.slice(segPrefix.length));
+  if (stripped.some((part) => part.length < 2 || /^\d+$/.test(part))) {
+    return result;
+  }
+
+  for (let i = 0; i < unique.length; i++) {
+    result.set(unique[i]!, stripped[i]!);
+  }
+  return result;
+}
+
+/** Middle-truncates long identifiers (such as container names) while preserving head and tail context. */
+export function middleEllipsis(text: string, maxLen = 18): string {
+  if (text.length <= maxLen || maxLen < 5) return text;
+  const tailLen = Math.max(4, Math.min(7, Math.floor((maxLen - 1) * 0.38)));
+  const headLen = maxLen - 1 - tailLen;
+  return `${text.slice(0, headLen)}\u2026${text.slice(text.length - tailLen)}`;
+}
+
+/** Strips shared prefixes across multiple containers and applies middle ellipsis to overlong names. */
+export function formatContainerDisplayNames(names: readonly string[], maxLen = 18): Map<string, string> {
+  const stripped = stripCommonContainerPrefix(names);
+  const formatted = new Map<string, string>();
+  for (const [original, clean] of stripped) {
+    formatted.set(original, middleEllipsis(clean, maxLen));
+  }
+  return formatted;
+}
+
+/**
+ * Orders regular devices by the traffic-weighted barycenter of their connected routes
+ * (breaking ties by total throughput descending) to minimize ribbon crossings.
+ * Aggregated `other` device rows stay anchored at the bottom.
+ */
+export function sortDevicesByRouteBarycenter<
+  D extends { id: string; kind: DeviceKind | "other"; totalBps: number },
+  R extends { id: string },
+  E extends { deviceId: string; routeId: string; totalBps: number },
+>(devices: readonly D[], routes: readonly R[], ribbons: readonly E[]): D[] {
+  const routePos = new Map(routes.map((route, idx) => [route.id, idx]));
+  const devicePos = new Map(devices.map((dev, idx) => [dev.id, idx]));
+
+  const barycenter = new Map<string, number>();
+  for (const dev of devices) {
+    let weighted = 0;
+    let weightSum = 0;
+    for (const r of ribbons) {
+      if (r.deviceId !== dev.id) continue;
+      const pos = routePos.get(r.routeId);
+      if (pos === undefined) continue;
+      weighted += pos * r.totalBps;
+      weightSum += r.totalBps;
+    }
+    barycenter.set(dev.id, weightSum > 0 ? weighted / weightSum : routes.length);
+  }
+
+  return [...devices].sort((a, b) => {
+    const aOther = a.kind === "other";
+    const bOther = b.kind === "other";
+    if (aOther !== bOther) return aOther ? 1 : -1;
+    const ba = barycenter.get(a.id) ?? 0;
+    const bb = barycenter.get(b.id) ?? 0;
+    if (Math.abs(ba - bb) > 1e-9) return ba - bb;
+    if (b.totalBps !== a.totalBps) return b.totalBps - a.totalBps;
+    return (devicePos.get(a.id) ?? 0) - (devicePos.get(b.id) ?? 0);
+  });
+}
+
 function shareKey(flowId: number | undefined, routeLabel: string) {
   return flowId !== undefined ? `flow:${flowId}` : `label:${routeLabel}`;
+}
+
+function isNeutralDefaultRoute(route: { flowId?: number; routeLabel: string; isOtherRoutes?: boolean }): boolean {
+  return Boolean(
+    route.isOtherRoutes
+    || route.flowId === 0
+    || route.routeLabel === "Default"
+    || route.routeLabel === "Direct",
+  );
 }
 
 function deviceShares(device: TopDeviceSummary): DeviceRouteShare[] {
@@ -180,9 +316,12 @@ function resolveRouteExits(
 
 export function buildWatershedModel(
   snapshot: OverviewSnapshot,
-  options: { maxDevices?: number } = {},
+  options: { maxDevices?: number; maxRoutes?: number; maxIdleExits?: number } = {},
 ): WatershedModel {
-  const maxDevices = options.maxDevices ?? 6;
+  const maxDeviceRows = Math.max(2, options.maxDevices ?? 6);
+  const maxRouteRows = Math.max(2, options.maxRoutes ?? 6);
+  const maxIdleExits = Math.max(0, options.maxIdleExits ?? 2);
+
   const activeDevices = snapshot.topDevices
     .filter((device) => device.online && device.downloadBps + device.uploadBps > 0)
     .sort((a, b) => (b.downloadBps + b.uploadBps) - (a.downloadBps + a.uploadBps));
@@ -195,8 +334,16 @@ export function buildWatershedModel(
     routeSourceMap.set(shareKey(route.flowId, route.routeLabel), route);
   }
 
-  const devices: WatershedDeviceNode[] = [];
-  const ribbons: WatershedRibbon[] = [];
+  // Check whether capture snapshot carries residual devices beyond activeDevices
+  const captureHasResidual = Boolean(
+    snapshot.capture?.routes.some((route) => route.deviceCount > activeDevices.length),
+  );
+  const needsOtherRow = activeDevices.length > maxDeviceRows
+    || (captureHasResidual && activeDevices.length >= maxDeviceRows);
+  const directLimit = needsOtherRow ? maxDeviceRows - 1 : maxDeviceRows;
+
+  let devices: WatershedDeviceNode[] = [];
+  let ribbons: WatershedRibbon[] = [];
   const routeBuckets = new Map<string, {
     id: string;
     flowId?: number;
@@ -242,12 +389,13 @@ export function buildWatershedModel(
         downloadBps: share.downloadBps,
         uploadBps: share.uploadBps,
         totalBps,
+        colorKey: "slate",
       });
     }
   };
 
-  const visibleDevices = activeDevices.slice(0, maxDevices);
-  const overflowDevices = activeDevices.slice(maxDevices);
+  const visibleDevices = activeDevices.slice(0, directLimit);
+  const overflowDevices = activeDevices.slice(directLimit);
 
   for (const device of visibleDevices) {
     const shares = deviceShares(device);
@@ -261,9 +409,12 @@ export function buildWatershedModel(
       device,
       kind: device.kind,
       name: device.name,
+      displayName: stripLanSuffix(device.name),
       downloadBps: dl,
       uploadBps: ul,
       totalBps: dl + ul,
+      primaryRouteId: null,
+      colorKey: "slate",
     });
     for (const share of shares) addRibbon(id, share);
   }
@@ -325,10 +476,13 @@ export function buildWatershedModel(
       device: null,
       kind: "other",
       name: "",
+      displayName: "",
       otherCount,
       downloadBps: otherDownloadBps,
       uploadBps: otherUploadBps,
       totalBps: otherDownloadBps + otherUploadBps,
+      primaryRouteId: null,
+      colorKey: "slate",
     });
     for (const share of otherShares.values()) addRibbon(otherId, share);
   }
@@ -342,8 +496,8 @@ export function buildWatershedModel(
       ? "metricsOff"
       : "zero";
 
-  // Build route list; in zero/metricsOff mode, surface configured policy routes quietly (with 0 bps).
-  let routes: WatershedRouteNode[] = Array.from(routeBuckets.values())
+  // Build route list sorted by total throughput descending.
+  const rawRoutes = Array.from(routeBuckets.values())
     .map((bucket) => ({
       id: bucket.id,
       flowId: bucket.flowId,
@@ -351,12 +505,17 @@ export function buildWatershedModel(
       downloadBps: bucket.downloadBps,
       uploadBps: bucket.uploadBps,
       totalBps: bucket.downloadBps + bucket.uploadBps,
+      deviceIds: bucket.deviceIds,
       deviceCount: snapshot.capture?.routes.find((r) => r.routeLabel === bucket.routeLabel)?.deviceCount
         ?? bucket.deviceIds.size,
       sampleDomain: sampleDomainForRoute(bucket.routeLabel, snapshot),
-      exitIds: [],
+      exits: bucket.exits,
     }))
     .sort((a, b) => b.totalBps - a.totalBps);
+
+  // Fold routes beyond maxRouteRows (default 6): keep top (maxRouteRows - 1) + "other k flows" (slate).
+  let routes: WatershedRouteNode[] = [];
+  const collapsedExitTemplates = new Map<string, Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string; fallback: boolean }>>();
 
   if (mode !== "active") {
     const seen = new Set<string>();
@@ -374,18 +533,138 @@ export function buildWatershedModel(
         deviceCount: 0,
         sampleDomain: policy.domains[0] ?? "",
         exitIds: [],
+        colorKey: "slate",
       });
     }
-    routes = configured;
+    routes = configured.slice(0, maxRouteRows);
+  } else if (rawRoutes.length > maxRouteRows) {
+    const kept = rawRoutes.slice(0, maxRouteRows - 1);
+    const overflow = rawRoutes.slice(maxRouteRows - 1);
+    const overflowIds = new Set(overflow.map((r) => r.id));
+    const otherRouteId = "route:other";
+
+    const otherDeviceIds = new Set<string>();
+    let otherDl = 0;
+    let otherUl = 0;
+    const otherResolvedTargets: Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string; fallback: boolean }> = [];
+    const seenOtherExitIds = new Set<string>();
+
+    for (const item of overflow) {
+      otherDl += item.downloadBps;
+      otherUl += item.uploadBps;
+      for (const dId of item.deviceIds) otherDeviceIds.add(dId);
+      const resolved = resolveRouteExits(item, snapshot, wanIds);
+      for (const target of resolved.targets) {
+        if (!seenOtherExitIds.has(target.id)) {
+          seenOtherExitIds.add(target.id);
+          otherResolvedTargets.push({ ...target, fallback: resolved.fallback });
+        }
+      }
+    }
+    collapsedExitTemplates.set(otherRouteId, otherResolvedTargets);
+
+    // Re-aggregate ribbons pointing into overflow routes into `route:other`.
+    const mergedRibbons = new Map<string, WatershedRibbon>();
+    for (const r of ribbons) {
+      const targetRouteId = overflowIds.has(r.routeId) ? otherRouteId : r.routeId;
+      const key = `${r.deviceId}->${targetRouteId}`;
+      const existing = mergedRibbons.get(key);
+      if (existing) {
+        existing.downloadBps += r.downloadBps;
+        existing.uploadBps += r.uploadBps;
+        existing.totalBps += r.totalBps;
+      } else {
+        mergedRibbons.set(key, {
+          id: key,
+          deviceId: r.deviceId,
+          routeId: targetRouteId,
+          downloadBps: r.downloadBps,
+          uploadBps: r.uploadBps,
+          totalBps: r.totalBps,
+          colorKey: "slate",
+        });
+      }
+    }
+    ribbons = Array.from(mergedRibbons.values());
+
+    routes = [
+      ...kept.map((item): WatershedRouteNode => ({
+        id: item.id,
+        flowId: item.flowId,
+        routeLabel: item.routeLabel,
+        downloadBps: item.downloadBps,
+        uploadBps: item.uploadBps,
+        totalBps: item.totalBps,
+        deviceCount: item.deviceCount,
+        sampleDomain: item.sampleDomain,
+        exitIds: [],
+        colorKey: "slate",
+      })),
+      {
+        id: otherRouteId,
+        routeLabel: "",
+        isOtherRoutes: true,
+        otherRoutesCount: overflow.length,
+        downloadBps: otherDl,
+        uploadBps: otherUl,
+        totalBps: otherDl + otherUl,
+        deviceCount: otherDeviceIds.size,
+        sampleDomain: "",
+        exitIds: [],
+        colorKey: "slate",
+      },
+    ];
+  } else {
+    routes = rawRoutes.map((item): WatershedRouteNode => ({
+      id: item.id,
+      flowId: item.flowId,
+      routeLabel: item.routeLabel,
+      downloadBps: item.downloadBps,
+      uploadBps: item.uploadBps,
+      totalBps: item.totalBps,
+      deviceCount: item.deviceCount,
+      sampleDomain: item.sampleDomain,
+      exitIds: [],
+      colorKey: "slate",
+    }));
   }
 
-  // Resolve exits and edges
+  // Assign mineral blue-cyan classification colors; Direct / Default / collapsed flows stay slate.
+  let colorCursor = 0;
+  const routeColorById = new Map<string, WatershedFlowColorKey>();
+  for (const route of routes) {
+    const colorKey: WatershedFlowColorKey = isNeutralDefaultRoute(route)
+      ? "slate"
+      : FLOW_COLOR_KEYS[colorCursor++ % FLOW_COLOR_KEYS.length]!;
+    route.colorKey = colorKey;
+    routeColorById.set(route.id, colorKey);
+  }
+
+  // Paint ribbons by destination flow color and assign each device its primary flow color.
+  for (const ribbon of ribbons) {
+    ribbon.colorKey = routeColorById.get(ribbon.routeId) ?? "slate";
+  }
+  for (const dev of devices) {
+    let bestRoute: WatershedRibbon | null = null;
+    for (const r of ribbons) {
+      if (r.deviceId !== dev.id) continue;
+      if (!bestRoute || r.totalBps > bestRoute.totalBps) bestRoute = r;
+    }
+    dev.primaryRouteId = bestRoute?.routeId ?? null;
+    dev.colorKey = bestRoute?.colorKey ?? "slate";
+  }
+
+  // Order devices by traffic-weighted barycenter of their connected routes to minimize crossings.
+  devices = sortDevicesByRouteBarycenter(devices, routes, ribbons);
+
+  // Resolve exits and edges.
   const exitMap = new Map<string, WatershedExitNode>();
   for (const link of snapshot.wanLinks) {
     exitMap.set(`wan:${link.id}`, {
       id: `wan:${link.id}`,
       kind: "wan",
       name: link.name,
+      displayName: link.name,
       wanLink: link,
       downloadBps: link.downloadBps,
       uploadBps: link.uploadBps,
@@ -397,20 +676,29 @@ export function buildWatershedModel(
 
   const exitEdges: WatershedExitEdge[] = [];
   for (const route of routes) {
-    const source = routeSourceMap.get(shareKey(route.flowId, route.routeLabel));
-    const resolved = resolveRouteExits(
-      { flowId: route.flowId, routeLabel: route.routeLabel, exits: source?.exits },
-      snapshot,
-      wanIds,
-    );
-    for (const target of resolved.targets) {
+    const targets: Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string; fallback: boolean }> =
+      route.isOtherRoutes
+        ? (collapsedExitTemplates.get(route.id) ?? [{ kind: "default", id: "exit:default", fallback: true }])
+        : (() => {
+            const source = routeSourceMap.get(shareKey(route.flowId, route.routeLabel));
+            const resolved = resolveRouteExits(
+              { flowId: route.flowId, routeLabel: route.routeLabel, exits: source?.exits },
+              snapshot,
+              wanIds,
+            );
+            return resolved.targets.map((t) => ({ ...t, fallback: resolved.fallback }));
+          })();
+
+    for (const target of targets) {
       if (!exitMap.has(target.id)) {
         if (target.kind === "container") {
+          const rawName = target.containerName ?? target.id;
           exitMap.set(target.id, {
             id: target.id,
             kind: "container",
-            name: target.containerName ?? target.id,
-            containerName: target.containerName,
+            name: rawName,
+            displayName: rawName,
+            containerName: rawName,
             downloadBps: null,
             uploadBps: null,
             state: "configured",
@@ -422,6 +710,7 @@ export function buildWatershedModel(
             id: target.id,
             kind: "default",
             name: "",
+            displayName: "",
             downloadBps: null,
             uploadBps: null,
             state: "configured",
@@ -436,36 +725,77 @@ export function buildWatershedModel(
         routeId: route.id,
         exitId: target.id,
         kind: target.kind,
-        isFallbackDefault: resolved.fallback,
+        isFallbackDefault: target.fallback,
       });
     }
   }
 
-  // Order exits by incoming route barycenter to minimize line crossings.
-  // Unconnected WAN links follow cleanly in original order.
+  // Apply shared-prefix stripping + middle ellipsis to container exit display names.
+  const containerNodes = Array.from(exitMap.values()).filter((e) => e.kind === "container" && e.containerName);
+  if (containerNodes.length > 0) {
+    const formattedNames = formatContainerDisplayNames(containerNodes.map((e) => e.containerName!));
+    for (const node of containerNodes) {
+      node.displayName = formattedNames.get(node.containerName!) ?? node.name;
+    }
+  }
+
+  // Order connected exits by traffic-weighted incoming route barycenter; place unconnected exits at bottom.
   const routeIndex = new Map(routes.map((route, idx) => [route.id, idx]));
-  const exitIncoming = new Map<string, number[]>();
+  const routeBps = new Map(routes.map((route) => [route.id, Math.max(1, route.totalBps)]));
+  const exitIncoming = new Map<string, Array<{ idx: number; weight: number }>>();
   for (const edge of exitEdges) {
     const idx = routeIndex.get(edge.routeId);
     if (idx === undefined) continue;
     const list = exitIncoming.get(edge.exitId) ?? [];
-    list.push(idx);
+    list.push({ idx, weight: routeBps.get(edge.routeId) ?? 1 });
     exitIncoming.set(edge.exitId, list);
   }
-  const exits = Array.from(exitMap.values()).sort((a, b) => {
-    const incA = exitIncoming.get(a.id);
-    const incB = exitIncoming.get(b.id);
-    const connectedA = Boolean(incA?.length);
-    const connectedB = Boolean(incB?.length);
-    if (connectedA !== connectedB) return connectedA ? -1 : 1;
-    if (connectedA && connectedB) {
-      const meanA = incA!.reduce((s, v) => s + v, 0) / incA!.length;
-      const meanB = incB!.reduce((s, v) => s + v, 0) / incB!.length;
-      if (meanA !== meanB) return meanA - meanB;
+
+  const connectedExits: WatershedExitNode[] = [];
+  const alertUnconnectedExits: WatershedExitNode[] = [];
+  const idleExits: WatershedExitNode[] = [];
+
+  for (const exit of exitMap.values()) {
+    if (exitIncoming.has(exit.id)) {
+      connectedExits.push(exit);
+    } else if (exit.state === "offline" || exit.state === "degraded") {
+      alertUnconnectedExits.push(exit);
+    } else {
+      idleExits.push(exit);
     }
+  }
+
+  connectedExits.sort((a, b) => {
+    const incA = exitIncoming.get(a.id) ?? [];
+    const incB = exitIncoming.get(b.id) ?? [];
+    const weightA = incA.reduce((s, v) => s + v.weight, 0);
+    const weightB = incB.reduce((s, v) => s + v.weight, 0);
+    const meanA = weightA > 0 ? incA.reduce((s, v) => s + v.idx * v.weight, 0) / weightA : 0;
+    const meanB = weightB > 0 ? incB.reduce((s, v) => s + v.idx * v.weight, 0) / weightB : 0;
+    if (Math.abs(meanA - meanB) > 1e-9) return meanA - meanB;
     return 0;
   });
 
+  const foldedIdleExits: WatershedExitNode[] =
+    idleExits.length > maxIdleExits
+      ? [
+          {
+            id: "exit:idle-group",
+            kind: "idle-group",
+            name: "",
+            displayName: "",
+            otherCount: idleExits.length,
+            collapsedExits: idleExits,
+            downloadBps: null,
+            uploadBps: null,
+            state: "configured",
+            latencyMs: null,
+            packetLossPct: null,
+          },
+        ]
+      : idleExits;
+
+  const exits = [...connectedExits, ...alertUnconnectedExits, ...foldedIdleExits];
   const isOnboardingSingleRoute = snapshot.needsInitialSetup && routes.length <= 1;
 
   return {
@@ -482,15 +812,23 @@ export function buildWatershedModel(
   };
 }
 
-const DEVICE_MIN_H = 38;
+const MIN_DIAGRAM_H = 176;
+const DEVICE_ROW_H = 44;
 const DEVICE_GAP = 4;
-const ROUTE_MIN_H = 40;
-const ROUTE_GAP = 7;
-const WAN_EXIT_H = 50;
-const COMPACT_EXIT_H = 34;
-const EXIT_GAP = 6;
-const RIBBON_MIN_H = 3.2;
-const RIBBON_SEAM = 1;
+const DEVICE_BAR_MIN = 4;
+const DEVICE_BAR_MAX = 34;
+
+const ROUTE_ROW_H = 52;
+const ROUTE_GAP = 2;
+const ROUTE_RAIL_MIN = 6;
+const ROUTE_RAIL_MULTI_MAX = 44;
+const ROUTE_RAIL_SINGLE_MAX = 88;
+
+const EXIT_ROW_H = 52;
+const EXIT_GAP = 4;
+
+const RIBBON_MIN_H = 2.4;
+const RIBBON_SEAM = 0.8;
 
 function layoutColumnWithTargets(
   items: Array<{ id: string; h: number; targetCenter: number }>,
@@ -542,64 +880,58 @@ function layoutColumnWithTargets(
   return result;
 }
 
+function exitStrokeWidth(routeBps: number, maxRouteBps: number, isFallback: boolean): { strokeWidth: number; isDashed: boolean } {
+  if (routeBps <= 0) return { strokeWidth: 1, isDashed: true };
+  if (isFallback) return { strokeWidth: 1.5, isDashed: true };
+  if (maxRouteBps <= 0) return { strokeWidth: 1.5, isDashed: false };
+  const logVal = Math.log10(Math.max(1, routeBps));
+  const logMax = Math.log10(Math.max(10, maxRouteBps));
+  const logMin = Math.max(0, logMax - 3);
+  const t = Math.max(0, Math.min(1, (logVal - logMin) / Math.max(1, logMax - logMin)));
+  return { strokeWidth: Math.round((1.5 + t * 2.0) * 10) / 10, isDashed: false };
+}
+
 export function computeWatershedGeometry(model: WatershedModel): WatershedGeometry {
   const deviceSlots = new Map<string, PositionedSlot>();
   const routeSlots = new Map<string, PositionedSlot>();
   const exitSlots = new Map<string, PositionedSlot>();
+  const deviceBarHeights = new Map<string, number>();
+  const routeRailHeights = new Map<string, number>();
 
   if (model.mode !== "active") {
-    const exitHeights = model.exits.map((exit) => ({
-      id: exit.id,
-      h: exit.kind === "wan" ? WAN_EXIT_H : COMPACT_EXIT_H,
-    }));
-    const routeHeights = model.routes.map((route) => ({ id: route.id, h: ROUTE_MIN_H }));
-    const exitsTotal = exitHeights.reduce((s, item) => s + item.h, 0) + Math.max(0, exitHeights.length - 1) * EXIT_GAP;
-    const routesTotal = routeHeights.reduce((s, item) => s + item.h, 0) + Math.max(0, routeHeights.length - 1) * ROUTE_GAP;
-    const height = Math.max(120, exitsTotal, routesTotal);
+    const exitsTotal = model.exits.length * EXIT_ROW_H + Math.max(0, model.exits.length - 1) * EXIT_GAP;
+    const routesTotal = model.routes.length * ROUTE_ROW_H + Math.max(0, model.routes.length - 1) * ROUTE_GAP;
+    const height = Math.max(MIN_DIAGRAM_H, exitsTotal, routesTotal);
 
-    let y = (height - exitsTotal) / 2;
-    for (const item of exitHeights) {
-      exitSlots.set(item.id, { id: item.id, y, h: item.h, centerY: y + item.h / 2 });
-      y += item.h + EXIT_GAP;
+    let ey = (height - exitsTotal) / 2;
+    for (const exit of model.exits) {
+      exitSlots.set(exit.id, { id: exit.id, y: ey, h: EXIT_ROW_H, centerY: ey + EXIT_ROW_H / 2 });
+      ey += EXIT_ROW_H + EXIT_GAP;
     }
     let ry = (height - routesTotal) / 2;
-    for (const item of routeHeights) {
-      routeSlots.set(item.id, { id: item.id, y: ry, h: item.h, centerY: ry + item.h / 2 });
-      ry += item.h + ROUTE_GAP;
+    for (const route of model.routes) {
+      routeSlots.set(route.id, { id: route.id, y: ry, h: ROUTE_ROW_H, centerY: ry + ROUTE_ROW_H / 2 });
+      routeRailHeights.set(route.id, 16);
+      ry += ROUTE_ROW_H + ROUTE_GAP;
     }
 
     const exitLines: PositionedExitLine[] = model.exitEdges.flatMap((edge) => {
       const src = routeSlots.get(edge.routeId);
       const dst = exitSlots.get(edge.exitId);
-      return src && dst ? [{ edge, srcY: src.centerY, dstY: dst.centerY }] : [];
+      return src && dst ? [{ edge, srcY: src.centerY, dstY: dst.centerY, strokeWidth: 1, isDashed: true }] : [];
     });
 
-    return { height, deviceSlots, routeSlots, exitSlots, ribbons: [], exitLines };
+    return { height, deviceSlots, routeSlots, exitSlots, deviceBarHeights, routeRailHeights, ribbons: [], exitLines };
   }
 
-  // Scale ribbon thicknesses proportionally with a legible floor for tiny non-zero flows.
-  const ribbonBudget = model.routes.length <= 1 ? 68 : Math.min(114, Math.max(76, model.routes.length * 28));
-  const thicknessByRibbon = new Map<string, number>();
-  const smallFloorTotal = model.ribbons.reduce((sum, r) => {
-    const natural = (r.totalBps / model.totalFlowBps) * ribbonBudget;
-    return natural < RIBBON_MIN_H ? sum + RIBBON_MIN_H : sum;
-  }, 0);
-  const largeBps = model.ribbons.reduce((sum, r) => {
-    const natural = (r.totalBps / model.totalFlowBps) * ribbonBudget;
-    return natural >= RIBBON_MIN_H ? sum + r.totalBps : sum;
-  }, 0);
-  const largeBudget = Math.max(24, ribbonBudget - smallFloorTotal);
-
-  for (const r of model.ribbons) {
-    const natural = (r.totalBps / model.totalFlowBps) * ribbonBudget;
-    const h = natural < RIBBON_MIN_H
-      ? RIBBON_MIN_H
-      : Math.max(RIBBON_MIN_H, (r.totalBps / largeBps) * largeBudget);
-    thicknessByRibbon.set(r.id, Math.round(h * 10) / 10);
-  }
+  const devTotal = model.devices.length * DEVICE_ROW_H + Math.max(0, model.devices.length - 1) * DEVICE_GAP;
+  const routeTotal = model.routes.length * ROUTE_ROW_H + Math.max(0, model.routes.length - 1) * ROUTE_GAP;
+  const exitTotal = model.exits.length * EXIT_ROW_H + Math.max(0, model.exits.length - 1) * EXIT_GAP;
+  const height = Math.max(MIN_DIAGRAM_H, devTotal, routeTotal, exitTotal);
 
   const routeOrder = new Map(model.routes.map((r, i) => [r.id, i]));
   const deviceOrder = new Map(model.devices.map((d, i) => [d.id, i]));
+  const routeBpsById = new Map(model.routes.map((r) => [r.id, r.totalBps]));
 
   const ribbonsByDevice = new Map<string, WatershedRibbon[]>();
   const ribbonsByRoute = new Map<string, WatershedRibbon[]>();
@@ -618,41 +950,34 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
     list.sort((a, b) => (deviceOrder.get(a.deviceId) ?? 0) - (deviceOrder.get(b.deviceId) ?? 0));
   }
 
-  const stackHeight = (list: WatershedRibbon[] | undefined) => {
-    if (!list?.length) return 0;
-    return list.reduce((s, r) => s + (thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H), 0)
-      + Math.max(0, list.length - 1) * RIBBON_SEAM;
-  };
+  // Choose a single px/bps scale so ribbon bands match both device 3px bars and flow 6px rails.
+  const maxDeviceBps = Math.max(1, ...model.devices.map((d) => d.totalBps));
+  const maxRouteBps = Math.max(1, ...model.routes.map((r) => r.totalBps));
+  const maxRouteRailH = model.routes.length === 1
+    ? Math.min(ROUTE_RAIL_SINGLE_MAX, height - 32)
+    : ROUTE_RAIL_MULTI_MAX;
+  const pxPerBps = Math.min(DEVICE_BAR_MAX / maxDeviceBps, maxRouteRailH / maxRouteBps);
 
-  const deviceHeights = model.devices.map((d) => ({
-    id: d.id,
-    h: Math.max(DEVICE_MIN_H, Math.ceil(stackHeight(ribbonsByDevice.get(d.id)) + 10)),
-  }));
-  const routeHeights = model.routes.map((r) => ({
-    id: r.id,
-    h: Math.max(ROUTE_MIN_H, Math.ceil(stackHeight(ribbonsByRoute.get(r.id)) + 10)),
-  }));
-  const exitHeights = model.exits.map((e) => ({
-    id: e.id,
-    h: e.kind === "wan" ? WAN_EXIT_H : COMPACT_EXIT_H,
-  }));
-
-  const devTotal = deviceHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, deviceHeights.length - 1) * DEVICE_GAP;
-  const routeTotal = routeHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, routeHeights.length - 1) * ROUTE_GAP;
-  const exitTotal = exitHeights.reduce((s, x) => s + x.h, 0) + Math.max(0, exitHeights.length - 1) * EXIT_GAP;
-  const height = Math.max(devTotal, routeTotal, exitTotal, 132);
-
-  // Devices stack smoothly centered vertically inside height
-  let dy = (height - devTotal) / 2;
-  for (const item of deviceHeights) {
-    const y = Math.round(dy * 10) / 10;
-    deviceSlots.set(item.id, { id: item.id, y, h: item.h, centerY: y + item.h / 2 });
-    dy += item.h + DEVICE_GAP;
+  const thicknessByRibbon = new Map<string, number>();
+  for (const r of model.ribbons) {
+    const t = Math.max(RIBBON_MIN_H, r.totalBps * pxPerBps);
+    thicknessByRibbon.set(r.id, Math.round(t * 10) / 10);
   }
 
-  // Routes align toward the traffic-weighted average center of their feeding devices
-  const routeTargets = routeHeights.map((item) => {
-    const incoming = ribbonsByRoute.get(item.id) ?? [];
+  // Devices stack cleanly centered vertically inside diagram height, every row fixed 44px.
+  let dy = (height - devTotal) / 2;
+  for (const d of model.devices) {
+    const y = Math.round(dy * 10) / 10;
+    deviceSlots.set(d.id, { id: d.id, y, h: DEVICE_ROW_H, centerY: y + DEVICE_ROW_H / 2 });
+    dy += DEVICE_ROW_H + DEVICE_GAP;
+  }
+
+  // Routes stack cleanly at fixed 52px rows, aligned toward traffic-weighted feeding devices.
+  const routeTargets = model.routes.map((route) => {
+    if (model.routes.length === 1) {
+      return { id: route.id, h: ROUTE_ROW_H, targetCenter: height / 2 };
+    }
+    const incoming = ribbonsByRoute.get(route.id) ?? [];
     let weighted = 0;
     let weightSum = 0;
     for (const r of incoming) {
@@ -662,52 +987,84 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
       weightSum += r.totalBps;
     }
     return {
-      ...item,
+      id: route.id,
+      h: ROUTE_ROW_H,
       targetCenter: weightSum > 0 ? weighted / weightSum : height / 2,
     };
   });
   const placedRoutes = layoutColumnWithTargets(routeTargets, ROUTE_GAP, height);
   for (const [k, v] of placedRoutes) routeSlots.set(k, v);
 
-  // Exits align toward the average center of their connected routes;
-  // unconnected WANs stack cleanly just below connected exits rather than dropping into a gap.
-  let lastTarget = 0;
-  const exitTargets = exitHeights.map((item) => {
-    const incomingEdges = model.exitEdges.filter((edge) => edge.exitId === item.id);
-    const centers = incomingEdges
-      .map((edge) => routeSlots.get(edge.routeId)?.centerY)
-      .filter((v): v is number => v !== undefined);
-    const targetCenter = centers.length
-      ? centers.reduce((s, v) => s + v, 0) / centers.length
-      : lastTarget > 0
-        ? Math.min(height - item.h / 2, lastTarget + item.h / 2 + EXIT_GAP * 2)
-        : Math.min(height - item.h / 2, height / 2);
-    lastTarget = targetCenter + item.h / 2;
-    return { ...item, targetCenter };
+  // Exits stack at unified 52px rows; connected exits align to incoming routes, unconnected sit snugly below.
+  let lastBottom = 0;
+  const exitTargets = model.exits.map((exit) => {
+    const incomingEdges = model.exitEdges.filter((edge) => edge.exitId === exit.id);
+    let weighted = 0;
+    let weightSum = 0;
+    for (const edge of incomingEdges) {
+      const center = routeSlots.get(edge.routeId)?.centerY;
+      if (center === undefined) continue;
+      const w = Math.max(1, routeBpsById.get(edge.routeId) ?? 1);
+      weighted += center * w;
+      weightSum += w;
+    }
+    const targetCenter = weightSum > 0
+      ? weighted / weightSum
+      : lastBottom > 0
+        ? Math.min(height - EXIT_ROW_H / 2, lastBottom + EXIT_GAP + EXIT_ROW_H / 2)
+        : height / 2;
+    lastBottom = Math.max(lastBottom, targetCenter + EXIT_ROW_H / 2);
+    return { id: exit.id, h: EXIT_ROW_H, targetCenter };
   });
   const placedExits = layoutColumnWithTargets(exitTargets, EXIT_GAP, height);
   for (const [k, v] of placedExits) exitSlots.set(k, v);
 
-  // Anchor ribbon endpoints cleanly centered within each device slot and route slot
+  // Compute source spans (anchored to device 3px bar) and destination spans (anchored to flow 6px rail).
   const srcSpans = new Map<string, { y0: number; y1: number }>();
-  for (const [deviceId, list] of ribbonsByDevice) {
-    const slot = deviceSlots.get(deviceId);
+  for (const dev of model.devices) {
+    const slot = deviceSlots.get(dev.id);
+    const list = ribbonsByDevice.get(dev.id) ?? [];
     if (!slot) continue;
-    let cursor = slot.centerY - stackHeight(list) / 2;
+    const rawSum = list.reduce((s, r) => s + (thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H), 0);
+    const seamTotal = Math.max(0, list.length - 1) * RIBBON_SEAM;
+    const compress = rawSum + seamTotal > DEVICE_BAR_MAX && rawSum > 0
+      ? (DEVICE_BAR_MAX - seamTotal) / rawSum
+      : 1;
+    const stackH = rawSum * compress + seamTotal;
+    deviceBarHeights.set(
+      dev.id,
+      Math.round(Math.max(DEVICE_BAR_MIN, Math.min(DEVICE_BAR_MAX, stackH)) * 10) / 10,
+    );
+    let cursor = slot.centerY - stackH / 2;
     for (const r of list) {
-      const h = thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H;
+      const h = (thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H) * compress;
       srcSpans.set(r.id, { y0: cursor, y1: cursor + h });
       cursor += h + RIBBON_SEAM;
     }
   }
 
   const dstSpans = new Map<string, { y0: number; y1: number }>();
-  for (const [routeId, list] of ribbonsByRoute) {
-    const slot = routeSlots.get(routeId);
+  for (const route of model.routes) {
+    const slot = routeSlots.get(route.id);
+    const list = ribbonsByRoute.get(route.id) ?? [];
     if (!slot) continue;
-    let cursor = slot.centerY - stackHeight(list) / 2;
+    if (route.totalBps <= 0 || list.length === 0) {
+      routeRailHeights.set(route.id, 16);
+      continue;
+    }
+    const rawSum = list.reduce((s, r) => s + (thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H), 0);
+    const seamTotal = Math.max(0, list.length - 1) * RIBBON_SEAM;
+    const compress = rawSum + seamTotal > maxRouteRailH && rawSum > 0
+      ? (maxRouteRailH - seamTotal) / rawSum
+      : 1;
+    const stackH = rawSum * compress + seamTotal;
+    routeRailHeights.set(
+      route.id,
+      Math.round(Math.max(ROUTE_RAIL_MIN, Math.min(maxRouteRailH, stackH)) * 10) / 10,
+    );
+    let cursor = slot.centerY - stackH / 2;
     for (const r of list) {
-      const h = thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H;
+      const h = (thicknessByRibbon.get(r.id) ?? RIBBON_MIN_H) * compress;
       dstSpans.set(r.id, { y0: cursor, y1: cursor + h });
       cursor += h + RIBBON_SEAM;
     }
@@ -717,25 +1074,13 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
     const src = srcSpans.get(ribbon.id);
     const dst = dstSpans.get(ribbon.id);
     if (!src || !dst) return [];
-    const thickness = src.y1 - src.y0;
-    const dlRatio = ribbon.totalBps > 0 ? ribbon.downloadBps / ribbon.totalBps : 1;
-    let dlH = thickness * dlRatio;
-    if (ribbon.downloadBps > 0 && ribbon.uploadBps > 0) {
-      const minBand = Math.min(1.4, thickness * 0.35);
-      dlH = Math.max(minBand, Math.min(thickness - minBand, dlH));
-    } else if (ribbon.downloadBps <= 0) {
-      dlH = 0;
-    } else {
-      dlH = thickness;
-    }
+    const thickness = Math.max(src.y1 - src.y0, dst.y1 - dst.y0);
     return [{
       ribbon,
       srcY0: src.y0,
       srcY1: src.y1,
       dstY0: dst.y0,
       dstY1: dst.y1,
-      dlSrcY1: src.y0 + dlH,
-      dlDstY1: dst.y0 + dlH,
       thickness,
     }];
   });
@@ -743,7 +1088,10 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
   const exitLines: PositionedExitLine[] = model.exitEdges.flatMap((edge) => {
     const src = routeSlots.get(edge.routeId);
     const dst = exitSlots.get(edge.exitId);
-    return src && dst ? [{ edge, srcY: src.centerY, dstY: dst.centerY }] : [];
+    if (!src || !dst) return [];
+    const rBps = routeBpsById.get(edge.routeId) ?? 0;
+    const { strokeWidth, isDashed } = exitStrokeWidth(rBps, maxRouteBps, edge.isFallbackDefault);
+    return [{ edge, srcY: src.centerY, dstY: dst.centerY, strokeWidth, isDashed }];
   });
 
   return {
@@ -751,6 +1099,8 @@ export function computeWatershedGeometry(model: WatershedModel): WatershedGeomet
     deviceSlots,
     routeSlots,
     exitSlots,
+    deviceBarHeights,
+    routeRailHeights,
     ribbons: positionedRibbons,
     exitLines,
   };

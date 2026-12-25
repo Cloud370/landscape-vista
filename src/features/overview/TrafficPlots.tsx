@@ -12,7 +12,7 @@ import {
   type TooltipValueType,
 } from "recharts";
 import type { TrafficWindowData } from "@/lib/domain/overview";
-import { formatBitRateInline, formatLatency } from "@/lib/utils";
+import { cn, formatBitRateInline, formatLatency } from "@/lib/utils";
 
 type Series = TrafficWindowData["all"];
 const axisTick = { fill: "var(--vista-text-tertiary)", fontSize: 12, fontFamily: "var(--font-sans)" };
@@ -57,7 +57,17 @@ function niceScaleTicks(maxVal: number, steps = 4): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => Number((i * step).toPrecision(6)));
 }
 
-export function ThroughputPlot({ series, capture }: { series: Series; capture: boolean }) {
+export function ThroughputPlot({
+  series,
+  capture,
+  hideXAxis = false,
+  tall = false,
+}: {
+  series: Series;
+  capture: boolean;
+  hideXAxis?: boolean;
+  tall?: boolean;
+}) {
   const { t } = useTranslation();
   const maxMbps = series.reduce(
     (max, point) => Math.max(max, point.downloadMbps ?? 0, point.uploadMbps ?? 0),
@@ -70,7 +80,7 @@ export function ThroughputPlot({ series, capture }: { series: Series; capture: b
   const topVal = dataTicks[dataTicks.length - 1] ?? 1;
 
   return (
-    <div className="mt-2 h-32 w-full tabular-nums sm:h-[8.25rem]">
+    <div className={cn("mt-2 w-full tabular-nums", tall ? "h-44 sm:h-[11rem]" : "h-32 sm:h-[7.75rem]")}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={series}
@@ -79,11 +89,11 @@ export function ThroughputPlot({ series, capture }: { series: Series; capture: b
         >
           <defs>
             <linearGradient id="vista-dl-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--vista-download)" stopOpacity={0.24} />
+              <stop offset="0%" stopColor="var(--vista-download)" stopOpacity={0.22} />
               <stop offset="100%" stopColor="var(--vista-download)" stopOpacity={0.01} />
             </linearGradient>
             <linearGradient id="vista-ul-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--vista-upload)" stopOpacity={0.2} />
+              <stop offset="0%" stopColor="var(--vista-upload)" stopOpacity={0.18} />
               <stop offset="100%" stopColor="var(--vista-upload)" stopOpacity={0.01} />
             </linearGradient>
           </defs>
@@ -95,10 +105,11 @@ export function ThroughputPlot({ series, capture }: { series: Series; capture: b
           />
           <XAxis
             dataKey="timeLabel"
+            hide={hideXAxis}
             interval="preserveStartEnd"
             minTickGap={24}
             tickMargin={6}
-            height={22}
+            height={hideXAxis ? 0 : 22}
             tick={axisTick}
             axisLine={false}
             tickLine={false}
@@ -161,7 +172,7 @@ export function LatencyPlot({ series, latencyLabel, elevated }: {
   const topMs = latTicks[latTicks.length - 1] ?? 10;
 
   return (
-    <div className="mt-1 h-[3.25rem] w-full tabular-nums sm:h-14">
+    <div className="mt-1 h-16 w-full tabular-nums">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={series}
@@ -170,7 +181,7 @@ export function LatencyPlot({ series, latencyLabel, elevated }: {
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={stroke} stopOpacity={0.22} />
+              <stop offset="0%" stopColor={stroke} stopOpacity={0.2} />
               <stop offset="100%" stopColor={stroke} stopOpacity={0.01} />
             </linearGradient>
           </defs>

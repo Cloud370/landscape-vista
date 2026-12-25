@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({
               "shrink-0 cursor-pointer rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
               size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs",
               active
-                ? "bg-surface text-ink"
+                ? "bg-surface text-ink shadow-control"
                 : "text-muted hover:text-ink",
             )}
           >

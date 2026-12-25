@@ -20,9 +20,26 @@ export function formatBitRate(bitsPerSec: number | null): FormattedSpeed {
     return { value: (bitsPerSec / 1_000_000).toFixed(1), unit: "Mbps" };
   }
   if (bitsPerSec >= 1_000) {
-    return { value: (bitsPerSec / 1_000).toFixed(0), unit: "Kbps" };
+    const kbps = bitsPerSec / 1_000;
+    return { value: kbps >= 100 ? kbps.toFixed(0) : kbps >= 10 ? kbps.toFixed(1) : kbps.toFixed(2), unit: "Kbps" };
   }
   return { value: bitsPerSec.toFixed(0), unit: "bps" };
+}
+
+/** Formats bit rates to 3 significant digits (e.g. 561 bps, 17.0 Kbps, 54.1 Mbps, 124 Mbps). */
+export function formatCompactBitRate(bitsPerSec: number | null): FormattedSpeed {
+  if (bitsPerSec === null || !Number.isFinite(bitsPerSec) || bitsPerSec < 0) return { value: "--", unit: "" };
+  const sig3 = (val: number) => (val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2));
+  if (bitsPerSec >= 1_000_000_000) {
+    return { value: sig3(bitsPerSec / 1_000_000_000), unit: "Gbps" };
+  }
+  if (bitsPerSec >= 1_000_000) {
+    return { value: sig3(bitsPerSec / 1_000_000), unit: "Mbps" };
+  }
+  if (bitsPerSec >= 1_000) {
+    return { value: sig3(bitsPerSec / 1_000), unit: "Kbps" };
+  }
+  return { value: Math.round(bitsPerSec).toString(), unit: "bps" };
 }
 
 export function formatBitRateInline(bitsPerSec: number | null): string {
