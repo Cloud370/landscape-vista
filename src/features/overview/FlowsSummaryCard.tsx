@@ -1,0 +1,234 @@
+import { useMemo } from "react";
+import { ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { Tooltip } from "@/components/ui/tooltip";
+import { sampleDomainForRoute, type OverviewSnapshot } from "@/lib/domain/overview";
+import type { SmoothedFlowItem } from "@/lib/domain/overview-smoothing";
+import { formatContainerDisplayNames } from "@/lib/domain/watershed";
+import { cn, formatBitRateInline, formatCompactBitRate } from "@/lib/utils";
+import { buildFlowColorMap, formatFlowLabel } from "./useOverviewMotion";
+
+const MAX_FLOW_ROWS = 6;
+
+interface FlowsSummaryCardProps {
+  data: OverviewSnapshot;
+  flows: readonly SmoothedFlowItem[];
+  onTraceRoute: (domain: string, flowId?: number) => void;
+  className?: string;
+}
+
+export function FlowsSummaryCard({
+  data,
+  flows,
+  onTraceRoute,
+  className,
+}: FlowsSummaryCardProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  const wanById = useMemo(
+    () => new Map(data.wanLinks.map((link) => [link.id, link.name])),
+    [data.wanLinks],
+  );
+  const primaryWanName = useMemo(
+    () => data.wanLinks.find((link) => link.role === "primary")?.name
+      ?? data.wanLinks.find((link) => link.state !== "unconfigured")?.name
+      ?? null,
+    [data.wanLinks],
+  );
+
+  const containerNames = useMemo(() => {
+    const names: string[] = [];
+    for (const item of flows) {
+      for (const exit of item.route.exits ?? []) {
+        if (exit.kind === "netns") names.push(exit.id);
+      }
+    }
+    return formatContainerDisplayNames(names, 16);
+  }, [flows]);
+
+  const colorByKey = useMemo(
+    () => buildFlowColorMap(flows.map((item) => item.route)),
+    [flows],
+  );
+
+  const hasOverflow = flows.length > MAX_FLOW_ROWS;
+  const visibleFlows = hasOverflow ? flows.slice(0, MAX_FLOW_ROWS - 1) : flows;
+  const overflowFlows = hasOverflow ? flows.slice(MAX_FLOW_ROWS - 1) : [];
+  const overflowTotalBps = overflowFlows.reduce((sum, item) => sum + item.smoothedTotalBps, 0);
+  const overflowSharePct = overflowFlows.reduce((sum, item) => sum + item.sharePct, 0);
+  const overflowIdle = overflowFlows.every((item) => item.isIdle);
+
+  const maxFlowBps = Math.max(
+    ...visibleFlows.map((f) => (f.isIdle ? 0 : f.smoothedTotalBps)),
+    overflowIdle ? 0 : overflowTotalBps,
+    1,
+  );
+
+  const resolveExitLabel = (item: SmoothedFlowItem) => {
+    const first = item.route.exits?.[0];
+    if (!first) {
+      return {
+        short: primaryWanName ?? t("overview.watershed.defaultExit"),
+        full: primaryWanName ?? t("overview.watershed.defaultExit"),
+      };
+    }
+    if (first.kind === "interface") {
+      const label = wanById.get(first.id) ?? first.id;
+      return { short: label, full: label };
+    }
+    return {
+      short: containerNames.get(first.id) ?? first.id,
+      full: first.id,
+    };
+  };
+
+  return (
+    <section
+      className={cn(
+        "flex min-w-0 flex-col rounded-card border border-hairline bg-surface p-3.5 shadow-card tabular-nums",
+        className,
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-[0.875rem] font-semibold text-ink">
+          <GuideHoverCard
+            topic="flow"
+            facts={[
+              { label: t("overview.routeDist.routes"), value: flows.length },
+              ...(data.kpis.matchedRulesCount !== null
+                ? [{ label: t("overview.routeDist.rules"), value: data.kpis.matchedRulesCount }]
+                : []),
+            ]}
+          >
+            {t("overview.flows.title")}
+          </GuideHoverCard>
+        </h2>
+        <span className="text-xs text-hint">
+          {t("overview.flows.count", { count: flows.length })}
+        </span>
+      </div>
+
+      {flows.length === 0 ? (
+        <p className="flex-1 py-6 text-xs text-muted">{t("overview.routeDist.empty")}</p>
+      ) : (
+        <ul className="mt-2 flex-1 divide-y divide-hairline">
+          {visibleFlows.map((item) => {
+            const label = formatFlowLabel(t, item.route);
+            const color = colorByKey.get(item.key) ?? "var(--vista-flow-slate)";
+            const exit = resolveExitLabel(item);
+            const barPct = item.isIdle ? 0 : Math.max(6, Math.round((item.smoothedTotalBps / maxFlowBps) * 100));
+            const compactRate = formatCompactBitRate(item.smoothedTotalBps);
+            const sampleDomain = sampleDomainForRoute(item.route.routeLabel, data);
+            const canTrace = !data.capture;
+            const tooltip = `${label} · ↓ ${formatBitRateInline(item.rawDownloadBps)} · ↑ ${formatBitRateInline(item.rawUploadBps)} · ${exit.full}`;
+
+            return (
+              <li key={item.key}>
+                <Tooltip content={tooltip}>
+                  <button
+                    type="button"
+                    disabled={!canTrace}
+                    onClick={() => onTraceRoute(sampleDomain, item.route.flowId)}
+                    className={cn(
+                      "flex h-[44px] w-full items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+                      canTrace ? "cursor-pointer rounded-[8px] px-1 -mx-1 hover:bg-surface-subtle" : "cursor-default",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: color, opacity: item.isIdle ? 0.45 : 1 }}
+                    />
+
+                    <span className={cn("min-w-0 flex-1 truncate text-[0.8125rem] font-medium", item.isIdle ? "text-muted" : "text-ink")}>
+                      {label}
+                    </span>
+
+                    <span aria-hidden="true" className="hidden h-1 w-[84px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[110px]">
+                      <span
+                        className="vista-smooth-bar block h-full rounded-full"
+                        style={{ width: `${barPct}%`, backgroundColor: color }}
+                      />
+                    </span>
+
+                    <span className="w-[4.5rem] shrink-0 text-right text-xs">
+                      {item.isIdle ? (
+                        <span className="text-hint">{t("overview.watershed.idleFlow")}</span>
+                      ) : (
+                        <>
+                          <span className="font-medium text-ink">{compactRate.value}</span>
+                          {compactRate.unit ? (
+                            <span className="ml-0.5 text-[0.6875rem] text-hint">{compactRate.unit}</span>
+                          ) : null}
+                        </>
+                      )}
+                    </span>
+
+                    <span className="inline-flex w-[5.5rem] shrink-0 items-center gap-1 font-mono text-xs text-muted">
+                      <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+                      <span className="truncate">{exit.short}</span>
+                    </span>
+                  </button>
+                </Tooltip>
+              </li>
+            );
+          })}
+
+          {hasOverflow ? (
+            <li className="flex h-[44px] items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="h-5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: "var(--vista-flow-slate)", opacity: overflowIdle ? 0.45 : 1 }}
+              />
+              <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-muted">
+                {t("overview.flows.otherCount", { count: overflowFlows.length })}
+              </span>
+              <span aria-hidden="true" className="hidden h-1 w-[84px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[110px]">
+                <span
+                  className="vista-smooth-bar block h-full rounded-full"
+                  style={{
+                    width: `${overflowIdle ? 0 : Math.max(6, overflowSharePct)}%`,
+                    backgroundColor: "var(--vista-flow-slate)",
+                  }}
+                />
+              </span>
+              <span className="w-[4.5rem] shrink-0 text-right text-xs">
+                {overflowIdle ? (
+                  <span className="text-hint">{t("overview.watershed.idleFlow")}</span>
+                ) : (
+                  (() => {
+                    const rate = formatCompactBitRate(overflowTotalBps);
+                    return (
+                      <>
+                        <span className="font-medium text-ink">{rate.value}</span>
+                        {rate.unit ? <span className="ml-0.5 text-[0.6875rem] text-hint">{rate.unit}</span> : null}
+                      </>
+                    );
+                  })()
+                )}
+              </span>
+              <span className="w-[5.5rem] shrink-0" aria-hidden="true" />
+            </li>
+          ) : null}
+        </ul>
+      )}
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-xs text-hint">
+        <span className="truncate">
+          {data.kpis.matchedRulesCount !== null
+            ? t("overview.flows.rulesMeta", { count: data.kpis.matchedRulesCount })
+            : t("overview.flows.stableOrder")}
+        </span>
+        <Button variant="ghost" size="xs" onClick={() => navigate("/insights/traffic")}>
+          {t("overview.flows.viewTrafficFlow")}
+          <ArrowRight className="size-3.5" />
+        </Button>
+      </div>
+    </section>
+  );
+}

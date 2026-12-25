@@ -10,21 +10,26 @@ import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmente
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
+import { useSession } from "@/lib/api/session";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import {
   sampleDomainForRoute,
   selectTrafficView,
   summarizeTrafficStats,
+  type OverviewSnapshot,
   type TimeRangeKey,
   type TopDeviceSummary,
 } from "@/lib/domain/overview";
-import { cn, formatBitRate, formatBitRateInline, formatLatency } from "@/lib/utils";
+import { cn, formatBitRateInline, formatLatency } from "@/lib/utils";
 import { DeviceDetailDrawer } from "./DeviceDetailDrawer";
-import { DnsCard, EventsCard, LocalNetworkCard, RouterStatusCard } from "./OverviewGroundGrid";
+import { FlowsSummaryCard } from "./FlowsSummaryCard";
+import { DnsCard, RouterStatusCard } from "./OverviewGroundGrid";
+import { TopDevicesCard } from "./TopDevicesCard";
+import { TopologyStrip } from "./TopologyStrip";
 import { LatencyPlot, ThroughputPlot } from "./TrafficPlots";
 import { WanDetailDrawer } from "./WanDetailDrawer";
 import { WanSelector } from "./WanSelector";
-import { WatershedFlow } from "./WatershedFlow";
+import { useSmoothedOverview } from "./useOverviewMotion";
 import { useOverviewQuery } from "./useOverviewQuery";
 
 type OverviewDrawer =
@@ -34,15 +39,32 @@ type OverviewDrawer =
 
 const MINIMUM_ROUTER_VERSION = `v${MIN_SUPPORTED_LANDSCAPE_VERSION}`;
 
+function deriveSmoothingKey(data: OverviewSnapshot | undefined, sessionId: string | null): string | null {
+  if (!data) return null;
+  if (__VISTA_MOCK__) {
+    return [
+      data.capture?.version ?? "live-sim",
+      data.vitals.hardware.cpuModel,
+      data.wanLinks.map((w) => `${w.id}:${w.state}:${w.downloadBps}`).join(","),
+      data.lan.online,
+    ].join("|");
+  }
+  return sessionId ?? "live";
+}
+
 export function OverviewPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useOverviewQuery();
   const { status, notice } = useRouterSystem();
+  const session = useSession();
   const [drawer, setDrawer] = useState<OverviewDrawer | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("15m");
   const [wanFilter, setWanFilter] = useState<string>("all");
   const guide = useContext(GuideNavigation);
+
+  const smoothingKey = deriveSmoothingKey(data, session.sessionId);
+  const smoothed = useSmoothedOverview(data, smoothingKey);
 
   const rangeOptions: readonly SegmentedOption<TimeRangeKey>[] = useMemo(
     () => [
@@ -60,7 +82,7 @@ export function OverviewPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
         <Card>
           <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
         </Card>
@@ -68,7 +90,7 @@ export function OverviewPage() {
     );
   }
 
-  if (isError || !data) {
+  if (isError || !data || !smoothed) {
     const outdated = !__VISTA_MOCK__ && status === "outdated";
     const errorDesc = __VISTA_MOCK__
       ? t("common.demoErrorDesc")
@@ -77,7 +99,7 @@ export function OverviewPage() {
         : t("common.errorDesc");
 
     return (
-      <div className="mx-auto w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
         <Card>
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <p className="text-sm font-semibold text-ink">{t("common.errorTitle")}</p>
@@ -109,9 +131,12 @@ export function OverviewPage() {
     (trafficView.latencyMs !== null && trafficView.latencyMs >= 100) ||
     latencyLink?.state === "degraded";
   const latencyLabel = t(activeWanLink ? "overview.wanLatency" : "overview.latency");
-
-  const dlRate = formatBitRate(trafficView.downloadBps);
-  const ulRate = formatBitRate(trafficView.uploadBps);
+  const chartTitleKey = data.capture
+    ? "overview.capture.traffic"
+    : probeOff
+      ? "overview.liveThroughput"
+      : "overview.liveTraffic";
+  const chartResetKey = `${smoothingKey ?? "default"}:${trafficView.activeWanId}:${timeRange}`;
 
   const selectedWan = drawer?.kind === "wan" && data.wanLinks.find((link) => link.id === drawer.id);
   const selectedDevice = drawer?.kind === "device" ? drawer.device : null;
@@ -122,7 +147,7 @@ export function OverviewPage() {
   const closeDrawer = () => setDrawer(null);
 
   return (
-    <div className="@container/workspace mx-auto w-full max-w-[104rem] px-4 py-3 sm:px-6 lg:px-7 lg:py-3.5">
+    <div className="@container/workspace mx-auto w-full max-w-[110rem] px-4 py-3 sm:px-6 lg:px-7 lg:py-3.5">
       <div className="space-y-3 lg:space-y-3.5">
         {data.isStale ? (
           <div className="flex items-center gap-2 rounded-card border border-warn/20 bg-warn/6 px-4 py-2 text-xs font-medium text-warn">
@@ -144,79 +169,23 @@ export function OverviewPage() {
           </div>
         ) : null}
 
-        {/* Row 1: Watershed Flow Hero Card (clean KPI header; filters live in Row 2 chart card) */}
-        <section className="rounded-card border border-hairline bg-surface px-4 py-3.5 shadow-card sm:px-5 lg:px-6 lg:py-3.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2.5">
-            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 sm:gap-x-8 tabular-nums">
-              <div className="flex items-baseline gap-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-download" />
-                  <GuideHoverCard
-                    topic="traffic"
-                    tip={data.capture ? t("overview.capture.scope") : undefined}
-                    facts={[
-                      { label: t("overview.download"), value: formatBitRateInline(trafficView.downloadBps) },
-                      { label: t("overview.upload"), value: formatBitRateInline(trafficView.uploadBps) },
-                    ]}
-                  >
-                    {t("overview.download")}
-                  </GuideHoverCard>
-                </div>
-                <div className="flex items-baseline">
-                  <strong className="text-[2rem] leading-none font-semibold tracking-[-0.025em] text-ink sm:text-[2.25rem] lg:text-[2.5rem]">
-                    {dlRate.value}
-                  </strong>
-                  {dlRate.unit ? (
-                    <span className="ml-1 text-xs font-medium text-hint sm:text-sm">
-                      {dlRate.unit}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+        {/* Row 1 (12 cols): Compact Live Topology Strip */}
+        <TopologyStrip
+          data={data}
+          smoothed={smoothed}
+          resetKey={smoothingKey}
+          onSelectWan={(link) => openWan(link.id)}
+          onOpenDevices={() => navigate("/devices")}
+          onConfigureNetwork={() => navigate("/network/topology")}
+        />
 
-              <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
-
-              <div className="flex items-baseline gap-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-upload" />
-                  <span>{t("overview.upload")}</span>
-                </div>
-                <div className="flex items-baseline">
-                  <strong className="text-[2rem] leading-none font-semibold tracking-[-0.025em] text-ink sm:text-[2.25rem] lg:text-[2.5rem]">
-                    {ulRate.value}
-                  </strong>
-                  {ulRate.unit ? (
-                    <span className="ml-1 text-xs font-medium text-hint sm:text-sm">
-                      {ulRate.unit}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            <p className="text-xs text-hint tabular-nums">
-              {data.capture
-                ? `${t("overview.capture.period", { minutes: data.capture.minutes })} · ${t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}`
-                : t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}
-            </p>
-          </div>
-
-          <WatershedFlow
-            data={data}
-            onSelectDevice={openDevice}
-            onSelectWan={(link) => openWan(link.id)}
-            onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
-            onConfigureNetwork={() => navigate("/network/topology")}
-          />
-        </section>
-
-        {/* Row 2: Live Traffic & Latency Chart (8 cols) + Router Vitals (4 cols) */}
-        <div className="grid grid-cols-1 gap-3.5 lg:gap-4 @min-[64rem]/workspace:grid-cols-12">
-          <section className="flex min-w-0 flex-col justify-between rounded-card border border-hairline bg-surface p-3.5 shadow-card @min-[64rem]/workspace:col-span-8">
+        {/* Row 2 (12 cols): Live Throughput (8/7 cols) + Flows & Exits (4/5 cols), equal height */}
+        <div className="grid grid-cols-1 items-stretch gap-3.5 lg:gap-4 @min-[60rem]/workspace:grid-cols-12">
+          <section className="flex min-w-0 flex-col justify-between rounded-card border border-hairline bg-surface p-3.5 shadow-card @min-[60rem]/workspace:col-span-7 @min-[73rem]/workspace:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-[0.875rem] font-semibold text-ink">
-                  {t(data.capture ? "overview.capture.traffic" : "overview.liveTraffic")}
+                  {t(chartTitleKey)}
                 </h2>
                 <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
@@ -227,6 +196,13 @@ export function OverviewPage() {
                     <span aria-hidden="true" className="size-2 rounded-full bg-upload" />
                     {t("overview.upload")}
                   </span>
+                  {trafficStats.peakDownloadMbps !== null ? (
+                    <span className="hidden text-hint sm:inline">
+                      {t("overview.peakDownload", {
+                        rate: formatBitRateInline(trafficStats.peakDownloadMbps * 1_000_000),
+                      })}
+                    </span>
+                  ) : null}
                 </span>
               </div>
 
@@ -246,6 +222,7 @@ export function OverviewPage() {
             <ThroughputPlot
               series={trafficView.series}
               capture={!!data.capture}
+              resetKey={chartResetKey}
               hideXAxis={!probeOff}
               tall={probeOff}
             />
@@ -307,19 +284,39 @@ export function OverviewPage() {
                   series={trafficView.series}
                   latencyLabel={latencyLabel}
                   elevated={latencyHot || latencyOffline}
+                  resetKey={chartResetKey}
                 />
               </div>
             )}
           </section>
 
-          <RouterStatusCard data={data} className="@min-[64rem]/workspace:col-span-4" />
+          <FlowsSummaryCard
+            data={data}
+            flows={smoothed.flows}
+            onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
+            className="@min-[60rem]/workspace:col-span-5 @min-[73rem]/workspace:col-span-4"
+          />
         </div>
 
-        {/* Row 3: Local Network + DNS + Recent Events (natural content height via items-start) */}
-        <div className="grid grid-cols-1 items-start gap-3.5 lg:gap-4 md:grid-cols-2 @min-[64rem]/workspace:grid-cols-3">
-          <LocalNetworkCard lan={data.lan} />
-          <DnsCard dns={data.kpis.dns} status={data.vitals.dnsStatus} />
-          <EventsCard data={data} />
+        {/* Row 3 (12 cols): Top 5 Active Devices + Router Hardware + DNS Resolution (4+4+4 equal height) */}
+        <div className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-2 lg:gap-4 @min-[64rem]/workspace:grid-cols-12">
+          <TopDevicesCard
+            data={data}
+            items={smoothed.topDevices.items}
+            idleDeviceCount={smoothed.topDevices.idleDeviceCount}
+            flows={smoothed.flows}
+            onSelectDevice={openDevice}
+            className="@min-[64rem]/workspace:col-span-4"
+          />
+          <RouterStatusCard
+            data={data}
+            className="@min-[64rem]/workspace:col-span-4"
+          />
+          <DnsCard
+            dns={data.kpis.dns}
+            status={data.vitals.dnsStatus}
+            className="md:col-span-2 @min-[64rem]/workspace:col-span-4"
+          />
         </div>
       </div>
 

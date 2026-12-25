@@ -1,18 +1,16 @@
-import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, CircleAlert, Thermometer } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleAlert, Thermometer } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MeterBar, meterColors } from "@/components/ui/meter-bar";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { isIssueEvent, type OverviewSnapshot } from "@/lib/domain/overview";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
+import type { OverviewSnapshot } from "@/lib/domain/overview";
 import { dnsBreakdown } from "@/lib/domain/telemetry";
-import { cn, formatBitRateInline, formatLatency, formatNumber, formatUptime } from "@/lib/utils";
+import { cn, formatLatency, formatNumber, formatUptime } from "@/lib/utils";
 import { CoreLoad } from "./CoreLoad";
-
-type EventFilterKey = "all" | "issues";
 
 const CARD_SURFACE = "flex min-w-0 flex-col gap-2.5 rounded-card border border-hairline bg-surface p-3.5 shadow-card tabular-nums";
 
@@ -23,6 +21,7 @@ function formatBytes(bytes: number) {
 
 export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; className?: string }) {
   const { t } = useTranslation();
+  const system = useRouterSystem();
   const { vitals, kpis } = data;
   const { cpuPct, memoryPct, hardware, temperatureC, uptimeHours } = vitals;
   const highCpu = cpuPct >= 80;
@@ -43,12 +42,21 @@ export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; 
     ]
     : null;
 
+  const uptimeText = formatUptime(t, uptimeHours);
+  const hardwareSummary = [
+    hardware.cpuModel.trim() || null,
+    hardware.coreUsagePct.length > 0 ? t("overview.coreCount", { count: hardware.coreUsagePct.length }) : null,
+    system.info?.kernel ? system.info.kernel : null,
+    system.version ? `Landscape ${system.version}` : null,
+    uptimeText,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <section className={cn(CARD_SURFACE, "justify-between", className)}>
+    <section className={cn(CARD_SURFACE, className)}>
       <div className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-[0.875rem] font-semibold text-ink">{t("overview.routerVitals")}</h2>
-          <span className="text-xs text-hint">{formatUptime(t, uptimeHours)}</span>
+          <h2 className="text-[0.875rem] font-semibold text-ink">{t("overview.routerHardware")}</h2>
+          <span className="text-xs text-hint">{uptimeText}</span>
         </div>
 
         {/* CPU & Memory */}
@@ -123,7 +131,7 @@ export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; 
           </div>
         </div>
 
-        {/* Multi-core compact column */}
+        {/* Multi-core compact bars (<=8 cores) or 14x14 heatmap (>8 cores) */}
         <CoreLoad hardware={hardware} />
       </div>
 
@@ -190,116 +198,28 @@ export function RouterStatusCard({ data, className }: { data: OverviewSnapshot; 
           ) : null}
         </div>
       </dl>
+
+      {/* Single-line real hardware summary footer */}
+      {hardwareSummary ? (
+        <div className="mt-auto border-t border-hairline pt-2">
+          <Tooltip content={hardwareSummary}>
+            <p className="truncate text-xs text-hint">{hardwareSummary}</p>
+          </Tooltip>
+        </div>
+      ) : null}
     </section>
   );
 }
 
-export function LocalNetworkCard({ lan }: { lan: OverviewSnapshot["lan"] }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const namedPortCount = lan.ports.filter((port) => port.ifaceName).length;
-
-  return (
-    <section className={CARD_SURFACE}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[0.875rem] font-semibold text-ink">
-          <GuideHoverCard
-            topic="lan"
-            facts={[
-              { label: t("overview.lan.ports"), value: namedPortCount },
-              { label: t("overview.lan.active"), value: lan.online },
-              { label: t("overview.lan.discovered"), value: lan.discovered },
-              { label: t("overview.lan.boundLabel"), value: lan.bound },
-            ]}
-          >
-            {t("overview.lan.title")}
-          </GuideHoverCard>
-        </h2>
-        <span className="text-xs text-hint">
-          {t("overview.lan.ports")} · {namedPortCount}
-        </span>
-      </div>
-
-      {/* Hero KPI pair matching DNS & Router Status visual cadence */}
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <p className="text-xs text-muted">{t("overview.lan.active")}</p>
-          <p className="mt-0.5 flex items-baseline gap-1 leading-none">
-            <strong className="text-lg font-semibold text-ink">{formatNumber(lan.online)}</strong>
-            <span className="text-xs font-normal text-hint">/ {formatNumber(lan.discovered)}</span>
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-muted">{t("overview.lan.boundLabel")}</p>
-          <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{formatNumber(lan.bound)}</p>
-        </div>
-      </div>
-
-      {/* Per-port compact instrument rows with inline occupancy meter */}
-      <ul className="flex-1 divide-y divide-hairline border-t border-hairline">
-        {lan.ports.map((port) => {
-          const pct = port.discovered > 0 ? Math.round((port.online / port.discovered) * 100) : 0;
-          return (
-            <li key={port.ifaceName ?? "?"} className="flex items-center justify-between gap-3 py-2 first:pt-2">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex min-w-0 items-center gap-1.5 text-xs">
-                  <span className="truncate font-mono text-[0.8125rem] font-medium text-ink">
-                    {port.ifaceName ?? t("overview.lan.unknown")}
-                  </span>
-                  <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-muted">
-                    {port.dhcp === "running"
-                      ? t("overview.lan.dhcp")
-                      : t("overview.lan.dhcpState", {
-                        state: t(port.dhcp === "unknown" ? "status.unknownService" : `status.${port.dhcp}`),
-                      })}
-                  </span>
-                </div>
-                {port.downloadBps === null || port.uploadBps === null ? (
-                  <p className="text-xs text-hint">{t("overview.lan.noRates")}</p>
-                ) : (
-                  <div className="flex items-center gap-2.5 text-xs text-muted">
-                    <span className="inline-flex items-center gap-0.5">
-                      <ArrowDown className="size-3 text-download" strokeWidth={2} aria-label={t("overview.download")} />
-                      <span className="font-medium text-ink">{formatBitRateInline(port.downloadBps)}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-0.5">
-                      <ArrowUp className="size-3 text-upload" strokeWidth={2} aria-label={t("overview.upload")} />
-                      <span className="font-medium text-ink">{formatBitRateInline(port.uploadBps)}</span>
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="w-16 shrink-0 space-y-1 text-right">
-                <p className="text-xs leading-none">
-                  <strong className="font-semibold text-ink">{port.online}</strong>
-                  <span className="text-hint">/{port.discovered}</span>
-                </p>
-                <MeterBar size="sm" tone="cpu" percent={pct} />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
-        <span>{t("overview.lan.discovered")} · {formatNumber(lan.discovered)}</span>
-        <Button variant="ghost" size="xs" onClick={() => navigate("/devices")}>
-          {t("overview.viewAllDevices")}
-          <ChevronRight className="size-3.5" />
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-export function DnsCard({ dns, status }: {
+export function DnsCard({ dns, status, className }: {
   dns: OverviewSnapshot["kpis"]["dns"];
   status: OverviewSnapshot["vitals"]["dnsStatus"];
+  className?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const cacheRate = dns?.cacheHitPct == null ? "--" : `${dns.cacheHitPct}%`;
+  const blockRate = dns && dns.queries > 0 ? `${Math.round((dns.blocked * 100) / dns.queries)}%` : "--";
   const isDegraded = status === "degraded";
   const isOffline = status === "offline";
   const p95Degraded = Boolean(dns && isDegraded && dns.p95Ms >= 200);
@@ -318,7 +238,7 @@ export function DnsCard({ dns, status }: {
   const fmtDnsLatency = (ms: number) => (dns && dns.effective ? formatLatency(ms) : "--");
 
   return (
-    <section className={CARD_SURFACE}>
+    <section className={cn(CARD_SURFACE, className)}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.875rem] font-semibold text-ink">
           <GuideHoverCard
@@ -328,6 +248,7 @@ export function DnsCard({ dns, status }: {
               { label: t("overview.dnsSummary.effective"), value: formatNumber(dns.effective) },
               { label: t("overview.dnsSummary.hits"), value: formatNumber(dns.cacheHits) },
               { label: t("overview.dnsSummary.cacheHitRate"), value: cacheRate },
+              { label: t("overview.dnsSummary.blockRate"), value: blockRate },
             ] : []}
           >
             {t("overview.dnsSummary.title")}
@@ -355,15 +276,20 @@ export function DnsCard({ dns, status }: {
       </div>
 
       {dns ? (
-        <div className="flex flex-1 flex-col gap-2.5">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs text-muted">{t("overview.dnsSummary.total")}</p>
-              <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{formatNumber(dns.queries)}</p>
+        <div className="flex flex-1 flex-col gap-3">
+          {/* Top 3 metrics: Total Queries / Cache Hit Rate / Block Rate */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs text-muted">{t("overview.dnsSummary.total")}</p>
+              <p className="mt-1 text-lg leading-none font-semibold text-ink">{formatNumber(dns.queries)}</p>
             </div>
-            <div>
-              <p className="text-xs text-muted">{t("overview.dnsSummary.cacheHitRate")}</p>
-              <p className="mt-0.5 text-lg leading-none font-semibold text-ink">{cacheRate}</p>
+            <div className="min-w-0">
+              <p className="truncate text-xs text-muted">{t("overview.dnsSummary.cacheHitRate")}</p>
+              <p className="mt-1 text-lg leading-none font-semibold text-ink">{cacheRate}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-xs text-muted">{t("overview.dnsSummary.blockRate")}</p>
+              <p className="mt-1 text-lg leading-none font-semibold text-ink">{blockRate}</p>
             </div>
           </div>
 
@@ -391,7 +317,7 @@ export function DnsCard({ dns, status }: {
             </span>
           </GuideHoverCard>
 
-          <div className="border-t border-hairline pt-2">
+          <div className="border-t border-hairline pt-2.5">
             <GuideHoverCard
               variant="region"
               topic="percentile"
@@ -437,7 +363,7 @@ export function DnsCard({ dns, status }: {
         <p className="flex-1 py-4 text-xs text-muted">{t("overview.noMetrics")}</p>
       )}
 
-      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-hint">
         <span>
           {dns ? (
             <>
@@ -451,93 +377,6 @@ export function DnsCard({ dns, status }: {
           <ChevronRight className="size-3.5" />
         </Button>
       </div>
-    </section>
-  );
-}
-
-export function EventsCard({ data }: { data: OverviewSnapshot }) {
-  const { t } = useTranslation();
-  const { capture } = data;
-  const [eventFilter, setEventFilter] = useState<EventFilterKey>("all");
-  const eventFilterOptions: readonly SegmentedOption<EventFilterKey>[] = useMemo(
-    () => [
-      { value: "all", label: t("overview.eventsFilter.all") },
-      { value: "issues", label: t("overview.eventsFilter.issues") },
-    ],
-    [t],
-  );
-  const events = data.events ?? [];
-  const visibleEvents = !capture && eventFilter === "issues" ? events.filter(isIssueEvent) : events;
-
-  return (
-    <section className={CARD_SURFACE}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[0.875rem] font-semibold text-ink">
-          {t(capture ? "overview.capture.summary" : "overview.recentEvents")}
-        </h2>
-        {capture ? (
-          <span className="text-xs text-hint">
-            {t("overview.capture.origin", {
-              version: capture.version,
-              date: new Date(data.updatedAtIso).toLocaleDateString(),
-            })}
-          </span>
-        ) : (
-          <SegmentedControl
-            options={eventFilterOptions}
-            value={eventFilter}
-            onChange={setEventFilter}
-            ariaLabel={t("overview.eventsFilter.label")}
-          />
-        )}
-      </div>
-
-      {visibleEvents.length === 0 ? (
-        <p className="flex-1 py-4 text-xs text-muted">
-          {t(!data.events ? "overview.noEventData" : eventFilter === "issues" ? "overview.emptyIssues" : "overview.emptyEvents")}
-        </p>
-      ) : (
-        <ol className="flex-1 divide-y divide-hairline">
-          {visibleEvents.slice(0, 4).map((ev) => {
-            const isWarn = ev.level === "warn";
-            const isDanger = ev.level === "danger";
-            return (
-              <li key={ev.id} className="space-y-0.5 py-2 first:pt-0">
-                <div className="flex items-start justify-between gap-2">
-                  <p className={cn(
-                    "flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium",
-                    isDanger ? "text-danger" : isWarn ? "text-warn" : "text-ink",
-                  )}>
-                    {isDanger ? (
-                      <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                    ) : isWarn ? (
-                      <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                    ) : (
-                      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
-                    )}
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{t(ev.titleKey, ev.params)}</span>
-                  </p>
-                  <span className="shrink-0 text-xs text-hint">{ev.timeLabel}</span>
-                </div>
-                {ev.detailKey ? (
-                  <p className="pl-3 text-xs text-muted">{t(ev.detailKey, ev.params)}</p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      {capture ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-hairline pt-2 text-xs text-hint">
-          {(["netns", "interfaces", "blocked", "dnsRules"] as const).map((kind) => (
-            <div key={kind} className="flex items-baseline justify-between gap-2">
-              <dt>{t(`overview.capture.${kind}`)}</dt>
-              <dd className="font-medium text-ink">{capture[kind]}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
     </section>
   );
 }

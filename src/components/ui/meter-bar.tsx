@@ -44,7 +44,7 @@ export function MeterBar({ size = "md", className, percent, tone, segments, gap 
   return (
     <span aria-hidden="true" className={cn("block", track)}>
       <span className={cn(
-        "flex h-full overflow-hidden rounded-full", tone && meterColors[tone], spacing,
+        "vista-smooth-bar flex h-full overflow-hidden rounded-full", tone && meterColors[tone], spacing,
       )} style={{ width: `${width}%` }}>
         {slices}
       </span>

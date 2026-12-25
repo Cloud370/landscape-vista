@@ -11,9 +11,9 @@ export const UNIT_DOWNGRADE_RATIO = 0.9;
 export const Y_AXIS_DROP_RATIO = 0.4;
 export const Y_AXIS_DROP_CONFIRM_SAMPLES = 12;
 
-type RateUnit = "bps" | "Kbps" | "Mbps" | "Gbps";
+export type RateUnit = "bps" | "Kbps" | "Mbps" | "Gbps";
 
-interface StableBitRate {
+export interface StableBitRate {
   value: string;
   unit: RateUnit | "";
 }
@@ -100,7 +100,7 @@ export function niceScaleTicks(maxVal: number, steps = 4, minCeiling = 1): numbe
   return Array.from({ length: steps + 1 }, (_, i) => Number((i * step).toPrecision(6)));
 }
 
-interface YAxisHysteresisState {
+export interface YAxisHysteresisState {
   ceiling: number;
   lowStreak: number;
 }
@@ -186,7 +186,7 @@ interface TrackedDevice {
   historyBps: number[];
 }
 
-interface SmoothedTopDevice {
+export interface SmoothedTopDevice {
   device: TopDeviceSummary;
   rawDownloadBps: number;
   rawUploadBps: number;
@@ -398,7 +398,7 @@ export function stepTopDevicesHysteresis(
   };
 }
 
-interface SmoothedFlowItem {
+export interface SmoothedFlowItem {
   key: string;
   route: RouteTraffic;
   rawDownloadBps: number;
@@ -459,7 +459,7 @@ interface SmoothedLinkRate {
   flowStyle: LinkFlowStyle;
 }
 
-interface SmoothedOverviewView {
+export interface SmoothedOverviewView {
   totalDownloadBps: number | null;
   totalUploadBps: number | null;
   rawTotalDownloadBps: number | null;
@@ -472,7 +472,7 @@ interface SmoothedOverviewView {
   topDevices: TopDevicesHysteresisResult;
 }
 
-interface OverviewSmootherState {
+export interface OverviewSmootherState {
   resetKey: string | null;
   lastAtMs: number | null;
   lastSnapshot: OverviewSnapshot | null;
@@ -509,19 +509,22 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
   if (snapshot.routes?.length) return snapshot.routes;
   // Derive stable routes from topDevices + tracePolicies in demo scenarios lacking snapshot.routes.
   const buckets = new Map<string, RouteTraffic>();
+  const keyByLabel = new Map<string, string>();
   for (const policy of snapshot.tracePolicies) {
     if (policy.blocked || !policy.flowName) continue;
-    const key = flowStableKey({ flowId: policy.flowId, routeLabel: policy.flowName });
+    const inferredFlowId = policy.flowId ?? (policy.flowName === "Direct" || policy.flowName === "Default" ? 0 : undefined);
+    const key = flowStableKey({ flowId: inferredFlowId, routeLabel: policy.flowName });
     if (!buckets.has(key)) {
       buckets.set(key, {
-        flowId: policy.flowId,
-        isDefault: policy.flowId === 0,
+        flowId: inferredFlowId,
+        isDefault: inferredFlowId === 0,
         routeLabel: policy.flowName,
         deviceCount: 0,
         downloadBps: 0,
         uploadBps: 0,
         ...(policy.exits?.length ? { exits: policy.exits } : {}),
       });
+      keyByLabel.set(policy.flowName, key);
     }
   }
   for (const device of snapshot.topDevices) {
@@ -532,7 +535,10 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
     const seen = new Set<string>();
     for (const share of shares) {
       if (share.downloadBps + share.uploadBps <= 0) continue;
-      const key = flowStableKey(share);
+      const directKey = flowStableKey(share);
+      const key = buckets.has(directKey)
+        ? directKey
+        : (keyByLabel.get(share.routeLabel) ?? directKey);
       const bucket = buckets.get(key) ?? {
         flowId: share.flowId,
         isDefault: share.flowId === 0,
@@ -541,6 +547,10 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
         downloadBps: 0,
         uploadBps: 0,
       };
+      if (bucket.flowId === undefined && share.flowId !== undefined) {
+        bucket.flowId = share.flowId;
+        bucket.isDefault = share.flowId === 0;
+      }
       if (!seen.has(key)) {
         bucket.deviceCount++;
         seen.add(key);
@@ -548,6 +558,9 @@ function resolveSnapshotRoutes(snapshot: OverviewSnapshot): RouteTraffic[] {
       bucket.downloadBps += share.downloadBps;
       bucket.uploadBps += share.uploadBps;
       buckets.set(key, bucket);
+      if (share.routeLabel && !keyByLabel.has(share.routeLabel)) {
+        keyByLabel.set(share.routeLabel, key);
+      }
     }
   }
   return Array.from(buckets.values()).sort((a, b) => (a.flowId ?? 0) - (b.flowId ?? 0));

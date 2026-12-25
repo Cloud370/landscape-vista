@@ -27,6 +27,7 @@ import {
   type WatershedModel,
 } from "@/lib/domain/watershed";
 import { cn, formatBitRateInline, formatCompactBitRate, formatLatency } from "@/lib/utils";
+import { formatFlowLabel } from "./useOverviewMotion";
 
 type FocusTarget =
   | { kind: "device"; id: string }
@@ -367,7 +368,7 @@ export function WatershedFlow({
   const flowGuideFacts = useMemo(() => [
     { label: t("overview.routeDist.routes"), value: data.kpis.activeFlowsCount ?? "--" },
     { label: t("overview.routeDist.rules"), value: data.kpis.matchedRulesCount ?? "--" },
-    { label: t("overview.routeDist.topRoute"), value: model.routes[0]?.routeLabel || "--" },
+    { label: t("overview.routeDist.topRoute"), value: model.routes[0] ? formatFlowLabel(t, model.routes[0]) : "--" },
     { label: t("overview.routeDist.scope"), value: t(data.capture ? "overview.capture.flowScope" : "overview.routeDist.scopeValue") },
   ], [data.capture, data.kpis.activeFlowsCount, data.kpis.matchedRulesCount, model.routes, t]);
 
@@ -592,7 +593,7 @@ export function WatershedFlow({
                 const flowColor = FLOW_COLOR_CSS[route.colorKey];
                 const routeName = route.isOtherRoutes
                   ? t("overview.watershed.otherRoutes", { count: route.otherRoutesCount ?? 0 })
-                  : route.routeLabel;
+                  : formatFlowLabel(t, route);
                 const sharePct = model.totalFlowBps > 0
                   ? Math.round((route.totalBps / model.totalFlowBps) * 100)
                   : 0;
@@ -845,7 +846,7 @@ export function WatershedFlow({
                 const flowColor = FLOW_COLOR_CSS[route.colorKey];
                 const routeName = route.isOtherRoutes
                   ? t("overview.watershed.otherRoutes", { count: route.otherRoutesCount ?? 0 })
-                  : route.routeLabel;
+                  : formatFlowLabel(t, route);
                 const sharePct = model.totalFlowBps > 0
                   ? Math.round((route.totalBps / model.totalFlowBps) * 100)
                   : 0;

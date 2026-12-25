@@ -219,6 +219,7 @@
       "servicesContainers": "Containers",
       "servicesDomains": "Domains & Certs",
       "servicesGateway": "Web Gateway",
+      "insightsTraffic": "Traffic Flow",
       "insightsConnections": "Connections",
       "insightsDns": "DNS Logs",
       "insightsMemory": "Memory",
@@ -237,6 +238,10 @@
       "servicesContainers": "Containers",
       "servicesDomains": "Domains",
       "servicesGateway": "Gateway",
+      "insightsTraffic": "Flow",
+      "insightsConnections": "Conns",
+      "insightsDns": "DNS",
+      "insightsMemory": "Memory",
       "systemGeneral": "General",
       "systemAppearance": "Theme",
       "systemSecurity": "Security",
@@ -335,6 +340,31 @@
   },
   "overview": {
     "liveTraffic": "Live traffic & latency",
+    "liveThroughput": "Live throughput",
+    "collecting": "Collecting · {{elapsed}} recorded",
+    "routerHardware": "Router · Hardware",
+    "unnamedDevice": "Unnamed",
+    "bindDeviceName": "Bind name",
+    "topDevicesIdle": "{{count}} other idle",
+    "topology": {
+      "wanColumn": "WAN uplinks",
+      "lanColumn": "LAN ports",
+      "defaultRoute": "Default",
+      "disconnected": "Disconnected",
+      "onlineCount": "{{count}} online",
+      "unassigned": "{{count}} unassigned",
+      "instantRate": "Raw rate",
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · Clients {{devices}}"
+    },
+    "flows": {
+      "title": "Flows & exits",
+      "defaultFlow": "Default",
+      "count": "{{count}} flows",
+      "otherCount": "{{count}} more",
+      "rulesMeta": "{{count}} active rules",
+      "stableOrder": "Ordered by config",
+      "viewTrafficFlow": "Traffic flow"
+    },
     "deviceShare": "{{direction}} share {{pct}}%",
     "lan": {
       "noRates": "No traffic samples",
@@ -394,6 +424,7 @@
     "dnsSummary": {
       "title": "DNS performance",
       "cacheHitRate": "Cache hit rate",
+      "blockRate": "Block rate",
       "openDnsRouting": "DNS settings",
       "qps": "{{count}}/s",
       "total": "Queries",
@@ -590,6 +621,7 @@
       "servicesContainersDesc": "Manage Docker and native containers, exits, and web terminals.",
       "servicesDomainsDesc": "Manage dynamic DNS and auto-renewing HTTPS certificates.",
       "servicesGatewayDesc": "Forward public HTTPS domains to local services.",
+      "insightsTrafficDesc": "Follow live connections from devices through smart routes to exits.",
       "insightsConnectionsDesc": "Inspect live and historical connections to find heavy traffic.",
       "insightsDnsDesc": "Browse DNS query logs, cache hits, and response times.",
       "insightsMemoryDesc": "Check process memory and usage by subsystem.",
@@ -735,5 +767,11 @@
     "copyLink": "Copy guide link",
     "copied": "Copied",
     "copyManually": "Select and copy link"
+  },
+  "insights": {
+    "traffic": {
+      "title": "Live traffic flow",
+      "subtitle": "Live bandwidth distribution across devices, routing flows, and outbound exits."
+    }
   }
 }

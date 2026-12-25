@@ -254,10 +254,6 @@ export function isVitalsElevated(vitals: RouterVitals): boolean {
   );
 }
 
-export function isIssueEvent(event: NetworkEventItem): boolean {
-  return event.level === "warn" || event.level === "danger";
-}
-
 export function selectTrafficView(
   snapshot: OverviewSnapshot,
   range: TimeRangeKey,

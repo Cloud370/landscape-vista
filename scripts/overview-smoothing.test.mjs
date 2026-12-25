@@ -272,4 +272,28 @@ test("composite overview smoother is idempotent on identical snapshot and resets
   const snap3 = makeSnap("2026-01-01T00:00:05.000Z", 2_000_000);
   const s3 = stepOverviewSmoothing(s2.state, snap3, { resetKey: "incident" });
   assert.equal(s3.view.totalDownloadBps, 2_000_000);
+
+  // Deduplicates demo tracePolicies (undefined flowId on Direct) with device routeShares (flowId: 0)
+  const demoSnap = {
+    ...makeSnap("2026-01-01T00:00:00.000Z", 10_000_000),
+    routes: undefined,
+    tracePolicies: [
+      { domains: [], blocked: false, flowName: "Direct", flowId: undefined, exits: [{ kind: "interface", id: "wan-1" }] },
+      { domains: ["example.com"], blocked: false, flowName: "Work", flowId: 104, exits: [{ kind: "netns", id: "xray" }] },
+    ],
+    topDevices: [
+      makeDevice("d1", 10_000_000, 1_000_000, {
+        routeLabel: "Direct",
+        routeShares: [
+          { flowId: 0, routeLabel: "Direct", downloadBps: 6_000_000, uploadBps: 500_000 },
+          { flowId: 104, routeLabel: "Work", downloadBps: 4_000_000, uploadBps: 500_000 },
+        ],
+      }),
+    ],
+  };
+  const sDemo = stepOverviewSmoothing(createOverviewSmootherState(), demoSnap, { resetKey: "demo-dedup" });
+  assert.deepEqual(
+    sDemo.view.flows.map((f) => [f.route.flowId, f.route.routeLabel, f.smoothedTotalBps]),
+    [[0, "Direct", 6_500_000], [104, "Work", 4_500_000]],
+  );
 });

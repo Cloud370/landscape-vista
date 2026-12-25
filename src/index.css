@@ -239,7 +239,45 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+@keyframes vista-flow-dash {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes vista-status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.28);
+  }
+}
+
+.vista-flow-line {
+  animation: vista-flow-dash var(--vista-flow-duration, 2.2s) linear infinite;
+}
+
+.vista-status-pulse {
+  animation: vista-status-pulse 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+[data-motion-paused="true"] .vista-flow-line,
+[data-motion-paused="true"] .vista-status-pulse {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .vista-smooth-bar {
+    transition: width 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
   .vista-guide:popover-open,
   [data-slot="toast"],
   [data-slot="dialog"],
@@ -249,6 +287,13 @@ body {
       opacity: 0;
       translate: 0 3px;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vista-flow-line,
+  .vista-status-pulse {
+    animation: none;
   }
 }
 

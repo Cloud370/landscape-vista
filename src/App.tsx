@@ -6,6 +6,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { MemoryPage } from "@/features/insights/MemoryPage";
+import { TrafficInsightsPage } from "@/features/insights/TrafficInsightsPage";
 import { OverviewPage } from "@/features/overview/OverviewPage";
 import { SectionPlaceholderPage } from "@/features/placeholder/SectionPlaceholderPage";
 import { AboutPage } from "@/features/system/AboutPage";
@@ -21,6 +22,7 @@ function RedirectPreservingSearch({ to }: { to: string }) {
 
 const sectionRoutes: RouteObject[] = [];
 const pages = new Map([
+  ["insights-traffic", TrafficInsightsPage],
   ["insights-memory", MemoryPage],
   ["system-security", SecurityPage],
   ["system-backup", BackupPage],

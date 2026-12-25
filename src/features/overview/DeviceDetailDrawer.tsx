@@ -8,6 +8,7 @@ import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { formatBitRateInline } from "@/lib/utils";
+import { formatFlowLabel } from "./useOverviewMotion";
 
 export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
   device: TopDeviceSummary;
@@ -18,6 +19,14 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const multiShares = device.routeShares && device.routeShares.length > 1 ? device.routeShares : null;
+  const primaryShare = device.routeShares?.[0];
+  const primaryFlowName = primaryShare || device.routeLabel
+    ? formatFlowLabel(t, {
+      flowId: primaryShare?.flowId,
+      isDefault: primaryShare?.isDefault,
+      routeLabel: primaryShare?.routeLabel ?? device.routeLabel,
+    })
+    : t("overview.deviceDrawer.notRecorded");
 
   return (
     <ResponsiveDrawer
@@ -50,7 +59,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             <DeviceArtwork kind={device.kind} className="h-5 w-5 shrink-0" />
             <div>
               <p className="text-sm font-semibold text-ink">{device.name}</p>
-              <Badge variant="neutral">{device.routeLabel}</Badge>
+              <Badge variant="neutral">{primaryFlowName}</Badge>
             </div>
           </div>
           {!capture ? (
@@ -67,7 +76,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             {formatBitRateInline(device.uploadBps)}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.activeRoute")}>
-            {device.routeLabel}
+            {primaryFlowName}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.connection")} mono>
             {device.ifaceName ?? t("overview.lan.unknown")}
@@ -88,7 +97,10 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             <h3 className="text-xs font-semibold text-ink">{t("overview.routeDist.title")}</h3>
             <dl className="divide-y divide-hairline text-xs">
               {multiShares.map((share) => (
-                <KeyValueRow key={share.flowId ?? share.routeLabel} label={share.routeLabel}>
+                <KeyValueRow
+                  key={share.flowId ?? share.routeLabel}
+                  label={formatFlowLabel(t, share)}
+                >
                   ↓ {formatBitRateInline(share.downloadBps)} · ↑ {formatBitRateInline(share.uploadBps)}
                 </KeyValueRow>
               ))}

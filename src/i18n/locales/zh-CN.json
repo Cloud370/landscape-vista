@@ -219,6 +219,7 @@
       "servicesContainers": "容器与应用",
       "servicesDomains": "域名与证书",
       "servicesGateway": "反向代理",
+      "insightsTraffic": "实时流向",
       "insightsConnections": "连接",
       "insightsDns": "DNS 日志",
       "insightsMemory": "内存自检",
@@ -237,6 +238,10 @@
       "servicesContainers": "容器",
       "servicesDomains": "域名证书",
       "servicesGateway": "反向代理",
+      "insightsTraffic": "流向",
+      "insightsConnections": "连接",
+      "insightsDns": "DNS",
+      "insightsMemory": "内存",
       "systemGeneral": "基础",
       "systemAppearance": "外观",
       "systemSecurity": "安全",
@@ -335,6 +340,31 @@
   },
   "overview": {
     "liveTraffic": "实时流量与延迟",
+    "liveThroughput": "实时吞吐",
+    "collecting": "采集中 · 已记录 {{elapsed}}",
+    "routerHardware": "路由器 · 硬件",
+    "unnamedDevice": "未命名",
+    "bindDeviceName": "绑定名称",
+    "topDevicesIdle": "另有 {{count}} 台空闲",
+    "topology": {
+      "wanColumn": "宽带出口",
+      "lanColumn": "局域网接口",
+      "defaultRoute": "默认路由",
+      "disconnected": "未连接",
+      "onlineCount": "{{count}} 台在线",
+      "unassigned": "未归属 {{count}} 台",
+      "instantRate": "瞬时速率",
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · 终端 {{devices}}"
+    },
+    "flows": {
+      "title": "流与出口",
+      "defaultFlow": "默认流",
+      "count": "{{count}} 条流",
+      "otherCount": "其余 {{count}} 条",
+      "rulesMeta": "{{count}} 条规则生效",
+      "stableOrder": "按配置顺序排列",
+      "viewTrafficFlow": "查看流向"
+    },
     "deviceShare": "占{{direction}} {{pct}}%",
     "lan": {
       "noRates": "暂无流量样本",
@@ -394,6 +424,7 @@
     "dnsSummary": {
       "title": "DNS 解析",
       "cacheHitRate": "缓存命中率",
+      "blockRate": "拦截率",
       "openDnsRouting": "DNS 设置",
       "qps": "{{count}} 次/秒",
       "total": "查询总数",
@@ -590,6 +621,7 @@
       "servicesContainersDesc": "管理 Docker 与原生容器，查看出口并打开终端。",
       "servicesDomainsDesc": "管理动态域名与自动续期的 HTTPS 证书。",
       "servicesGatewayDesc": "把公网 HTTPS 域名安全转发到内网服务。",
+      "insightsTrafficDesc": "按实时连接查看设备、分流通道与出口的完整流向。",
       "insightsConnectionsDesc": "查看实时和历史连接，定位带宽占用来源。",
       "insightsDnsDesc": "查看 DNS 查询记录、缓存命中与耗时分布。",
       "insightsMemoryDesc": "查看路由器进程和各子系统的内存占用。",
@@ -735,5 +767,11 @@
     "copyLink": "复制定位链接",
     "copied": "已复制",
     "copyManually": "选择并复制链接"
+  },
+  "insights": {
+    "traffic": {
+      "title": "实时流量流向",
+      "subtitle": "按实时活跃连接展示设备、分流通道与出口之间的带宽分布。"
+    }
   }
 }
