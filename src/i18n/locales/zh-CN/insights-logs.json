@@ -2,8 +2,8 @@
   "guide": {
     "connectionsLive": {
       "title": "实时连接明细",
-      "description": "来自 Landscape WAN 侧 eBPF 连接跟踪表的活跃会话快照（默认每 5 秒刷新），覆盖经路由器转发至外网及路由器出站会话，不含纯局域网内互访。打开后默认冻结行序，数值在原位刷新，避免数百条连接反复跳动。",
-      "tip": "点击表头右侧锁定按钮可切换自动重排或应用待更新顺序；点击任意行可查看完整五元组、所属分流与流量跳转。"
+      "description": "来自 Landscape WAN 侧 eBPF 连接跟踪表的活跃会话快照（默认每 5 秒刷新），覆盖经路由器转发至外网及路由器出站会话，不含纯局域网内互访。顶部活跃数、协议分布与实时吞吐均严格按活跃连接统计；打开后默认锁定行序，数值在原位刷新。",
+      "tip": "点击散点图四个固定测量象限或底部零速率带可直接筛选下方连接；悬停点与行会双向高亮，点击任意行可查看完整五元组与流量跳转。"
     },
     "connectionHistory": {
       "title": "历史连接统计",
@@ -12,8 +12,8 @@
     },
     "dnsLogStatus": {
       "title": "DNS 查询日志与状态",
-      "description": "记录 Landscape 内置 DNS 解析器收到的每条解析请求（客户端、域名、记录类型、耗时与去向）。缓存命中表示本地直答，过滤与拦截对应你配置的 DNS 规则动作，只有失败或 NXDOMAIN 反映解析异常或域名不存在。",
-      "tip": "优先用「慢查询 >200ms」或「失败」视图定位卡顿上游，点开记录后可直接发起域名分流追踪核对命中的规则。"
+      "description": "记录 Landscape 内置 DNS 解析器收到的每条解析请求（客户端、域名、记录类型、耗时与去向）。缓存命中率分母为有效查询；过滤与拦截对应你配置的 DNS 规则动作，只有失败反映解析异常。",
+      "tip": "优先用顶栏失败/拦截徽标或「慢查询 ≥200ms」定位异常上游，点开记录后可直接发起域名分流追踪核对命中的规则。"
     }
   },
   "connections": {
@@ -35,8 +35,11 @@
     "loadErrorDesc": "检查路由器连接后点击刷新重试。",
     "stats": {
       "active": "活跃连接",
+      "snapshotTotal": "快照总记录",
+      "inactiveNote": "另 {{count}} 条已结束",
       "throughput": "实时总速率",
       "tcpUdp": "TCP {{tcp}} · UDP {{udp}}",
+      "otherProto": "其他 {{count}}",
       "persistedTotal": "历史累计 {{count}} 条",
       "persistedVolume": "历史累计流量",
       "lastCalculated": "统计于 {{time}}",
@@ -60,8 +63,46 @@
       "ingress": "入站",
       "egress": "出站"
     },
+    "scatter": {
+      "title": "速率与时长分布",
+      "ariaLabel": "实时连接对数散点分布图与零速率密度带",
+      "thresholdNote": "基准 1 Mbps · 5m",
+      "axisLegend": "正速率 {{positive}} · 零速率 {{zero}}",
+      "protoOther": "其他 {{count}}",
+      "otherShort": "其他",
+      "zeroAxis": "0 bps",
+      "zeroBandLabel": "零速率连接",
+      "zeroBandShort": "零速率",
+      "filterRegionLabel": "分布区间",
+      "filterRegionZero": "零速率 (0 bps)",
+      "quadrants": {
+        "short-high": "短时高吞吐",
+        "long-high": "长时高吞吐",
+        "short-low": "短时低吞吐",
+        "long-low": "长时低吞吐"
+      },
+      "filterRegions": {
+        "short-high": "短时高吞吐 (<5m · ≥1M)",
+        "long-high": "长时高吞吐 (≥5m · ≥1M)",
+        "short-low": "短时低吞吐 (<5m · <1M)",
+        "long-low": "长时低吞吐 (≥5m · <1M)"
+      },
+      "buckets": {
+        "lt1m": "<1m",
+        "1m-5m": "1–5m",
+        "5m-30m": "5–30m",
+        "30m-2h": "30m–2h",
+        "gt2h": ">2h"
+      },
+      "mobileDurationTitle": "持续时间分布",
+      "mobileCounts": "有流量 {{active}} · 零速率 {{zero}}",
+      "tooltipClusterTitle": "{{count}} 条连接聚合",
+      "tooltipZeroTitle": "{{count}} 条零速率连接",
+      "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接"
+    },
     "live": {
       "searchPlaceholder": "搜索 IP、设备，或 proto: / flow:",
+      "orderLocked": "顺序已锁定",
       "unavailableTitle": "实时连接接口不可用",
       "unavailableDesc": "路由器未提供实时连接指标接口，无法读取当前活跃会话。",
       "facetProto": "协议",
@@ -74,6 +115,9 @@
       "tokenFlow": "分流",
       "tokenPort": "端口",
       "tokenStatus": "状态",
+      "colPath": "连接路径",
+      "colRouteIface": "分流与接口",
+      "colPackets": "包速率",
       "colSource": "源地址",
       "colDestination": "目标地址",
       "colProto": "协议",
@@ -91,6 +135,10 @@
       "unavailableTitle": "历史连接不可用",
       "unavailableDesc": "当前路由器未开启持久化历史连接存储（可能未编译持久化模块或仅使用内存模式），实时连接、实时 IP 与接口指标仍可正常查看。",
       "rangeLabel": "历史时间窗",
+      "windowBadge": "近 {{range}}",
+      "matchedSummary": "命中 {{count}} 条",
+      "persistedCountLabel": "累计连接数",
+      "globalScopeNote": "全库持久化统计（独立于当前分页）",
       "ranges": {
         "15m": "15m",
         "1h": "1h",
@@ -141,6 +189,8 @@
       "history": "历史累计",
       "historyUnavailableTip": "当前路由器未开启历史持久化统计",
       "unavailableTitle": "IP 统计接口不可用",
+      "stageTopSourceTitle": "Top {{count}} 源 IP 吞吐对照（点击筛连接）",
+      "stageTopDestTitle": "Top {{count}} 目标 IP 吞吐对照（点击筛连接）",
       "colIp": "IP 地址",
       "colConns": "连接数",
       "colDownload": "下载",
@@ -155,6 +205,12 @@
       "totalSummary": "共 {{count}} 个 IP · {{conns}} 条连接"
     },
     "iface": {
+      "sortLabel": "接口排序",
+      "sortTotal": "总吞吐",
+      "relativePeakLabel": "按当前最高接口相对比例绘制",
+      "relativePeakCaption": "相对峰值比例（当前最高 {{peak}}）",
+      "relativePeakRatio": "相对峰值 {{pct}}%",
+      "activeConnsInline": "{{count}} 条活跃连接",
       "colIface": "接口",
       "colRole": "区域",
       "colConns": "活跃连接",
@@ -227,24 +283,59 @@
       "unavailable": "路由器未提供当前窗口的 DNS 汇总接口。",
       "totalQueries": "总查询数",
       "effectiveQueries": "有效 {{count}}",
+      "effectiveDenom": "有效查询 {{count}}",
       "cacheHitRate": "缓存命中率",
       "cacheHits": "直答 {{count}}",
+      "p95Short": "P95",
       "latency": "解析耗时 (P50 / P95)",
       "latencyDetail": "平均 {{avg}} · P99 {{p99}}",
       "failuresAndBlocks": "失败 / 拦截",
+      "errorPill": "失败 {{count}}",
       "blockedLabel": "拦截 {{count}}",
+      "filteredPill": "过滤 {{count}}",
       "composition": "查询去向构成",
       "cached": "缓存直答",
-      "forwarded": "转发上游",
+      "forwarded": "未命中缓存",
       "filtered": "规则过滤",
       "blocked": "策略拦截",
       "failures": "解析失败",
       "nxdomain": "域名不存在"
     },
+    "stage": {
+      "riverTitle": "解析去向分流",
+      "riverHint": "按真实比例绘制 · 点击任一支流筛选日志",
+      "minutePulseLabel": "近 5 分钟脉冲",
+      "minutePulseTooltip": "{{time}} · 查询 {{queries}} · 命中 {{hits}} · 失败 {{errors}}",
+      "windowAggregateNote": "历史窗口聚合",
+      "branches": {
+        "cached": "缓存直答",
+        "uncached": "未命中缓存",
+        "filtered": "规则过滤",
+        "blocked": "策略拦截",
+        "failures": "解析失败"
+      },
+      "uncachedMenuTitle": "选择未命中细分去向",
+      "latencyLiveTitle": "耗时分布与分位刻度",
+      "latencyHistoryTitle": "分位耗时与最慢域名",
+      "rulerTitle": "分位刻度尺",
+      "avgShort": "平均",
+      "maxLabel": "最大耗时",
+      "logScaleTag": "对数刻度",
+      "slowestDomainsTitle": "最慢解析域名",
+      "clickToFilter": "点击筛选日志",
+      "noSlowestDomains": "当前窗口暂无慢域名记录。",
+      "mobileSwitchLabel": "指标视图切换",
+      "mobileTabRiver": "解析分流",
+      "mobileTabLatency": "耗时分布",
+      "quickCrossLabel": "快捷互照分类",
+      "topDomainsTab": "热门域名",
+      "topClientsTab": "活跃客户端",
+      "quickScopeNote": "窗口摘要 · 独立于下方日志筛选"
+    },
     "presetsLabel": "快捷视图",
     "presets": {
       "all": "全部",
-      "slow": "慢查询 >200ms",
+      "slow": "慢查询 ≥200ms",
       "block": "被拦截",
       "filter": "已过滤",
       "error": "失败",
@@ -257,7 +348,7 @@
     "tokenFlow": "分流",
     "tokenStatus": "状态",
     "tokenSlow": "耗时",
-    "slowValue": ">{{ms}}ms",
+    "slowValue": "≥{{ms}}ms",
     "outcomes": {
       "hit": "缓存命中",
       "local": "本地直答",

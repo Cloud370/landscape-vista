@@ -171,15 +171,28 @@ function buildLiveConnections(snapshot: OverviewSnapshot, scenario: MockScenario
     const l4Proto = isV6 && remote.proto === 1 ? 58 : remote.proto;
     const flowId = client.flowIds[i % client.flowIds.length] ?? 0;
     const iface = targetIfaces[flowId === 0 ? 0 : i % targetIfaces.length]!;
-    const ageMs = Math.round((8 + Math.pow(rand(), 2.2) * 14_400) * 1000);
     const active = i < count - Math.max(2, Math.floor(count * 0.04));
 
-    // Concentrate realistic heavy throughput in top ~25 sessions, with calm long-tail below.
-    const tier = i < 12 ? 1.8 / (i + 1) : i < 45 ? 0.04 * rand() : 0.002 * rand();
+    // Spread durations logarithmically across 3s..4h so both <5m and >=5m quadrants are well populated.
+    const logAgeSec = Math.log1p(3) + rand() * (Math.log1p(14_400) - Math.log1p(3));
+    const ageMs = Math.round(Math.expm1(logAgeSec) * 1000);
+
+    // Keep ~18% of active sessions genuinely quiescent (0 bps) for the bottom zero-rate density band.
+    const isSilentActive = active && i >= 18 && rand() < 0.18;
+
+    // Concentrate realistic heavy throughput (>= 1 Mbps) in top ~18 sessions across both short and long durations,
+    // mid-tier traffic in ~18..75, and calm low-bandwidth telemetry below.
+    const tier = i < 18
+      ? 1.9 / (i * 0.65 + 1)
+      : i < 75
+        ? 0.055 * (0.3 + rand())
+        : 0.004 * (0.2 + rand());
     // Gentle deterministic wave per poll tick on top sessions so LiveLock reorder detection is real.
-    const jitter = active ? 0.72 + 0.56 * Math.abs(Math.sin((tick + 1) * 1.1 + i * 1.7)) : 0;
-    const ingressBps = active ? Math.round((baseDownload * 0.22) * tier * jitter) : 0;
-    const egressBps = active ? Math.round((baseUpload * 0.25) * tier * (0.6 + rand() * 0.8)) : 0;
+    const jitter = active && !isSilentActive
+      ? 0.72 + 0.56 * Math.abs(Math.sin((tick + 1) * 1.1 + i * 1.7))
+      : 0;
+    const ingressBps = active && !isSilentActive ? Math.round((baseDownload * 0.24) * tier * jitter) : 0;
+    const egressBps = active && !isSilentActive ? Math.round((baseUpload * 0.28) * tier * (0.6 + rand() * 0.8)) : 0;
 
     rows.push({
       key: {
@@ -393,24 +406,75 @@ function buildDnsSummary(snapshot: OverviewSnapshot, scale = 1, flowId?: number)
   };
 }
 
-function buildDnsLiveDashboard(snapshot: OverviewSnapshot, flowId?: number): DnsLiveDashboard {
+function distributeByWeights(total: number, weights: readonly number[]): number[] {
+  const safeTotal = Math.max(0, Math.round(total));
+  if (safeTotal === 0) return weights.map(() => 0);
+  const weightSum = weights.reduce((sum, w) => sum + w, 0) || 1;
+  const raw = weights.map((w) => (safeTotal * w) / weightSum);
+  const floored = raw.map((v) => Math.floor(v));
+  const remainder = safeTotal - floored.reduce((sum, v) => sum + v, 0);
+  const order = raw
+    .map((v, idx) => ({ idx, frac: v - floored[idx]! }))
+    .sort((a, b) => b.frac - a.frac);
+  for (let i = 0; i < remainder; i++) {
+    floored[order[i % order.length]!.idx]! += 1;
+  }
+  return floored;
+}
+
+function buildDnsLiveDashboard(
+  snapshot: OverviewSnapshot,
+  scenario: MockScenarioId,
+  flowId?: number,
+): DnsLiveDashboard {
   const summary = buildDnsSummary(snapshot, 1, flowId);
   const now = Date.now();
   const baseMin = Math.floor(now / 60_000) * 60_000;
+
+  // Scenario-authentic 5-minute pulse weights (oldest -> newest) & latency bucket profiles.
+  const minuteQueryWeights: readonly number[] =
+    scenario === "onboarding"
+      ? [0.16, 0.21, 0.19, 0.24, 0.20]
+      : scenario === "home"
+        ? [0.18, 0.23, 0.17, 0.22, 0.20]
+        : scenario === "incident"
+          ? [0.13, 0.16, 0.21, 0.24, 0.26]
+          : [0.17, 0.24, 0.19, 0.22, 0.18];
+
+  const minuteErrorWeights: readonly number[] =
+    scenario === "incident"
+      ? [0.08, 0.12, 0.19, 0.27, 0.34]
+      : [0.05, 0.2, 0.1, 0.35, 0.3];
+
+  const minuteQueries = distributeByWeights(summary.total_queries, minuteQueryWeights);
+  const minuteHits = distributeByWeights(summary.cache_hit_count, minuteQueryWeights);
+  const minuteBlocks = distributeByWeights(summary.block_count, [0.18, 0.22, 0.19, 0.21, 0.20]);
+  const minuteErrors = distributeByWeights(summary.error_count, minuteErrorWeights);
+
   const minutes = Array.from({ length: 5 }, (_, idx) => ({
     start_ms: baseMin - (4 - idx) * 60_000,
-    queries: Math.max(1, Math.round(summary.total_queries / 5)),
-    hits: Math.round(summary.cache_hit_count / 5),
-    blocks: Math.round(summary.block_count / 5),
-    errors: Math.round(summary.error_count / 5),
+    queries: minuteQueries[idx] ?? 0,
+    hits: Math.min(minuteQueries[idx] ?? 0, minuteHits[idx] ?? 0),
+    blocks: minuteBlocks[idx] ?? 0,
+    errors: minuteErrors[idx] ?? 0,
   }));
-  const latency = [
-    { upper_ms: 5, count: Math.round(summary.total_queries * 0.56) },
-    { upper_ms: 20, count: Math.round(summary.total_queries * 0.22) },
-    { upper_ms: 50, count: Math.round(summary.total_queries * 0.12) },
-    { upper_ms: 200, count: Math.round(summary.total_queries * 0.07) },
-    { upper_ms: null, count: Math.max(1, Math.round(summary.total_queries * 0.03)) },
-  ];
+
+  const latencyWeights: readonly number[] =
+    scenario === "onboarding"
+      ? [0.66, 0.25, 0.065, 0.02, 0.005]
+      : scenario === "home"
+        ? [0.71, 0.21, 0.055, 0.02, 0.005]
+        : scenario === "incident"
+          ? [0.24, 0.18, 0.21, 0.24, 0.13]
+          : [0.68, 0.21, 0.072, 0.029, 0.009];
+
+  const bucketCounts = distributeByWeights(summary.total_queries, latencyWeights);
+  const uppers: readonly (number | null)[] = [5, 20, 50, 200, null];
+  const latency = uppers.map((upper_ms, idx) => ({
+    upper_ms,
+    count: bucketCounts[idx] ?? 0,
+  }));
+
   return { summary, minutes, latency };
 }
 
@@ -422,7 +486,13 @@ function buildDnsLogs(snapshot: OverviewSnapshot, scenario: MockScenarioId): Dns
   const items: DnsMetric[] = [];
 
   for (let i = 0; i < count; i++) {
-    const tpl = DNS_DOMAINS[i % DNS_DOMAINS.length]!;
+    // In incident scenario, surface elevated errors and slow upstream lookups realistically.
+    const tpl =
+      scenario === "incident" && i % 7 === 0
+        ? DNS_DOMAINS[18]! // timeout-edge.example (error, 620ms)
+        : scenario === "incident" && i % 5 === 0
+          ? DNS_DOMAINS[17]! // slow-upstream.example (365ms)
+          : DNS_DOMAINS[i % DNS_DOMAINS.length]!;
     const client = clients[i % clients.length]!;
     // Distribute across 5m, 1h, 6h, 24h so every window shows meaningful entries.
     const offsetMs =
@@ -430,7 +500,8 @@ function buildDnsLogs(snapshot: OverviewSnapshot, scenario: MockScenarioId): Dns
         : i < 130 ? (5 + rand() * 54) * 60_000
           : i < 185 ? (60 + rand() * 290) * 60_000
             : (360 + rand() * 1040) * 60_000;
-    const jitterMs = tpl.baseMs <= 2 ? Math.floor(rand() * 2) : Math.round(tpl.baseMs * (0.85 + rand() * 0.35));
+    const baseMs = scenario === "incident" && tpl.outcome === "normal" ? Math.round(tpl.baseMs * 2.1) : tpl.baseMs;
+    const jitterMs = baseMs <= 2 ? Math.floor(rand() * 2) : Math.round(baseMs * (0.85 + rand() * 0.35));
     const flowId = scenario === "onboarding" ? 0 : tpl.flowId;
     items.push({
       report_time: Math.round(now - offsetMs),
@@ -604,7 +675,7 @@ export const insightsMockHandlers = [
   http.get("/api/v1/metrics/dns/live", async ({ request }) => {
     await delay(60);
     const flowId = parseOptionalInt(new URL(request.url).searchParams, "flow_id");
-    const data = buildDnsLiveDashboard(getOverviewForCurrentScenario(), flowId);
+    const data = buildDnsLiveDashboard(getOverviewForCurrentScenario(), getMockScenario(), flowId);
     return HttpResponse.json({ data });
   }),
 

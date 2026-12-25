@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { TrafficPair } from "@/components/ui/metric-value";
+import { MetricValue } from "@/components/ui/metric-value";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { StatusDot } from "@/components/ui/status-dot";
 import type { ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
-import { formatBitRateInline, formatCompactBytes, formatNumber } from "@/lib/utils";
+import { formatBitRate, formatBitRateInline, formatCompactBytes, formatNumber } from "@/lib/utils";
 import { ConnectionDetailModal } from "./ConnectionDetailModal";
 import { HistoryConnectionsView } from "./HistoryConnectionsView";
 import { IfaceStatsView } from "./IfaceStatsView";
@@ -149,6 +150,8 @@ export function ConnectionsWorkbench() {
   };
 
   const summary = vm.liveSummary;
+  const dlRate = summary ? formatBitRate(summary.totalDownloadBps) : null;
+  const ulRate = summary ? formatBitRate(summary.totalUploadBps) : null;
   const dlGlobal = vm.globalStats ? formatCompactBytes(vm.globalStats.total_ingress_bytes) : null;
   const ulGlobal = vm.globalStats ? formatCompactBytes(vm.globalStats.total_egress_bytes) : null;
 
@@ -159,67 +162,104 @@ export function ConnectionsWorkbench() {
         aria-busy={vm.isFetchingActive}
         className="rounded-card border border-hairline bg-surface shadow-card"
       >
-        {/* Compact global stats header strip + 4 sub-view SegmentedControl */}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5 lg:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
-            <h1 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+        {/* Unified Hero Top Bar: display-grade active connections + unified active metrics + 4-tab switch */}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5 lg:items-center lg:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5">
+            <div className="flex items-center gap-2">
               <Activity className="size-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden="true" />
-              <GuideHoverCard
-                topic="connectionsLive"
-                facts={
-                  summary
-                    ? [
-                        { label: t("connections.stats.active"), value: formatNumber(summary.activeCount) },
-                        {
-                          label: t("connections.stats.throughput"),
-                          value: `${formatBitRateInline(summary.totalDownloadBps)} / ${formatBitRateInline(summary.totalUploadBps)}`,
-                        },
-                      ]
-                    : []
-                }
-              >
-                {t("connections.title")}
-              </GuideHoverCard>
-            </h1>
+              <h1 className="text-sm font-semibold tracking-tight text-ink">
+                <GuideHoverCard
+                  topic="connectionsLive"
+                  facts={
+                    summary
+                      ? [
+                          { label: t("connections.stats.active"), value: formatNumber(summary.activeCount) },
+                          {
+                            label: t("connections.stats.throughput"),
+                            value: `${formatBitRateInline(summary.totalDownloadBps)} / ${formatBitRateInline(summary.totalUploadBps)}`,
+                          },
+                          ...(summary.inactiveCount > 0
+                            ? [{ label: t("connections.stats.snapshotTotal"), value: formatNumber(summary.totalCount) }]
+                            : []),
+                        ]
+                      : []
+                  }
+                >
+                  {t("connections.title")}
+                </GuideHoverCard>
+              </h1>
+            </div>
 
             {vm.collectorDisabled || vm.liveUnavailable ? (
               <Badge variant="warn" size="sm">
                 {t("connections.stats.unavailable")}
               </Badge>
-            ) : summary ? (
+            ) : summary && dlRate && ulRate ? (
               <div
                 data-slot="connections-global-strip"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums"
               >
-                <span className="inline-flex items-baseline gap-1.5">
-                  <span className="text-muted">{t("connections.stats.active")}</span>
-                  <strong className="font-semibold text-ink">{formatNumber(summary.activeCount)}</strong>
-                </span>
-                <span aria-hidden="true" className="text-hairline">·</span>
-                <TrafficPair
-                  download={summary.totalDownloadBps}
-                  upload={summary.totalUploadBps}
-                  unitMode="bps"
-                />
-                <span aria-hidden="true" className="hidden text-hairline sm:inline">·</span>
-                <span className="hidden text-hint sm:inline">
-                  {t("connections.stats.tcpUdp", {
-                    tcp: formatNumber(summary.tcpCount),
-                    udp: formatNumber(summary.udpCount),
-                  })}
-                </span>
-                {vm.globalStats && dlGlobal && ulGlobal ? (
-                  <>
-                    <span aria-hidden="true" className="hidden text-hairline xl:inline">·</span>
-                    <span className="hidden text-hint xl:inline">
-                      {t("connections.stats.persistedTotal", {
-                        count: formatNumber(vm.globalStats.total_connect_count),
-                      })}
-                      {" "}
-                      ({`↓${dlGlobal.value}${dlGlobal.unit} ↑${ulGlobal.value}${ulGlobal.unit}`})
+                {/* Display-grade active count hero */}
+                <div className="flex items-baseline gap-2">
+                  <strong className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink sm:text-[2rem]">
+                    {formatNumber(summary.activeCount)}
+                  </strong>
+                  <div className="flex flex-col text-[0.6875rem] leading-tight">
+                    <span className="font-medium text-muted">{t("connections.stats.active")}</span>
+                    {summary.inactiveCount > 0 ? (
+                      <span className="text-hint">
+                        {t("connections.stats.inactiveNote", { count: formatNumber(summary.inactiveCount) })}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+
+                {/* Active real-time download / upload throughput */}
+                <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-xs text-muted">
+                      <StatusDot tone="download" size="sm" />
+                      <span>↓</span>
                     </span>
-                  </>
-                ) : null}
+                    <MetricValue value={dlRate.value} unit={dlRate.unit} size="xl" weight="semibold" />
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-xs text-muted">
+                      <StatusDot tone="upload" size="sm" />
+                      <span>↑</span>
+                    </span>
+                    <MetricValue value={ulRate.value} unit={ulRate.unit} size="xl" tone="muted" weight="semibold" />
+                  </div>
+                </div>
+
+                <span aria-hidden="true" className="hidden h-7 w-px bg-hairline md:block" />
+
+                {/* Strictly active protocol composition (tcp + udp + other === activeCount) */}
+                <div className="hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs md:flex">
+                  <span className="inline-flex items-center gap-1.5 text-muted">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-tcp" />
+                    <span>{t("connections.proto.tcp")}</span>
+                    <strong className="font-medium text-ink">{formatNumber(summary.tcpCount)}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-muted">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-udp" />
+                    <span>{t("connections.proto.udp")}</span>
+                    <strong className="font-medium text-ink">{formatNumber(summary.udpCount)}</strong>
+                  </span>
+                  {summary.otherCount > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 text-hint">
+                      <span aria-hidden="true" className="size-1.5 rounded-full bg-muted/40" />
+                      <span>{t("connections.stats.otherProto", { count: formatNumber(summary.otherCount) })}</span>
+                    </span>
+                  ) : null}
+                  {vm.globalStats && dlGlobal && ulGlobal ? (
+                    <span className="hidden text-[0.6875rem] text-hint 2xl:inline">
+                      {`· ${t("connections.stats.persistedTotal", { count: formatNumber(vm.globalStats.total_connect_count) })}`}
+                    </span>
+                  ) : null}
+                </div>
               </div>
             ) : null}
           </div>

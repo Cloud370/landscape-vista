@@ -11,7 +11,9 @@ import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { DataTable } from "@/components/ui/data-view/table";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { MeterBar } from "@/components/ui/meter-bar";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { StatusDot } from "@/components/ui/status-dot";
 import type { ConnectGlobalStats, ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
 import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -211,43 +213,105 @@ export function HistoryConnectionsView({
   });
   const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
 
+  // Honest router-wide persisted byte split (never fabricated from the current 50-row page).
+  const globalDl = globalStats ? formatCompactBytes(globalStats.total_ingress_bytes) : null;
+  const globalUl = globalStats ? formatCompactBytes(globalStats.total_egress_bytes) : null;
+  const globalTotalBytes = globalStats
+    ? Math.max(0, globalStats.total_ingress_bytes) + Math.max(0, globalStats.total_egress_bytes)
+    : 0;
+  const globalDlPct = globalStats && globalTotalBytes > 0
+    ? Math.round((Math.max(0, globalStats.total_ingress_bytes) * 100) / globalTotalBytes)
+    : 0;
+  const globalUlPct = globalTotalBytes > 0 ? 100 - globalDlPct : 0;
+
   return (
     <DataView
       variant="embedded"
       dataSlot="connections-history-view"
       header={
-        <>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <GuideHoverCard
-              topic="connectionHistory"
-              facts={
-                globalStats
-                  ? [
-                      { label: t("connections.stats.active"), value: formatNumber(globalStats.total_connect_count) },
-                      {
-                        label: t("connections.stats.persistedVolume"),
-                        value: `${formatCompactBytes(globalStats.total_ingress_bytes).value} ${formatCompactBytes(globalStats.total_ingress_bytes).unit}`,
-                      },
-                    ]
-                  : []
-              }
-            >
-              <span className="font-medium text-ink">{t("connections.tabs.history")}</span>
-            </GuideHoverCard>
-            {globalStats ? (
+        <div className="flex w-full flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <GuideHoverCard
+                topic="connectionHistory"
+                facts={
+                  globalStats && globalDl && globalUl
+                    ? [
+                        { label: t("connections.history.persistedCountLabel"), value: formatNumber(globalStats.total_connect_count) },
+                        {
+                          label: t("connections.stats.persistedVolume"),
+                          value: `↓ ${globalDl.value} ${globalDl.unit} · ↑ ${globalUl.value} ${globalUl.unit}`,
+                        },
+                      ]
+                    : []
+                }
+              >
+                <span className="font-medium text-ink">{t("connections.tabs.history")}</span>
+              </GuideHoverCard>
+              <Badge variant="neutral" size="sm">
+                {t("connections.history.windowBadge", { range: t(`connections.history.ranges.${filters.range}`) })}
+              </Badge>
               <span className="text-hint tabular-nums">
-                {t("connections.stats.persistedTotal", { count: formatNumber(globalStats.total_connect_count) })}
+                {t("connections.history.matchedSummary", { count: formatNumber(total) })}
               </span>
-            ) : null}
+            </div>
+
+            <SegmentedControl
+              options={rangeOptions}
+              value={filters.range}
+              onChange={(nextRange) => handleImmediate({ ...filters, range: nextRange })}
+              ariaLabel={t("connections.history.rangeLabel")}
+            />
           </div>
 
-          <SegmentedControl
-            options={rangeOptions}
-            value={filters.range}
-            onChange={(nextRange) => handleImmediate({ ...filters, range: nextRange })}
-            ariaLabel={t("connections.history.rangeLabel")}
-          />
-        </>
+          {/* Honest cumulative volume proportion bar from getConnectGlobalStats */}
+          {globalStats && globalDl && globalUl ? (
+            <div
+              data-slot="history-volume-stage"
+              className="rounded-control border border-hairline bg-surface-subtle/45 px-3 py-2.5 text-xs tabular-nums"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="font-medium text-ink">
+                    {t("connections.stats.persistedTotal", { count: formatNumber(globalStats.total_connect_count) })}
+                  </span>
+                  <span className="text-[0.6875rem] text-hint">{t("connections.history.globalScopeNote")}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.6875rem]">
+                  <span className="inline-flex items-center gap-1.5 text-ink">
+                    <StatusDot tone="download" size="sm" />
+                    <span>{`↓ ${globalDl.value} ${globalDl.unit}`}</span>
+                    <span className="text-hint">{`${globalDlPct}%`}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-muted">
+                    <StatusDot tone="upload" size="sm" />
+                    <span>{`↑ ${globalUl.value} ${globalUl.unit}`}</span>
+                    <span className="text-hint">{`${globalUlPct}%`}</span>
+                  </span>
+                  {globalStats.last_calculate_time > 0 ? (
+                    <span className="hidden text-hint sm:inline">
+                      {t("connections.stats.lastCalculated", {
+                        time: formatHistoryTime(globalStats.last_calculate_time, i18n.language),
+                      })}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              {globalTotalBytes > 0 ? (
+                <div className="mt-2">
+                  <MeterBar
+                    size="md"
+                    gap="hairline"
+                    segments={[
+                      { tone: "download", value: Math.max(0, globalStats.total_ingress_bytes) },
+                      { tone: "upload", value: Math.max(0, globalStats.total_egress_bytes) },
+                    ]}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       }
       toolbar={
         <HistoryFilterBar
