@@ -52,7 +52,7 @@ export interface WanReadings {
 
 export function mapWanLinks(
   { links, statuses, runtimes, routing }: WanReadings,
-  { indices, rates }: ReturnType<typeof interfaceReadings>,
+  { indices, rates, hasStats }: ReturnType<typeof interfaceReadings>,
 ) {
   const byLink = (routes: WanRouteEntry[] = []) =>
     new Map(routes.flatMap((route) => "Link" in route.owner ? [[route.owner.Link, route] as const] : []));
@@ -110,12 +110,22 @@ export function mapWanLinks(
   for (const { index } of configured) {
     if (index !== undefined) usage.set(index, (usage.get(index) ?? 0) + 1);
   }
+  // Landscape 0.29.x eBPF iface_stats omits quiet/idle active WAN links (0 packets in window).
+  // When iface_stats is available (metrics enabled & fetched), a known ifindex absent from the map reads 0 bps.
+  const wanRate = (index?: number) => {
+    const measured = rates(index);
+    if (!hasStats || index === undefined) return measured;
+    return {
+      downloadBps: measured.downloadBps ?? 0,
+      uploadBps: measured.uploadBps ?? 0,
+    };
+  };
   for (const { link, index } of configured) {
-    if (index !== undefined && usage.get(index) === 1) Object.assign(link, rates(index));
+    if (index !== undefined && usage.get(index) === 1) Object.assign(link, wanRate(index));
   }
-  const measured = Array.from(usage.keys(), rates);
+  const measured = Array.from(usage.keys(), wanRate);
   function total(key: "downloadBps" | "uploadBps") {
-    if (!measured.length || configured.some(({ index }) => index === undefined)) return null;
+    if (!hasStats || !measured.length || configured.some(({ index }) => index === undefined)) return null;
     let sum = 0;
     for (const rate of measured) {
       if (rate[key] === null) return null;

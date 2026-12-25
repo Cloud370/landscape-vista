@@ -553,6 +553,31 @@ test("shared WAN counters are counted once without attributing them to either li
   assert.equal(summarizeTrafficStats(view.series).peakDownloadMbps, null);
 });
 
+test("idle secondary WAN omitted from 0.29.x ifaceStats reads 0 bps instead of nulling total throughput", () => {
+  const input = payload();
+  input.ifaces.managed.push({
+    config: { name: "enp5s0", zone_type: "wan" },
+    status: { iface_name: "enp5s0", index: 3 },
+  });
+  input.links.push({
+    id: "backup", name: "enp5s0", attach_iface_name: "enp5s0",
+    session: { kind: { t: "ethernet" }, v4: { enable: true, model: { t: "static", ip: "198.51.100.2" } } },
+    health_check: { enable: false }, nat: { enable: true },
+  });
+  input.statuses.backup = { state: "running", session: running, ipv4: running };
+  // Real 0.29.2 eBPF ifaceStats only contains active ppp1 (index 7); idle enp5s0 (index 3) is omitted.
+  input.ifaceStats = [stat(7, 4_950_000, 1_590_000)];
+  const reading = mapLiveOverview(input, at);
+  const primary = reading.wanLinks.find((l) => l.id === "uplink");
+  const backup = reading.wanLinks.find((l) => l.id === "backup");
+  assert.equal(primary?.downloadBps, 4_950_000);
+  assert.equal(primary?.uploadBps, 1_590_000);
+  assert.equal(backup?.downloadBps, 0);
+  assert.equal(backup?.uploadBps, 0);
+  assert.equal(reading.totalDownloadBps, 4_950_000);
+  assert.equal(reading.totalUploadBps, 1_590_000);
+});
+
 test("the poll ring bounds history, preserves nulls and rejects completions from an earlier session", () => {
   const ring = createOverviewSamples(1);
   const base = mapLiveOverview(payload(), at);

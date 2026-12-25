@@ -3,7 +3,7 @@ import { overviewSample, withOverviewHistory } from "../domain/overview-history.
 
 export const OVERVIEW_POLL_MS = 5_000;
 export const SESSION_RING_CAPACITY = 60;
-const SESSION_STORAGE_KEY = "landscape_vista_overview_samples_v1";
+const SESSION_STORAGE_KEY = "landscape_vista_overview_samples_v2";
 const windowMs = 15 * 60_000;
 const capacity = Math.ceil(windowMs / OVERVIEW_POLL_MS) + 1;
 

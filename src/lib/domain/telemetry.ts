@@ -103,12 +103,13 @@ export function interfaceReadings(ifaces: IfacesInfo, stats?: IfaceRealtimeStat[
   for (const { status } of [...ifaces.managed, ...ifaces.unmanaged]) {
     if (status) indices.set(status.iface_name, status.index);
   }
+  const hasStats = Array.isArray(stats);
   const counters = new Map(stats?.map(({ ifindex, stats }) => [ifindex, stats]));
   function rates(index?: number) {
     const values = index === undefined ? undefined : counters.get(index);
     return { downloadBps: values?.ingress_bps ?? null, uploadBps: values?.egress_bps ?? null };
   }
-  return { indices, rates };
+  return { indices, rates, hasStats };
 }
 
 interface PortReading {
