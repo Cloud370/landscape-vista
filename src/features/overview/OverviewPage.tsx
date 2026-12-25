@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { GuideNavigation } from "@/components/ui/guide-navigation";
 import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
+import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
+import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
+import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
 import { DeviceDetailDrawer } from "./DeviceDetailDrawer";
 import { DnsSummaryCard } from "./DnsSummaryCard";
@@ -23,10 +26,13 @@ type OverviewDrawer =
   | { kind: "device"; device: TopDeviceSummary }
   | { kind: "trace"; domain: string; device: TopDeviceSummary | null; flowId?: number };
 
+const MINIMUM_ROUTER_VERSION = `v${MIN_SUPPORTED_LANDSCAPE_VERSION}`;
+
 export function OverviewPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useOverviewQuery();
+  const { status, notice } = useRouterSystem();
   const [drawer, setDrawer] = useState<OverviewDrawer | null>(null);
   const guide = useContext(GuideNavigation);
 
@@ -46,16 +52,26 @@ export function OverviewPage() {
   }
 
   if (isError || !data) {
+    const outdated = !__VISTA_MOCK__ && status === "outdated";
+    const errorDesc = __VISTA_MOCK__
+      ? t("common.demoErrorDesc")
+      : outdated
+        ? t("common.errorOutdatedDesc", { minimum: MINIMUM_ROUTER_VERSION })
+        : t("common.errorDesc");
+
     return (
       <div className="mx-auto w-full max-w-[1440px] p-4 xl:p-6">
         <Card>
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <p className="text-sm font-semibold text-ink">{t("common.errorTitle")}</p>
-            <p className="max-w-md text-xs text-muted">{t("common.errorDesc")}</p>
-            <Button variant="primary" size="sm" onClick={() => void refetch()}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              {t("common.retry")}
-            </Button>
+            <p className="max-w-md text-xs text-muted">{errorDesc}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="primary" size="sm" onClick={() => void refetch()}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("common.retry")}
+              </Button>
+              {outdated && notice ? <CompatibilityDetails notice={notice} /> : null}
+            </div>
           </div>
         </Card>
       </div>

@@ -580,8 +580,9 @@
   "common": {
     "retry": "Retry",
     "loading": "Loading network snapshot...",
-    "errorTitle": "Unable to reach router",
-    "errorDesc": "Check connectivity to Landscape backend or switch mock scenario."
+    "errorTitle": "Unable to load router status",
+    "errorDesc": "Check the connection to your Landscape router and try again.",
+    "errorOutdatedDesc": "This router is below {{minimum}}, so some overview endpoints aren’t compatible."
   },
   "appearance": {
     "title": "Appearance",

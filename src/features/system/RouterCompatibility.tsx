@@ -85,11 +85,13 @@ function VersionDialog({ notice, trigger }: { notice: CompatibilityNotice; trigg
             {t("compat.releases")} <ArrowUpRight className="size-3.5 text-muted" />
           </a>
         </Button>
-        <Button asChild size="xs">
-          <a href={guide} target="_blank" rel="noopener noreferrer">
-            {t("compat.guide")} <ArrowUpRight className="size-3.5 text-muted" />
-          </a>
-        </Button>
+        {status === "outdated" && (
+          <Button asChild size="xs">
+            <a href={guide} target="_blank" rel="noopener noreferrer">
+              {t("compat.guide")} <ArrowUpRight className="size-3.5 text-muted" />
+            </a>
+          </Button>
+        )}
       </div>
     </ModalDialog>
   );

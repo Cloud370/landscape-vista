@@ -14,6 +14,7 @@ const forbiddenSubstrings = [
   "landscape_vista_mock_session", "vista-demo", "auth.fillDemo", "auth.demoConnection", "demo-fill",
   "routerVersion", "vista-edge", "landscape_vista_mock_compat",
   "mockPassword", "mockMemory", "vista_demo_backup", "security.demoUpdated", "backup.demoHint", "backup.demoStaged",
+  "common.demoErrorDesc", "离线演示数据加载失败", "Couldn’t load the demo snapshot", "Mock 模式", "mock scenario",
   "改密演示完成", "离线演示请使用", "恢复演示完成",
   "Password change simulated", "Keep real backups out of the demo", "Restore simulated",
   "填入演示账号", "Fill demo credentials", "离线演示，仅在本机验证", "Offline demo · Verified in this browser",

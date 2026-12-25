@@ -581,7 +581,8 @@
     "retry": "重试",
     "loading": "正在加载网络快照...",
     "errorTitle": "无法读取路由器状态",
-    "errorDesc": "请检查与 Landscape 后端的连接，或在 Mock 模式下切换场景。"
+    "errorDesc": "请检查与 Landscape 路由器的连接后重试。",
+    "errorOutdatedDesc": "当前路由器版本低于 {{minimum}}，部分概览接口不兼容。"
   },
   "appearance": {
     "title": "外观",

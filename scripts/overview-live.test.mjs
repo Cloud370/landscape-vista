@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createOverviewSamples } from "../src/lib/api/overview-samples.ts";
+import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
 
@@ -231,4 +232,48 @@ test("the poll ring bounds history, preserves nulls and rejects completions from
   ring.reset(3); // new sign in
   assert.equal(poll(202, 3).seriesByRange.sample.all.length, 1);
   assert.equal(poll(1103, 3).vitals.history, undefined);
+});
+
+test("overview polling stops on error and resumes once a fetch succeeds", async (t) => {
+  assert.equal(overviewPollInterval("pending"), OVERVIEW_POLL_MS);
+  assert.equal(overviewPollInterval("success"), OVERVIEW_POLL_MS);
+  assert.equal(overviewPollInterval("error"), false);
+
+  const prevIsServer = environmentManager.isServer;
+  environmentManager.setIsServer(() => false);
+  const client = new QueryClient({ defaultOptions: { queries: { networkMode: "always" } } });
+  let shouldFail = true;
+  let calls = 0;
+  const observer = new QueryObserver(client, {
+    queryKey: ["overview-poll-test"],
+    queryFn: async () => {
+      calls++;
+      if (shouldFail) throw new Error("router unreachable");
+      return calls;
+    },
+    retry: 0,
+    refetchInterval: (query) => overviewPollInterval(query.state.status, 25),
+    refetchIntervalInBackground: true,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+    environmentManager.setIsServer(prevIsServer);
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 110));
+  assert.equal(calls, 1);
+
+  shouldFail = false;
+  await observer.refetch();
+  const afterRecovery = calls;
+  await new Promise((resolve) => setTimeout(resolve, 90));
+  assert.ok(calls > afterRecovery, `expected polling to resume (${calls} > ${afterRecovery})`);
+
+  shouldFail = true;
+  await new Promise((resolve) => setTimeout(resolve, 75));
+  const pausedAt = calls;
+  await new Promise((resolve) => setTimeout(resolve, 90));
+  assert.equal(calls, pausedAt);
 });

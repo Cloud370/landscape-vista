@@ -23,6 +23,7 @@ export async function startMockWorker(): Promise<string> {
     "security.demoUpdated": "改密演示完成，演示账号的密码未变。",
     "backup.demoHint": "离线演示请使用本页导出的示例文件，勿上传真实备份。",
     "backup.demoStaged": "恢复演示完成，未写入任何路由器。",
+    "common.demoErrorDesc": "离线演示数据加载失败，请重试或在顶部切换演示场景。",
   });
   i18n.addResources("en-US", "translation", {
     "auth.fillDemo": "Fill demo credentials",
@@ -30,6 +31,7 @@ export async function startMockWorker(): Promise<string> {
     "security.demoUpdated": "Password change simulated. The demo password is unchanged.",
     "backup.demoHint": "Use the sample file from this page. Keep real backups out of the demo.",
     "backup.demoStaged": "Restore simulated. No router was changed.",
+    "common.demoErrorDesc": "Couldn’t load the demo snapshot. Try again or switch demo scenarios.",
   });
   if (__VISTA_HAS_CAPTURE__) await loadLocalCapture();
   const swUrl = new URL("mockServiceWorker.js", new URL(import.meta.env.BASE_URL, document.baseURI));

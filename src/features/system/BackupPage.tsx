@@ -148,8 +148,8 @@ function RestoreCard() {
       </CardHeader>
       <div className="divide-y divide-hairline px-4 text-[13px] leading-5 sm:px-6">
         <div className="grid gap-3 py-4 sm:py-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1 sm:flex-1">
               <h3 className="font-medium">{t("backup.validate")}</h3>
               <p className="text-muted">{t("backup.validateHint")}</p>
             </div>
@@ -171,8 +171,8 @@ function RestoreCard() {
               : <bdi className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{restore.filename}</bdi>)}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4 sm:py-5">
-          <div className="min-w-0 space-y-1">
+        <div className="flex flex-col items-start gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:py-5">
+          <div className="min-w-0 space-y-1 sm:flex-1">
             <h3 className="flex flex-wrap items-center gap-2 font-medium">
               {t("backup.prepare")}
               {(verified || staged) && <Badge variant="healthy" dot>{t(staged ? "backup.staged" : "backup.valid")}</Badge>}

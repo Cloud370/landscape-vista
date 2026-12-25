@@ -573,6 +573,17 @@ async function checkCompatibility(page, baseUrl, viewport) {
   await page.goto(`${baseUrl}/#/?routerVersion=0.30.0`);
   await banner.filter({ hasText: "v0.30.0" }).waitFor();
   assert.equal(await banner.getAttribute("data-status"), "newer");
+  await banner.locator(details).click();
+  await dialog.waitFor();
+  const newerLinks = await dialog
+    .locator('a[target="_blank"][rel~="noopener"][rel~="noreferrer"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
+  assert.equal(newerLinks.length, 2);
+  assert.ok(newerLinks.some((href) => href.includes("landscape-vista")));
+  assert.ok(newerLinks.some((href) => href.includes("/releases")));
+  assert.ok(!newerLinks.some((href) => href.includes("manual-deployment")));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 
   await page.goto(`${baseUrl}/?routerVersion=0.28.9#/system/about`);
   await about.locator(details).click();

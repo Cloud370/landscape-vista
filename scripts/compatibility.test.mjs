@@ -13,7 +13,7 @@ test("release floor and maintenance series agree", () => {
 const cases = {
   outdated: ["0.26.3", "0.28.9", "0.9.99", "0.29.0-rc.1", "v0.29.0-beta.2+linux"],
   supported: ["0.29.0", "v0.29.2", "0.29.2+abc", " 0.29.0+001 ", "0.29.10-rc.1"],
-  newer: ["0.30.0", "1.0.0", "v0.100.0+build.2"],
+  newer: ["0.30.0", "0.30.0-alpha.1", "1.0.0", "v0.100.0+build.2"],
   unknown: [null, undefined, "", "dev", "0.29", "0.029.1", "0.29.0-01", "0.29.0-rc..1", "0.29.0+"],
 };
 
