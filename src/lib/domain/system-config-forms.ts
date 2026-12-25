@@ -16,15 +16,78 @@ import type { Patch } from "./concurrency.ts";
 
 export type { MetricStoreBackend, TimeSyncStatus };
 
+export const UPSTREAM_CONFIG_DEFAULTS = {
+  time: {
+    enabled: false,
+    servers: ["ntp.aliyun.com:123", "time.cloudflare.com:123", "pool.ntp.org:123"] as const,
+    syncIntervalSecs: 3600,
+    timeoutSecs: 3,
+    stepThresholdMs: 500,
+    samplesPerServer: 3,
+  },
+  lanHostname: {
+    enable: true,
+    lanSuffix: "lan",
+  },
+  dnsCache: {
+    capacity: 4096,
+    ttl: 86_400,
+    negativeTtl: 120,
+  },
+  doh: {
+    listenPort: 6053,
+    httpEndpoint: "/dns-query",
+  },
+  connectMetric: {
+    enabled: true,
+    retention1mDays: 1,
+    retention1hDays: 7,
+    retention1dDays: 30,
+    summaryRetentionDays: 30,
+    summaryMaxRows: 500_000,
+    secondWindowMinutes: 5,
+    writeBatchSize: 20_000,
+    maxMb: 512,
+    writeFlushIntervalSecs: 30,
+    cleanupIntervalSecs: 300,
+    cleanupSliceWindowSecs: 300,
+    cleanupTimeBudgetSecs: 2,
+  },
+  dnsMetric: {
+    enabled: true,
+    retentionDays: 7,
+    retention1mDays: 30,
+    maxMb: 1024,
+    writeFlushIntervalSecs: 30,
+    cleanupIntervalSecs: 300,
+    cleanupSliceWindowSecs: 300,
+    cleanupTimeBudgetSecs: 2,
+  },
+  selfMonitor: {
+    enabled: true,
+    historyEnabled: true,
+    retentionDays: 30,
+  },
+  gateway: {
+    enable: false,
+    httpPort: 80,
+    httpsPort: 443,
+  },
+} as const;
+
 type FieldValidationCode =
   | "required"
   | "invalidInteger"
   | "outOfRange"
+  | "minValue"
   | "serversRequired"
   | "serverInvalid"
   | "invalidTimezone"
   | "invalidSuffix"
+  | "reservedSuffix"
   | "invalidEndpoint"
+  | "dohPortReserved"
+  | "invalidDbMaxMb"
   | "portsMustDiffer";
 
 export interface FieldValidationIssue {
@@ -40,9 +103,14 @@ export type PatchBuildResult<TPatch, TDraft> =
   | { ok: false; errors: ValidationErrors<TDraft> };
 
 const UNSIGNED_INT_RE = /^\d+$/;
-const DNS_SUFFIX_RE =
-  /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+const MAX_U32 = 4_294_967_295;
+const MIN_METRIC_DB_MAX_MB = 16;
+const MAX_METRIC_DB_MAX_MB = 1_048_576;
 const HTTP_ENDPOINT_RE = /^\/\S*$/;
+const RESERVED_LAN_TLDS = new Set(["invalid", "test", "onion", "localhost", "local"]);
+const RESERVED_ARPA_ZONES = ["in-addr.arpa", "ip6.arpa", "resolver.arpa", "ipv4only.arpa"] as const;
+const DNS_LABEL_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+const IPV6_CHARS_RE = /^[0-9a-fA-F:.]+(?:%[^\s/:[\]]+)?$/;
 
 function toIntString(value: number | undefined): string {
   return value === undefined || !Number.isFinite(value) ? "" : String(Math.trunc(value));
@@ -60,10 +128,33 @@ function parseOptionalInt(
     return { ok: false, issue: { code: "invalidInteger" } };
   }
   const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed) || parsed < min || (max !== undefined && parsed > max)) {
-    return { ok: false, issue: { code: "outOfRange", min, max } };
+  if (!Number.isSafeInteger(parsed)) {
+    return { ok: false, issue: max !== undefined ? { code: "outOfRange", min, max } : { code: "minValue", min } };
+  }
+  if (parsed < min || (max !== undefined && parsed > max)) {
+    return {
+      ok: false,
+      issue: max !== undefined ? { code: "outOfRange", min, max } : { code: "minValue", min },
+    };
   }
   return { ok: true, value: parsed };
+}
+
+function parseOptionalDbMaxMb(
+  raw: string,
+  required: boolean,
+): { ok: true; value: number | undefined } | { ok: false; issue: FieldValidationIssue } {
+  const parsed = parseOptionalInt(raw, { min: 0, max: MAX_METRIC_DB_MAX_MB, required });
+  if (!parsed.ok) {
+    if (parsed.issue.code === "outOfRange") {
+      return { ok: false, issue: { code: "invalidDbMaxMb", min: MIN_METRIC_DB_MAX_MB, max: MAX_METRIC_DB_MAX_MB } };
+    }
+    return parsed;
+  }
+  if (parsed.value !== undefined && parsed.value !== 0 && parsed.value < MIN_METRIC_DB_MAX_MB) {
+    return { ok: false, issue: { code: "invalidDbMaxMb", min: MIN_METRIC_DB_MAX_MB, max: MAX_METRIC_DB_MAX_MB } };
+  }
+  return parsed;
 }
 
 export function normalizeEpochMs(timestamp?: number | null): number | null {
@@ -88,6 +179,60 @@ function shallowEqualStrings(a: readonly string[], b: readonly string[]): boolea
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
+function isSameOrSubdomain(name: string, zone: string): boolean {
+  return name === zone || name.endsWith(`.${zone}`);
+}
+
+function validateLanSuffix(raw: string): FieldValidationCode | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const stripped = trimmed.replace(/^\.+|\.+$/g, "");
+  if (!stripped || stripped.length > 253) return "invalidSuffix";
+  const labels = stripped.split(".");
+  if (labels.some((label) => !label || !DNS_LABEL_RE.test(label))) return "invalidSuffix";
+  const lower = stripped.toLowerCase();
+  const tld = labels[labels.length - 1]!.toLowerCase();
+  if (
+    RESERVED_LAN_TLDS.has(tld) ||
+    lower === "arpa" ||
+    RESERVED_ARPA_ZONES.some((zone) => isSameOrSubdomain(lower, zone))
+  ) {
+    return "reservedSuffix";
+  }
+  return null;
+}
+
+function isValidNtpServerEndpoint(entry: string): boolean {
+  const server = entry.trim();
+  if (!server) return false;
+  let host = server;
+  let port = 123;
+  const lastColon = server.lastIndexOf(":");
+  if (lastColon !== -1) {
+    const candidateHost = server.slice(0, lastColon);
+    const candidatePort = server.slice(lastColon + 1);
+    if (!candidateHost.includes(":") || candidateHost.endsWith("]")) {
+      if (!UNSIGNED_INT_RE.test(candidatePort)) return false;
+      port = Number(candidatePort);
+      if (!Number.isSafeInteger(port) || port < 1 || port > 65535) return false;
+      host = candidateHost;
+    }
+  }
+  if (host.startsWith("[")) {
+    if (!host.endsWith("]")) return false;
+    host = host.slice(1, -1);
+    if (!host.includes(":")) return false;
+  }
+  if (!host || /[\s/[\]]/.test(host)) return false;
+  if (host.includes(":")) {
+    return IPV6_CHARS_RE.test(host);
+  }
+  const withoutRootDot = host.endsWith(".") ? host.slice(0, -1) : host;
+  if (!withoutRootDot || withoutRootDot.length > 253) return false;
+  const labels = withoutRootDot.split(".");
+  return labels.every((label) => label.length > 0 && label.length <= 63 && !label.startsWith("-") && !label.endsWith("-") && !/[?_]/.test(label));
+}
+
 // --- 1. Time & NTP ---
 
 interface TimeDraft {
@@ -108,7 +253,7 @@ export function parseNtpServers(text: string): string[] {
 
 export function timeDraftFromSnapshot(config: LandscapeTimeConfig): TimeDraft {
   return {
-    enabled: Boolean(config.enabled),
+    enabled: config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.time.enabled,
     serversText: (config.servers ?? []).join("\n"),
     syncIntervalSecs: toIntString(config.sync_interval_secs),
     timeoutSecs: toIntString(config.timeout_secs),
@@ -119,9 +264,14 @@ export function timeDraftFromSnapshot(config: LandscapeTimeConfig): TimeDraft {
 
 export function isTimeDraftDirty(snapshot: LandscapeTimeConfig, draft: TimeDraft): boolean {
   const initial = timeDraftFromSnapshot(snapshot);
+  const parsedServers = parseNtpServers(draft.serversText);
+  const serversChanged =
+    snapshot.servers === undefined
+      ? parsedServers.length > 0
+      : !shallowEqualStrings(parsedServers, snapshot.servers);
   return (
     draft.enabled !== initial.enabled ||
-    !shallowEqualStrings(parseNtpServers(draft.serversText), snapshot.servers ?? []) ||
+    serversChanged ||
     draft.syncIntervalSecs.trim() !== initial.syncIntervalSecs ||
     draft.timeoutSecs.trim() !== initial.timeoutSecs ||
     draft.stepThresholdMs.trim() !== initial.stepThresholdMs ||
@@ -135,46 +285,49 @@ export function validateAndBuildTimePatch(
 ): PatchBuildResult<Patch<LandscapeTimeConfig>, TimeDraft> {
   const errors: ValidationErrors<TimeDraft> = {};
   const servers = parseNtpServers(draft.serversText);
-  if (draft.enabled && servers.length === 0) {
-    errors.serversText = { code: "serversRequired" };
-  } else if (servers.some((entry) => /\s/.test(entry))) {
-    errors.serversText = { code: "serverInvalid" };
+  const hasExplicitServers = snapshot.servers !== undefined || servers.length > 0;
+  if (hasExplicitServers) {
+    if (draft.enabled && servers.length === 0) {
+      errors.serversText = { code: "serversRequired" };
+    } else if (servers.some((entry) => !isValidNtpServerEndpoint(entry))) {
+      errors.serversText = { code: "serverInvalid" };
+    }
   }
 
   const syncInterval = parseOptionalInt(draft.syncIntervalSecs, {
     min: 1,
-    max: 604_800,
     required: snapshot.sync_interval_secs !== undefined,
   });
   if (!syncInterval.ok) errors.syncIntervalSecs = syncInterval.issue;
 
   const timeout = parseOptionalInt(draft.timeoutSecs, {
     min: 1,
-    max: 300,
     required: snapshot.timeout_secs !== undefined,
   });
   if (!timeout.ok) errors.timeoutSecs = timeout.issue;
 
   const stepThreshold = parseOptionalInt(draft.stepThresholdMs, {
     min: 0,
-    max: 3_600_000,
     required: snapshot.step_threshold_ms !== undefined,
   });
   if (!stepThreshold.ok) errors.stepThresholdMs = stepThreshold.issue;
 
   const samples = parseOptionalInt(draft.samplesPerServer, {
     min: 1,
-    max: 32,
+    max: 255,
     required: snapshot.samples_per_server !== undefined,
   });
   if (!samples.ok) errors.samplesPerServer = samples.issue;
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const patch: Patch<LandscapeTimeConfig> = {
-    enabled: draft.enabled,
-    servers,
-  };
+  const patch: Patch<LandscapeTimeConfig> = {};
+  if (snapshot.enabled !== undefined || draft.enabled !== UPSTREAM_CONFIG_DEFAULTS.time.enabled) {
+    patch.enabled = draft.enabled;
+  }
+  if (hasExplicitServers) {
+    patch.servers = servers;
+  }
   if (syncInterval.ok && syncInterval.value !== undefined) patch.sync_interval_secs = syncInterval.value;
   if (timeout.ok && timeout.value !== undefined) patch.timeout_secs = timeout.value;
   if (stepThreshold.ok && stepThreshold.value !== undefined) patch.step_threshold_ms = stepThreshold.value;
@@ -221,9 +374,9 @@ export function validateAndBuildUiPatch(
   const patch: Patch<LandscapeUiConfig> = {};
   const language = draft.language.trim();
   const theme = draft.theme.trim();
-  if (language || snapshot.language !== undefined) patch.language = language;
-  if (timezone || snapshot.timezone !== undefined) patch.timezone = timezone;
-  if (theme || snapshot.theme !== undefined) patch.theme = theme;
+  if (language !== (snapshot.language ?? "")) patch.language = language;
+  if (timezone !== (snapshot.timezone ?? "")) patch.timezone = timezone;
+  if (theme !== (snapshot.theme ?? "")) patch.theme = theme;
   return { ok: true, patch };
 }
 
@@ -236,7 +389,7 @@ interface LanHostnameDraft {
 
 export function lanHostnameDraftFromSnapshot(config: LandscapeLanHostnameConfig): LanHostnameDraft {
   return {
-    enable: Boolean(config.enable),
+    enable: config.enable ?? UPSTREAM_CONFIG_DEFAULTS.lanHostname.enable,
     lanSuffix: config.lan_suffix ?? "",
   };
 }
@@ -255,15 +408,19 @@ export function validateAndBuildLanHostnamePatch(
 ): PatchBuildResult<Patch<LandscapeLanHostnameConfig>, LanHostnameDraft> {
   const errors: ValidationErrors<LanHostnameDraft> = {};
   const suffix = draft.lanSuffix.trim();
-  if (draft.enable && !suffix) {
-    errors.lanSuffix = { code: "required" };
-  } else if (suffix && !DNS_SUFFIX_RE.test(suffix)) {
-    errors.lanSuffix = { code: "invalidSuffix" };
+  const suffixIssue = validateLanSuffix(suffix);
+  if (suffixIssue) {
+    errors.lanSuffix = { code: suffixIssue };
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const patch: Patch<LandscapeLanHostnameConfig> = { enable: draft.enable };
-  if (suffix || snapshot.lan_suffix !== undefined) patch.lan_suffix = suffix;
+  const patch: Patch<LandscapeLanHostnameConfig> = {};
+  if (snapshot.enable !== undefined || draft.enable !== UPSTREAM_CONFIG_DEFAULTS.lanHostname.enable) {
+    patch.enable = draft.enable;
+  }
+  if (snapshot.lan_suffix !== undefined || suffix !== "") {
+    patch.lan_suffix = suffix;
+  }
   return { ok: true, patch };
 }
 
@@ -299,21 +456,21 @@ export function validateAndBuildDnsCachePatch(
   const errors: ValidationErrors<DnsCacheDraft> = {};
   const capacity = parseOptionalInt(draft.capacity, {
     min: 0,
-    max: 10_000_000,
+    max: MAX_U32,
     required: snapshot.capacity !== undefined,
   });
   if (!capacity.ok) errors.capacity = capacity.issue;
 
   const ttl = parseOptionalInt(draft.ttl, {
     min: 0,
-    max: 604_800,
+    max: MAX_U32,
     required: snapshot.ttl !== undefined,
   });
   if (!ttl.ok) errors.ttl = ttl.issue;
 
   const negativeTtl = parseOptionalInt(draft.negativeTtl, {
     min: 0,
-    max: 86_400,
+    max: MAX_U32,
     required: snapshot.negative_ttl !== undefined,
   });
   if (!negativeTtl.ok) errors.negativeTtl = negativeTtl.issue;
@@ -359,7 +516,11 @@ export function validateAndBuildDohPatch(
     max: 65535,
     required: snapshot.listen_port !== undefined,
   });
-  if (!port.ok) errors.listenPort = port.issue;
+  if (!port.ok) {
+    errors.listenPort = port.issue;
+  } else if (port.value === 53) {
+    errors.listenPort = { code: "dohPortReserved" };
+  }
 
   const endpoint = draft.httpEndpoint.trim();
   if (!endpoint && snapshot.http_endpoint !== undefined) {
@@ -380,7 +541,8 @@ export function validateAndBuildDohPatch(
 
 interface ConnectMetricDraft {
   enabled: boolean;
-  backend: MetricStoreBackend;
+  /** `null` keeps an omitted backend inherited from router build defaults. */
+  backend: MetricStoreBackend | null;
   retention1mDays: string;
   retention1hDays: string;
   retention1dDays: string;
@@ -395,11 +557,19 @@ interface ConnectMetricDraft {
   cleanupTimeBudgetSecs: string;
 }
 
+export function resolveMetricBackend(
+  backend: MetricStoreBackend | null | undefined,
+  persistentSupported: boolean | null,
+): MetricStoreBackend {
+  if (backend === "memory" || backend === "sqlite") return backend;
+  return persistentSupported === false ? "memory" : "sqlite";
+}
+
 export function connectMetricDraftFromSnapshot(config: ConnectMetricConfig): ConnectMetricDraft {
   const store = config.store ?? {};
   return {
-    enabled: config.enabled !== false,
-    backend: store.backend === "sqlite" ? "sqlite" : "memory",
+    enabled: config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.connectMetric.enabled,
+    backend: store.backend === "memory" || store.backend === "sqlite" ? store.backend : null,
     retention1mDays: toIntString(config.retention_1m_days),
     retention1hDays: toIntString(config.retention_1h_days),
     retention1dDays: toIntString(config.retention_1d_days),
@@ -445,45 +615,47 @@ export function validateAndBuildConnectMetricPatch(
   const errors: ValidationErrors<ConnectMetricDraft> = {};
   const store = snapshot.store ?? {};
 
-  const r1m = parseOptionalInt(draft.retention1mDays, { min: 0, max: 3650, required: snapshot.retention_1m_days !== undefined });
+  const r1m = parseOptionalInt(draft.retention1mDays, { min: 0, required: snapshot.retention_1m_days !== undefined });
   if (!r1m.ok) errors.retention1mDays = r1m.issue;
-  const r1h = parseOptionalInt(draft.retention1hDays, { min: 0, max: 3650, required: snapshot.retention_1h_days !== undefined });
+  const r1h = parseOptionalInt(draft.retention1hDays, { min: 0, required: snapshot.retention_1h_days !== undefined });
   if (!r1h.ok) errors.retention1hDays = r1h.issue;
-  const r1d = parseOptionalInt(draft.retention1dDays, { min: 0, max: 3650, required: snapshot.retention_1d_days !== undefined });
+  const r1d = parseOptionalInt(draft.retention1dDays, { min: 0, required: snapshot.retention_1d_days !== undefined });
   if (!r1d.ok) errors.retention1dDays = r1d.issue;
-  const rSummary = parseOptionalInt(draft.summaryRetentionDays, { min: 0, max: 3650, required: snapshot.summary_retention_days !== undefined });
+  const rSummary = parseOptionalInt(draft.summaryRetentionDays, { min: 0, required: snapshot.summary_retention_days !== undefined });
   if (!rSummary.ok) errors.summaryRetentionDays = rSummary.issue;
-  const summaryMaxRows = parseOptionalInt(draft.summaryMaxRows, { min: 0, max: 100_000_000, required: snapshot.summary_max_rows !== undefined });
+  const summaryMaxRows = parseOptionalInt(draft.summaryMaxRows, { min: 0, required: snapshot.summary_max_rows !== undefined });
   if (!summaryMaxRows.ok) errors.summaryMaxRows = summaryMaxRows.issue;
-  const secondWindow = parseOptionalInt(draft.secondWindowMinutes, { min: 0, max: 1440, required: snapshot.second_window_minutes !== undefined });
+  const secondWindow = parseOptionalInt(draft.secondWindowMinutes, { min: 0, required: snapshot.second_window_minutes !== undefined });
   if (!secondWindow.ok) errors.secondWindowMinutes = secondWindow.issue;
-  const batchSize = parseOptionalInt(draft.writeBatchSize, { min: 1, max: 1_000_000, required: snapshot.write_batch_size !== undefined });
+  const batchSize = parseOptionalInt(draft.writeBatchSize, { min: 1, required: snapshot.write_batch_size !== undefined });
   if (!batchSize.ok) errors.writeBatchSize = batchSize.issue;
 
-  const maxMb = parseOptionalInt(draft.maxMb, { min: 0, max: 1_048_576, required: store.max_mb !== undefined });
+  const maxMb = parseOptionalDbMaxMb(draft.maxMb, store.max_mb !== undefined);
   if (!maxMb.ok) errors.maxMb = maxMb.issue;
-  const flushSecs = parseOptionalInt(draft.writeFlushIntervalSecs, { min: 1, max: 86_400, required: store.write_flush_interval_secs !== undefined });
+  const flushSecs = parseOptionalInt(draft.writeFlushIntervalSecs, { min: 1, required: store.write_flush_interval_secs !== undefined });
   if (!flushSecs.ok) errors.writeFlushIntervalSecs = flushSecs.issue;
-  const cleanupSecs = parseOptionalInt(draft.cleanupIntervalSecs, { min: 1, max: 604_800, required: store.cleanup_interval_secs !== undefined });
+  const cleanupSecs = parseOptionalInt(draft.cleanupIntervalSecs, { min: 1, required: store.cleanup_interval_secs !== undefined });
   if (!cleanupSecs.ok) errors.cleanupIntervalSecs = cleanupSecs.issue;
-  const sliceSecs = parseOptionalInt(draft.cleanupSliceWindowSecs, { min: 1, max: 604_800, required: store.cleanup_slice_window_secs !== undefined });
+  const sliceSecs = parseOptionalInt(draft.cleanupSliceWindowSecs, { min: 1, required: store.cleanup_slice_window_secs !== undefined });
   if (!sliceSecs.ok) errors.cleanupSliceWindowSecs = sliceSecs.issue;
-  const budgetSecs = parseOptionalInt(draft.cleanupTimeBudgetSecs, { min: 1, max: 3600, required: store.cleanup_time_budget_secs !== undefined });
+  const budgetSecs = parseOptionalInt(draft.cleanupTimeBudgetSecs, { min: 1, max: 60, required: store.cleanup_time_budget_secs !== undefined });
   if (!budgetSecs.ok) errors.cleanupTimeBudgetSecs = budgetSecs.issue;
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const storePatch: Patch<MetricStoreConfig> = { backend: draft.backend };
+  const storePatch: Patch<MetricStoreConfig> = {};
+  if (draft.backend !== null) storePatch.backend = draft.backend;
   if (maxMb.ok && maxMb.value !== undefined) storePatch.max_mb = maxMb.value;
   if (flushSecs.ok && flushSecs.value !== undefined) storePatch.write_flush_interval_secs = flushSecs.value;
   if (cleanupSecs.ok && cleanupSecs.value !== undefined) storePatch.cleanup_interval_secs = cleanupSecs.value;
   if (sliceSecs.ok && sliceSecs.value !== undefined) storePatch.cleanup_slice_window_secs = sliceSecs.value;
   if (budgetSecs.ok && budgetSecs.value !== undefined) storePatch.cleanup_time_budget_secs = budgetSecs.value;
 
-  const patch: Patch<ConnectMetricConfig> = {
-    enabled: draft.enabled,
-    store: storePatch,
-  };
+  const patch: Patch<ConnectMetricConfig> = {};
+  if (snapshot.enabled !== undefined || draft.enabled !== UPSTREAM_CONFIG_DEFAULTS.connectMetric.enabled) {
+    patch.enabled = draft.enabled;
+  }
+  if (Object.keys(storePatch).length > 0) patch.store = storePatch;
   if (r1m.ok && r1m.value !== undefined) patch.retention_1m_days = r1m.value;
   if (r1h.ok && r1h.value !== undefined) patch.retention_1h_days = r1h.value;
   if (r1d.ok && r1d.value !== undefined) patch.retention_1d_days = r1d.value;
@@ -499,7 +671,8 @@ export function validateAndBuildConnectMetricPatch(
 
 interface DnsMetricDraft {
   enabled: boolean;
-  backend: MetricStoreBackend;
+  /** `null` keeps an omitted backend inherited from router build defaults. */
+  backend: MetricStoreBackend | null;
   retentionDays: string;
   retention1mDays: string;
   maxMb: string;
@@ -512,8 +685,8 @@ interface DnsMetricDraft {
 export function dnsMetricDraftFromSnapshot(config: DnsMetricConfig): DnsMetricDraft {
   const store = config.store ?? {};
   return {
-    enabled: config.enabled !== false,
-    backend: store.backend === "sqlite" ? "sqlite" : "memory",
+    enabled: config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.dnsMetric.enabled,
+    backend: store.backend === "memory" || store.backend === "sqlite" ? store.backend : null,
     retentionDays: toIntString(config.retention_days),
     retention1mDays: toIntString(config.retention_1m_days),
     maxMb: toIntString(store.max_mb),
@@ -546,35 +719,37 @@ export function validateAndBuildDnsMetricPatch(
   const errors: ValidationErrors<DnsMetricDraft> = {};
   const store = snapshot.store ?? {};
 
-  const retentionDays = parseOptionalInt(draft.retentionDays, { min: 0, max: 3650, required: snapshot.retention_days !== undefined });
+  const retentionDays = parseOptionalInt(draft.retentionDays, { min: 0, required: snapshot.retention_days !== undefined });
   if (!retentionDays.ok) errors.retentionDays = retentionDays.issue;
-  const retention1m = parseOptionalInt(draft.retention1mDays, { min: 0, max: 3650, required: snapshot.retention_1m_days !== undefined });
+  const retention1m = parseOptionalInt(draft.retention1mDays, { min: 0, required: snapshot.retention_1m_days !== undefined });
   if (!retention1m.ok) errors.retention1mDays = retention1m.issue;
 
-  const maxMb = parseOptionalInt(draft.maxMb, { min: 0, max: 1_048_576, required: store.max_mb !== undefined });
+  const maxMb = parseOptionalDbMaxMb(draft.maxMb, store.max_mb !== undefined);
   if (!maxMb.ok) errors.maxMb = maxMb.issue;
-  const flushSecs = parseOptionalInt(draft.writeFlushIntervalSecs, { min: 1, max: 86_400, required: store.write_flush_interval_secs !== undefined });
+  const flushSecs = parseOptionalInt(draft.writeFlushIntervalSecs, { min: 1, required: store.write_flush_interval_secs !== undefined });
   if (!flushSecs.ok) errors.writeFlushIntervalSecs = flushSecs.issue;
-  const cleanupSecs = parseOptionalInt(draft.cleanupIntervalSecs, { min: 1, max: 604_800, required: store.cleanup_interval_secs !== undefined });
+  const cleanupSecs = parseOptionalInt(draft.cleanupIntervalSecs, { min: 1, required: store.cleanup_interval_secs !== undefined });
   if (!cleanupSecs.ok) errors.cleanupIntervalSecs = cleanupSecs.issue;
-  const sliceSecs = parseOptionalInt(draft.cleanupSliceWindowSecs, { min: 1, max: 604_800, required: store.cleanup_slice_window_secs !== undefined });
+  const sliceSecs = parseOptionalInt(draft.cleanupSliceWindowSecs, { min: 1, required: store.cleanup_slice_window_secs !== undefined });
   if (!sliceSecs.ok) errors.cleanupSliceWindowSecs = sliceSecs.issue;
-  const budgetSecs = parseOptionalInt(draft.cleanupTimeBudgetSecs, { min: 1, max: 3600, required: store.cleanup_time_budget_secs !== undefined });
+  const budgetSecs = parseOptionalInt(draft.cleanupTimeBudgetSecs, { min: 1, max: 60, required: store.cleanup_time_budget_secs !== undefined });
   if (!budgetSecs.ok) errors.cleanupTimeBudgetSecs = budgetSecs.issue;
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const storePatch: Patch<MetricStoreConfig> = { backend: draft.backend };
+  const storePatch: Patch<MetricStoreConfig> = {};
+  if (draft.backend !== null) storePatch.backend = draft.backend;
   if (maxMb.ok && maxMb.value !== undefined) storePatch.max_mb = maxMb.value;
   if (flushSecs.ok && flushSecs.value !== undefined) storePatch.write_flush_interval_secs = flushSecs.value;
   if (cleanupSecs.ok && cleanupSecs.value !== undefined) storePatch.cleanup_interval_secs = cleanupSecs.value;
   if (sliceSecs.ok && sliceSecs.value !== undefined) storePatch.cleanup_slice_window_secs = sliceSecs.value;
   if (budgetSecs.ok && budgetSecs.value !== undefined) storePatch.cleanup_time_budget_secs = budgetSecs.value;
 
-  const patch: Patch<DnsMetricConfig> = {
-    enabled: draft.enabled,
-    store: storePatch,
-  };
+  const patch: Patch<DnsMetricConfig> = {};
+  if (snapshot.enabled !== undefined || draft.enabled !== UPSTREAM_CONFIG_DEFAULTS.dnsMetric.enabled) {
+    patch.enabled = draft.enabled;
+  }
+  if (Object.keys(storePatch).length > 0) patch.store = storePatch;
   if (retentionDays.ok && retentionDays.value !== undefined) patch.retention_days = retentionDays.value;
   if (retention1m.ok && retention1m.value !== undefined) patch.retention_1m_days = retention1m.value;
 
@@ -591,8 +766,8 @@ interface SelfMonitorDraft {
 
 export function selfMonitorDraftFromSnapshot(config: LandscapeSelfMonitorConfig): SelfMonitorDraft {
   return {
-    enabled: config.enabled !== false,
-    historyEnabled: config.history_enabled !== false,
+    enabled: config.enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.enabled,
+    historyEnabled: config.history_enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.historyEnabled,
     retentionDays: toIntString(config.retention_days),
   };
 }
@@ -615,17 +790,22 @@ export function validateAndBuildSelfMonitorPatch(
 ): PatchBuildResult<Patch<LandscapeSelfMonitorConfig>, SelfMonitorDraft> {
   const errors: ValidationErrors<SelfMonitorDraft> = {};
   const retentionDays = parseOptionalInt(draft.retentionDays, {
-    min: 0,
-    max: 3650,
+    min: 1,
     required: snapshot.retention_days !== undefined,
   });
   if (!retentionDays.ok) errors.retentionDays = retentionDays.issue;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const patch: Patch<LandscapeSelfMonitorConfig> = {
-    enabled: draft.enabled,
-    history_enabled: draft.historyEnabled,
-  };
+  const patch: Patch<LandscapeSelfMonitorConfig> = {};
+  if (snapshot.enabled !== undefined || draft.enabled !== UPSTREAM_CONFIG_DEFAULTS.selfMonitor.enabled) {
+    patch.enabled = draft.enabled;
+  }
+  if (
+    snapshot.history_enabled !== undefined ||
+    draft.historyEnabled !== UPSTREAM_CONFIG_DEFAULTS.selfMonitor.historyEnabled
+  ) {
+    patch.history_enabled = draft.historyEnabled;
+  }
   if (retentionDays.ok && retentionDays.value !== undefined) patch.retention_days = retentionDays.value;
   return { ok: true, patch };
 }
@@ -640,7 +820,7 @@ interface GatewayDraft {
 
 export function gatewayDraftFromSnapshot(config: LandscapeGatewayConfig): GatewayDraft {
   return {
-    enable: Boolean(config.enable),
+    enable: config.enable ?? UPSTREAM_CONFIG_DEFAULTS.gateway.enable,
     httpPort: toIntString(config.http_port),
     httpsPort: toIntString(config.https_port),
   };
@@ -661,33 +841,38 @@ export function validateAndBuildGatewayPatch(
 ): PatchBuildResult<Patch<LandscapeGatewayConfig>, GatewayDraft> {
   const errors: ValidationErrors<GatewayDraft> = {};
   const httpPort = parseOptionalInt(draft.httpPort, {
-    min: 0,
+    min: 1,
     max: 65535,
     required: snapshot.http_port !== undefined,
   });
   if (!httpPort.ok) errors.httpPort = httpPort.issue;
 
   const httpsPort = parseOptionalInt(draft.httpsPort, {
-    min: 0,
+    min: 1,
     max: 65535,
     required: snapshot.https_port !== undefined,
   });
   if (!httpsPort.ok) errors.httpsPort = httpsPort.issue;
 
-  if (
-    httpPort.ok &&
-    httpsPort.ok &&
-    httpPort.value !== undefined &&
-    httpsPort.value !== undefined &&
-    httpPort.value > 0 &&
-    httpPort.value === httpsPort.value
-  ) {
-    errors.httpsPort = { code: "portsMustDiffer" };
+  if (httpPort.ok && httpsPort.ok) {
+    const effectiveHttp = httpPort.value ?? snapshot.http_port ?? UPSTREAM_CONFIG_DEFAULTS.gateway.httpPort;
+    const effectiveHttps = httpsPort.value ?? snapshot.https_port ?? UPSTREAM_CONFIG_DEFAULTS.gateway.httpsPort;
+    if (effectiveHttp === effectiveHttps) {
+      // Attribute collision to the field the user actually edited when the other side is inherited.
+      if (httpPort.value !== undefined && httpsPort.value === undefined) {
+        errors.httpPort = { code: "portsMustDiffer" };
+      } else {
+        errors.httpsPort = { code: "portsMustDiffer" };
+      }
+    }
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const patch: Patch<LandscapeGatewayConfig> = { enable: draft.enable };
+  const patch: Patch<LandscapeGatewayConfig> = {};
+  if (snapshot.enable !== undefined || draft.enable !== UPSTREAM_CONFIG_DEFAULTS.gateway.enable) {
+    patch.enable = draft.enable;
+  }
   if (httpPort.ok && httpPort.value !== undefined) patch.http_port = httpPort.value;
   if (httpsPort.ok && httpsPort.value !== undefined) patch.https_port = httpsPort.value;
   return { ok: true, patch };

@@ -3,6 +3,7 @@ import { ArrowLeftRight, MemoryStick } from "lucide-react";
 import { FormField, Input } from "@/components/ui/input";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
+  UPSTREAM_CONFIG_DEFAULTS,
   gatewayDraftFromSnapshot,
   isGatewayDraftDirty,
   isSelfMonitorDraftDirty,
@@ -13,11 +14,12 @@ import {
 import {
   ConfigSectionCard,
   SwitchRow,
+  defaultPlaceholder,
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
 
-export function SelfMonitorCard({ persistentSupported }: { persistentSupported: boolean }) {
+export function SelfMonitorCard({ persistentSupported }: { persistentSupported: boolean | null }) {
   const { t } = useTranslation();
   const section = useConfigSection({
     sectionKey: "selfMonitor",
@@ -42,11 +44,13 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -57,16 +61,16 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
             label={t("general.selfMonitor.enabled")}
             hint={t("general.selfMonitor.enabledHint")}
             checked={draft.enabled}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
           />
 
           <SwitchRow
             id="self-monitor-history"
             label={t("general.selfMonitor.historyEnabled")}
-            hint={persistentSupported ? undefined : t("general.selfMonitor.historyUnavailable")}
+            hint={persistentSupported === false ? t("general.selfMonitor.historyUnavailable") : undefined}
             checked={draft.historyEnabled}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(historyEnabled) => section.updateDraft((prev) => ({ ...prev, historyEnabled }))}
           />
 
@@ -78,8 +82,9 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
             <Input
               id="self-monitor-retention"
               inputMode="numeric"
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.retentionDays}
+              placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.selfMonitor.retentionDays)}
               aria-invalid={Boolean(errors.retentionDays)}
               aria-describedby={errors.retentionDays ? "self-monitor-retention-error" : undefined}
               onChange={(e) => {
@@ -119,11 +124,13 @@ export function GatewayConfigCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -134,7 +141,7 @@ export function GatewayConfigCard() {
             label={t("general.gateway.enable")}
             hint={t("general.gateway.enableHint")}
             checked={draft.enable}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}
           />
 
@@ -147,8 +154,9 @@ export function GatewayConfigCard() {
               <Input
                 id="gateway-http-port"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.httpPort}
+                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.gateway.httpPort)}
                 aria-invalid={Boolean(errors.httpPort)}
                 aria-describedby={errors.httpPort ? "gateway-http-port-error" : undefined}
                 onChange={(e) => {
@@ -166,8 +174,9 @@ export function GatewayConfigCard() {
               <Input
                 id="gateway-https-port"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.httpsPort}
+                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.gateway.httpsPort)}
                 aria-invalid={Boolean(errors.httpsPort)}
                 aria-describedby={errors.httpsPort ? "gateway-https-port-error" : undefined}
                 onChange={(e) => {

@@ -240,7 +240,7 @@ function RangeSlider({
         aria-label={label}
         aria-valuetext={`${value}%`}
         data-setting={setting}
-        className="vista-slider h-5 w-full cursor-pointer accent-accent"
+        className="vista-slider h-5 w-full cursor-pointer rounded-full accent-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
         style={{ "--progress": `${(100 * (value - min)) / (max - min)}%` } as CSSProperties}
         onChange={(e) => updateAppearance({ [setting]: e.currentTarget.valueAsNumber })}
       />

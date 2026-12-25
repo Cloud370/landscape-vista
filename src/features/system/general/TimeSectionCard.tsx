@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Clock, RefreshCw } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   triggerTimeSync,
 } from "@/lib/api/system-config";
 import {
+  UPSTREAM_CONFIG_DEFAULTS,
   isTimeDraftDirty,
   normalizeEpochMs,
   timeDraftFromSnapshot,
@@ -27,9 +28,21 @@ import {
   AdvancedDisclosure,
   ConfigSectionCard,
   SwitchRow,
+  defaultPlaceholder,
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
+
+const SYNC_POLL_LIMIT = 6;
+const SYNC_POLL_INITIAL_MS = 250;
+const SYNC_POLL_INTERVAL_MS = 1000;
+
+function hasDistinctActionDetail(status: TimeSyncStatus): boolean {
+  if (status.sync_stage === "disabled") return false;
+  if (status.sync_stage === "startup" && status.last_action === "startup") return false;
+  if (status.sync_stage === "fallback" && status.last_action === "fallback_system") return false;
+  return true;
+}
 
 function TimeSyncStatusStrip({
   status,
@@ -79,9 +92,11 @@ function TimeSyncStatusStrip({
         <Badge variant={tone} dot>
           {t(`general.time.stage.${status.sync_stage}`)}
         </Badge>
-        <span className="text-xs text-muted">
-          {t(`general.time.action.${status.last_action}`)}
-        </span>
+        {hasDistinctActionDetail(status) ? (
+          <span data-slot="time-sync-action" className="text-xs text-muted">
+            {t(`general.time.action.${status.last_action}`)}
+          </span>
+        ) : null}
         {status.next_attempt_in_secs != null && status.enabled ? (
           <span className="ml-auto text-xs text-hint tabular-nums">
             {t("general.time.statusNextAttempt")}:{" "}
@@ -133,6 +148,19 @@ export function TimeSectionCard() {
   const { notify } = useToast();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const pollRef = useRef<{ timer: number | null; runId: number }>({ timer: null, runId: 0 });
+
+  useEffect(() => {
+    const tracker = pollRef.current;
+    return () => {
+      tracker.runId += 1;
+      if (tracker.timer !== null) {
+        window.clearTimeout(tracker.timer);
+        tracker.timer = null;
+      }
+    };
+  }, []);
 
   const statusQuery = useQuery({
     queryKey: [...queryKeys.config.all, "time-sync-status"],
@@ -149,26 +177,82 @@ export function TimeSectionCard() {
     fromSnapshot: timeDraftFromSnapshot,
     isDirty: isTimeDraftDirty,
     validate: validateAndBuildTimePatch,
+    onValidationError: (errs) => {
+      if (errs.timeoutSecs || errs.stepThresholdMs || errs.samplesPerServer) {
+        setAdvancedOpen(true);
+      }
+    },
   });
 
+  function cancelSyncPolling() {
+    pollRef.current.runId += 1;
+    if (pollRef.current.timer !== null) {
+      window.clearTimeout(pollRef.current.timer);
+      pollRef.current.timer = null;
+    }
+    setPolling(false);
+  }
+
+  function startBoundedPoll(previousAttemptAt: number | null, generation: number) {
+    cancelSyncPolling();
+    const runId = pollRef.current.runId;
+    setPolling(true);
+
+    const schedule = (attempt: number) => {
+      const delayMs = attempt === 1 ? SYNC_POLL_INITIAL_MS : SYNC_POLL_INTERVAL_MS;
+      pollRef.current.timer = window.setTimeout(async () => {
+        pollRef.current.timer = null;
+        if (pollRef.current.runId !== runId || sessionManager.getGeneration() !== generation) {
+          return;
+        }
+        const res = await statusQuery.refetch();
+        if (pollRef.current.runId !== runId || sessionManager.getGeneration() !== generation) {
+          return;
+        }
+        const nextAttemptAt = res.data?.last_attempt_at ?? null;
+        const updated = nextAttemptAt !== null && nextAttemptAt !== previousAttemptAt;
+        if (updated || attempt >= SYNC_POLL_LIMIT) {
+          setPolling(false);
+          return;
+        }
+        schedule(attempt + 1);
+      }, delayMs);
+    };
+
+    schedule(1);
+  }
+
+  const syncStatus = statusQuery.data;
+  const syncDisabled = syncStatus
+    ? !syncStatus.enabled
+    : (section.config?.enabled ?? UPSTREAM_CONFIG_DEFAULTS.time.enabled) !== true;
+
   async function handleSyncNow() {
-    if (syncing) return;
+    if (syncing || polling || syncDisabled || section.locked) return;
     const generation = sessionManager.getGeneration();
+    const previousAttemptAt = syncStatus?.last_attempt_at ?? null;
     setSyncing(true);
     const result = await triggerTimeSync();
     setSyncing(false);
     if (sessionManager.getGeneration() !== generation) return;
     if (result.kind === "success") {
       notify(t("general.time.syncTriggered"), "success");
-      void statusQuery.refetch();
-    } else {
-      notify(t("general.time.syncFailed"), "error");
+      startBoundedPoll(previousAttemptAt, generation);
+      return;
     }
+    const errorId =
+      result.error && typeof result.error === "object" && "errorId" in result.error
+        ? result.error.errorId
+        : null;
+    notify(
+      t(errorId === "time.sync_disabled" ? "general.time.syncDisabled" : "general.time.syncFailed"),
+      "error",
+    );
   }
 
-  const syncStatus = statusQuery.data;
   const draft = section.draft;
   const errors = section.fieldErrors;
+  const syncBusy = syncing || polling;
 
   return (
     <ConfigSectionCard
@@ -198,14 +282,14 @@ export function TimeSectionCard() {
           size="xs"
           variant="secondary"
           data-action="sync-time-now"
-          disabled={syncing}
+          disabled={syncBusy || syncDisabled || section.locked}
           onClick={() => void handleSyncNow()}
         >
           <RefreshCw
-            className={cn("size-3", syncing && "motion-safe:animate-spin")}
+            className={cn("size-3", syncBusy && "motion-safe:animate-spin")}
             strokeWidth={1.7}
           />
-          {t(syncing ? "general.time.syncing" : "general.time.syncNow")}
+          {t(syncBusy ? "general.time.syncing" : "general.time.syncNow")}
         </Button>
       }
       topSlot={
@@ -220,11 +304,13 @@ export function TimeSectionCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -235,7 +321,7 @@ export function TimeSectionCard() {
             label={t("general.time.enabled")}
             hint={t("general.time.enabledHint")}
             checked={draft.enabled}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
           />
 
@@ -249,7 +335,7 @@ export function TimeSectionCard() {
                 id="time-servers"
                 rows={3}
                 spellCheck={false}
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.serversText}
                 placeholder={t("general.time.serversPlaceholder")}
                 aria-invalid={Boolean(errors.serversText)}
@@ -273,8 +359,9 @@ export function TimeSectionCard() {
               <Input
                 id="time-sync-interval"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.syncIntervalSecs}
+                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.syncIntervalSecs)}
                 aria-invalid={Boolean(errors.syncIntervalSecs)}
                 aria-describedby={errors.syncIntervalSecs ? "time-sync-interval-error" : undefined}
                 onChange={(e) => {
@@ -295,8 +382,9 @@ export function TimeSectionCard() {
                 <Input
                   id="time-timeout"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.timeoutSecs}
+                  placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.timeoutSecs)}
                   aria-invalid={Boolean(errors.timeoutSecs)}
                   aria-describedby={errors.timeoutSecs ? "time-timeout-error" : undefined}
                   onChange={(e) => {
@@ -314,8 +402,9 @@ export function TimeSectionCard() {
                 <Input
                   id="time-step-threshold"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.stepThresholdMs}
+                  placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.stepThresholdMs)}
                   aria-invalid={Boolean(errors.stepThresholdMs)}
                   aria-describedby={errors.stepThresholdMs ? "time-step-threshold-error" : undefined}
                   onChange={(e) => {
@@ -333,8 +422,9 @@ export function TimeSectionCard() {
                 <Input
                   id="time-samples"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.samplesPerServer}
+                  placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.samplesPerServer)}
                   aria-invalid={Boolean(errors.samplesPerServer)}
                   aria-describedby={errors.samplesPerServer ? "time-samples-error" : undefined}
                   onChange={(e) => {

@@ -3,6 +3,7 @@ import { Database, ShieldCheck } from "lucide-react";
 import { FormField, Input } from "@/components/ui/input";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
+  UPSTREAM_CONFIG_DEFAULTS,
   dnsCacheDraftFromSnapshot,
   dohDraftFromSnapshot,
   isDnsCacheDraftDirty,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/domain/system-config-forms";
 import {
   ConfigSectionCard,
+  defaultPlaceholder,
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
@@ -41,11 +43,13 @@ export function DnsCacheCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -60,8 +64,9 @@ export function DnsCacheCard() {
             <Input
               id="dns-cache-capacity"
               inputMode="numeric"
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.capacity}
+              placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.dnsCache.capacity)}
               aria-invalid={Boolean(errors.capacity)}
               aria-describedby={errors.capacity ? "dns-cache-capacity-error" : undefined}
               onChange={(e) => {
@@ -80,8 +85,9 @@ export function DnsCacheCard() {
               <Input
                 id="dns-cache-ttl"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.ttl}
+                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.dnsCache.ttl)}
                 aria-invalid={Boolean(errors.ttl)}
                 aria-describedby={errors.ttl ? "dns-cache-ttl-error" : undefined}
                 onChange={(e) => {
@@ -99,8 +105,9 @@ export function DnsCacheCard() {
               <Input
                 id="dns-cache-negative-ttl"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.negativeTtl}
+                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.dnsCache.negativeTtl)}
                 aria-invalid={Boolean(errors.negativeTtl)}
                 aria-describedby={errors.negativeTtl ? "dns-cache-negative-ttl-error" : undefined}
                 onChange={(e) => {
@@ -141,11 +148,13 @@ export function DohConfigCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -159,8 +168,9 @@ export function DohConfigCard() {
             <Input
               id="doh-listen-port"
               inputMode="numeric"
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.listenPort}
+              placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.doh.listenPort)}
               aria-invalid={Boolean(errors.listenPort)}
               aria-describedby={errors.listenPort ? "doh-listen-port-error" : "doh-listen-port-hint"}
               onChange={(e) => {
@@ -181,9 +191,9 @@ export function DohConfigCard() {
             <Input
               id="doh-http-endpoint"
               spellCheck={false}
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.httpEndpoint}
-              placeholder={t("general.doh.endpointPlaceholder")}
+              placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.doh.httpEndpoint)}
               aria-invalid={Boolean(errors.httpEndpoint)}
               aria-describedby={errors.httpEndpoint ? "doh-http-endpoint-error" : undefined}
               onChange={(e) => {

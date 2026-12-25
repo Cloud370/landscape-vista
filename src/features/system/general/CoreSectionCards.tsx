@@ -6,6 +6,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
+  UPSTREAM_CONFIG_DEFAULTS,
   isLanHostnameDraftDirty,
   isUiDraftDirty,
   lanHostnameDraftFromSnapshot,
@@ -16,6 +17,7 @@ import {
 import {
   ConfigSectionCard,
   SwitchRow,
+  defaultPlaceholder,
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
@@ -58,11 +60,13 @@ export function UiDefaultsCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -74,6 +78,7 @@ export function UiDefaultsCard() {
               label={t("general.ui.language")}
               value={draft.language}
               options={languageOptions}
+              disabled={section.locked}
               onChange={(language) => section.updateDraft((prev) => ({ ...prev, language }))}
             />
           </div>
@@ -84,12 +89,16 @@ export function UiDefaultsCard() {
               size="xs"
               value={themeValue}
               ariaLabel={t("general.ui.theme")}
+              disabled={section.locked}
               options={[
                 { value: "auto", label: t("general.ui.themeAuto") },
                 { value: "light", label: t("general.ui.themeLight") },
                 { value: "dark", label: t("general.ui.themeDark") },
               ]}
-              onChange={(theme) => section.updateDraft((prev) => ({ ...prev, theme }))}
+              onChange={(theme) => {
+                const nextTheme = section.config?.theme === undefined && theme === "auto" ? "" : theme;
+                section.updateDraft((prev) => ({ ...prev, theme: nextTheme }));
+              }}
             />
           </div>
 
@@ -101,7 +110,7 @@ export function UiDefaultsCard() {
             <Input
               id="ui-timezone"
               spellCheck={false}
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.timezone}
               placeholder={t("general.ui.timezonePlaceholder")}
               aria-invalid={Boolean(errors.timezone)}
@@ -141,7 +150,9 @@ export function LanHostnameCard() {
 
   const draft = section.draft;
   const errors = section.fieldErrors;
-  const exampleHost = `nas.${draft?.lanSuffix.trim() || "home.arpa"}`;
+  const normalizedSampleSuffix =
+    draft?.lanSuffix.trim().replace(/^\.+|\.+$/g, "") || UPSTREAM_CONFIG_DEFAULTS.lanHostname.lanSuffix;
+  const exampleHost = `nas.${normalizedSampleSuffix}`;
 
   return (
     <ConfigSectionCard
@@ -153,11 +164,13 @@ export function LanHostnameCard() {
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -168,7 +181,7 @@ export function LanHostnameCard() {
             label={t("general.lanHostname.enable")}
             hint={t("general.lanHostname.enableHint")}
             checked={draft.enable}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}
           />
 
@@ -180,9 +193,9 @@ export function LanHostnameCard() {
             <Input
               id="lan-hostname-suffix"
               spellCheck={false}
-              disabled={section.saving}
+              disabled={section.locked}
               value={draft.lanSuffix}
-              placeholder={t("general.lanHostname.suffixPlaceholder")}
+              placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.lanHostname.lanSuffix)}
               aria-invalid={Boolean(errors.lanSuffix)}
               aria-describedby={errors.lanSuffix ? "lan-hostname-suffix-error" : "lan-hostname-example"}
               onChange={(e) => {

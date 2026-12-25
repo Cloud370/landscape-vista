@@ -28,6 +28,10 @@ export function formatValidationIssue(
   return t(`general.validation.${issue.code}`, { min: issue.min, max: issue.max });
 }
 
+export function defaultPlaceholder(t: TFunction, value: string | number): string {
+  return t("general.defaultValue", { value: String(value) });
+}
+
 export function useConfigSection<
   TSnapshot,
   TConfig extends object,
@@ -42,6 +46,7 @@ export function useConfigSection<
   fromSnapshot,
   isDirty,
   validate,
+  onValidationError,
 }: {
   sectionKey: string;
   enabled?: boolean;
@@ -51,6 +56,7 @@ export function useConfigSection<
   fromSnapshot: (config: TConfig) => TDraft;
   isDirty: (config: TConfig, draft: TDraft) => boolean;
   validate: (config: TConfig, draft: TDraft) => PatchBuildResult<TPatch, TDraft>;
+  onValidationError?: (errors: ValidationErrors<TDraft>) => void;
 }) {
   const { t } = useTranslation();
   const { notify } = useToast();
@@ -62,11 +68,13 @@ export function useConfigSection<
     queryFn: ({ signal }) => loadSection(signal),
   });
 
-  // Pin the snapshot captured at the first edit so cross-card invalidations never bypass optimistic hashing.
+  // Pin the snapshot captured at the first edit so cross-card invalidations never bypass optimistic hashing
+  // and raw text editing (like typing newlines) is never stripped before saving.
   const [editState, setEditState] = useState<{ base: TSnapshot; draft: TDraft } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<ValidationErrors<TDraft>>({});
   const [cardError, setCardError] = useState<string | null>(null);
   const [staleConflict, setStaleConflict] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
@@ -74,22 +82,20 @@ export function useConfigSection<
   const config = snapshot ? getConfig(snapshot) : null;
   const draft = editState ? editState.draft : config ? fromSnapshot(config) : null;
   const dirty = Boolean(editState && config && isDirty(config, editState.draft));
+  const locked = saving || reloading || refreshFailed;
 
   function updateDraft(updater: (prev: TDraft) => TDraft) {
+    if (locked) return;
     const base = editState?.base ?? query.data;
     if (!base) return;
     const current = editState ? editState.draft : fromSnapshot(getConfig(base));
-    const nextDraft = updater(current);
-    if (!staleConflict && !isDirty(getConfig(base), nextDraft)) {
-      setEditState(null);
-    } else {
-      setEditState({ base, draft: nextDraft });
-    }
+    setEditState({ base, draft: updater(current) });
     setFieldErrors({});
     setCardError(null);
   }
 
   function reset() {
+    if (locked) return;
     setEditState(null);
     setFieldErrors({});
     setCardError(null);
@@ -97,10 +103,12 @@ export function useConfigSection<
   }
 
   async function reload() {
-    if (reloading) return;
+    if (reloading || saving) return;
+    const generation = sessionManager.getGeneration();
     setReloading(true);
     setCardError(null);
     const res = await query.refetch();
+    if (sessionManager.getGeneration() !== generation) return;
     setReloading(false);
     if (res.isError) {
       setCardError("general.loadFailed");
@@ -109,16 +117,18 @@ export function useConfigSection<
     setEditState(null);
     setFieldErrors({});
     setStaleConflict(false);
+    setRefreshFailed(false);
     notify(t("general.reloaded"), "info");
   }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (saving || staleConflict || !snapshot || !config || !draft || !dirty) return;
+    if (locked || staleConflict || !snapshot || !config || !draft || !dirty) return;
     const built = validate(config, draft);
     if (!built.ok) {
       setFieldErrors(built.errors);
       setCardError(null);
+      onValidationError?.(built.errors);
       return;
     }
     const generation = sessionManager.getGeneration();
@@ -126,14 +136,24 @@ export function useConfigSection<
     setFieldErrors({});
     setCardError(null);
     const result = await save(snapshot, built.patch);
-    setSaving(false);
     if (sessionManager.getGeneration() !== generation) return;
+    if (result.kind === "success") {
+      notify(t("general.saved"), "success");
+      // Keep the card locked on the submitted draft until the fresh hash settles.
+      const refreshed = await query.refetch();
+      if (sessionManager.getGeneration() !== generation) return;
+      setSaving(false);
+      if (refreshed.isError) {
+        setRefreshFailed(true);
+        return;
+      }
+      setEditState(null);
+      setStaleConflict(false);
+      setRefreshFailed(false);
+      return;
+    }
+    setSaving(false);
     switch (result.kind) {
-      case "success":
-        setEditState(null);
-        setStaleConflict(false);
-        notify(t("general.saved"), "success");
-        break;
       case "stale":
         setStaleConflict(true);
         break;
@@ -156,7 +176,9 @@ export function useConfigSection<
     dirty,
     saving,
     reloading,
+    locked,
     staleConflict,
+    refreshFailed,
     fieldErrors,
     cardError,
     updateDraft,
@@ -275,11 +297,13 @@ export function ConfigSectionCard({
   hasData,
   onRetryLoad,
   staleConflict,
+  refreshFailed,
   reloading,
   onReload,
   cardError,
   dirty,
   saving,
+  locked,
   onReset,
   onSubmit,
   children,
@@ -295,16 +319,19 @@ export function ConfigSectionCard({
   hasData: boolean;
   onRetryLoad: () => void;
   staleConflict: boolean;
+  refreshFailed: boolean;
   reloading: boolean;
   onReload: () => void;
   cardError: string | null;
   dirty: boolean;
   saving: boolean;
+  locked: boolean;
   onReset: () => void;
   onSubmit: (event: FormEvent) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const needsReload = staleConflict || refreshFailed;
   return (
     <Card padding="none" data-slot={slot} className="flex min-w-0 flex-col">
       <CardHeader actions={headerActions}>
@@ -329,13 +356,13 @@ export function ConfigSectionCard({
           method="post"
           noValidate
           onSubmit={onSubmit}
-          aria-busy={saving}
+          aria-busy={saving || reloading}
           className="flex min-w-0 flex-1 flex-col"
         >
           <div className="min-w-0 flex-1 space-y-4 p-4 sm:p-5">{children}</div>
-          {staleConflict ? (
+          {needsReload ? (
             <div
-              data-slot="config-conflict"
+              data-slot={staleConflict ? "config-conflict" : "config-refresh-error"}
               role="alert"
               className="flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline bg-warn-soft/65 px-4 py-3 text-xs sm:px-5"
             >
@@ -346,8 +373,12 @@ export function ConfigSectionCard({
                   aria-hidden="true"
                 />
                 <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium text-ink">{t("general.conflictTitle")}</p>
-                  <p className="text-muted">{t("general.conflictDesc")}</p>
+                  <p className="font-medium text-ink">
+                    {t(staleConflict ? "general.conflictTitle" : "general.refreshTitle")}
+                  </p>
+                  <p className="text-muted">
+                    {t(staleConflict ? "general.conflictDesc" : "general.refreshDesc")}
+                  </p>
                 </div>
               </div>
               <Button
@@ -376,7 +407,7 @@ export function ConfigSectionCard({
             className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-3 sm:px-5"
           >
             <span className="min-w-0 text-xs text-muted">
-              {dirty ? t("general.unsaved") : null}
+              {dirty && !refreshFailed ? t("general.unsaved") : null}
             </span>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Button
@@ -384,7 +415,7 @@ export function ConfigSectionCard({
                 size="xs"
                 variant="ghost"
                 data-action="reset-section"
-                disabled={!dirty || saving}
+                disabled={!dirty || locked}
                 onClick={onReset}
               >
                 {t("general.reset")}
@@ -394,7 +425,7 @@ export function ConfigSectionCard({
                 size="xs"
                 variant="primary"
                 data-action="save-section"
-                disabled={!dirty || saving || staleConflict}
+                disabled={!dirty || locked || staleConflict}
               >
                 {t(saving ? "general.saving" : "general.save")}
               </Button>

@@ -460,13 +460,24 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   await page.locator('[data-slot="config-gateway"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  // Trigger Sync Now
+  // Trigger Sync Now & verify bounded polling refreshes status cleanly
   const [syncResponse] = await Promise.all([
     page.waitForResponse((res) => res.url().endsWith("/api/v1/system/time/sync_now") && res.status() === 200),
     timeCard.locator('[data-action="sync-time-now"]').click(),
   ]);
   assert.equal(syncResponse.status(), 200);
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+
+  // NTP servers textarea keeps newlines while typing instead of collapsing lines
+  const serversBox = timeCard.locator("#time-servers");
+  const initialServers = await serversBox.inputValue();
+  await serversBox.focus();
+  await serversBox.press("End");
+  await serversBox.press("Enter");
+  await serversBox.type("ntp2.example.org");
+  assert.ok((await serversBox.inputValue()).includes("\nntp2.example.org\n"));
+  await timeCard.locator('[data-action="reset-section"]').click();
+  assert.equal(await serversBox.inputValue(), initialServers);
 
   // Independent dirty tracking + Reset
   const lanInput = lanCard.locator("#lan-hostname-suffix");
@@ -480,7 +491,7 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(await lanInput.inputValue(), originalSuffix);
   assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
 
-  // Client-side validation blocks invalid DNS cache write without hitting the network, then valid save succeeds
+  // Client-side validation blocks invalid DNS cache write without hitting network; back-to-back saves stay hash-synced
   let cacheWrites = 0;
   const watchCache = (req) => {
     if (req.method() === "POST" && req.url().endsWith("/api/v1/system/config/edit/dns/cache")) cacheWrites++;
@@ -493,12 +504,69 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(cacheWrites, 0);
   await ttlInput.fill("720");
   await Promise.all([
-    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
     dnsCacheCard.locator('[data-action="save-section"]').click(),
   ]);
-  assert.equal(cacheWrites, 1);
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(await ttlInput.inputValue(), "720");
+  await ttlInput.fill("780");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    dnsCacheCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(cacheWrites, 2);
   page.off("request", watchCache);
+
+  // Auto-reveal collapsed Advanced fields when an advanced field fails validation
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
+  const advToggle = connectCard.locator("form button[aria-expanded]");
+  await advToggle.click();
+  await connectCard.locator("#connect-cleanup-budget").fill("90");
+  await advToggle.click();
+  assert.equal(await advToggle.getAttribute("aria-expanded"), "false");
+  await connectCard.locator('[data-action="save-section"]').click();
+  assert.equal(await advToggle.getAttribute("aria-expanded"), "true");
+  await connectCard.locator("#connect-cleanup-budget-error").waitFor();
+  await connectCard.locator('[data-action="reset-section"]').click();
+  await advToggle.click();
+
+  // Omitted minimal router configs: honest placeholders, preserved omitted backend & lan enable=true, disabled sync
+  const minimalBodies = {};
+  const captureMinimal = (req) => {
+    if (req.method() !== "POST") return;
+    if (req.url().endsWith("/config/edit/metric/connect")) minimalBodies.connect = req.postDataJSON();
+    if (req.url().endsWith("/config/edit/lan_hostname")) minimalBodies.lan = req.postDataJSON();
+  };
+  page.on("request", captureMinimal);
+  await page.goto(`${baseUrl}/?mockMinimalConfig=1#/system/general`);
+  await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
+  await lanInput.waitFor();
+  await connectCard.locator("#connect-retention-1d").waitFor();
+  assert.equal(await timeCard.locator('[data-action="sync-time-now"]').isDisabled(), true);
+  assert.equal(await timeCard.locator('[data-slot="time-sync-action"]').count(), 0);
+  assert.equal(await lanCard.locator("#lan-hostname-enable").getAttribute("aria-checked"), "true");
+  assert.match((await lanInput.getAttribute("placeholder")) ?? "", /lan/);
+  assert.equal(
+    await connectCard.getByRole("radio", { name: copy.general.metrics.backendSqlite, exact: true }).getAttribute("aria-checked"),
+    "true",
+  );
+  await connectCard.locator("#connect-retention-1d").fill("45");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/config/edit/metric/connect") && res.status() === 200),
+    connectCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal("backend" in (minimalBodies.connect?.config?.store ?? {}), false);
+  await lanInput.fill("lab.arpa");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/config/edit/lan_hostname") && res.status() === 200),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(minimalBodies.lan?.new_lan_hostname?.enable, undefined);
+  assert.equal(minimalBodies.lan?.new_lan_hostname?.lan_suffix, "lab.arpa");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  page.off("request", captureMinimal);
 
   // HTTP 409 config.conflict: never auto-retries; shows inline conflict + explicit Reload
   let lanWrites = 0;

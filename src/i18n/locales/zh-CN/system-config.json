@@ -5,12 +5,15 @@
     "reset": "还原",
     "saved": "配置已保存。",
     "unsaved": "有未保存更改",
+    "defaultValue": "默认 {{value}}",
     "loadFailed": "暂时无法读取此项配置，请检查路由器连接后重试。",
     "saveFailed": "无法保存配置，请检查参数或路由器连接。",
     "validationFailed": "路由器拒绝了部分参数，请核对输入后重试。",
     "conflictDomain": "配置与当前运行状态冲突，请调整后重试。",
     "conflictTitle": "配置已在别处更新",
     "conflictDesc": "为避免覆盖最新更改，请先重新加载路由器配置后再编辑。",
+    "refreshTitle": "已保存，但未能刷新最新配置",
+    "refreshDesc": "请先重新加载路由器上的最新配置，再继续修改此项。",
     "reload": "重新加载配置",
     "reloading": "正在加载",
     "reloaded": "已加载最新配置。",
@@ -20,11 +23,15 @@
       "required": "请填写此项。",
       "invalidInteger": "请输入非负整数。",
       "outOfRange": "请输入 {{min}} 到 {{max}} 之间的整数。",
+      "minValue": "请输入不小于 {{min}} 的整数。",
       "serversRequired": "启用 NTP 同步时至少填写一个服务器地址。",
-      "serverInvalid": "每行填写一个服务器域名或 IP，不要包含空格。",
+      "serverInvalid": "每行填写一个有效的服务器地址（可选 :端口），不要包含空格。",
       "invalidTimezone": "时区格式不能包含空格，例如 Asia/Shanghai。",
-      "invalidSuffix": "请填写有效的本地域名后缀，例如 home.arpa 或 lan。",
+      "invalidSuffix": "请填写有效的本地域名后缀，例如 lan 或 home.arpa。",
+      "reservedSuffix": "该后缀属于保留域名空间，请换用 lan 或 home.arpa 等本地域名。",
       "invalidEndpoint": "端点路径需以 / 开头且不含空格，例如 /dns-query。",
+      "dohPortReserved": "端口 53 已由常规 DNS 占用，请换用其他端口。",
+      "invalidDbMaxMb": "请输入 0（不限制）或 {{min}} 到 {{max}} 之间的整数。",
       "portsMustDiffer": "HTTP 与 HTTPS 监听端口不能相同。"
     },
     "groups": {
@@ -39,12 +46,13 @@
       "syncNow": "立即同步",
       "syncing": "正在同步",
       "syncTriggered": "已触发一次 NTP 时间同步。",
+      "syncDisabled": "请先启用并保存 NTP 自动校时后再手动同步。",
       "syncFailed": "无法触发时间同步，请检查路由器连接。",
       "enabled": "启用 NTP 自动校时",
       "enabledHint": "定期与上游时间服务器对齐系统时钟。",
       "servers": "NTP 服务器列表",
-      "serversHint": "每行一个地址，按顺序探测并优选样本。",
-      "serversPlaceholder": "ntp.aliyun.com\ntime.cloudflare.com",
+      "serversHint": "每行一个地址，留空时沿用路由器内置默认列表。",
+      "serversPlaceholder": "ntp.aliyun.com:123\ntime.cloudflare.com:123\npool.ntp.org:123",
       "syncInterval": "同步周期（秒）",
       "timeout": "单次超时（秒）",
       "stepThreshold": "步进阈值（毫秒）",
@@ -71,7 +79,7 @@
       },
       "action": {
         "startup": "等待启动",
-        "disabled": "已关闭",
+        "disabled": "已停用",
         "initial_step": "首次步进校准",
         "periodic_step": "周期步进校准",
         "periodic_refresh": "周期微调",
@@ -99,7 +107,6 @@
       "enable": "启用本地域名解析",
       "enableHint": "允许局域网设备通过主机名加后缀互相访问。",
       "suffix": "本地域名后缀",
-      "suffixPlaceholder": "home.arpa",
       "example": "解析示例：{{host}}"
     },
     "dnsCache": {
@@ -112,9 +119,8 @@
     "doh": {
       "title": "DoH 服务",
       "listenPort": "监听端口",
-      "listenPortHint": "设为 0 可关闭内置 DoH 监听。",
-      "endpoint": "HTTP 路径",
-      "endpointPlaceholder": "/dns-query"
+      "listenPortHint": "设为 0 将由系统自动分配可用端口；53 端口为常规 DNS 保留。",
+      "endpoint": "HTTP 路径"
     },
     "metrics": {
       "connectTitle": "连接统计",

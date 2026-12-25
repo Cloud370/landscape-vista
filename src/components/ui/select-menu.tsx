@@ -16,9 +16,17 @@ interface SelectMenuProps<T extends string> {
   options: readonly SelectOption<T>[];
   onChange: (value: T) => void;
   triggerLabel?: string;
+  disabled?: boolean;
 }
 
-export function SelectMenu<T extends string>({ label, value, options, onChange, triggerLabel }: SelectMenuProps<T>) {
+export function SelectMenu<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  triggerLabel,
+  disabled = false,
+}: SelectMenuProps<T>) {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -62,13 +70,15 @@ export function SelectMenu<T extends string>({ label, value, options, onChange, 
       <button
         ref={trigger}
         type="button"
-        popoverTarget={id}
+        disabled={disabled}
+        popoverTarget={disabled ? undefined : id}
         aria-haspopup="listbox"
         aria-controls={id}
         aria-expanded={open}
         aria-label={`${label} · ${caption}`}
-        className="inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2.5 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 sm:max-w-48"
+        className="inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2.5 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-48"
         onKeyDown={(event) => {
+          if (disabled) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             list.current?.showPopover();

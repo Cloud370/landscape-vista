@@ -6,10 +6,12 @@ import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
+  UPSTREAM_CONFIG_DEFAULTS,
   connectMetricDraftFromSnapshot,
   dnsMetricDraftFromSnapshot,
   isConnectMetricDraftDirty,
   isDnsMetricDraftDirty,
+  resolveMetricBackend,
   validateAndBuildConnectMetricPatch,
   validateAndBuildDnsMetricPatch,
   type MetricStoreBackend,
@@ -18,6 +20,7 @@ import {
   AdvancedDisclosure,
   ConfigSectionCard,
   SwitchRow,
+  defaultPlaceholder,
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
@@ -25,13 +28,16 @@ import {
 function StoreBackendRow({
   value,
   persistentSupported,
+  disabled,
   onChange,
 }: {
   value: MetricStoreBackend;
-  persistentSupported: boolean;
+  persistentSupported: boolean | null;
+  disabled: boolean;
   onChange: (next: MetricStoreBackend) => void;
 }) {
   const { t } = useTranslation();
+  const persistentUnavailable = persistentSupported === false;
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -40,18 +46,19 @@ function StoreBackendRow({
           size="xs"
           value={value}
           ariaLabel={t("general.metrics.backend")}
+          disabled={disabled}
           options={[
             { value: "memory", label: t("general.metrics.backendMemory") },
             {
               value: "sqlite",
               label: t("general.metrics.backendSqlite"),
-              disabled: !persistentSupported && value !== "sqlite",
+              disabled: persistentUnavailable && value !== "sqlite",
             },
           ]}
           onChange={(next: MetricStoreBackend) => onChange(next)}
         />
       </div>
-      {!persistentSupported ? (
+      {persistentUnavailable ? (
         <p className="text-xs leading-5 text-muted">
           {t("general.metrics.persistentUnavailable")}
         </p>
@@ -60,7 +67,7 @@ function StoreBackendRow({
   );
 }
 
-export function ConnectMetricCard({ persistentSupported }: { persistentSupported: boolean }) {
+export function ConnectMetricCard({ persistentSupported }: { persistentSupported: boolean | null }) {
   const { t } = useTranslation();
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -72,10 +79,33 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
     fromSnapshot: connectMetricDraftFromSnapshot,
     isDirty: isConnectMetricDraftDirty,
     validate: validateAndBuildConnectMetricPatch,
+    onValidationError: (errs) => {
+      if (
+        errs.maxMb ||
+        errs.secondWindowMinutes ||
+        errs.summaryMaxRows ||
+        errs.writeBatchSize ||
+        errs.writeFlushIntervalSecs ||
+        errs.cleanupIntervalSecs ||
+        errs.cleanupSliceWindowSecs ||
+        errs.cleanupTimeBudgetSecs
+      ) {
+        setAdvancedOpen(true);
+      }
+    },
   });
 
   const draft = section.draft;
   const errors = section.fieldErrors;
+  const displayedBackend = resolveMetricBackend(draft?.backend, persistentSupported);
+  const defaultBackend = resolveMetricBackend(null, persistentSupported);
+  const defaults = UPSTREAM_CONFIG_DEFAULTS.connectMetric;
+
+  function handleBackendChange(next: MetricStoreBackend) {
+    const omittedOnServer = section.config?.store?.backend === undefined;
+    const nextDraftBackend = omittedOnServer && next === defaultBackend ? null : next;
+    section.updateDraft((prev) => ({ ...prev, backend: nextDraftBackend }));
+  }
 
   return (
     <ConfigSectionCard
@@ -90,7 +120,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               label: t("general.metrics.backend"),
               value: draft
                 ? t(
-                    draft.backend === "sqlite"
+                    displayedBackend === "sqlite"
                       ? "general.metrics.backendSqlite"
                       : "general.metrics.backendMemory",
                   )
@@ -98,7 +128,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
             },
             {
               label: t("general.metrics.summaryRetention"),
-              value: draft?.summaryRetentionDays || t("about.notReported"),
+              value: draft?.summaryRetentionDays || String(defaults.summaryRetentionDays),
             },
           ]}
         />
@@ -108,11 +138,13 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -123,14 +155,15 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
             label={t("general.metrics.enabled")}
             hint={t("general.metrics.connectHint")}
             checked={draft.enabled}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
           />
 
           <StoreBackendRow
-            value={draft.backend}
+            value={displayedBackend}
             persistentSupported={persistentSupported}
-            onChange={(backend) => section.updateDraft((prev) => ({ ...prev, backend }))}
+            disabled={section.locked}
+            onChange={handleBackendChange}
           />
 
           <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
@@ -142,8 +175,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               <Input
                 id="connect-retention-1m"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.retention1mDays}
+                placeholder={defaultPlaceholder(t, defaults.retention1mDays)}
                 aria-invalid={Boolean(errors.retention1mDays)}
                 aria-describedby={errors.retention1mDays ? "connect-retention-1m-error" : undefined}
                 onChange={(e) => {
@@ -161,8 +195,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               <Input
                 id="connect-retention-1h"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.retention1hDays}
+                placeholder={defaultPlaceholder(t, defaults.retention1hDays)}
                 aria-invalid={Boolean(errors.retention1hDays)}
                 aria-describedby={errors.retention1hDays ? "connect-retention-1h-error" : undefined}
                 onChange={(e) => {
@@ -180,8 +215,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               <Input
                 id="connect-retention-1d"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.retention1dDays}
+                placeholder={defaultPlaceholder(t, defaults.retention1dDays)}
                 aria-invalid={Boolean(errors.retention1dDays)}
                 aria-describedby={errors.retention1dDays ? "connect-retention-1d-error" : undefined}
                 onChange={(e) => {
@@ -199,8 +235,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               <Input
                 id="connect-summary-retention"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.summaryRetentionDays}
+                placeholder={defaultPlaceholder(t, defaults.summaryRetentionDays)}
                 aria-invalid={Boolean(errors.summaryRetentionDays)}
                 aria-describedby={errors.summaryRetentionDays ? "connect-summary-retention-error" : undefined}
                 onChange={(e) => {
@@ -221,8 +258,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-max-mb"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.maxMb}
+                  placeholder={defaultPlaceholder(t, defaults.maxMb)}
                   aria-invalid={Boolean(errors.maxMb)}
                   aria-describedby={errors.maxMb ? "connect-max-mb-error" : undefined}
                   onChange={(e) => {
@@ -240,8 +278,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-second-window"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.secondWindowMinutes}
+                  placeholder={defaultPlaceholder(t, defaults.secondWindowMinutes)}
                   aria-invalid={Boolean(errors.secondWindowMinutes)}
                   aria-describedby={errors.secondWindowMinutes ? "connect-second-window-error" : undefined}
                   onChange={(e) => {
@@ -259,8 +298,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-summary-max-rows"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.summaryMaxRows}
+                  placeholder={defaultPlaceholder(t, defaults.summaryMaxRows)}
                   aria-invalid={Boolean(errors.summaryMaxRows)}
                   aria-describedby={errors.summaryMaxRows ? "connect-summary-max-rows-error" : undefined}
                   onChange={(e) => {
@@ -278,8 +318,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-write-batch"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.writeBatchSize}
+                  placeholder={defaultPlaceholder(t, defaults.writeBatchSize)}
                   aria-invalid={Boolean(errors.writeBatchSize)}
                   aria-describedby={errors.writeBatchSize ? "connect-write-batch-error" : undefined}
                   onChange={(e) => {
@@ -297,8 +338,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-flush-interval"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.writeFlushIntervalSecs}
+                  placeholder={defaultPlaceholder(t, defaults.writeFlushIntervalSecs)}
                   aria-invalid={Boolean(errors.writeFlushIntervalSecs)}
                   aria-describedby={errors.writeFlushIntervalSecs ? "connect-flush-interval-error" : undefined}
                   onChange={(e) => {
@@ -316,8 +358,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-cleanup-interval"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupIntervalSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupIntervalSecs)}
                   aria-invalid={Boolean(errors.cleanupIntervalSecs)}
                   aria-describedby={errors.cleanupIntervalSecs ? "connect-cleanup-interval-error" : undefined}
                   onChange={(e) => {
@@ -335,8 +378,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-cleanup-slice"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupSliceWindowSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupSliceWindowSecs)}
                   aria-invalid={Boolean(errors.cleanupSliceWindowSecs)}
                   aria-describedby={errors.cleanupSliceWindowSecs ? "connect-cleanup-slice-error" : undefined}
                   onChange={(e) => {
@@ -354,8 +398,9 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
                 <Input
                   id="connect-cleanup-budget"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupTimeBudgetSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupTimeBudgetSecs)}
                   aria-invalid={Boolean(errors.cleanupTimeBudgetSecs)}
                   aria-describedby={errors.cleanupTimeBudgetSecs ? "connect-cleanup-budget-error" : undefined}
                   onChange={(e) => {
@@ -372,7 +417,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
   );
 }
 
-export function DnsMetricCard({ persistentSupported }: { persistentSupported: boolean }) {
+export function DnsMetricCard({ persistentSupported }: { persistentSupported: boolean | null }) {
   const { t } = useTranslation();
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -384,10 +429,30 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
     fromSnapshot: dnsMetricDraftFromSnapshot,
     isDirty: isDnsMetricDraftDirty,
     validate: validateAndBuildDnsMetricPatch,
+    onValidationError: (errs) => {
+      if (
+        errs.maxMb ||
+        errs.writeFlushIntervalSecs ||
+        errs.cleanupIntervalSecs ||
+        errs.cleanupSliceWindowSecs ||
+        errs.cleanupTimeBudgetSecs
+      ) {
+        setAdvancedOpen(true);
+      }
+    },
   });
 
   const draft = section.draft;
   const errors = section.fieldErrors;
+  const displayedBackend = resolveMetricBackend(draft?.backend, persistentSupported);
+  const defaultBackend = resolveMetricBackend(null, persistentSupported);
+  const defaults = UPSTREAM_CONFIG_DEFAULTS.dnsMetric;
+
+  function handleBackendChange(next: MetricStoreBackend) {
+    const omittedOnServer = section.config?.store?.backend === undefined;
+    const nextDraftBackend = omittedOnServer && next === defaultBackend ? null : next;
+    section.updateDraft((prev) => ({ ...prev, backend: nextDraftBackend }));
+  }
 
   return (
     <ConfigSectionCard
@@ -399,11 +464,13 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
       hasData={Boolean(draft)}
       onRetryLoad={() => void section.query.refetch()}
       staleConflict={section.staleConflict}
+      refreshFailed={section.refreshFailed}
       reloading={section.reloading}
       onReload={() => void section.reload()}
       cardError={section.cardError}
       dirty={section.dirty}
       saving={section.saving}
+      locked={section.locked}
       onReset={section.reset}
       onSubmit={(e) => void section.submit(e)}
     >
@@ -414,14 +481,15 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
             label={t("general.metrics.enabled")}
             hint={t("general.metrics.dnsHint")}
             checked={draft.enabled}
-            disabled={section.saving}
+            disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
           />
 
           <StoreBackendRow
-            value={draft.backend}
+            value={displayedBackend}
             persistentSupported={persistentSupported}
-            onChange={(backend) => section.updateDraft((prev) => ({ ...prev, backend }))}
+            disabled={section.locked}
+            onChange={handleBackendChange}
           />
 
           <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
@@ -433,8 +501,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
               <Input
                 id="dns-retention-days"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.retentionDays}
+                placeholder={defaultPlaceholder(t, defaults.retentionDays)}
                 aria-invalid={Boolean(errors.retentionDays)}
                 aria-describedby={errors.retentionDays ? "dns-retention-days-error" : undefined}
                 onChange={(e) => {
@@ -452,8 +521,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
               <Input
                 id="dns-retention-1m"
                 inputMode="numeric"
-                disabled={section.saving}
+                disabled={section.locked}
                 value={draft.retention1mDays}
+                placeholder={defaultPlaceholder(t, defaults.retention1mDays)}
                 aria-invalid={Boolean(errors.retention1mDays)}
                 aria-describedby={errors.retention1mDays ? "dns-retention-1m-error" : undefined}
                 onChange={(e) => {
@@ -474,8 +544,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
                 <Input
                   id="dns-max-mb"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.maxMb}
+                  placeholder={defaultPlaceholder(t, defaults.maxMb)}
                   aria-invalid={Boolean(errors.maxMb)}
                   aria-describedby={errors.maxMb ? "dns-max-mb-error" : undefined}
                   onChange={(e) => {
@@ -493,8 +564,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
                 <Input
                   id="dns-flush-interval"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.writeFlushIntervalSecs}
+                  placeholder={defaultPlaceholder(t, defaults.writeFlushIntervalSecs)}
                   aria-invalid={Boolean(errors.writeFlushIntervalSecs)}
                   aria-describedby={errors.writeFlushIntervalSecs ? "dns-flush-interval-error" : undefined}
                   onChange={(e) => {
@@ -512,8 +584,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
                 <Input
                   id="dns-cleanup-interval"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupIntervalSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupIntervalSecs)}
                   aria-invalid={Boolean(errors.cleanupIntervalSecs)}
                   aria-describedby={errors.cleanupIntervalSecs ? "dns-cleanup-interval-error" : undefined}
                   onChange={(e) => {
@@ -531,8 +604,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
                 <Input
                   id="dns-cleanup-slice"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupSliceWindowSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupSliceWindowSecs)}
                   aria-invalid={Boolean(errors.cleanupSliceWindowSecs)}
                   aria-describedby={errors.cleanupSliceWindowSecs ? "dns-cleanup-slice-error" : undefined}
                   onChange={(e) => {
@@ -550,8 +624,9 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
                 <Input
                   id="dns-cleanup-budget"
                   inputMode="numeric"
-                  disabled={section.saving}
+                  disabled={section.locked}
                   value={draft.cleanupTimeBudgetSecs}
+                  placeholder={defaultPlaceholder(t, defaults.cleanupTimeBudgetSecs)}
                   aria-invalid={Boolean(errors.cleanupTimeBudgetSecs)}
                   aria-describedby={errors.cleanupTimeBudgetSecs ? "dns-cleanup-budget-error" : undefined}
                   onChange={(e) => {

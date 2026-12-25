@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SectionPage } from "@/components/layout/SectionSubNav";
+import type { BackendCapability } from "@/lib/domain/compatibility";
 import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 import { useRouterSystem } from "./useRouterSystemQuery";
@@ -14,9 +16,22 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const { capabilities } = useRouterSystem();
 
-  const persistentSupported = capabilities?.includes("metric_persistent") ?? false;
-  const hasMemoryTracking = capabilities?.includes("mem_track") ?? false;
-  const hasWebGateway = capabilities?.includes("gateway") ?? false;
+  // Retain the last confirmed capability list so transient refetch errors never unmount dirty cards
+  // or falsely report built-in persistence as absent.
+  const [knownCapabilities, setKnownCapabilities] = useState<readonly BackendCapability[] | undefined>(
+    () => (Array.isArray(capabilities) ? capabilities : undefined),
+  );
+  if (Array.isArray(capabilities) && capabilities !== knownCapabilities) {
+    setKnownCapabilities(capabilities);
+  }
+  const effectiveCapabilities = Array.isArray(capabilities) ? capabilities : knownCapabilities;
+
+  const persistentSupported: boolean | null =
+    effectiveCapabilities === undefined
+      ? null
+      : effectiveCapabilities.includes("metric_persistent");
+  const hasMemoryTracking = Boolean(effectiveCapabilities?.includes("mem_track"));
+  const hasWebGateway = Boolean(effectiveCapabilities?.includes("gateway"));
   const optionalCount = Number(hasMemoryTracking) + Number(hasWebGateway);
 
   return (
