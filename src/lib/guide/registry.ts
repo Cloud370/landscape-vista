@@ -44,6 +44,14 @@ const topics = {
     route: "/system/backup", category: "concept",
     keywords: ["备份", "恢复", "启动配置", "初始化锁", "TOML", "restore", "backup", "restart", "initialization"],
   },
+  timeSync: {
+    route: "/system/general", category: "concept",
+    keywords: ["时间", "校时", "时钟", "NTP", "同步", "偏差", "time", "clock", "sync", "offset"],
+  },
+  metricStorage: {
+    route: "/system/general", category: "metrics",
+    keywords: ["统计", "指标", "保留", "存储", "持久化", "SQLite", "metric", "retention", "storage", "metric_persistent"],
+  },
   connections: {
     route: "/", category: "concept",
     keywords: ["连接", "会话", "连接跟踪", "TCP", "UDP", "conntrack", "sessions"],
@@ -79,6 +87,26 @@ const topics = {
   trafficAttribution: {
     route: "/insights/traffic", category: "metrics",
     keywords: ["流量归因", "累计流量", "活跃连接", "本机", "外部来源", "traffic attribution", "cumulative", "router", "external", "history"],
+  },
+  deviceIpSource: {
+    route: "/devices", category: "concept", docsUrl: docs,
+    keywords: ["IP 来源", "固定 IP", "静态", "租约", "DHCP", "ARP", "static", "lease", "ip source", "mac binding"],
+  },
+  devicePresence: {
+    route: "/devices", category: "metrics",
+    keywords: ["在线轨迹", "活跃轨迹", "24次扫描", "ARP", "设备发现", "presence", "arp_presence", "scans", "24 scans", "liveness", "trail"],
+  },
+  connectionsLive: {
+    route: "/insights/connections", category: "metrics",
+    keywords: ["实时连接", "五元组", "连接跟踪", "冻结行序", "协议", "live connections", "conntrack", "5-tuple", "order lock", "tcp", "udp"],
+  },
+  connectionHistory: {
+    route: "/insights/connections", category: "metrics",
+    keywords: ["历史连接", "持久化", "累计字节", "连接归档", "connection history", "persisted", "cumulative bytes", "metric_persistent"],
+  },
+  dnsLogStatus: {
+    route: "/insights/dns", category: "metrics",
+    keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
   },
 } satisfies Record<string, GuideDefinition>;
 

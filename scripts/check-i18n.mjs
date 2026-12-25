@@ -2,11 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 
 const localesDir = path.resolve(process.cwd(), "src/i18n/locales");
-const zhPath = path.join(localesDir, "zh-CN.json");
-const enPath = path.join(localesDir, "en-US.json");
 
-const zh = JSON.parse(fs.readFileSync(zhPath, "utf8"));
-const en = JSON.parse(fs.readFileSync(enPath, "utf8"));
+function listLocaleFiles(locale) {
+  const dir = path.join(localesDir, locale);
+  if (!fs.existsSync(dir)) {
+    throw new Error(`Missing locale directory: ${path.relative(process.cwd(), dir)}`);
+  }
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+}
 
 function flatten(obj, prefix = "", out = new Map()) {
   for (const [key, value] of Object.entries(obj)) {
@@ -20,6 +26,26 @@ function flatten(obj, prefix = "", out = new Map()) {
   return out;
 }
 
+function loadLocaleMap(locale, files, errors) {
+  const combined = new Map();
+  const owners = new Map();
+  for (const file of files) {
+    const fullPath = path.join(localesDir, locale, file);
+    const parsed = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+    const entries = flatten(parsed);
+    for (const [key, value] of entries.entries()) {
+      const prev = owners.get(key);
+      if (prev) {
+        errors.push(`Duplicate translation key in ${locale}: ${key} (${prev} and ${file})`);
+        continue;
+      }
+      owners.set(key, file);
+      combined.set(key, value);
+    }
+  }
+  return combined;
+}
+
 function extractVars(str) {
   const vars = new Set();
   for (const match of String(str).matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)) {
@@ -28,9 +54,19 @@ function extractVars(str) {
   return [...vars].sort();
 }
 
-const zhMap = flatten(zh);
-const enMap = flatten(en);
 const errors = [];
+const zhFiles = listLocaleFiles("zh-CN");
+const enFiles = listLocaleFiles("en-US");
+
+for (const file of zhFiles) {
+  if (!enFiles.includes(file)) errors.push(`Missing en-US locale file: ${file}`);
+}
+for (const file of enFiles) {
+  if (!zhFiles.includes(file)) errors.push(`Missing zh-CN locale file: ${file}`);
+}
+
+const zhMap = loadLocaleMap("zh-CN", zhFiles, errors);
+const enMap = loadLocaleMap("en-US", enFiles, errors);
 
 for (const key of zhMap.keys()) {
   if (!enMap.has(key)) errors.push(`Missing en-US key: ${key}`);
@@ -79,4 +115,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`i18n check passed (${zhMap.size} keys synced across zh-CN and en-US).`);
+console.log(`i18n check passed (${zhMap.size} keys across ${zhFiles.length} domain files synced between zh-CN and en-US).`);

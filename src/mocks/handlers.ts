@@ -1,5 +1,8 @@
 import { http, HttpResponse, delay } from "msw";
+import { deviceMockHandlers } from "./devices-fixtures";
+import { insightsMockHandlers } from "./insights-fixtures";
 import { getOverviewForCurrentScenario } from "./scenarios";
+import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
 export const demoCredentials = { username: "root", password: "root" };
@@ -73,7 +76,14 @@ export const handlers = [
   })),
 
   http.get("/api/v1/system/info/capabilities", () => {
-    const data = ["gateway", "metric_persistent", "container"];
+    if (mockOption("mockCaps") === "503") {
+      return HttpResponse.json({ error_id: "service.unavailable" }, { status: 503 });
+    }
+    const data = ["container"];
+    if (mockOption("mockGateway") !== "absent") data.push("gateway");
+    if (mockOption("mockPersistent") !== "absent" && mockOption("mockHistory") !== "absent") {
+      data.push("metric_persistent");
+    }
     if (mockOption("mockMemory") !== "absent") data.push("mem_track");
     return HttpResponse.json({ data });
   }),
@@ -109,22 +119,28 @@ export const handlers = [
     ? new HttpResponse(null, { status: 404 })
     : HttpResponse.json({ data: memorySample() })),
 
-  http.get("/api/v1/system/config/metric", () => HttpResponse.json({
-    data: {
-      connect: {
-        enabled: true,
-        store: { backend: "sqlite" },
-        summary_retention_days: 7,
-        retention_1m_days: 1,
-        retention_1h_days: 7,
-        retention_1d_days: 30,
+  http.get("/api/v1/system/config/metric", () => {
+    const disabled = mockOption("mockMetrics") === "disabled";
+    const backend = mockOption("mockHistory") === "absent" || mockOption("mockPersistent") === "absent"
+      ? "memory"
+      : "sqlite";
+    return HttpResponse.json({
+      data: {
+        connect: {
+          enabled: !disabled,
+          store: { backend },
+          summary_retention_days: 7,
+          retention_1m_days: 1,
+          retention_1h_days: 7,
+          retention_1d_days: 30,
+        },
+        dns: {
+          enabled: !disabled,
+          store: { backend },
+        },
       },
-      dns: {
-        enabled: true,
-        store: { backend: "sqlite" },
-      },
-    },
-  })),
+    });
+  }),
 
   http.get("/api/v1/metrics/connections/history/src_ip_stats", async ({ request }) => {
     await delay(90);
@@ -146,10 +162,15 @@ export const handlers = [
     return HttpResponse.json({ data });
   }),
 
+  ...systemConfigMockHandlers,
+
   http.get("/api/v1/vista/overview", async () => {
     await delay(120);
     return HttpResponse.json({
       data: getOverviewForCurrentScenario(),
     });
   }),
+
+  ...deviceMockHandlers,
+  ...insightsMockHandlers,
 ];

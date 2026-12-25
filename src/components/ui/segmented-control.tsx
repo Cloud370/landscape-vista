@@ -12,6 +12,7 @@ interface SegmentedControlProps<T extends string> {
   onChange: (next: T) => void;
   ariaLabel: string;
   size?: "xs" | "sm";
+  disabled?: boolean;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   size = "xs",
+  disabled: groupDisabled = false,
   className,
 }: SegmentedControlProps<T>) {
   return (
@@ -35,7 +37,7 @@ export function SegmentedControl<T extends string>({
     >
       {options.map((opt) => {
         const active = opt.value === value;
-        const disabled = Boolean(opt.disabled);
+        const disabled = Boolean(groupDisabled || opt.disabled);
         return (
           <button
             key={opt.value}

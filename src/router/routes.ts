@@ -69,7 +69,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.devices",
     descriptionKey: "placeholder.devicesDesc",
     icon: Laptop,
-    status: "planned",
+    status: "shipped",
     searchKeywords: [
       "devices",
       "clients",
@@ -298,7 +298,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.system",
     descriptionKey: "placeholder.systemDesc",
     icon: SlidersHorizontal,
-    status: "planned",
+    status: "shipped",
     searchKeywords: ["system", "settings", "config", "appearance", "password", "backup", "about", "系统", "设置"],
     subRoutes: [
       {
@@ -308,7 +308,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemGeneral",
         descriptionKey: "placeholder.sub.systemGeneralDesc",
         icon: SlidersHorizontal,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["config", "general", "settings", "time", "log", "service", "基础", "配置", "服务"],
       },
       {
@@ -318,7 +318,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.systemAppearance",
         descriptionKey: "placeholder.sub.systemAppearanceDesc",
         icon: Palette,
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["appearance", "theme", "palette", "dark", "light", "color", "glass", "外观", "主题", "配色"],
       },
       {
@@ -361,7 +361,7 @@ export const OBSERVE_ROUTES = [
     labelKey: "nav.insights",
     descriptionKey: "placeholder.insightsDesc",
     icon: BarChart3,
-    status: "planned",
+    status: "shipped",
     searchKeywords: [
       "insights",
       "metrics",
@@ -404,7 +404,7 @@ export const OBSERVE_ROUTES = [
         mobileLabelKey: "nav.subMobile.insightsConnections",
         descriptionKey: "placeholder.sub.insightsConnectionsDesc",
         icon: Activity,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "connections",
           "conntrack",
@@ -429,7 +429,7 @@ export const OBSERVE_ROUTES = [
         mobileLabelKey: "nav.subMobile.insightsDns",
         descriptionKey: "placeholder.sub.insightsDnsDesc",
         icon: ScrollText,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "dns metric",
           "dns log",

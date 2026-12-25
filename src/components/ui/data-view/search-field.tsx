@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 export interface QuerySuggestionOption {
   value: string;
   label: string;
-  count: number;
+  count?: number;
   color?: string;
 }
 

@@ -73,6 +73,7 @@ interface UseCollectionViewOptions<T> {
   defaultSortDirByKey?: Readonly<Record<string, SortDirection>>;
   live?: {
     enabled: boolean;
+    defaultFrozen?: boolean;
     hysteresisRatio?: number;
     getHysteresisMetric?: (item: T, sortKey: string) => number | null;
   };
@@ -189,7 +190,7 @@ export function useCollectionView<T>(options: UseCollectionViewOptions<T>): Coll
   const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
   // Live lock state: manual toggle + composable auto-lock reasons (hover, expanded, focus, popover, search).
-  const [manualPaused, setManualPaused] = useState<boolean>(false);
+  const [manualPaused, setManualPaused] = useState<boolean>(() => Boolean(live?.defaultFrozen));
   const [autoLockReasons, setAutoLockReasons] = useState<ReadonlySet<string>>(() => new Set());
 
   const liveEnabled = Boolean(live?.enabled);

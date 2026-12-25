@@ -335,7 +335,15 @@ async function capturePage(page, viewport, locale, name) {
 }
 
 async function checkMaintenancePage(page, route, viewport, locale) {
-  if (route === "/system/security") {
+  if (route === "/system/general") {
+    await page.locator('[data-slot="config-time"] [data-slot="time-sync-status"]').waitFor();
+    await page.locator('[data-slot="config-lan-hostname"] #lan-hostname-suffix').waitFor();
+    await page.locator('[data-slot="config-dns-cache"] #dns-cache-capacity').waitFor();
+    assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
+  } else if (route === "/system/appearance") {
+    await page.locator('[data-slot="appearance-preview"]').waitFor();
+    await page.locator('[data-slot="appearance-presets"] [data-palette="vista"]').waitFor();
+  } else if (route === "/system/security") {
     await page.locator('[data-slot="current-session"]').filter({ hasText: "root" }).waitFor();
     const form = page.locator('[data-slot="password-change"] form');
     assert.equal(await form.locator('input[type="password"]').count(), 3);
@@ -437,6 +445,202 @@ async function checkPasswordFlow(page, baseUrl, copy) {
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
   assert.equal(writes, 2);
   page.off("request", observe);
+}
+
+async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
+  // --- 1. /system/general: sync now, dirty/reset isolation, validation, save, 409 conflict & reload, capability gating ---
+  await page.goto(`${baseUrl}/#/system/general`);
+  const timeCard = page.locator('[data-slot="config-time"]');
+  const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const dnsCacheCard = page.locator('[data-slot="config-dns-cache"]');
+  await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
+  await lanCard.locator("#lan-hostname-suffix").waitFor();
+  await dnsCacheCard.locator("#dns-cache-ttl").waitFor();
+  await page.locator('[data-slot="config-self-monitor"]').waitFor();
+  await page.locator('[data-slot="config-gateway"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Trigger Sync Now & verify bounded polling refreshes status cleanly
+  const [syncResponse] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/time/sync_now") && res.status() === 200),
+    timeCard.locator('[data-action="sync-time-now"]').click(),
+  ]);
+  assert.equal(syncResponse.status(), 200);
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+
+  // NTP servers textarea keeps newlines while typing instead of collapsing lines
+  const serversBox = timeCard.locator("#time-servers");
+  const initialServers = await serversBox.inputValue();
+  await serversBox.focus();
+  await serversBox.press("End");
+  await serversBox.press("Enter");
+  await serversBox.type("ntp2.example.org");
+  assert.ok((await serversBox.inputValue()).includes("\nntp2.example.org\n"));
+  await timeCard.locator('[data-action="reset-section"]').click();
+  assert.equal(await serversBox.inputValue(), initialServers);
+
+  // Independent dirty tracking + Reset
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
+  const originalSuffix = await lanInput.inputValue();
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+  assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
+  await lanInput.fill("office.lan");
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), false);
+  assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
+  await lanCard.locator('[data-action="reset-section"]').click();
+  assert.equal(await lanInput.inputValue(), originalSuffix);
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+
+  // Client-side validation blocks invalid DNS cache write without hitting network; back-to-back saves stay hash-synced
+  let cacheWrites = 0;
+  const watchCache = (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/v1/system/config/edit/dns/cache")) cacheWrites++;
+  };
+  page.on("request", watchCache);
+  const ttlInput = dnsCacheCard.locator("#dns-cache-ttl");
+  await ttlInput.fill("-5");
+  await dnsCacheCard.locator('[data-action="save-section"]').click();
+  await dnsCacheCard.getByRole("alert").waitFor();
+  assert.equal(cacheWrites, 0);
+  await ttlInput.fill("720");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    dnsCacheCard.locator('[data-action="save-section"]').click(),
+  ]);
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(await ttlInput.inputValue(), "720");
+  await ttlInput.fill("780");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/dns/cache") && res.status() === 200),
+    dnsCacheCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(cacheWrites, 2);
+  page.off("request", watchCache);
+
+  // Auto-reveal collapsed Advanced fields when an advanced field fails validation
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
+  const advToggle = connectCard.locator("form button[aria-expanded]");
+  await advToggle.click();
+  await connectCard.locator("#connect-cleanup-budget").fill("90");
+  await advToggle.click();
+  assert.equal(await advToggle.getAttribute("aria-expanded"), "false");
+  await connectCard.locator('[data-action="save-section"]').click();
+  assert.equal(await advToggle.getAttribute("aria-expanded"), "true");
+  await connectCard.locator("#connect-cleanup-budget-error").waitFor();
+  await connectCard.locator('[data-action="reset-section"]').click();
+  await advToggle.click();
+
+  // Omitted minimal router configs: honest placeholders, preserved omitted backend & lan enable=true, disabled sync
+  const minimalBodies = {};
+  const captureMinimal = (req) => {
+    if (req.method() !== "POST") return;
+    if (req.url().endsWith("/config/edit/metric/connect")) minimalBodies.connect = req.postDataJSON();
+    if (req.url().endsWith("/config/edit/lan_hostname")) minimalBodies.lan = req.postDataJSON();
+  };
+  page.on("request", captureMinimal);
+  await page.goto(`${baseUrl}/?mockMinimalConfig=1#/system/general`);
+  await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
+  await lanInput.waitFor();
+  await connectCard.locator("#connect-retention-1d").waitFor();
+  assert.equal(await timeCard.locator('[data-action="sync-time-now"]').isDisabled(), true);
+  assert.equal(await timeCard.locator('[data-slot="time-sync-action"]').count(), 0);
+  assert.equal(await lanCard.locator("#lan-hostname-enable").getAttribute("aria-checked"), "true");
+  assert.match((await lanInput.getAttribute("placeholder")) ?? "", /lan/);
+  assert.equal(
+    await connectCard.getByRole("radio", { name: copy.general.metrics.backendSqlite, exact: true }).getAttribute("aria-checked"),
+    "true",
+  );
+  await connectCard.locator("#connect-retention-1d").fill("45");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/config/edit/metric/connect") && res.status() === 200),
+    connectCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal("backend" in (minimalBodies.connect?.config?.store ?? {}), false);
+  await lanInput.fill("lab.arpa");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/config/edit/lan_hostname") && res.status() === 200),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(minimalBodies.lan?.new_lan_hostname?.enable, undefined);
+  assert.equal(minimalBodies.lan?.new_lan_hostname?.lan_suffix, "lab.arpa");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  page.off("request", captureMinimal);
+
+  // HTTP 409 config.conflict: never auto-retries; shows inline conflict + explicit Reload
+  let lanWrites = 0;
+  const watchLan = (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/v1/system/config/edit/lan_hostname")) lanWrites++;
+  };
+  page.on("request", watchLan);
+  await page.goto(`${baseUrl}/#/system/general?mockConfigConflict=lan_hostname`);
+  await lanInput.waitFor();
+  await lanInput.fill("conflict.lan");
+  const [conflictResp] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 409),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(conflictResp.status(), 409);
+  await lanCard.locator('[data-slot="config-conflict"]').waitFor();
+  assert.equal(lanWrites, 1);
+  assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname")),
+    lanCard.locator('[data-action="reload-config"]').click(),
+  ]);
+  await lanCard.locator('[data-slot="config-conflict"]').waitFor({ state: "hidden" });
+  await lanInput.fill("resolved.lan");
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 200),
+    page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/api/v1/system/config/edit/lan_hostname") && res.status() === 200),
+    lanCard.locator('[data-action="save-section"]').click(),
+  ]);
+  assert.equal(lanWrites, 2);
+  page.off("request", watchLan);
+
+  // Capability gating: absent mem_track / gateway / metric_persistent hides optional cards & avoids probing them
+  const forbiddenProbes = [];
+  const watchOptional = (req) => {
+    if (
+      page.url().includes("mockMemory=absent")
+      && (req.url().endsWith("/config/edit/self_monitor") || req.url().endsWith("/config/edit/gateway"))
+    ) {
+      forbiddenProbes.push(req.url());
+    }
+  };
+  page.on("request", watchOptional);
+  await page.goto(`${baseUrl}/?mockMemory=absent&mockGateway=absent&mockPersistent=absent#/system/general`);
+  await page.locator('[data-slot="config-connect-metric"]').filter({ hasText: copy.general.metrics.persistentUnavailable }).waitFor();
+  assert.equal(await page.locator('[data-slot="config-self-monitor"]').count(), 0);
+  assert.equal(await page.locator('[data-slot="config-gateway"]').count(), 0);
+  assert.deepEqual(forbiddenProbes, []);
+  assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  page.off("request", watchOptional);
+
+  // --- 2. /system/appearance: palette, mode, custom color, sliders & reset all ---
+  await page.goto(`${baseUrl}/#/system/appearance`);
+  await page.locator('[data-slot="appearance-preview"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await page.locator('[data-slot="appearance-presets"] [data-palette="pine"]').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "pine");
+
+  await page.locator('[data-slot="appearance-basics"]').getByRole("radio", { name: copy.appearance.dark, exact: true }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
+
+  const accentHexInput = page.locator('[data-slot="appearance-custom-colors"] [data-color-role="accent"] input:not([type="color"])');
+  await accentHexInput.fill("#2288ee");
+  assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--palette-accent")), "#2288ee");
+
+  await page.locator('[data-action="reset-appearance"]').click();
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "vista");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
 async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
@@ -573,6 +777,392 @@ async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/insights/traffic?flow=102`);
   await activeBar.filter({ hasText: "HK Stream" }).waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
+async function checkDevicesFlow(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+  await page.goto(`${baseUrl}/#/devices`);
+  const workbench = page.locator('[data-slot="devices-workbench"]');
+  await workbench.waitFor();
+  await workbench.locator('[data-slot="view-presets"]').waitFor();
+  await workbench.locator('[data-slot="query-search"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // ViewPresets filter strip with group divider: click Static IP, Unnamed, Name mismatch, then back to All
+  const presets = workbench.locator('[data-slot="view-presets"]');
+  assert.equal(await presets.locator('[data-slot="view-preset-divider"]').count(), 1);
+  for (const label of [
+    copy.devices.presets.static,
+    copy.devices.presets.unnamed,
+    copy.devices.presets.mismatch,
+    copy.devices.presets.all,
+  ]) {
+    await presets.getByRole("tab", { name: new RegExp(`^${label}`) }).click();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  }
+
+  // Tokenized search (`status:registered` must exclude unregistered hosts even in English) + empty recovery
+  const searchInput = workbench.locator('[data-slot="query-search"] input');
+  await searchInput.fill("status:registered");
+  await searchInput.blur();
+  const activeBar = workbench.locator('[data-slot="active-filter-bar"]');
+  await activeBar.waitFor();
+  assert.ok(!(await workbench.innerText()).includes("android-9f8e7d6c5b4a3210-pixel"));
+  await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
+  await activeBar.waitFor({ state: "hidden" });
+
+  await searchInput.fill("source:static");
+  await searchInput.blur();
+  await activeBar.waitFor();
+  await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
+  await activeBar.waitFor({ state: "hidden" });
+
+  await searchInput.fill("zzznomatch999");
+  await searchInput.blur();
+  const emptyFiltered = workbench.locator('[data-slot="empty-result"][data-kind="filtered"]');
+  await emptyFiltered.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await emptyFiltered.getByRole("button").first().click();
+  await emptyFiltered.waitFor({ state: "hidden" });
+
+  // Desktop facets, sorting, LiveLock vs Mobile filter drawer
+  if (!isMobile) {
+    const facets = workbench.locator('[data-slot="facet-popover"]');
+    assert.equal(await facets.count(), 3, "Expected Interface, IP Source, and Tags facets on power scenario");
+    await facets.nth(0).click();
+    await page.keyboard.press("Escape");
+
+    // Verify onboarding scenario auto-hides Interface (<=1) and Tags (0) facets, leaving only IP Source
+    const previewBar = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
+    await previewBar.getByRole("button", { name: copy.preview.onboarding, exact: true }).click();
+    await workbench.locator('[data-slot="view-presets"]')
+      .getByRole("tab", { name: new RegExp(`^${copy.devices.presets.all}\\s*3$`) })
+      .waitFor();
+    assert.equal(await facets.count(), 1, "Expected Tags (0) and Interface (<=1) facets auto-hidden on onboarding");
+    await previewBar.getByRole("button", { name: copy.preview.power, exact: true }).click();
+    await workbench.locator('[data-slot="facet-popover"]').nth(2).waitFor();
+
+    const sortBtn = workbench.locator('[data-slot="sort-header"] button').first();
+    await sortBtn.click();
+    const ariaSort = await workbench.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
+    assert.ok(ariaSort === "ascending" || ariaSort === "descending");
+
+    const liveLock = workbench.locator('[data-slot="live-lock"]');
+    await liveLock.click();
+    assert.equal(await liveLock.getAttribute("data-state"), "frozen");
+    await liveLock.click();
+  } else {
+    await workbench.locator('[data-action="open-mobile-filters"]').click();
+    const drawer = page.locator('[data-slot="drawer"]');
+    await drawer.waitFor();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+    await drawer.waitFor({ state: "hidden" });
+  }
+
+  // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
+  const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
+  if (!isMobile) {
+    const tvRow = workbench.locator('tbody tr[data-row-id="device:dev-tv"]');
+    await tvRow.locator('[data-slot="copy-chip"]').first().click();
+    assert.equal(await dialog.count(), 0);
+    await tvRow.locator("td").nth(2).click();
+  } else {
+    await workbench.locator('[data-row-id="device:dev-tv"]').click();
+  }
+  await dialog.waitFor();
+  await dialog.locator('[data-slot="presence-ribbon"]').waitFor();
+  const dialogHeaderText = await dialog.innerText();
+  assert.ok(!dialogHeaderText.includes(`${copy.status.online} · ${copy.status.online}`));
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Context deep links present
+  assert.ok((await dialog.locator('a[href*="/insights/traffic?ip="]').count()) >= 1);
+  assert.ok((await dialog.locator('a[href*="/insights/connections?src="]').count()) >= 1);
+
+  // Pin current IP quick action fills static IPv4 & reveals renewal notice
+  await dialog.locator('[data-action="pin-current-ip"]').click();
+  await dialog.locator('[data-slot="pin-ip-notice"]').waitFor();
+  assert.equal(await dialog.locator("#device-static-ipv4").inputValue(), "192.0.2.30");
+
+  // Collapsible Advanced DHCP toggles open cleanly and rejects server-managed filter option 3 locally
+  const advBtn = dialog.locator('[data-action="toggle-advanced-dhcp"]');
+  assert.equal(await advBtn.getAttribute("aria-expanded"), "false");
+  await advBtn.click();
+  assert.equal(await advBtn.getAttribute("aria-expanded"), "true");
+  await dialog.locator("#device-dhcp-filter-code").fill("3");
+  await dialog.locator('[data-action="add-dhcp-filter"]').click();
+  await dialog.locator('[data-slot="device-advanced-dhcp"] [data-slot="form-error"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Create a new tag inline inside the modal
+  await dialog.locator('[data-action="add-device-tag"]').click();
+  await dialog.locator('[data-slot="device-tags-field"] input').fill("Gaming");
+  await dialog.locator('[data-action="submit-device-tag"]').click();
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+
+  // Save device edits
+  await dialog.locator('[data-action="save-device"]').click();
+  await dialog.waitFor({ state: "hidden" });
+
+  // Add a manual device via toolbar button, then delete it behind ConfirmDialog
+  await workbench.locator('[data-action="add-device"]').click();
+  await dialog.waitFor();
+  await dialog.locator("#device-name").fill("Lab Switch");
+  await dialog.locator("#device-mac").fill("02:cc:30:00:99:01");
+  await dialog.locator('[data-action="save-device"]').click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await searchInput.fill("Lab Switch");
+  await searchInput.blur();
+  const addedTrigger = isMobile
+    ? workbench.locator('[data-slot="data-list"] button').filter({ hasText: "Lab Switch" }).first()
+    : workbench.locator('tbody tr button').filter({ hasText: "Lab Switch" }).first();
+  await addedTrigger.waitFor();
+  await addedTrigger.click();
+  await dialog.waitFor();
+  await dialog.locator('[data-action="delete-device"]').click();
+  const confirmDialog = page.locator('[data-slot="dialog"][data-size="compact"]');
+  await confirmDialog.waitFor();
+  await confirmDialog.getByRole("button", { name: copy.devices.modal.actions.deleteConfirmAction }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await searchInput.fill("");
+  await searchInput.blur();
+
+  // Deep link `?ip=192.0.2.20` and `?device=dev-nas` (browser Back closes URL-opened modal cleanly)
+  await page.goto(`${baseUrl}/#/devices?ip=192.0.2.20`);
+  await activeBar.filter({ hasText: "192.0.2.20" }).waitFor();
+  assert.ok((await workbench.innerText()).includes("Home NAS"));
+
+  await page.goto(`${baseUrl}/#/devices`);
+  await workbench.waitFor();
+  await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
+  await dialog.waitFor();
+  assert.ok((await dialog.innerText()).includes("Home NAS"));
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#/devices");
+
+  // Closing a URL-opened modal via Escape also clears `?device=` in-place
+  await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(!page.url().includes("device="));
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
+async function checkInsightsFlows(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+
+  // --- Page 1: /insights/connections ---
+  await page.goto(`${baseUrl}/#/insights/connections`);
+  const connWorkbench = page.locator('[data-slot="connections-workbench"]');
+  await connWorkbench.waitFor();
+  const liveView = connWorkbench.locator('[data-slot="connections-live-view"]');
+  await liveView.waitFor();
+  await connWorkbench.locator('[data-slot="connections-global-strip"]').waitFor();
+
+  // Critical UX: Live Connections MUST start order-frozen by default (`LiveLock` engaged).
+  const liveLock = liveView.locator('[data-slot="live-lock"]');
+  await liveLock.waitFor();
+  const initialLockState = await liveLock.getAttribute("data-state");
+  assert.ok(
+    initialLockState === "frozen" || initialLockState === "pending",
+    `Expected Live Connections LiveLock to start frozen/pending, got "${initialLockState}"`,
+  );
+  assert.equal(await liveLock.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // LoadMoreBar slices 620 power-scenario rows cleanly; clicking row opens centered wide ModalDialog.
+  await liveView.locator('[data-slot="load-more-bar"]').waitFor();
+  if (!isMobile) {
+    await liveView.locator('tbody tr[data-row-id]').first().locator("td").nth(5).click();
+  } else {
+    await liveView.locator('[data-slot="data-list"] li button').first().click();
+  }
+  const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
+  await dialog.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // Search filtering + empty recovery restores live rows.
+  const connSearch = liveView.locator('[data-slot="query-search"] input');
+  await connSearch.fill("zzznomatch999");
+  const connEmpty = liveView.locator('[data-slot="empty-result"][data-kind="filtered"]');
+  await connEmpty.waitFor();
+  await connEmpty.getByRole("button").first().click();
+  await connEmpty.waitFor({ state: "hidden" });
+
+  // Deep-link URL params (?src=&proto=) populate ActiveFilterBar cleanly.
+  await page.goto(`${baseUrl}/#/insights/connections?src=192.0.2.30&proto=tcp`);
+  const connActiveBar = page.locator('[data-slot="connections-live-view"] [data-slot="active-filter-bar"]');
+  await connActiveBar.filter({ hasText: "192.0.2.30" }).waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Switch SegmentedControl to History tab, verify server-side pagination, anchored window, src_port sort + detail modal.
+  const histEndTimes = [];
+  const observeHistoryReq = (req) => {
+    const url = new URL(req.url());
+    if (url.pathname === "/api/v1/metrics/connections/history") {
+      histEndTimes.push(url.searchParams.get("end_time"));
+    }
+  };
+  page.on("request", observeHistoryReq);
+  await page.goto(`${baseUrl}/#/insights/connections?tab=history`);
+  const histView = page.locator('[data-slot="connections-history-view"]');
+  await histView.waitFor();
+  await histView.locator('[data-slot="server-pager"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Verify `sort_key=port` affordance sits on Source column (NOT Destination) on desktop.
+  if (!isMobile) {
+    await histView.locator('tbody tr[data-row-id]').first().waitFor();
+    const headers = histView.locator('[data-slot="sort-header"]');
+    assert.equal(await headers.nth(1).locator("button").count(), 1);
+    assert.equal(await headers.nth(2).locator("button").count(), 0);
+  } else {
+    await histView.locator('[data-slot="data-list"] li button').first().waitFor();
+  }
+
+  // Paging keeps anchored `end_time` steady rather than sliding with Date.now().
+  const histNextBtn = histView.locator('[data-slot="server-pager"]').getByRole("button", { name: copy.connections.history.nextPage });
+  if (await histNextBtn.isEnabled()) {
+    const page2Resp = page.waitForResponse((res) => res.url().includes("/api/v1/metrics/connections/history") && res.url().includes("offset=50"));
+    await histNextBtn.click();
+    await page2Resp;
+    assert.ok(histEndTimes.length >= 2);
+    assert.equal(histEndTimes.at(-1), histEndTimes.at(-2));
+  }
+  page.off("request", observeHistoryReq);
+
+  if (!isMobile) {
+    await histView.locator('tbody tr[data-row-id]').first().locator("td").nth(5).click();
+  } else {
+    await histView.locator('[data-slot="data-list"] li button').first().click();
+  }
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // Switch to IP Stats and Interface Metrics tabs.
+  await page.getByRole("radio", { name: copy.connections.tabs.ip, exact: true }).click();
+  await page.locator('[data-slot="connections-ip-view"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  await page.getByRole("radio", { name: copy.connections.tabs.iface, exact: true }).click();
+  await page.locator('[data-slot="connections-iface-view"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Aggregate metric status `failed` (unrelated collector error) shows non-blocking warning while keeping data live.
+  await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/connections`);
+  await page.locator('[data-slot="metric-status-warning"]').waitFor();
+  await page.locator('[data-slot="connections-live-view"]').waitFor();
+  assert.equal(await page.locator('[data-slot="connections-collector-disabled"]').count(), 0);
+
+  // Transient capabilities HTTP 503 shows retryable probe error, NOT "not enabled".
+  await page.goto(`${baseUrl}/?mockCaps=503#/insights/connections?tab=history`);
+  await page.locator('[data-slot="connections-history-probe-error"]').waitFor();
+  assert.equal(await page.locator('[data-slot="connections-history-unavailable"]').count(), 0);
+
+  // Live endpoint 404 renders honest unavailable state rather than measured empty.
+  await page.goto(`${baseUrl}/?mockLive=missing#/insights/connections`);
+  await page.locator('[data-slot="connections-live-unavailable"]').waitFor();
+
+  // Honest gating when persisted history is unavailable: NEVER render raw `metric_persistent`.
+  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections?tab=history`);
+  const histUnavail = page.locator('[data-slot="connections-history-unavailable"]');
+  await histUnavail.waitFor();
+  assert.doesNotMatch(await connWorkbench.innerText(), /metric_persistent/);
+
+  // Honest collector-disabled state: never fakes zero.
+  await page.goto(`${baseUrl}/?mockMetrics=disabled#/insights/connections`);
+  await page.locator('[data-slot="connections-collector-disabled"]').waitFor();
+
+  // --- Page 2: /insights/dns ---
+  await page.goto(`${baseUrl}/#/insights/dns`);
+  const dnsWorkbench = page.locator('[data-slot="dns-logs-workbench"]');
+  await dnsWorkbench.waitFor();
+  await dnsWorkbench.locator('[data-slot="dns-summary-strip"]').waitFor();
+  const dnsTable = dnsWorkbench.locator('[data-slot="dns-logs-table"]');
+  await dnsTable.waitFor();
+  await dnsTable.locator('[data-slot="dns-server-pager"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // DNS log presets render clean label-only pills (no contradictory 5m-summary numbers).
+  const allPresetText = (await dnsTable.getByRole("tab").first().innerText()).trim();
+  assert.equal(allPresetText, copy.dnsLogs.presets.all);
+
+  // Typing tokenized query preserves spaces verbatim and debounces requests (no per-keystroke storm).
+  const dnsSearch = dnsTable.locator('[data-slot="query-search"] input');
+  let dnsSearchReqs = 0;
+  const countDnsReqs = (req) => {
+    if (new URL(req.url()).pathname === "/api/v1/metrics/dns/history") dnsSearchReqs++;
+  };
+  page.on("request", countDnsReqs);
+  await dnsSearch.click();
+  await dnsSearch.pressSequentially("type:A src:192.0.2.30", { delay: 15 });
+  assert.equal(await dnsSearch.inputValue(), "type:A src:192.0.2.30");
+  await dnsTable.locator('[data-slot="active-filter-bar"]').filter({ hasText: "192.0.2.30" }).waitFor();
+  assert.ok(dnsSearchReqs <= 2, `Expected debounced DNS search (<=2 requests), got ${dnsSearchReqs}`);
+  page.off("request", countDnsReqs);
+  await dnsTable.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: copy.collection.clearAll }).click();
+
+  // Quick preset filter ([Slow >200ms] & [Blocked]) updates ActiveFilterBar honestly.
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.slow }).click();
+  await dnsTable.locator('[data-slot="active-filter-bar"]').waitFor();
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.block }).click();
+  await dnsTable.locator('[data-slot="active-filter-bar"]').waitFor();
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.all }).click();
+
+  // Click a DNS log row -> centered wide ModalDialog -> "Trace domain" opens DomainTraceDrawer.
+  if (!isMobile) {
+    await dnsTable.locator('tbody tr[data-row-id]').first().locator("td").nth(3).click();
+  } else {
+    await dnsTable.locator('[data-slot="data-list"] li button').first().click();
+  }
+  await dialog.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await dialog.locator('[data-action="trace-dns-domain"]').click();
+  await dialog.waitFor({ state: "hidden" });
+  const traceDrawer = page.locator('[data-slot="drawer"]');
+  await traceDrawer.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await traceDrawer.waitFor({ state: "hidden" });
+
+  // Outcome preset replaces conflicting `?status=normal` token cleanly.
+  await page.goto(`${baseUrl}/#/insights/dns?status=normal`);
+  await dnsTable.locator('[data-slot="active-filter-bar"]').waitFor();
+  const blockRespPromise = page.waitForResponse((res) =>
+    res.url().includes("/api/v1/metrics/dns/history") && new URL(res.url()).searchParams.get("status") === "block",
+  );
+  await dnsTable.getByRole("tab", { name: copy.dnsLogs.presets.block }).click();
+  await blockRespPromise;
+
+  // Deep-link URL params (?domain=&status=) work cleanly.
+  await page.goto(`${baseUrl}/#/insights/dns?domain=blocked.example&status=block`);
+  const dnsActiveBar = page.locator('[data-slot="dns-logs-table"] [data-slot="active-filter-bar"]');
+  await dnsActiveBar.filter({ hasText: "blocked.example" }).waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Partial collector failure keeps DNS summary & logs live with non-blocking warning.
+  await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/dns`);
+  await page.locator('[data-slot="metric-status-warning"]').waitFor();
+  await page.locator('[data-slot="dns-logs-table"]').waitFor();
+  assert.equal(await page.locator('[data-slot="dns-collector-disabled"]').count(), 0);
+
+  // Transient capabilities HTTP 503 shows probe error rather than false "not enabled".
+  await page.goto(`${baseUrl}/?mockCaps=503#/insights/dns`);
+  await page.locator('[data-slot="dns-history-probe-error"]').waitFor();
+  assert.equal(await page.locator('[data-slot="dns-history-unavailable"]').count(), 0);
+
+  // Honest gating when persisted DNS history is unavailable: summary stays visible, logs show explanation.
+  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/dns`);
+  await page.locator('[data-slot="dns-summary-strip"]').waitFor();
+  await page.locator('[data-slot="dns-history-unavailable"]').waitFor();
+  assert.doesNotMatch(await dnsWorkbench.innerText(), /metric_persistent/);
 }
 
 async function checkMemoryFlow(page, baseUrl, copy) {
@@ -740,6 +1330,22 @@ async function checkCompatibility(page, baseUrl, viewport) {
   assert.equal(await pill.count(), 0);
 }
 
+function loadLocaleCopy(locale) {
+  const isRec = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  const mergeInto = (target, source) => {
+    for (const [k, v] of Object.entries(source)) {
+      if (isRec(target[k]) && isRec(v)) mergeInto(target[k], v);
+      else target[k] = v;
+    }
+  };
+  const dir = path.resolve("src/i18n/locales", locale);
+  const merged = {};
+  for (const file of fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort()) {
+    mergeInto(merged, JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")));
+  }
+  return merged;
+}
+
 async function main() {
   if (!fs.existsSync(DIST_DEMO_DIR)) {
     console.error("dist/demo/ does not exist. Run `pnpm build:demo` before `pnpm check:ui`.");
@@ -755,7 +1361,7 @@ async function main() {
 
   try {
     for (const locale of LOCALES) {
-      const copy = JSON.parse(fs.readFileSync(path.resolve("src/i18n/locales", locale + ".json"), "utf8"));
+      const copy = loadLocaleCopy(locale);
       for (const viewport of VIEWPORTS) {
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
@@ -801,7 +1407,10 @@ async function main() {
           pageErrors.length = 0;
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);
+          await checkSystemPagesFlow(page, baseUrl, viewport, copy);
           await checkTrafficAttributionFlow(page, baseUrl, viewport, copy);
+          await checkDevicesFlow(page, baseUrl, viewport, copy);
+          await checkInsightsFlows(page, baseUrl, viewport, copy);
           await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
@@ -828,7 +1437,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus backup, password, memory, compatibility, sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus general, appearance, backup, password, traffic, devices, connections, dns, memory, compatibility, sign-in and sign-out flows).`,
   );
 }
 
