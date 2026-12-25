@@ -352,16 +352,6 @@ export function TopologyStrip({
       <div>
         <div className="mx-auto w-full max-w-[1460px]">
           <div className="mb-2.5 flex items-center justify-between text-xs text-hint">
-            <span className="w-[260px] shrink-0 pl-0.5 @min-[82rem]/workspace:w-[296px]">
-              <GuideHoverCard
-                topic="wan"
-                facts={[
-                  { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
-                ]}
-              >
-                {t("overview.topology.wanColumn")}
-              </GuideHoverCard>
-            </span>
             <span className="w-[276px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[312px]">
               <GuideHoverCard
                 topic="lan"
@@ -375,36 +365,107 @@ export function TopologyStrip({
                 {t("overview.topology.lanColumn")}
               </GuideHoverCard>
             </span>
+            <span className="w-[260px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[296px]">
+              <GuideHoverCard
+                topic="wan"
+                facts={[
+                  { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
+                ]}
+              >
+                {t("overview.topology.wanColumn")}
+              </GuideHoverCard>
+            </span>
           </div>
 
           <div className="flex items-center" style={{ height: trackHeight }}>
-            {/* Column 1: Active WAN links */}
+            {/* Column 1 (Left): LAN Ports (Source) */}
             <div
-              className="flex w-[260px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[296px]"
+              className="flex w-[276px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[312px]"
               style={{ height: trackHeight }}
             >
-              {visibleWans.length > 0 ? (
-                visibleWans.map((link) => (
-                  <WanNodeRow
-                    key={link.id}
-                    link={link}
-                    smoothed={smoothed.wanById}
-                    onSelect={() => onSelectWan(link)}
-                  />
-                ))
-              ) : (
-                <button
-                  type="button"
-                  onClick={onConfigureNetwork}
-                  className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
-                >
-                  <Plus className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t("overview.configureNetwork")}</span>
-                </button>
-              )}
+              {visibleLans.map((port) => (
+                <LanNodeRow
+                  key={port.ifaceName}
+                  port={port}
+                  smoothed={smoothed.lanByIface}
+                  onOpenDevices={onOpenDevices}
+                />
+              ))}
             </div>
 
-            {/* Left SVG Connector: WAN -> Core */}
+            {/* Left SVG Connector: LAN -> Core */}
+            <div className="relative min-w-[40px] flex-1" style={{ height: trackHeight }} aria-hidden="true">
+              <svg
+                className="block size-full overflow-visible"
+                viewBox={`0 0 120 ${trackHeight}`}
+                preserveAspectRatio="none"
+              >
+                {visibleLans.map((port, idx) => {
+                  const y = lanCenters[idx]!;
+                  const path = `M 0 ${y} C 56 ${y}, 64 ${coreY}, 120 ${coreY}`;
+                  const style = smoothed.lanByIface.get(port.ifaceName)?.flowStyle;
+                  return (
+                    <g key={port.ifaceName}>
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke="var(--vista-hairline)"
+                        strokeWidth={style?.animated ? 1.5 : 1}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      {style?.animated ? (
+                        <path
+                          d={path}
+                          fill="none"
+                          stroke="var(--vista-upload)"
+                          strokeWidth={style.strokeWidth}
+                          strokeDasharray="2 8"
+                          strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                          className="vista-flow-line"
+                          style={{ "--vista-flow-duration": `${style.durationSec}s` } as CSSProperties}
+                        />
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </svg>
+              {visibleLans.map((port, idx) => {
+                const active = Boolean(smoothed.lanByIface.get(port.ifaceName)?.flowStyle.animated);
+                return (
+                  <span
+                    key={`lan-dot-${port.ifaceName}`}
+                    className={cn(
+                      "pointer-events-none absolute -left-[3px] size-1.5 -translate-y-1/2 rounded-full",
+                      active ? "bg-upload" : "bg-hairline",
+                    )}
+                    style={{ top: lanCenters[idx] }}
+                  />
+                );
+              })}
+              <span
+                className={cn(
+                  "pointer-events-none absolute -right-[3px] size-1.5 -translate-y-1/2 rounded-full",
+                  visibleLans.some((port) => smoothed.lanByIface.get(port.ifaceName)?.flowStyle.animated)
+                    ? "bg-upload"
+                    : "bg-hairline",
+                )}
+                style={{ top: coreY }}
+              />
+            </div>
+
+            {/* Column 2 (Center): Router Core Node */}
+            <RouterCoreCard
+              data={data}
+              smoothed={smoothed}
+              resetKey={resetKey}
+              wanActiveCount={wanActiveCount}
+              wanTotalCount={wanTotalCount}
+              lanCount={lanCount}
+              className="w-[260px] shrink-0 @min-[82rem]/workspace:w-[300px]"
+            />
+
+            {/* Right SVG Connector: Core -> WAN */}
             <div className="relative min-w-[40px] flex-1" style={{ height: trackHeight }} aria-hidden="true">
               <svg
                 className="block size-full overflow-visible"
@@ -414,7 +475,7 @@ export function TopologyStrip({
                 {visibleWans.length > 0 ? (
                   visibleWans.map((link, idx) => {
                     const y = wanCenters[idx]!;
-                    const path = `M 0 ${y} C 56 ${y}, 64 ${coreY}, 120 ${coreY}`;
+                    const path = `M 0 ${coreY} C 56 ${coreY}, 64 ${y}, 120 ${y}`;
                     const isOffline = link.state === "offline";
                     const style = smoothed.wanById.get(link.id)?.flowStyle;
                     if (isOffline) {
@@ -467,11 +528,22 @@ export function TopologyStrip({
                   />
                 )}
               </svg>
+              <span
+                className={cn(
+                  "pointer-events-none absolute -left-[3px] size-1.5 -translate-y-1/2 rounded-full",
+                  visibleWans.some((link) => link.state !== "offline" && smoothed.wanById.get(link.id)?.flowStyle.animated)
+                    ? visibleWans.every((link) => link.state === "degraded" || link.state === "offline")
+                      ? "bg-warn"
+                      : "bg-download"
+                    : "bg-hairline",
+                )}
+                style={{ top: coreY }}
+              />
               {visibleWans.map((link, idx) => (
                 <span
                   key={`wan-dot-${link.id}`}
                   className={cn(
-                    "pointer-events-none absolute -left-[3px] size-1.5 -translate-y-1/2 rounded-full",
+                    "pointer-events-none absolute -right-[3px] size-1.5 -translate-y-1/2 rounded-full",
                     link.state === "offline"
                       ? "bg-hairline"
                       : link.state === "degraded"
@@ -481,109 +553,37 @@ export function TopologyStrip({
                   style={{ top: wanCenters[idx] }}
                 />
               ))}
-              <span
-                className={cn(
-                  "pointer-events-none absolute -right-[3px] size-1.5 -translate-y-1/2 rounded-full",
-                  visibleWans.some((link) => link.state !== "offline" && smoothed.wanById.get(link.id)?.flowStyle.animated)
-                    ? visibleWans.every((link) => link.state === "degraded" || link.state === "offline")
-                      ? "bg-warn"
-                      : "bg-download"
-                    : "bg-hairline",
-                )}
-                style={{ top: coreY }}
-              />
             </div>
 
-            {/* Column 2: Router Core Node */}
-            <RouterCoreCard
-              data={data}
-              smoothed={smoothed}
-              resetKey={resetKey}
-              wanActiveCount={wanActiveCount}
-              wanTotalCount={wanTotalCount}
-              lanCount={lanCount}
-              className="w-[260px] shrink-0 @min-[82rem]/workspace:w-[300px]"
-            />
-
-            {/* Right SVG Connector: Core -> LAN */}
-            <div className="relative min-w-[40px] flex-1" style={{ height: trackHeight }} aria-hidden="true">
-              <svg
-                className="block size-full overflow-visible"
-                viewBox={`0 0 120 ${trackHeight}`}
-                preserveAspectRatio="none"
-              >
-                {visibleLans.map((port, idx) => {
-                  const y = lanCenters[idx]!;
-                  const path = `M 0 ${coreY} C 56 ${coreY}, 64 ${y}, 120 ${y}`;
-                  const style = smoothed.lanByIface.get(port.ifaceName)?.flowStyle;
-                  return (
-                    <g key={port.ifaceName}>
-                      <path
-                        d={path}
-                        fill="none"
-                        stroke="var(--vista-hairline)"
-                        strokeWidth={style?.animated ? 1.5 : 1}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                      {style?.animated ? (
-                        <path
-                          d={path}
-                          fill="none"
-                          stroke="var(--vista-upload)"
-                          strokeWidth={style.strokeWidth}
-                          strokeDasharray="2 8"
-                          strokeLinecap="round"
-                          vectorEffect="non-scaling-stroke"
-                          className="vista-flow-line"
-                          style={{ "--vista-flow-duration": `${style.durationSec}s` } as CSSProperties}
-                        />
-                      ) : null}
-                    </g>
-                  );
-                })}
-              </svg>
-              <span
-                className={cn(
-                  "pointer-events-none absolute -left-[3px] size-1.5 -translate-y-1/2 rounded-full",
-                  visibleLans.some((port) => smoothed.lanByIface.get(port.ifaceName)?.flowStyle.animated)
-                    ? "bg-upload"
-                    : "bg-hairline",
-                )}
-                style={{ top: coreY }}
-              />
-              {visibleLans.map((port, idx) => {
-                const active = Boolean(smoothed.lanByIface.get(port.ifaceName)?.flowStyle.animated);
-                return (
-                  <span
-                    key={`lan-dot-${port.ifaceName}`}
-                    className={cn(
-                      "pointer-events-none absolute -right-[3px] size-1.5 -translate-y-1/2 rounded-full",
-                      active ? "bg-upload" : "bg-hairline",
-                    )}
-                    style={{ top: lanCenters[idx] }}
-                  />
-                );
-              })}
-            </div>
-
-            {/* Column 3: LAN Ports */}
+            {/* Column 3 (Right): Active WAN links (Egress) */}
             <div
-              className="flex w-[276px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[312px]"
+              className="flex w-[260px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[296px]"
               style={{ height: trackHeight }}
             >
-              {visibleLans.map((port) => (
-                <LanNodeRow
-                  key={port.ifaceName}
-                  port={port}
-                  smoothed={smoothed.lanByIface}
-                  onOpenDevices={onOpenDevices}
-                />
-              ))}
+              {visibleWans.length > 0 ? (
+                visibleWans.map((link) => (
+                  <WanNodeRow
+                    key={link.id}
+                    link={link}
+                    smoothed={smoothed.wanById}
+                    onSelect={() => onSelectWan(link)}
+                  />
+                ))
+              ) : (
+                <button
+                  type="button"
+                  onClick={onConfigureNetwork}
+                  className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
+                >
+                  <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t("overview.configureNetwork")}</span>
+                </button>
+              )}
             </div>
           </div>
 
           {unassignedCount > 0 ? (
-            <div className="mt-2 flex justify-end">
+            <div className="mt-2 flex justify-start">
               <button
                 type="button"
                 onClick={onOpenDevices}
@@ -609,6 +609,27 @@ export function TopologyStrip({
 
         <div className="ml-2 space-y-3 border-l border-hairline pl-3">
           <div className="space-y-2">
+            <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
+            {visibleLans.map((port) => (
+              <LanNodeRow
+                key={port.ifaceName}
+                port={port}
+                smoothed={smoothed.lanByIface}
+                onOpenDevices={onOpenDevices}
+              />
+            ))}
+            {unassignedCount > 0 ? (
+              <button
+                type="button"
+                onClick={onOpenDevices}
+                className="cursor-pointer px-1 text-xs text-hint transition-colors hover:text-ink"
+              >
+                {t("overview.topology.unassigned", { count: unassignedCount })}
+              </button>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
             <p className="text-xs font-medium text-hint">{t("overview.topology.wanColumn")}</p>
             {visibleWans.length > 0 ? (
               visibleWans.map((link) => (
@@ -629,27 +650,6 @@ export function TopologyStrip({
                 <span>{t("overview.configureNetwork")}</span>
               </button>
             )}
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
-            {visibleLans.map((port) => (
-              <LanNodeRow
-                key={port.ifaceName}
-                port={port}
-                smoothed={smoothed.lanByIface}
-                onOpenDevices={onOpenDevices}
-              />
-            ))}
-            {unassignedCount > 0 ? (
-              <button
-                type="button"
-                onClick={onOpenDevices}
-                className="cursor-pointer px-1 text-xs text-hint transition-colors hover:text-ink"
-              >
-                {t("overview.topology.unassigned", { count: unassignedCount })}
-              </button>
-            ) : null}
           </div>
         </div>
       </div>
