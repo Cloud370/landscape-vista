@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-概览和域名诊断已接入 **Landscape Router `0.29.x`（`>= 0.29.0`）** 的 API。`dist/web/` 的部署目标为路由器的 `web_root` 目录。连接低版本路由器时，界面会给出非阻塞的升级提示。
+概览、实时与历史流量归因、域名诊断、内存自检、安全、备份与关于页已接入 **Landscape Router `0.29.x`（`>= 0.29.0`）** 的 API。`dist/web/` 的部署目标为路由器的 `web_root` 目录。连接低版本路由器时，界面会给出非阻塞的升级提示。
 
 > [!IMPORTANT]
 > 未来将 `dist/web/` 覆盖进 `web_root` 时请务必**保留原有的 `/scalar/*` 目录**，否则访问 `/api/docs` 会白屏。
@@ -187,7 +187,7 @@ flowchart LR
 | **设备** | `/devices` | 统一局域网发现、ARP 在线历史、固定绑定、DHCP 租约与单设备实时速率 |
 | **网络** | `/network/*` | 交互式逻辑/物理拓扑与快调网卡、智能分流（Flow + 整形）、DNS 解析、地区名单（Geo）、防火墙与端口映射 |
 | **服务** | `/services/*` | Docker 与原生容器（含 Web PTY 终端）、域名/DDNS/证书一站式配置、反向代理网关 |
-| **观测与诊断** | `/insights/*` | 实时与历史连接（接口/源/目的维度）、DNS 查询日志、内存自检、随时可呼出的域名分流诊断 |
+| **观测与诊断** | `/insights/*` | 实时与历史流量归因（桑基流向与明细）、实时与历史连接、DNS 查询日志、内存自检、随时可呼出的域名分流诊断 |
 | **系统** | `/system/*` | 基础与全局服务、完整外观主题页、安全与密码、备份与恢复、关于 |
 
 完整的 100% 页面映射与高阶交互设计原则见 [docs/architecture.md](./architecture.md)，各阶段推进进度请查看 [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones)。
@@ -199,8 +199,8 @@ flowchart LR
 每次改动都经过静态检查、生产包防泄漏检查以及真实浏览器布局不变量检查：
 
 ```bash
-pnpm test           # 版本兼容、真机概览与域名诊断
-pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语对齐 + 单元测试 + Knip
+pnpm test           # 领域模型、API 适配、真机概览、流量归因与 WebSocket 单元测试
+pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语与文档同步 + 单元测试 + Knip
 pnpm build && pnpm check:prod-guard
 pnpm build:demo && pnpm check:ui   # 全部已注册路由 × 3 视口（390/1366/1920）× 中英文
 ```

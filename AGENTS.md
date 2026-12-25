@@ -45,7 +45,7 @@ Before calling any user-visible change done, verify every affected surface:
 - **Languages & Voice**: Exact key parity and crisp, concise dual-tone copy across `zh-CN` and `en-US` (`pnpm check:i18n`, see [docs/i18n.md](docs/i18n.md)).
 - **Scenarios**: All 4 mock scenarios (`onboarding`, `home`, `power`, `incident`).
 - **Guide Index**: Any new router concept or chart metric registers a stable topic in [src/lib/guide/registry.ts](src/lib/guide/registry.ts) with localized `guide.<topic>.*` copy and a `GuideHoverCard` trigger searchable from `⌘K`.
-- **Route Registry**: Every primary section and sub-route (3–5 max per section) is declared once in [src/router/routes.ts](src/router/routes.ts).
+- **Route Registry & Living Docs**: Every primary section and sub-route (3–5 max per section) is declared once in [src/router/routes.ts](src/router/routes.ts) and kept in sync with [docs/architecture.md](docs/architecture.md) (`pnpm check:docs`), [docs/web-ui.md](docs/web-ui.md) (for new shared primitives / benchmark pages), and the READMEs when milestones land.
 - **Automated Checks**: Run `pnpm check`, `pnpm build && pnpm check:prod-guard`, and `pnpm build:demo && pnpm check:ui`.
 
 ## Architecture Boundaries & Reading Map
@@ -71,7 +71,7 @@ Read the matching doc before editing an area:
 
 - `pnpm dev:mock` — Offline mock workbench (MSW 4 scenarios + optional loopback capture replay).
 - `pnpm dev` — Live router proxy forwarding `/api` and `/scalar` to `https://${VITE_PROXY_ADDRESS:-localhost}:${VITE_PROXY_PORT:-6443}`.
-- `pnpm check` — `typecheck`, `lint` (all 8 `vista/*` rules), `check:i18n`, and `knip`.
+- `pnpm check` — `typecheck`, `lint` (all 8 `vista/*` rules), `check:i18n`, `check:docs`, `test`, and `knip`.
 - `pnpm build && pnpm check:prod-guard` — Production static bundle (`dist/web/`) + mock/dev leak guard.
 - `pnpm build:demo && pnpm check:ui` — Standalone demo bundle (`dist/demo/`) + automated Playwright layout invariant checks across all routes, viewports, and locales.
 

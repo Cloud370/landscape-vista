@@ -18,6 +18,7 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **Services** | `/services/containers` | `Docker` (`/docker`) + `Native Container` (`/container`) + Web PTY console (`/api/ws/pty`) | `container` (native tab) |
 | **Services** | `/services/domains` | `DNS Provider Profiles` (`/domains/dns-providers`) + `DDNS` (`/domains/ddns`) + `Cert Accounts` (`/domains/cert-accounts`) + `Cert Orders` (`/domains/certs`) | — |
 | **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
+| **Observe & Diagnostics** | `/insights/traffic` | Real-time & historical Traffic Attribution (Watershed flow diagram + grouped device/flow/exit table) | `metric_persistent` (history windows) |
 | **Observe & Diagnostics** | `/insights/connections` | `Live Connections` (`/metrics/conn/live`) + `Iface Metric` (`/metrics/conn/iface`) + `Src/Dst IP` (`/metrics/conn/src`, `/metrics/conn/dst`) + `Connection History` (`/metrics/conn/history*`) | `metric_persistent` (history tabs) |
 | **Observe & Diagnostics** | `/insights/dns` | `DNS Metrics & Logs` (`/metrics/dns`) | — |
 | **Observe & Diagnostics** | `/insights/memory` | Process RSS, tracked live allocations and subsystem shares from a single snapshot | `mem_track` |

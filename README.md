@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-Overview and domain diagnostics use the **Landscape Router `0.29.x` (`>= 0.29.0`)** APIs. The deployment target for `dist/web/` is the router’s `web_root` directory. Older routers receive a non-blocking upgrade prompt.
+Overview, live/historical traffic attribution, domain diagnostics, memory self-monitor, security, backup, and about views are wired to **Landscape Router `0.29.x` (`>= 0.29.0`)** APIs. The deployment target for `dist/web/` is the router’s `web_root` directory. Older routers receive a non-blocking upgrade prompt.
 
 > [!IMPORTANT]
 > When deploying `dist/web/` into Landscape's `web_root`, always keep the existing `/scalar/*` files intact. Removing `/scalar/*` will cause `/api/docs` to render blank.
@@ -187,7 +187,7 @@ flowchart LR
 | **Devices** | `/devices` | Unified LAN discovery, ARP presence, MAC binding, DHCP leases, and per-device traffic |
 | **Network** | `/network/*` | Interactive logical/physical topology & NIC tuning, Smart Routes (Flow + Shaper), DNS, Region/Geo lists, Firewall & NAT |
 | **Services** | `/services/*` | Docker & native containers (with Web PTY), Domains/DDNS/Certs, HTTPS Reverse Proxy Gateway |
-| **Observe** | `/insights/*` | Live & historical connections (by iface/src/dst), DNS query logs, memory self-monitor, instant Domain Route Trace |
+| **Observe** | `/insights/*` | Traffic attribution (live & historical Watershed), live & historical connections, DNS query logs, memory self-monitor, instant Domain Route Trace |
 | **System** | `/system/*` | General settings, full Appearance studio, Security & access, Backup & restore, About |
 
 See [docs/architecture.md](./docs/architecture.md) for the complete 100% page-by-page mapping and engineering invariants, and track active delivery milestones in [GitHub Milestones](https://github.com/Cloud370/landscape-vista/milestones).
@@ -199,8 +199,8 @@ See [docs/architecture.md](./docs/architecture.md) for the complete 100% page-by
 Every change is verified across static rules, production isolation, and real headless browser layout invariants:
 
 ```bash
-pnpm test           # Compatibility, live overview and domain trace
-pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n parity + unit tests + Knip
+pnpm test           # Domain, API adapter, live overview, traffic attribution & WS unit tests
+pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n & docs sync + unit tests + Knip
 pnpm build && pnpm check:prod-guard
 pnpm build:demo && pnpm check:ui   # all registered routes × 3 viewports (390/1366/1920) × EN/zh-CN
 ```

@@ -13,11 +13,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
     "check:prod-guard": "node scripts/check-prod-guard.mjs",
     "check:ui": "node scripts/check-ui.mjs",
     "knip": "knip",
     "test": "node --experimental-strip-types --test scripts/*.test.mjs",
-    "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm test && pnpm knip"
+    "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm check:docs && pnpm test && pnpm knip"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
