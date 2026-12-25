@@ -1,7 +1,37 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import enUS from "./locales/en-US.json";
-import zhCN from "./locales/zh-CN.json";
+
+type LocaleTree = Record<string, unknown>;
+
+function isPlainRecord(value: unknown): value is LocaleTree {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function mergeLocaleModules(modules: Record<string, LocaleTree>): LocaleTree {
+  const merged: LocaleTree = {};
+  const mergeInto = (target: LocaleTree, source: LocaleTree) => {
+    for (const [key, value] of Object.entries(source)) {
+      const existing = target[key];
+      if (isPlainRecord(existing) && isPlainRecord(value)) {
+        mergeInto(existing, value);
+      } else {
+        target[key] = value;
+      }
+    }
+  };
+  for (const filePath of Object.keys(modules).sort()) {
+    const chunk = modules[filePath];
+    if (chunk) mergeInto(merged, chunk);
+  }
+  return merged;
+}
+
+const zhCN = mergeLocaleModules(
+  import.meta.glob<LocaleTree>("./locales/zh-CN/*.json", { eager: true, import: "default" }),
+);
+const enUS = mergeLocaleModules(
+  import.meta.glob<LocaleTree>("./locales/en-US/*.json", { eager: true, import: "default" }),
+);
 
 const STORAGE_KEY = "landscape_vista_locale";
 

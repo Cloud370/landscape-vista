@@ -740,6 +740,22 @@ async function checkCompatibility(page, baseUrl, viewport) {
   assert.equal(await pill.count(), 0);
 }
 
+function loadLocaleCopy(locale) {
+  const isRec = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  const mergeInto = (target, source) => {
+    for (const [k, v] of Object.entries(source)) {
+      if (isRec(target[k]) && isRec(v)) mergeInto(target[k], v);
+      else target[k] = v;
+    }
+  };
+  const dir = path.resolve("src/i18n/locales", locale);
+  const merged = {};
+  for (const file of fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort()) {
+    mergeInto(merged, JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")));
+  }
+  return merged;
+}
+
 async function main() {
   if (!fs.existsSync(DIST_DEMO_DIR)) {
     console.error("dist/demo/ does not exist. Run `pnpm build:demo` before `pnpm check:ui`.");
@@ -755,7 +771,7 @@ async function main() {
 
   try {
     for (const locale of LOCALES) {
-      const copy = JSON.parse(fs.readFileSync(path.resolve("src/i18n/locales", locale + ".json"), "utf8"));
+      const copy = loadLocaleCopy(locale);
       for (const viewport of VIEWPORTS) {
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
