@@ -442,9 +442,16 @@ async function checkPasswordFlow(page, baseUrl, copy) {
 async function checkMemoryFlow(page, baseUrl, copy) {
   await page.goto(`${baseUrl}/#/insights/memory`);
   const snapshot = page.locator('[data-slot="memory-snapshot"]');
+  const idleSnapshot = page.locator('[data-slot="memory-snapshot"][aria-busy="false"]');
+  await idleSnapshot.waitFor();
   const previous = await snapshot.locator("time").getAttribute("datetime");
+  const refreshResponse = page.waitForResponse(
+    (res) => res.url().endsWith("/self-monitor/memory/modules") && res.status() === 200,
+  );
   await snapshot.locator('[data-action="refresh-memory"]').click();
+  await refreshResponse;
   await snapshot.locator(`time:not([datetime="${previous}"])`).waitFor();
+  await idleSnapshot.waitFor();
   let probes = 0;
   const observe = (request) => { if (request.url().endsWith("/self-monitor/memory/modules")) probes++; };
   page.on("request", observe);
