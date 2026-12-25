@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "../query-client.ts";
 
 type SessionNotice = "expired" | "signed_out";
 type Identity = { token: string; username: string; expiresAtMs: number | null };

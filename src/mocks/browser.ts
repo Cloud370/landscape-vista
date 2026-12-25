@@ -1,7 +1,7 @@
 import { setupWorker } from "msw/browser";
 import i18n from "i18next";
-import { routerInfoKey } from "@/features/system/useRouterSystemQuery";
 import { queryClient } from "@/lib/query-client";
+import { queryKeys } from "@/lib/query-keys";
 import { loadLocalCapture } from "./scenarios";
 import { demoToken, handlers, mockVersion } from "./handlers";
 
@@ -13,7 +13,7 @@ export function syncMockVersion() {
   const next = mockVersion();
   if (next === version) return;
   version = next;
-  void queryClient.invalidateQueries({ queryKey: routerInfoKey });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.system.info });
 }
 
 export async function startMockWorker(): Promise<string> {

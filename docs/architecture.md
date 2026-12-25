@@ -59,7 +59,10 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 ## Core Engineering Invariants
 
 1. **HashRouter for static `ServeDir` safety**: `src/App.tsx` uses `createHashRouter` so refreshing any deep link (`#/network/topology`, `#/?guide=cores`) never triggers a 404 from Landscape's static file server. Guide deep links always follow `#/<route>?guide=<topic>`.
-2. **Optimistic concurrency (`409 expected_hash`) & unknown-field passthrough**: All configuration editors (DNS, Flow, Gateway, System Config) must carry forward the backend's `expected_hash` token, handle HTTP `409` conflicts explicitly (reload vs. merge without silent overwrite), and preserve unknown JSON fields returned by newer router versions.
+2. **Configuration writes** merge edits into the original JSON, preserving unknown fields and replacing arrays as units. Echo a file section’s `hash` as `expected_hash` or a database row’s exact `update_at`. Only HTTP 409 with `config.conflict` or `lan_ipv6.config_conflict` signals a stale version. Reload or reconcile explicitly. Other 409s require resolving a domain constraint. Never retry a write automatically.
+   - Use [query keys and invalidation groups](../src/lib/query-keys.ts) to refresh affected reads after a successful write. Session changes clear the query cache.
+   - [Managed sockets](../src/lib/api/ws.ts) read the current token on each connection and stop on session changes. Task streams reconnect with bounded backoff after transient closures. A PTY opens a new shell per connection and requires explicit opt-in to reconnect.
+   - Binary downloads use `fetchBinaryBlob` on the authenticated HTTP client. Only JSON responses carry the SDK’s `data` envelope.
 3. **Three-tier build & data isolation**:
    - **Live local capture replay**: Loopback-only in `pnpm dev:mock` via `VISTA_CAPTURE_FILE` in ignored `.env.mock.local`; never committed or bundled.
    - **Public offline demo (`dist/demo/`)**: Uses sanitized static MSW scenarios (`onboarding`, `home`, `power`, `incident`) with relative `base: "./"`.

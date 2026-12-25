@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { queryKeys } from "@/lib/query-keys";
 import { getMockScenario, scenarios, setMockScenario, subscribeMockScenario } from "@/mocks/scenarios";
 
 export function PreviewToolbar() {
@@ -15,7 +16,7 @@ export function PreviewToolbar() {
         <button key={id} type="button" aria-pressed={scenario === id}
           onClick={() => {
             setMockScenario(id);
-            void queryClient.invalidateQueries({ queryKey: ["vista", "overview"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.overview.all });
           }}
           className="flex-1 cursor-pointer rounded-badge px-1 py-1.5 text-nowrap max-[355px]:px-0.5 sm:px-2 text-muted hover:text-ink aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-card lg:py-1">
           {t(`preview.${id}`)}

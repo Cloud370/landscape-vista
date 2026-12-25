@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { fetchRouterCapabilities, fetchRouterInfo } from "@/lib/api/system";
 import { evaluateRouterCompatibility, MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
+import { queryKeys } from "@/lib/query-keys";
 
-export const routerInfoKey = ["router", "system", "info"] as const;
 const probeOptions = { staleTime: 5 * 60_000, retry: false } as const;
 const storagePrefix = __VISTA_MOCK__ ? "landscape_vista_mock_compat" : "landscape_vista_compat";
 
@@ -37,12 +37,12 @@ function useDismissal(version: string | null) {
 export function useRouterSystemQuery() {
   const info = useQuery({
     ...probeOptions,
-    queryKey: routerInfoKey,
+    queryKey: queryKeys.system.info,
     queryFn: ({ signal }) => fetchRouterInfo(signal),
   });
   const modules = useQuery({
     ...probeOptions,
-    queryKey: ["router", "system", "capabilities"],
+    queryKey: queryKeys.system.capabilities,
     queryFn: ({ signal }) => fetchRouterCapabilities(signal),
   });
 

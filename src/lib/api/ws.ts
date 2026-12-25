@@ -1,30 +1,124 @@
-import { sessionManager } from "./session";
+import {
+  buildLandscapeWsUrl, nextReconnectDelayMs, shouldReconnectClose,
+  type LandscapeWsEndpoint, type ReconnectOptions,
+} from "../domain/ws.ts";
+import { sessionManager } from "./session.ts";
 
-export type LandscapeWsEndpoint =
-  | { kind: "pty" }
-  | { kind: "docker-tasks" }
-  | { kind: "container-tasks" }
-  | { kind: "iface-dump"; ifaceName: string };
+export type { LandscapeWsEndpoint } from "../domain/ws.ts";
 
-function resolveWsPath(endpoint: LandscapeWsEndpoint): string {
-  switch (endpoint.kind) {
-    case "pty":
-      return "/api/ws/pty/sessions";
-    case "docker-tasks":
-      return "/api/ws/docker/tasks";
-    case "container-tasks":
-      return "/api/ws/container/tasks";
-    case "iface-dump":
-      return `/api/ws/dump/${encodeURIComponent(endpoint.ifaceName)}`;
-  }
+function connect(endpoint: LandscapeWsEndpoint) {
+  return new WebSocket(buildLandscapeWsUrl(endpoint, {
+    origin: window.location.origin, token: sessionManager.getToken(),
+  }));
+}
+
+function onSessionEnd(close: () => void) {
+  const generation = sessionManager.getGeneration();
+  return sessionManager.subscribe(() => {
+    if (generation !== sessionManager.getGeneration() || !sessionManager.getToken()) close();
+  });
 }
 
 export function openLandscapeWebSocket(endpoint: LandscapeWsEndpoint): WebSocket {
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const url = new URL(resolveWsPath(endpoint), `${protocol}//${window.location.host}`);
-  const token = sessionManager.getToken();
-  if (token) {
-    url.searchParams.set("token", token);
+  const socket = connect(endpoint);
+  const unsubscribe = onSessionEnd(() => {
+    unsubscribe();
+    socket.close();
+  });
+  socket.addEventListener("close", unsubscribe, { once: true });
+  return socket;
+}
+
+type SocketState = "connecting" | "open" | "reconnecting" | "closed";
+type SocketData = Parameters<WebSocket["send"]>[0];
+
+interface ManagedOptions extends ReconnectOptions {
+  reconnect?: boolean;
+  onOpen?: () => void;
+  onMessage?: (event: MessageEvent) => void;
+  onClose?: (event: CloseEvent) => void;
+  onError?: (error: unknown) => void;
+}
+
+export function createManagedWebSocket(endpoint: LandscapeWsEndpoint, options: ManagedOptions = {}) {
+  const reconnect = options.reconnect ?? endpoint.kind !== "pty";
+  let socket: WebSocket | null = connect(endpoint);
+  let state: SocketState = "connecting";
+  let attempt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const unsubscribe = onSessionEnd(close);
+
+  function detach(current: WebSocket) {
+    current.onopen = current.onmessage = current.onclose = current.onerror = null;
+    socket = null;
   }
-  return new WebSocket(url.toString());
+
+  function close() {
+    if (state === "closed") return;
+    state = "closed";
+    unsubscribe();
+    clearTimeout(timer);
+    timer = undefined;
+    if (socket) {
+      const current = socket;
+      detach(current);
+      current.close();
+    }
+  }
+
+  function retry() {
+    timer = undefined;
+    if (state !== "reconnecting") return;
+    try {
+      socket = connect(endpoint);
+      state = "connecting";
+      listen(socket);
+    } catch (error) {
+      close();
+      options.onError?.(error);
+    }
+  }
+
+  function listen(current: WebSocket) {
+    current.onopen = () => {
+      if (socket !== current) return;
+      state = "open";
+      attempt = 0;
+      options.onOpen?.();
+    };
+    current.onmessage = (event) => {
+      if (socket === current) options.onMessage?.(event);
+    };
+    current.onerror = (event) => {
+      if (socket === current) options.onError?.(event);
+    };
+    current.onclose = (event) => {
+      if (socket !== current) return;
+      detach(current);
+      if (reconnect && shouldReconnectClose(event.code, state === "closed")) {
+        state = "reconnecting";
+        timer = setTimeout(retry, nextReconnectDelayMs(attempt++, options));
+      } else {
+        close();
+      }
+      options.onClose?.(event);
+    };
+  }
+
+  function sendRaw(data: SocketData) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    socket.send(data);
+    return true;
+  }
+
+  listen(socket);
+  return {
+    sendRaw,
+    sendJson(value: unknown) {
+      const data = JSON.stringify(value);
+      return data !== undefined && sendRaw(data);
+    },
+    close,
+    getState: () => state,
+  };
 }
