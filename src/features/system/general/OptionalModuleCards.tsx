@@ -74,8 +74,9 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
             onChange={(historyEnabled) => section.updateDraft((prev) => ({ ...prev, historyEnabled }))}
           />
 
-          <FormField
-            htmlFor="self-monitor-retention"
+          <div className="border-t border-hairline/70 pt-3.5">
+            <FormField
+              htmlFor="self-monitor-retention"
             label={t("general.selfMonitor.retentionDays")}
             error={formatValidationIssue(t, errors.retentionDays)}
           >
@@ -93,6 +94,7 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
               }}
             />
           </FormField>
+          </div>
         </>
       ) : null}
     </ConfigSectionCard>
@@ -145,7 +147,7 @@ export function GatewayConfigCard() {
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}
           />
 
-          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 border-t border-hairline/70 pt-3.5 sm:grid-cols-2">
             <FormField
               htmlFor="gateway-http-port"
               label={t("general.gateway.httpPort")}

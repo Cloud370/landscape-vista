@@ -1,0 +1,327 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ArrowUpRight, Gauge } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Tooltip } from "@/components/ui/tooltip";
+import {
+  UPSTREAM_CONFIG_DEFAULTS,
+  resolveMetricBackend,
+} from "@/lib/domain/system-config-forms";
+import {
+  useCachedConnectMetricConfig,
+  useCachedDnsCacheConfig,
+  useCachedDnsMetricConfig,
+  useCachedDohConfig,
+  useCachedGatewayConfig,
+  useCachedLanHostnameConfig,
+  useCachedSelfMonitorConfig,
+  useCachedTimeConfig,
+  useCachedTimeSyncStatus,
+  useCachedUiConfig,
+} from "./general-cache";
+import type { GeneralGroupId } from "./GeneralSectionNav";
+import { RetentionTimeRuler } from "./RetentionTimeRuler";
+import { TimeOffsetDial, formatCompactDuration } from "./TimeOffsetDial";
+
+function PostureRow({
+  label,
+  tone,
+  hollow = false,
+  children,
+}: {
+  label: string;
+  tone?: "healthy" | "warn" | "danger" | "hint";
+  hollow?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2.5 py-2 first:pt-0 last:pb-0">
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
+        {tone ? <StatusDot tone={tone} hollow={hollow} size="sm" /> : null}
+        <span className="truncate">{label}</span>
+      </span>
+      <div className="min-w-0 text-right">{children}</div>
+    </div>
+  );
+}
+
+function SectionLinkHeader({
+  title,
+  jumpLabel,
+  onJump,
+}: {
+  title: string;
+  jumpLabel: string;
+  onJump?: () => void;
+}) {
+  return (
+    <div className="mb-2.5 flex items-center justify-between gap-2">
+      <h3 className="text-[11px] font-medium tracking-wide text-hint">{title}</h3>
+      {onJump ? (
+        <button
+          type="button"
+          onClick={onJump}
+          aria-label={jumpLabel}
+          className="inline-flex cursor-pointer items-center gap-0.5 rounded-badge px-1 py-0.5 text-[11px] text-muted outline-accent transition-colors hover:text-accent focus-visible:outline-2"
+        >
+          <ArrowUpRight className="size-3" strokeWidth={1.7} aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function GeneralPostureRail({
+  persistentSupported,
+  hasMemoryTracking,
+  hasWebGateway,
+  onJumpToSection,
+}: {
+  persistentSupported: boolean | null;
+  hasMemoryTracking: boolean;
+  hasWebGateway: boolean;
+  onJumpToSection: (id: GeneralGroupId) => void;
+}) {
+  const { t } = useTranslation();
+
+  // Read-only TanStack Query cache subscriptions (enabled: false). Never reads unsaved drafts.
+  const timeStatusQuery = useCachedTimeSyncStatus();
+  const timeConfigQuery = useCachedTimeConfig();
+  const uiConfigQuery = useCachedUiConfig();
+  const lanQuery = useCachedLanHostnameConfig();
+  const dnsCacheQuery = useCachedDnsCacheConfig();
+  const dohQuery = useCachedDohConfig();
+  const connectMetricQuery = useCachedConnectMetricConfig();
+  const dnsMetricQuery = useCachedDnsMetricConfig();
+  const selfMonitorQuery = useCachedSelfMonitorConfig();
+  const gatewayQuery = useCachedGatewayConfig();
+
+  const lanCfg = lanQuery.data?.lan_hostname;
+  const lanEnabled = lanCfg ? (lanCfg.enable ?? UPSTREAM_CONFIG_DEFAULTS.lanHostname.enable) : null;
+  const lanSuffix =
+    lanCfg?.lan_suffix?.trim().replace(/^\.+|\.+$/g, "") ||
+    UPSTREAM_CONFIG_DEFAULTS.lanHostname.lanSuffix;
+  const lanSampleHost = `nas.${lanSuffix}`;
+
+  const cacheCfg = dnsCacheQuery.data?.cache;
+  const cacheCap = cacheCfg ? (cacheCfg.capacity ?? UPSTREAM_CONFIG_DEFAULTS.dnsCache.capacity) : null;
+  const cacheTtl = cacheCfg ? (cacheCfg.ttl ?? UPSTREAM_CONFIG_DEFAULTS.dnsCache.ttl) : null;
+  const cacheTtlText = cacheTtl !== null ? formatCompactDuration(t, cacheTtl) : null;
+
+  const dohCfg = dohQuery.data?.doh;
+  const dohPort = dohCfg ? (dohCfg.listen_port ?? UPSTREAM_CONFIG_DEFAULTS.doh.listenPort) : null;
+  const dohEndpoint = dohCfg?.http_endpoint?.trim() || UPSTREAM_CONFIG_DEFAULTS.doh.httpEndpoint;
+  const dohTargetText =
+    dohPort === null
+      ? null
+      : dohPort === 0
+        ? t("general.posture.dohAutoEndpoint", { endpoint: dohEndpoint })
+        : `:${dohPort}${dohEndpoint}`;
+
+  const connectCfg = connectMetricQuery.data?.config;
+  const dnsMetricCfg = dnsMetricQuery.data?.config;
+  const connectBackend = connectCfg
+    ? resolveMetricBackend(connectCfg.store?.backend, persistentSupported)
+    : null;
+  const dnsBackend = dnsMetricCfg
+    ? resolveMetricBackend(dnsMetricCfg.store?.backend, persistentSupported)
+    : null;
+
+  let backendSummary: string | null = null;
+  if (connectBackend && dnsBackend) {
+    if (connectBackend === dnsBackend) {
+      backendSummary = t(
+        connectBackend === "sqlite"
+          ? "general.metrics.backendSqlite"
+          : "general.metrics.backendMemory",
+      );
+    } else {
+      backendSummary = t("general.posture.backendMixed");
+    }
+  } else if (connectBackend || dnsBackend) {
+    const single = connectBackend ?? dnsBackend;
+    backendSummary = t(
+      single === "sqlite" ? "general.metrics.backendSqlite" : "general.metrics.backendMemory",
+    );
+  }
+
+  const selfMonitorCfg = hasMemoryTracking ? selfMonitorQuery.data?.config : undefined;
+  const selfMonitorEnabled = selfMonitorCfg
+    ? (selfMonitorCfg.enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.enabled)
+    : null;
+  const selfMonitorHistory = selfMonitorCfg
+    ? (selfMonitorCfg.history_enabled ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.historyEnabled)
+    : false;
+  const selfMonitorDays =
+    selfMonitorCfg?.retention_days ?? UPSTREAM_CONFIG_DEFAULTS.selfMonitor.retentionDays;
+
+  const gatewayCfg = hasWebGateway ? gatewayQuery.data?.gateway : undefined;
+  const gatewayEnabled = gatewayCfg
+    ? (gatewayCfg.enable ?? UPSTREAM_CONFIG_DEFAULTS.gateway.enable)
+    : null;
+  const gatewayHttpPort = gatewayCfg?.http_port ?? UPSTREAM_CONFIG_DEFAULTS.gateway.httpPort;
+  const gatewayHttpsPort = gatewayCfg?.https_port ?? UPSTREAM_CONFIG_DEFAULTS.gateway.httpsPort;
+
+  const stepThresholdMs =
+    timeConfigQuery.data?.time.step_threshold_ms ?? UPSTREAM_CONFIG_DEFAULTS.time.stepThresholdMs;
+
+  return (
+    <Card padding="none" data-slot="general-posture-rail" className="min-w-0 overflow-hidden">
+      {/* Rail Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-hairline bg-surface-subtle/40 px-4 py-3">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-ink">
+          <Gauge className="size-3.5 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
+          <span className="truncate">{t("general.posture.title")}</span>
+        </h2>
+        <Badge variant="neutral">{t("general.posture.appliedTag")}</Badge>
+      </div>
+
+      {/* Block 1: Time Calibration Dial (Primary visual focus) */}
+      <div className="border-b border-hairline px-4 py-3.5">
+        <SectionLinkHeader
+          title={t("general.posture.timeSection")}
+          jumpLabel={t("general.groups.time")}
+          onJump={() => onJumpToSection("time")}
+        />
+        <TimeOffsetDial
+          variant="rail"
+          status={timeStatusQuery.data}
+          isPending={timeStatusQuery.isPending}
+          isError={timeStatusQuery.isError}
+          stepThresholdMs={stepThresholdMs}
+          routerTimeZone={uiConfigQuery.data?.ui.timezone}
+        />
+      </div>
+
+      {/* Block 2: Applied Service Configuration Posture */}
+      <div className="border-b border-hairline px-4 py-3.5">
+        <SectionLinkHeader
+          title={t("general.posture.servicesSection")}
+          jumpLabel={t("general.groups.dns")}
+          onJump={() => onJumpToSection("dns")}
+        />
+        <div className="divide-y divide-hairline/70">
+          <PostureRow
+            label={t("general.posture.localDomain")}
+            tone={lanEnabled === null ? "hint" : lanEnabled ? "healthy" : "hint"}
+            hollow={lanEnabled === null}
+          >
+            {lanEnabled === null ? (
+              <span className="text-xs text-hint">{t("about.loading")}</span>
+            ) : lanEnabled ? (
+              <div className="min-w-0">
+                <Tooltip content={t("general.lanHostname.example", { host: lanSampleHost })}>
+                  <span className="block truncate font-mono text-xs font-medium text-ink">
+                    {lanSampleHost}
+                  </span>
+                </Tooltip>
+                <span className="block text-[11px] text-hint">
+                  {t("general.posture.sampleSuffix", { suffix: `.${lanSuffix}` })}
+                </span>
+              </div>
+            ) : (
+              <span className="text-xs text-muted">{t("status.disabled")}</span>
+            )}
+          </PostureRow>
+
+          <PostureRow
+            label={t("general.dnsCache.title")}
+            tone={cacheCap === null ? "hint" : cacheCap > 0 ? "healthy" : "hint"}
+            hollow={cacheCap === null}
+          >
+            {cacheCap === null ? (
+              <span className="text-xs text-hint">{t("about.loading")}</span>
+            ) : (
+              <div className="font-mono text-xs tabular-nums">
+                <span className="font-medium text-ink">{cacheCap.toLocaleString()}</span>
+                {cacheTtlText ? (
+                  <span className="block text-[11px] text-hint">
+                    {t("general.posture.ttlSummary", { ttl: cacheTtlText })}
+                  </span>
+                ) : null}
+              </div>
+            )}
+          </PostureRow>
+
+          <PostureRow
+            label={t("general.doh.title")}
+            tone={dohTargetText === null ? "hint" : "healthy"}
+            hollow={dohTargetText === null}
+          >
+            {dohTargetText === null ? (
+              <span className="text-xs text-hint">{t("about.loading")}</span>
+            ) : (
+              <Tooltip content={dohTargetText}>
+                <span className="block max-w-[9.5rem] truncate font-mono text-xs font-medium text-ink tabular-nums">
+                  {dohTargetText}
+                </span>
+              </Tooltip>
+            )}
+          </PostureRow>
+
+          <PostureRow
+            label={t("general.posture.metricsStore")}
+            tone={backendSummary === null ? "hint" : "healthy"}
+            hollow={backendSummary === null}
+          >
+            {backendSummary === null ? (
+              <span className="text-xs text-hint">{t("about.loading")}</span>
+            ) : (
+              <span className="text-xs font-medium text-ink">{backendSummary}</span>
+            )}
+          </PostureRow>
+
+          {hasMemoryTracking ? (
+            <PostureRow
+              label={t("general.selfMonitor.title")}
+              tone={selfMonitorEnabled === null ? "hint" : selfMonitorEnabled ? "healthy" : "hint"}
+              hollow={selfMonitorEnabled === null}
+            >
+              {selfMonitorEnabled === null ? (
+                <span className="text-xs text-hint">{t("about.loading")}</span>
+              ) : selfMonitorEnabled ? (
+                <span className="font-mono text-xs font-medium text-ink tabular-nums">
+                  {selfMonitorHistory && persistentSupported !== false
+                    ? t("general.ruler.daysShort", { count: selfMonitorDays })
+                    : t("status.running")}
+                </span>
+              ) : (
+                <span className="text-xs text-muted">{t("status.disabled")}</span>
+              )}
+            </PostureRow>
+          ) : null}
+
+          {hasWebGateway ? (
+            <PostureRow
+              label={t("general.gateway.title")}
+              tone={gatewayEnabled === null ? "hint" : gatewayEnabled ? "healthy" : "hint"}
+              hollow={gatewayEnabled === null}
+            >
+              {gatewayEnabled === null ? (
+                <span className="text-xs text-hint">{t("about.loading")}</span>
+              ) : gatewayEnabled ? (
+                <span className="font-mono text-xs font-medium text-ink tabular-nums">
+                  {gatewayHttpPort} / {gatewayHttpsPort}
+                </span>
+              ) : (
+                <span className="text-xs text-muted">{t("status.disabled")}</span>
+              )}
+            </PostureRow>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Block 3: Compact Metric Retention Horizon */}
+      <div className="px-4 py-3.5">
+        <SectionLinkHeader
+          title={t("general.posture.retentionSection")}
+          jumpLabel={t("general.groups.metrics")}
+          onJump={() => onJumpToSection("metrics")}
+        />
+        <RetentionTimeRuler persistentSupported={persistentSupported} variant="compact" />
+      </div>
+    </Card>
+  );
+}

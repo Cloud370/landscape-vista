@@ -166,7 +166,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
             onChange={handleBackendChange}
           />
 
-          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 border-t border-hairline/70 pt-3.5 sm:grid-cols-2">
             <FormField
               htmlFor="connect-retention-1m"
               label={t("general.metrics.retention1m")}
@@ -492,7 +492,7 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
             onChange={handleBackendChange}
           />
 
-          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 border-t border-hairline/70 pt-3.5 sm:grid-cols-2">
             <FormField
               htmlFor="dns-retention-days"
               label={t("general.metrics.retentionDays")}

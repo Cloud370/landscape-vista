@@ -72,55 +72,59 @@ export function UiDefaultsCard() {
     >
       {draft ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-medium">{t("general.ui.language")}</span>
-            <SelectMenu
-              label={t("general.ui.language")}
-              value={draft.language}
-              options={languageOptions}
-              disabled={section.locked}
-              onChange={(language) => section.updateDraft((prev) => ({ ...prev, language }))}
-            />
-          </div>
+          <div className="divide-y divide-hairline/70">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+              <span className="text-[13px] font-medium">{t("general.ui.language")}</span>
+              <SelectMenu
+                label={t("general.ui.language")}
+                value={draft.language}
+                options={languageOptions}
+                disabled={section.locked}
+                onChange={(language) => section.updateDraft((prev) => ({ ...prev, language }))}
+              />
+            </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-medium">{t("general.ui.theme")}</span>
-            <SegmentedControl
-              size="xs"
-              value={themeValue}
-              ariaLabel={t("general.ui.theme")}
-              disabled={section.locked}
-              options={[
-                { value: "auto", label: t("general.ui.themeAuto") },
-                { value: "light", label: t("general.ui.themeLight") },
-                { value: "dark", label: t("general.ui.themeDark") },
-              ]}
-              onChange={(theme) => {
-                const nextTheme = section.config?.theme === undefined && theme === "auto" ? "" : theme;
-                section.updateDraft((prev) => ({ ...prev, theme: nextTheme }));
-              }}
-            />
-          </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span className="text-[13px] font-medium">{t("general.ui.theme")}</span>
+              <SegmentedControl
+                size="xs"
+                value={themeValue}
+                ariaLabel={t("general.ui.theme")}
+                disabled={section.locked}
+                options={[
+                  { value: "auto", label: t("general.ui.themeAuto") },
+                  { value: "light", label: t("general.ui.themeLight") },
+                  { value: "dark", label: t("general.ui.themeDark") },
+                ]}
+                onChange={(theme) => {
+                  const nextTheme = section.config?.theme === undefined && theme === "auto" ? "" : theme;
+                  section.updateDraft((prev) => ({ ...prev, theme: nextTheme }));
+                }}
+              />
+            </div>
 
-          <FormField
-            htmlFor="ui-timezone"
-            label={t("general.ui.timezone")}
-            error={formatValidationIssue(t, errors.timezone)}
-          >
-            <Input
-              id="ui-timezone"
-              spellCheck={false}
-              disabled={section.locked}
-              value={draft.timezone}
-              placeholder={t("general.ui.timezonePlaceholder")}
-              aria-invalid={Boolean(errors.timezone)}
-              aria-describedby={errors.timezone ? "ui-timezone-error" : undefined}
-              onChange={(e) => {
-                const timezone = e.currentTarget.value;
-                section.updateDraft((prev) => ({ ...prev, timezone }));
-              }}
-            />
-          </FormField>
+            <div className="pt-3">
+              <FormField
+                htmlFor="ui-timezone"
+                label={t("general.ui.timezone")}
+                error={formatValidationIssue(t, errors.timezone)}
+              >
+                <Input
+                  id="ui-timezone"
+                  spellCheck={false}
+                  disabled={section.locked}
+                  value={draft.timezone}
+                  placeholder={t("general.ui.timezonePlaceholder")}
+                  aria-invalid={Boolean(errors.timezone)}
+                  aria-describedby={errors.timezone ? "ui-timezone-error" : undefined}
+                  onChange={(e) => {
+                    const timezone = e.currentTarget.value;
+                    section.updateDraft((prev) => ({ ...prev, timezone }));
+                  }}
+                />
+              </FormField>
+            </div>
+          </div>
 
           <Link
             to="/system/appearance"
@@ -203,9 +207,13 @@ export function LanHostnameCard() {
                 section.updateDraft((prev) => ({ ...prev, lanSuffix }));
               }}
             />
-            <p id="lan-hostname-example" className="font-mono text-xs text-muted">
-              {t("general.lanHostname.example", { host: exampleHost })}
-            </p>
+            <div
+              id="lan-hostname-example"
+              className="mt-1 flex items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/55 px-2.5 py-1.5 text-xs"
+            >
+              <span className="text-muted">{t("general.lanHostname.exampleLabel")}</span>
+              <span className="truncate font-mono font-medium text-ink">{exampleHost}</span>
+            </div>
           </FormField>
         </>
       ) : null}

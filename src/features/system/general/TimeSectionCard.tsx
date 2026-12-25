@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Clock, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { FormError, FormField, Input } from "@/components/ui/input";
+import { FormField, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { sessionManager } from "@/lib/api/session";
 import {
@@ -16,14 +15,13 @@ import {
 import {
   UPSTREAM_CONFIG_DEFAULTS,
   isTimeDraftDirty,
-  normalizeEpochMs,
+  parseNtpServers,
   timeDraftFromSnapshot,
-  timeSyncBadgeTone,
   validateAndBuildTimePatch,
-  type TimeSyncStatus,
 } from "@/lib/domain/system-config-forms";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
+import { useCachedUiConfig } from "./general-cache";
 import {
   AdvancedDisclosure,
   ConfigSectionCard,
@@ -32,116 +30,11 @@ import {
   formatValidationIssue,
   useConfigSection,
 } from "./SectionPrimitives";
+import { TimeOffsetDial, formatCompactDuration } from "./TimeOffsetDial";
 
 const SYNC_POLL_LIMIT = 6;
 const SYNC_POLL_INITIAL_MS = 250;
 const SYNC_POLL_INTERVAL_MS = 1000;
-
-function hasDistinctActionDetail(status: TimeSyncStatus): boolean {
-  if (status.sync_stage === "disabled") return false;
-  if (status.sync_stage === "startup" && status.last_action === "startup") return false;
-  if (status.sync_stage === "fallback" && status.last_action === "fallback_system") return false;
-  return true;
-}
-
-function TimeSyncStatusStrip({
-  status,
-  isPending,
-  isError,
-}: {
-  status?: TimeSyncStatus;
-  isPending: boolean;
-  isError: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-
-  if (isPending && !status) {
-    return (
-      <div className="border-b border-hairline bg-surface-subtle/50 px-4 py-3 text-xs text-muted sm:px-5">
-        {t("about.loading")}
-      </div>
-    );
-  }
-  if (isError || !status) {
-    return (
-      <div className="border-b border-hairline bg-surface-subtle/50 px-4 py-3 text-xs text-muted sm:px-5">
-        {t("general.time.statusUnavailable")}
-      </div>
-    );
-  }
-
-  const tone = timeSyncBadgeTone(status);
-  const lastSyncMs = normalizeEpochMs(status.last_success_at);
-  const lastSyncDate = lastSyncMs ? new Date(lastSyncMs) : null;
-  const offsetText =
-    status.last_offset_ms != null
-      ? status.last_delay_ms != null
-        ? t("general.time.offsetAndDelay", {
-            offset: status.last_offset_ms.toFixed(1),
-            delay: status.last_delay_ms.toFixed(1),
-          })
-        : t("general.time.offsetValue", { offset: status.last_offset_ms.toFixed(1) })
-      : t("about.notReported");
-
-  return (
-    <div
-      data-slot="time-sync-status"
-      className="space-y-2.5 border-b border-hairline bg-surface-subtle/45 px-4 py-3.5 sm:px-5"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={tone} dot>
-          {t(`general.time.stage.${status.sync_stage}`)}
-        </Badge>
-        {hasDistinctActionDetail(status) ? (
-          <span data-slot="time-sync-action" className="text-xs text-muted">
-            {t(`general.time.action.${status.last_action}`)}
-          </span>
-        ) : null}
-        {status.next_attempt_in_secs != null && status.enabled ? (
-          <span className="ml-auto text-xs text-hint tabular-nums">
-            {t("general.time.statusNextAttempt")}:{" "}
-            {t("general.time.seconds", { count: status.next_attempt_in_secs })}
-          </span>
-        ) : null}
-      </div>
-
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs lg:grid-cols-4">
-        <div className="min-w-0 space-y-0.5">
-          <dt className="text-muted">{t("general.time.statusSource")}</dt>
-          <dd className="font-medium text-ink">
-            {t(`general.time.source.${status.current_source}`)}
-          </dd>
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <dt className="text-muted">{t("general.time.statusLastSync")}</dt>
-          <dd className="font-medium text-ink tabular-nums">
-            {lastSyncDate ? (
-              <time dateTime={lastSyncDate.toISOString()}>
-                {lastSyncDate.toLocaleTimeString(i18n.language, { hour12: false })}
-              </time>
-            ) : (
-              t("about.notReported")
-            )}
-          </dd>
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <dt className="text-muted">{t("general.time.statusOffset")}</dt>
-          <dd className="font-mono text-[11px] font-medium text-ink tabular-nums">
-            {offsetText}
-          </dd>
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <dt className="text-muted">{t("general.time.statusServer")}</dt>
-          <dd className="truncate font-mono text-[11px] font-medium text-ink">
-            {status.last_server || t("about.notReported")}
-          </dd>
-        </div>
-      </dl>
-
-      {status.last_error ? <FormError>{status.last_error}</FormError> : null}
-    </div>
-  );
-}
 
 export function TimeSectionCard() {
   const { t } = useTranslation();
@@ -150,6 +43,7 @@ export function TimeSectionCard() {
   const [syncing, setSyncing] = useState(false);
   const [polling, setPolling] = useState(false);
   const pollRef = useRef<{ timer: number | null; runId: number }>({ timer: null, runId: 0 });
+  const uiConfigQuery = useCachedUiConfig();
 
   useEffect(() => {
     const tracker = pollRef.current;
@@ -253,6 +147,15 @@ export function TimeSectionCard() {
   const draft = section.draft;
   const errors = section.fieldErrors;
   const syncBusy = syncing || polling;
+  const configuredServers = draft ? parseNtpServers(draft.serversText) : [];
+  const rawIntervalSecs = draft?.syncIntervalSecs.trim();
+  const parsedIntervalSecs =
+    rawIntervalSecs && /^\d+$/.test(rawIntervalSecs)
+      ? Number(rawIntervalSecs)
+      : UPSTREAM_CONFIG_DEFAULTS.time.syncIntervalSecs;
+  const intervalReadable = formatCompactDuration(t, parsedIntervalSecs);
+  const stepThresholdMs =
+    section.config?.step_threshold_ms ?? UPSTREAM_CONFIG_DEFAULTS.time.stepThresholdMs;
 
   return (
     <ConfigSectionCard
@@ -293,10 +196,13 @@ export function TimeSectionCard() {
         </Button>
       }
       topSlot={
-        <TimeSyncStatusStrip
+        <TimeOffsetDial
+          variant="inline"
           status={syncStatus}
           isPending={statusQuery.isPending}
           isError={statusQuery.isError}
+          stepThresholdMs={stepThresholdMs}
+          routerTimeZone={uiConfigQuery.data?.ui.timezone}
         />
       }
       isPending={section.query.isPending}
@@ -325,7 +231,7 @@ export function TimeSectionCard() {
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
           />
 
-          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="grid min-w-0 items-start gap-4 @min-[36rem]/general-main:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <FormField
               htmlFor="time-servers"
               label={t("general.time.servers")}
@@ -344,32 +250,47 @@ export function TimeSectionCard() {
                   const serversText = e.currentTarget.value;
                   section.updateDraft((prev) => ({ ...prev, serversText }));
                 }}
-                className="min-h-20 w-full min-w-0 rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs leading-5 text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger/60"
+                className="min-h-24 w-full min-w-0 rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs leading-5 text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger/60"
               />
               <p id="time-servers-hint" className="text-xs text-muted">
                 {t("general.time.serversHint")}
               </p>
             </FormField>
 
-            <FormField
-              htmlFor="time-sync-interval"
-              label={t("general.time.syncInterval")}
-              error={formatValidationIssue(t, errors.syncIntervalSecs)}
-            >
-              <Input
-                id="time-sync-interval"
-                inputMode="numeric"
-                disabled={section.locked}
-                value={draft.syncIntervalSecs}
-                placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.syncIntervalSecs)}
-                aria-invalid={Boolean(errors.syncIntervalSecs)}
-                aria-describedby={errors.syncIntervalSecs ? "time-sync-interval-error" : undefined}
-                onChange={(e) => {
-                  const syncIntervalSecs = e.currentTarget.value;
-                  section.updateDraft((prev) => ({ ...prev, syncIntervalSecs }));
-                }}
-              />
-            </FormField>
+            <div className="grid min-w-0 gap-3">
+              <FormField
+                htmlFor="time-sync-interval"
+                label={t("general.time.syncInterval")}
+                error={formatValidationIssue(t, errors.syncIntervalSecs)}
+              >
+                <Input
+                  id="time-sync-interval"
+                  inputMode="numeric"
+                  disabled={section.locked}
+                  value={draft.syncIntervalSecs}
+                  placeholder={defaultPlaceholder(t, UPSTREAM_CONFIG_DEFAULTS.time.syncIntervalSecs)}
+                  aria-invalid={Boolean(errors.syncIntervalSecs)}
+                  aria-describedby={errors.syncIntervalSecs ? "time-sync-interval-error" : undefined}
+                  onChange={(e) => {
+                    const syncIntervalSecs = e.currentTarget.value;
+                    section.updateDraft((prev) => ({ ...prev, syncIntervalSecs }));
+                  }}
+                />
+              </FormField>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/50 px-3 py-2 text-xs text-muted">
+                <span className="tabular-nums">
+                  {configuredServers.length > 0
+                    ? t("general.time.serversCount", { count: configuredServers.length })
+                    : t("general.time.serversBuiltIn")}
+                </span>
+                {intervalReadable ? (
+                  <span className="font-mono text-[11px] text-hint tabular-nums">
+                    {t("general.time.cadenceSummary", { duration: intervalReadable })}
+                  </span>
+                ) : null}
+              </div>
+            </div>
           </div>
 
           <AdvancedDisclosure open={advancedOpen} onToggle={() => setAdvancedOpen((v) => !v)}>
