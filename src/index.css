@@ -24,9 +24,9 @@
   --palette-cpu: #2f5be0;
   --palette-memory: #0e98a6;
   --palette-cache: #1e9455;
-  --palette-dns-miss: #2f5be0;
+  --palette-dns-miss: #cbd5e1;
   --palette-dns-filter: #c47a0a;
-  --palette-dns-block: #d03a3f;
+  --palette-dns-block: #5d6bc0;
   --palette-flow-0: #3463e8;
   --palette-flow-1: #0f9eae;
   --palette-flow-2: #3fa2e6;
@@ -62,9 +62,9 @@
   --palette-cpu: #6a93ff;
   --palette-memory: #33c2cf;
   --palette-cache: #3bbf78;
-  --palette-dns-miss: #6a93ff;
+  --palette-dns-miss: #3e4d66;
   --palette-dns-filter: #e3a23a;
-  --palette-dns-block: #f06468;
+  --palette-dns-block: #8795e6;
   --palette-flow-0: #6691ff;
   --palette-flow-1: #33c2cf;
   --palette-flow-2: #64bcfa;
@@ -170,10 +170,10 @@
   --color-danger: var(--vista-danger);
   --color-danger-soft: var(--vista-danger-soft);
 
-  --radius-badge: 5px;
-  --radius-control: 8px;
-  --radius-card: 14px;
-  --radius-drawer: 14px;
+  --radius-badge: 4px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-drawer: 10px;
 
   --shadow-card: var(--vista-card-shadow);
   --shadow-control: var(--vista-control-shadow);

@@ -49,10 +49,28 @@ export interface CatalogDevice {
 export interface ResolvedFlowMeta {
   flowId: number;
   isDefault: boolean;
+  blocked?: boolean;
   routeLabel: string;
   exits?: RouteExitTarget[];
   sampleDomain: string;
   enabled: boolean;
+}
+
+export function collectWanIps(snapshot: OverviewSnapshot): Set<string> {
+  const ips = new Set<string>();
+  for (const link of snapshot.wanLinks) {
+    if (link.ipv4) {
+      const host = link.ipv4.split("/")[0]?.trim();
+      if (host) ips.add(normalizeIp(host));
+    }
+    if (link.ipv6Prefix) {
+      const [host, mask] = link.ipv6Prefix.split("/");
+      if (host && (!mask || mask === "128")) {
+        ips.add(normalizeIp(host));
+      }
+    }
+  }
+  return ips;
 }
 
 export function resolveCatalogDevices(
@@ -218,11 +236,13 @@ export function buildFlowCatalog(
       const routeLabel = isDefault
         ? (custom && custom !== "Default" && custom !== "#0" ? custom : "")
         : (custom || `#${flow.flow_id}`);
+      const exits = extractFlowExits(flow.flow_targets);
+      const blocked = !isDefault && flow.flow_targets != null && !exits?.length;
       catalog.set(flow.flow_id, {
         flowId: flow.flow_id,
         isDefault,
+        ...(blocked ? { blocked: true, exits: [] } : { exits }),
         routeLabel,
-        exits: extractFlowExits(flow.flow_targets),
         sampleDomain: lookupSampleDomain(flow.flow_id, routeLabel),
         enabled: flow.enable,
       });
@@ -240,13 +260,18 @@ export function buildFlowCatalog(
       catalog.set(route.flowId, {
         flowId: route.flowId,
         isDefault,
+        ...(route.blocked ? { blocked: true, exits: [] } : { exits: route.exits }),
         routeLabel: cleanLabel,
-        exits: route.exits,
         sampleDomain: lookupSampleDomain(route.flowId, route.routeLabel),
         enabled: true,
       });
-    } else if (!prev.exits?.length && route.exits?.length) {
-      prev.exits = route.exits;
+    } else {
+      if (route.blocked && !prev.exits?.length) {
+        prev.blocked = true;
+        prev.exits = [];
+      } else if (!prev.exits?.length && route.exits?.length) {
+        prev.exits = route.exits;
+      }
     }
   }
 
@@ -323,6 +348,7 @@ export function buildExitsForRoutes(
                 flowId: route.flowId,
                 isDefault: route.isDefault,
                 isUnattributed: route.isUnattributed,
+                blocked: Boolean(route.blocked || meta?.blocked),
                 routeLabel: route.routeLabel,
                 exits: meta?.exits,
               },

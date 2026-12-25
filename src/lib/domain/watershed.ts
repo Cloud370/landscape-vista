@@ -15,6 +15,7 @@ export { isIpv4Address };
 export type WatershedFlowColorKey = FlowColorKey;
 export type TrafficDirection = "total" | "download" | "upload";
 export type TrafficUnitMode = "bps" | "bytes";
+export type TrafficSourceKind = "lan" | "router" | "external";
 
 const FLOW_COLOR_KEYS: readonly Exclude<WatershedFlowColorKey, "slate">[] = [
   "0",
@@ -34,6 +35,7 @@ export interface WatershedDeviceNode {
   id: string;
   entryId: string | null;
   device: TopDeviceSummary | null;
+  sourceKind?: TrafficSourceKind;
   kind: DeviceKind | "other";
   name: string;
   displayName: string;
@@ -52,6 +54,7 @@ export interface WatershedRouteNode {
   flowId?: number;
   isDefault?: boolean;
   isUnattributed?: boolean;
+  blocked?: boolean;
   routeLabel: string;
   isOtherRoutes?: boolean;
   otherRoutesCount?: number;
@@ -259,7 +262,7 @@ export function orderRoutesCenterOutward<R extends { isOtherRoutes?: boolean }>(
  * Aggregated `other` device rows stay anchored at the bottom.
  */
 export function sortDevicesByRouteBarycenter<
-  D extends { id: string; kind: DeviceKind | "other"; totalBps: number },
+  D extends { id: string; kind: DeviceKind | "other"; totalBps: number; sourceKind?: TrafficSourceKind },
   R extends { id: string },
   E extends { deviceId: string; routeId: string; totalBps: number },
 >(devices: readonly D[], routes: readonly R[], ribbons: readonly E[]): D[] {
@@ -280,7 +283,8 @@ export function sortDevicesByRouteBarycenter<
     barycenter.set(dev.id, weightSum > 0 ? weighted / weightSum : routes.length);
   }
 
-  const regular = devices.filter((d) => d.kind !== "other");
+  const regular = devices.filter((d) => d.kind !== "other" && d.sourceKind !== "router" && d.sourceKind !== "external");
+  const nonLan = devices.filter((d) => d.kind !== "other" && (d.sourceKind === "router" || d.sourceKind === "external"));
   const others = devices.filter((d) => d.kind === "other");
 
   regular.sort((a, b) => {
@@ -309,7 +313,15 @@ export function sortDevicesByRouteBarycenter<
     i = j;
   }
 
-  return [...balanced, ...others];
+  nonLan.sort((a, b) => {
+    const rank = (d: D) => (d.sourceKind === "router" ? 0 : 1);
+    const rd = rank(a) - rank(b);
+    if (rd !== 0) return rd;
+    if (b.totalBps !== a.totalBps) return b.totalBps - a.totalBps;
+    return (devicePos.get(a.id) ?? 0) - (devicePos.get(b.id) ?? 0);
+  });
+
+  return [...balanced, ...nonLan, ...others];
 }
 
 function shareKey(flowId: number | undefined, routeLabel: string, isUnattributed?: boolean) {
@@ -325,12 +337,14 @@ function isNeutralDefaultRoute(route: {
   flowId?: number;
   isDefault?: boolean;
   isUnattributed?: boolean;
+  blocked?: boolean;
   routeLabel: string;
   isOtherRoutes?: boolean;
 }): boolean {
   return Boolean(
     route.isOtherRoutes
     || route.isUnattributed
+    || route.blocked
     || isDefaultFlow(route),
   );
 }
@@ -363,11 +377,11 @@ export function assignStableRouteColors(routes: readonly WatershedRouteNode[]): 
 }
 
 export function resolveRouteExits(
-  route: { flowId?: number; isDefault?: boolean; isUnattributed?: boolean; routeLabel: string; exits?: RouteExitTarget[] },
+  route: { flowId?: number; isDefault?: boolean; isUnattributed?: boolean; blocked?: boolean; routeLabel: string; exits?: RouteExitTarget[] },
   snapshot: OverviewSnapshot,
   wanIds: Set<string>,
 ): { targets: Array<{ kind: WatershedExitKind; id: string; containerName?: string; wanId?: string }>; fallback: boolean } {
-  if (route.isUnattributed) {
+  if (route.isUnattributed || route.blocked) {
     return { targets: [], fallback: false };
   }
   const configuredWans = snapshot.wanLinks.filter((link) => link.state !== "unconfigured");
@@ -585,6 +599,7 @@ export function buildWatershedModel(
     flowId?: number;
     isDefault?: boolean;
     isUnattributed?: boolean;
+    blocked?: boolean;
     routeLabel: string;
     downloadBps: number;
     uploadBps: number;
@@ -613,11 +628,12 @@ export function buildWatershedModel(
         routeLabel: source?.routeLabel ?? share.routeLabel,
       }),
       isUnattributed: Boolean(share.isUnattributed || source?.isUnattributed),
+      blocked: Boolean(!share.isUnattributed && source?.blocked),
       routeLabel: share.isUnattributed ? "" : (source?.routeLabel ?? share.routeLabel),
       downloadBps: 0,
       uploadBps: 0,
       deviceIds: new Set<string>(),
-      exits: share.isUnattributed ? [] : source?.exits,
+      exits: share.isUnattributed || source?.blocked ? [] : source?.exits,
     };
     bucket.downloadBps += share.downloadBps;
     bucket.uploadBps += share.uploadBps;
@@ -753,6 +769,7 @@ export function buildWatershedModel(
       flowId: bucket.flowId,
       isDefault: bucket.isDefault,
       isUnattributed: bucket.isUnattributed,
+      blocked: bucket.blocked,
       routeLabel: bucket.routeLabel,
       downloadBps: bucket.downloadBps,
       uploadBps: bucket.uploadBps,
@@ -845,6 +862,7 @@ export function buildWatershedModel(
         flowId: item.flowId,
         isDefault: item.isDefault,
         isUnattributed: item.isUnattributed,
+        ...(item.blocked ? { blocked: true } : {}),
         routeLabel: item.routeLabel,
         downloadBps: item.downloadBps,
         uploadBps: item.uploadBps,
@@ -874,6 +892,7 @@ export function buildWatershedModel(
       flowId: item.flowId,
       isDefault: item.isDefault,
       isUnattributed: item.isUnattributed,
+      ...(item.blocked ? { blocked: true } : {}),
       routeLabel: item.routeLabel,
       downloadBps: item.downloadBps,
       uploadBps: item.uploadBps,
@@ -940,6 +959,7 @@ export function buildWatershedModel(
                 flowId: route.flowId,
                 isDefault: route.isDefault,
                 isUnattributed: route.isUnattributed,
+                blocked: route.blocked || source?.blocked,
                 routeLabel: route.routeLabel,
                 exits: source?.exits,
               },

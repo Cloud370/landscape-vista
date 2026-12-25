@@ -167,6 +167,7 @@ export interface RouteTraffic extends Pick<TopDeviceSummary, "routeLabel" | "dow
   flowId?: number;
   isDefault?: boolean;
   isUnattributed?: boolean;
+  blocked?: boolean;
   deviceCount: number;
   exits?: RouteExitTarget[];
 }

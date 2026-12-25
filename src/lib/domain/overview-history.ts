@@ -20,16 +20,35 @@ export function overviewSample(reading: OverviewReading) {
 }
 
 type Sample = ReturnType<typeof overviewSample>;
+type RatePoint = Sample["total"];
+
+const SAMPLE_GAP_MS = 30_000;
+const GAP_POINT: RatePoint = { timeLabel: "", downloadMbps: null, uploadMbps: null, latencyMs: null };
 
 // Keep only the contiguous tail for sparklines, which cannot render holes.
 function tail(values: (number | null)[]) {
   return values.slice(values.lastIndexOf(null) + 1) as number[];
 }
 
+function seriesWithGaps(samples: Sample[], pick: (sample: Sample) => RatePoint | undefined): RatePoint[] {
+  const out: RatePoint[] = [];
+  let prevAt: number | null = null;
+  for (const sample of samples) {
+    const point = pick(sample);
+    if (!point) continue;
+    if (prevAt !== null && sample.at - prevAt > SAMPLE_GAP_MS) {
+      out.push(GAP_POINT);
+    }
+    out.push(point);
+    prevAt = sample.at;
+  }
+  return out;
+}
+
 export function withOverviewHistory(reading: OverviewReading, samples: Sample[]): OverviewSnapshot {
-  const window: TrafficWindowData = { all: samples.map((s) => s.total), byWan: {} };
+  const window: TrafficWindowData = { all: seriesWithGaps(samples, (s) => s.total), byWan: {} };
   const wanLinks = reading.wanLinks.map((wan): WanLinkSummary => {
-    const points = samples.flatMap((s) => s.links[wan.id] ?? []);
+    const points = seriesWithGaps(samples, (s) => s.links[wan.id]);
     window.byWan[wan.id] = points;
     return { ...wan, sparklineMs: wan.probeEnabled ? tail(points.slice(-20).map((p) => p.latencyMs)) : [] };
   });

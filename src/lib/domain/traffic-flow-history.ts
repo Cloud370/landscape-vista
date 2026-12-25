@@ -10,6 +10,7 @@ import type { OverviewSnapshot } from "./overview.ts";
 import {
   buildExitsForRoutes,
   buildFlowCatalog,
+  collectWanIps,
   resolveCatalogDevices,
   resolveExitCandidates,
   type CatalogDevice,
@@ -32,6 +33,7 @@ import {
   resolveRouteExits,
   sortDevicesByRouteBarycenter,
   type TrafficDirection,
+  type TrafficSourceKind,
   type WatershedDeviceNode,
   type WatershedModel,
   type WatershedRibbon,
@@ -64,6 +66,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
     input.networks,
   );
   const flowCatalog = buildFlowCatalog(input.snapshot, input.flows);
+  const wanIps = collectWanIps(input.snapshot);
   const configuredWans = input.snapshot.wanLinks.filter((link) => link.state !== "unconfigured");
   const wanIds = new Set(configuredWans.map((link) => link.id));
 
@@ -84,6 +87,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
 
   interface DeviceAccum {
     catalog: CatalogDevice;
+    sourceKind: TrafficSourceKind;
     byFlow: Map<number, { download: number; upload: number; connectCount: number }>;
     download: number;
     upload: number;
@@ -103,19 +107,21 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
 
     const normIp = normalizeIp(stat.ip);
     const matched = byIp.get(normIp) ?? null;
-    const devKey = matched ? matched.key : `ip:${normIp}`;
+    const sourceKind: TrafficSourceKind = matched ? "lan" : wanIps.has(normIp) ? "router" : "external";
+    const devKey = matched ? matched.key : sourceKind === "router" ? `router:${normIp}` : `ip:${normIp}`;
 
     let accum = devicesMap.get(devKey);
     if (!accum) {
       const isV4 = isIpv4Address(stat.ip);
+      const fallbackKind = sourceKind === "router" ? "router" : "unknown";
       const catalog: CatalogDevice = matched ?? {
         key: devKey,
         entryId: devKey,
         deviceId: null,
         name: stat.ip,
         displayName: stat.ip,
-        isUnnamed: true,
-        kind: "unknown",
+        isUnnamed: sourceKind !== "router",
+        kind: fallbackKind,
         ip: isV4 ? stat.ip : null,
         ipv6: isV4 ? null : stat.ip,
         mac: null,
@@ -125,8 +131,8 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
           entryId: devKey,
           deviceId: null,
           name: stat.ip,
-          isUnnamed: true,
-          kind: "unknown",
+          isUnnamed: sourceKind !== "router",
+          kind: fallbackKind,
           ip: isV4 ? stat.ip : null,
           ipv6: isV4 ? null : stat.ip,
           mac: null,
@@ -138,7 +144,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
           online: false,
         },
       };
-      accum = { catalog, byFlow: new Map(), download: 0, upload: 0, connectCount: 0 };
+      accum = { catalog, sourceKind, byFlow: new Map(), download: 0, upload: 0, connectCount: 0 };
       devicesMap.set(devKey, accum);
     }
 
@@ -237,7 +243,8 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
     devices.push({
       id,
       entryId: item.catalog.entryId,
-      device: item.catalog.liveSummary,
+      device: item.sourceKind === "lan" ? item.catalog.liveSummary : null,
+      sourceKind: item.sourceKind,
       kind: item.catalog.kind,
       name: item.catalog.name,
       displayName: item.catalog.displayName,
@@ -303,6 +310,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
       id: `route:flow:${item.flowId}`,
       flowId: item.flowId,
       isDefault: item.meta.isDefault,
+      blocked: item.meta.blocked,
       routeLabel: item.meta.routeLabel,
       download: item.download,
       upload: item.upload,
@@ -329,6 +337,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
       id: `route:flow:${item.flowId}`,
       flowId: item.flowId,
       isDefault: item.meta.isDefault,
+      ...(item.meta.blocked ? { blocked: true } : {}),
       routeLabel: item.meta.routeLabel,
       downloadBps: item.download,
       uploadBps: item.upload,
@@ -351,6 +360,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
         id: `route:flow:${meta.flowId}`,
         flowId: meta.flowId,
         isDefault: meta.isDefault,
+        ...(meta.blocked ? { blocked: true } : {}),
         routeLabel: meta.routeLabel,
         downloadBps: 0,
         uploadBps: 0,
@@ -371,6 +381,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
     id: `route:flow:${meta.flowId}`,
     flowId: meta.flowId,
     isDefault: meta.isDefault,
+    ...(meta.blocked ? { blocked: true } : {}),
     routeLabel: meta.routeLabel,
     downloadBps: 0,
     uploadBps: 0,
@@ -420,7 +431,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
       const meta = ensureFlowMeta(flowId);
       const routeId = `route:flow:${flowId}`;
       const resolved = resolveRouteExits(
-        { flowId, isDefault: meta.isDefault, routeLabel: meta.routeLabel, exits: meta.exits },
+        { flowId, isDefault: meta.isDefault, blocked: meta.blocked, routeLabel: meta.routeLabel, exits: meta.exits },
         input.snapshot,
         wanIds,
       );
@@ -429,7 +440,8 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
       attributionRows.push({
         id: `${item.catalog.key}::${flowId}`,
         deviceId: `dev:${item.catalog.key}`,
-        device: item.catalog.liveSummary,
+        device: item.sourceKind === "lan" ? item.catalog.liveSummary : null,
+        sourceKind: item.sourceKind,
         deviceKind: item.catalog.kind,
         deviceName: item.catalog.name,
         deviceDisplayName: item.catalog.displayName,
@@ -438,6 +450,7 @@ export function buildHistoricalTrafficFlow(input: HistoricalTrafficFlowInput): T
         routeId,
         flowId,
         isDefault: meta.isDefault,
+        ...(meta.blocked ? { blocked: true } : {}),
         routeLabel: meta.routeLabel,
         routeColorKey: routeColorById.get(routeId) ?? "slate",
         sampleDomain: meta.sampleDomain,

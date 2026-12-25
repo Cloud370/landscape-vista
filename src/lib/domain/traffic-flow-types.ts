@@ -4,6 +4,7 @@ import { insightAvailability } from "./insights.ts";
 import type { DeviceKind, TopDeviceSummary, WanLinkSummary } from "./overview.ts";
 import type {
   TrafficDirection,
+  TrafficSourceKind,
   TrafficUnitMode,
   WatershedExitKind,
   WatershedFlowColorKey,
@@ -112,6 +113,7 @@ export interface TrafficAttributionRow {
   id: string;
   deviceId: string;
   device: TopDeviceSummary | null;
+  sourceKind?: TrafficSourceKind;
   deviceKind: DeviceKind;
   deviceName: string;
   deviceDisplayName: string;
@@ -121,6 +123,7 @@ export interface TrafficAttributionRow {
   flowId?: number;
   isDefault?: boolean;
   isUnattributed?: boolean;
+  blocked?: boolean;
   routeLabel: string;
   routeColorKey: WatershedFlowColorKey;
   sampleDomain: string;

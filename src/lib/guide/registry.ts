@@ -76,6 +76,10 @@ const topics = {
     route: "/", category: "routing", surface: "trace", docsUrl: docs,
     keywords: ["分流", "分流动作", "标记", "重定向", "mark", "redirect", "flow id"],
   },
+  trafficAttribution: {
+    route: "/insights/traffic", category: "metrics",
+    keywords: ["流量归因", "累计流量", "活跃连接", "本机", "外部来源", "traffic attribution", "cumulative", "router", "external", "history"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

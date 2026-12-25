@@ -161,14 +161,16 @@ function activeTraffic(
     if (existing) return existing;
     const config = flowById.get(flowId);
     const exits = config ? extractFlowExits(config.flow_targets) : undefined;
+    const blocked = Boolean(flowId !== 0 && config?.flow_targets != null && !exits?.length);
     const route: RouteTraffic = {
       flowId,
       isDefault: flowId === 0,
+      ...(blocked ? { blocked: true } : {}),
       routeLabel: routeLabelFor(flowId),
       deviceCount: 0,
       downloadBps: 0,
       uploadBps: 0,
-      ...(exits ? { exits } : {}),
+      ...(blocked ? { exits: [] } : exits ? { exits } : {}),
     };
     routes.set(flowId, route);
     return route;

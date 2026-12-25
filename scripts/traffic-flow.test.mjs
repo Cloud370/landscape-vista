@@ -1041,3 +1041,83 @@ test("resolveTrafficWindowSelection resumes live polling when history endpoint f
   });
   assert.equal(fallbackPaused.livePollingPaused, true);
 });
+
+test("historical and live traffic flows distinguish router WAN source and external IPs from LAN devices, and keep blocked flows unlinked", () => {
+  const snapshot = baseSnapshot({
+    routes: [
+      { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 0, downloadBps: 0, uploadBps: 0 },
+      { flowId: 102, isDefault: false, routeLabel: "HK Stream", deviceCount: 1, downloadBps: 20_000_000, uploadBps: 1_000_000, exits: [{ kind: "netns", id: "mi-01" }] },
+      { flowId: 250, isDefault: false, blocked: true, routeLabel: "Block Net", deviceCount: 0, downloadBps: 0, uploadBps: 0, exits: [] },
+    ],
+  });
+  const lanDevices = [
+    { entry_id: "dev-tv", display_name: "Living Room TV", device_id: "enr-tv", iface_name: "br0", online: true,
+      ipv4: { ip: "192.0.2.30" }, ipv6_addrs: [] },
+  ];
+  const flows = [
+    { enable: true, flow_id: 102, name: "HK Stream", flow_targets: [{ target: { t: "netns", container_name: "mi-01" } }] },
+    { enable: true, flow_id: 250, name: "Block Net", flow_targets: [] },
+  ];
+
+  // Router WAN IP (203.0.113.8) carries the largest volume, external IP (198.51.100.99) also present, LAN TV smaller
+  const stats = [
+    { ip: "203.0.113.8", flow_id: 0, total_ingress_bytes: 900_000_000, total_egress_bytes: 50_000_000, total_ingress_pkts: 5000, total_egress_pkts: 400, connect_count: 120 },
+    { ip: "198.51.100.99", flow_id: 0, total_ingress_bytes: 200_000_000, total_egress_bytes: 10_000_000, total_ingress_pkts: 900, total_egress_pkts: 100, connect_count: 15 },
+    { ip: "192.0.2.30", flow_id: 102, total_ingress_bytes: 100_000_000, total_egress_bytes: 5_000_000, total_ingress_pkts: 600, total_egress_pkts: 50, connect_count: 20 },
+    { ip: "192.0.2.30", flow_id: 250, total_ingress_bytes: 2_000, total_egress_bytes: 1_000, total_ingress_pkts: 5, total_egress_pkts: 3, connect_count: 2 },
+  ];
+
+  const hist = buildHistoricalTrafficFlow({
+    stats,
+    snapshot,
+    lanDevices,
+    flows,
+    direction: "total",
+  });
+
+  const routerNode = hist.model.devices.find((d) => d.sourceKind === "router");
+  const externalNode = hist.model.devices.find((d) => d.sourceKind === "external");
+  const lanNode = hist.model.devices.find((d) => d.entryId === "dev-tv");
+  assert.ok(routerNode);
+  assert.equal(routerNode.kind, "router");
+  assert.equal(routerNode.device, null);
+  assert.equal(routerNode.displayName, "203.0.113.8");
+  assert.ok(externalNode);
+  assert.equal(externalNode.device, null);
+  assert.equal(externalNode.displayName, "198.51.100.99");
+  assert.ok(lanNode);
+  assert.equal(lanNode.sourceKind, "lan");
+
+  // LAN device always ranks ahead of router & external sources in the Watershed left column
+  assert.deepEqual(
+    hist.model.devices.map((d) => d.sourceKind),
+    ["lan", "router", "external"],
+  );
+
+  // Blocked flow never falls back to default exit and draws zero outgoing exit edges
+  const blockedRoute = hist.model.routes.find((r) => r.flowId === 250);
+  assert.ok(blockedRoute);
+  assert.equal(blockedRoute.blocked, true);
+  assert.equal(blockedRoute.colorKey, "slate");
+  assert.deepEqual(blockedRoute.exitIds, []);
+  assert.ok(hist.model.exitEdges.every((e) => e.routeId !== blockedRoute.id));
+  assert.ok(hist.model.exits.every((e) => e.id !== "exit:default"));
+
+  const blockedAttr = hist.attributionRows.find((r) => r.flowId === 250);
+  assert.ok(blockedAttr);
+  assert.equal(blockedAttr.blocked, true);
+  assert.deepEqual(blockedAttr.exits, []);
+
+  const routerAttr = hist.attributionRows.find((r) => r.sourceKind === "router");
+  assert.ok(routerAttr);
+  assert.equal(routerAttr.deviceKind, "router");
+  assert.equal(routerAttr.deviceIp, "203.0.113.8");
+
+  // Live mode also preserves blocked flows without linking them to default exit
+  const liveStep = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), snapshot, { resetKey: "blocked-live" });
+  const liveBlocked = liveStep.view.model.routes.find((r) => r.flowId === 250);
+  assert.ok(liveBlocked);
+  assert.equal(liveBlocked.blocked, true);
+  assert.deepEqual(liveBlocked.exitIds, []);
+  assert.ok(liveStep.view.model.exitEdges.every((e) => e.routeId !== liveBlocked.id));
+});

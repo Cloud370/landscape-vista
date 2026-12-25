@@ -1,4 +1,4 @@
-import { isBareIpAddress, isDefaultFlow } from "./flow-identity.ts";
+import { isBareIpAddress, isDefaultFlow, normalizeIp } from "./flow-identity.ts";
 import {
   sampleDomainForRoute,
   type DeviceRouteShare,
@@ -18,6 +18,7 @@ import {
 import {
   buildExitsForRoutes,
   buildFlowCatalog,
+  collectWanIps,
   resolveExitCandidates,
 } from "./traffic-flow-catalog.ts";
 import {
@@ -37,6 +38,7 @@ import {
   sortDevicesByRouteBarycenter,
   stripLanSuffix,
   type TrafficDirection,
+  type TrafficSourceKind,
   type WatershedDeviceNode,
   type WatershedModel,
   type WatershedRibbon,
@@ -93,6 +95,22 @@ export function createLiveTrafficSmootherState(): LiveTrafficSmootherState {
     lastRouteOrderAtMs: null,
     view: null,
   };
+}
+
+function classifyLiveSourceKind(
+  device: TopDeviceSummary,
+  wanIps: ReadonlySet<string>,
+): TrafficSourceKind {
+  const ipCandidates = [device.ip, device.ipv6].filter((v): v is string => Boolean(v));
+  for (const ip of ipCandidates) {
+    if (wanIps.has(normalizeIp(ip))) return "router";
+  }
+  const cleanName = stripLanSuffix(device.name);
+  if (wanIps.has(normalizeIp(cleanName))) return "router";
+  if (!device.ifaceName && !device.mac && !device.deviceId && isBareIpAddress(cleanName)) {
+    return "external";
+  }
+  return "lan";
 }
 
 function normalizeLiveShares(device: TopDeviceSummary): DeviceRouteShare[] {
@@ -198,6 +216,7 @@ export function stepLiveTrafficSmoothing(
     maxDevices?: number;
     maxRoutes?: number;
     maxIdleExits?: number;
+    noiseFloorBps?: number;
   },
 ): { state: LiveTrafficSmootherState; view: TrafficFlowView } {
   const direction = options?.direction ?? "total";
@@ -206,6 +225,7 @@ export function stepLiveTrafficSmoothing(
   const maxDeviceRows = Math.max(2, options?.maxDevices ?? 6);
   const maxRouteRows = Math.max(2, options?.maxRoutes ?? 6);
   const maxIdleExits = Math.max(0, options?.maxIdleExits ?? 2);
+  const noiseFloorBps = Math.max(0, options?.noiseFloorBps ?? NOISE_FLOOR_BPS);
   const parsedAt = Date.parse(snapshot.updatedAtIso);
   const atMs = Number.isFinite(parsedAt) ? parsedAt : Date.now();
 
@@ -367,7 +387,7 @@ export function stepLiveTrafficSmoothing(
     : stepTopDevicesHysteresis(hysteresisBase, smoothedProjectedDevices, atMs, {
         totalOnlineDevices: snapshot.lan.online,
         maxItems: maxDeviceRows,
-        noiseFloorBps: NOISE_FLOOR_BPS,
+        noiseFloorBps,
         alpha: 1,
       });
 
@@ -378,7 +398,7 @@ export function stepLiveTrafficSmoothing(
       dl += s.downloadBps;
       ul += s.uploadBps;
     }
-    return selectMetricValue(dl, ul, direction) >= NOISE_FLOOR_BPS;
+    return selectMetricValue(dl, ul, direction) >= noiseFloorBps;
   }).length;
 
   const hasSubFloorOrOverflow = nextDeviceShares.size > maxDeviceRows
@@ -390,6 +410,7 @@ export function stepLiveTrafficSmoothing(
 
   // 3. Seed stable configured routes in ascending config order (default #0 first).
   const flowCatalog = buildFlowCatalog(snapshot);
+  const wanIps = collectWanIps(snapshot);
   const seededRoutes = resolveStableLiveRoutes(snapshot);
   const configuredWans = snapshot.wanLinks.filter((link) => link.state !== "unconfigured");
   const wanIds = new Set(configuredWans.map((link) => link.id));
@@ -400,6 +421,7 @@ export function stepLiveTrafficSmoothing(
     flowId?: number;
     isDefault: boolean;
     isUnattributed: boolean;
+    blocked: boolean;
     routeLabel: string;
     downloadBps: number;
     uploadBps: number;
@@ -415,6 +437,7 @@ export function stepLiveTrafficSmoothing(
     flowId?: number;
     isDefault?: boolean;
     isUnattributed?: boolean;
+    blocked?: boolean;
     routeLabel: string;
     exits?: RouteExitTarget[];
   }): RouteAccum => {
@@ -428,6 +451,7 @@ export function stepLiveTrafficSmoothing(
         flowId: undefined,
         isDefault: false,
         isUnattributed: true,
+        blocked: false,
         routeLabel: "",
         downloadBps: 0,
         uploadBps: 0,
@@ -452,19 +476,21 @@ export function stepLiveTrafficSmoothing(
     const existing = routeMap.get(matchedKey);
     if (existing) return existing;
 
+    const blocked = Boolean(!isDefault && (info.blocked || meta?.blocked));
     const created: RouteAccum = {
       id: `route:${matchedKey}`,
       key: matchedKey,
       flowId,
       isDefault,
       isUnattributed: false,
+      blocked,
       routeLabel: cleanLabel,
       downloadBps: 0,
       uploadBps: 0,
       metricValue: 0,
       deviceIds: new Set<string>(),
       sampleDomain: meta?.sampleDomain ?? sampleDomainForRoute(info.routeLabel, snapshot),
-      exits: info.exits ?? meta?.exits,
+      exits: blocked ? [] : (info.exits ?? meta?.exits),
     };
     routeMap.set(matchedKey, created);
     if (flowId === undefined) {
@@ -475,7 +501,7 @@ export function stepLiveTrafficSmoothing(
   };
 
   for (const r of seededRoutes) {
-    ensureRouteAccum({ flowId: r.flowId, isDefault: r.isDefault, routeLabel: r.routeLabel, exits: r.exits });
+    ensureRouteAccum({ flowId: r.flowId, isDefault: r.isDefault, blocked: r.blocked, routeLabel: r.routeLabel, exits: r.exits });
   }
 
   // 4. Build visible devices, "other N" remainder, ribbons, and attribution rows.
@@ -529,7 +555,7 @@ export function stepLiveTrafficSmoothing(
         });
       }
 
-      if (recordAttribution && metricValue >= NOISE_FLOOR_BPS) {
+      if (recordAttribution && metricValue >= noiseFloorBps) {
         rawAttributions.push({
           device: tracked.device,
           deviceNodeId: `dev:${tracked.device.entryId}`,
@@ -552,14 +578,16 @@ export function stepLiveTrafficSmoothing(
       ul += share.uploadBps;
     }
     const metricValue = selectMetricValue(dl, ul, direction);
-    if (metricValue < NOISE_FLOOR_BPS) continue;
+    if (metricValue < noiseFloorBps) continue;
 
     const id = `dev:${entryId}`;
+    const sourceKind = classifyLiveSourceKind(tracked.device, wanIps);
     devices.push({
       id,
       entryId,
-      device: { ...tracked.device, downloadBps: dl, uploadBps: ul },
-      kind: tracked.device.kind,
+      device: sourceKind === "lan" ? { ...tracked.device, downloadBps: dl, uploadBps: ul } : null,
+      sourceKind,
+      kind: sourceKind === "router" ? "router" : tracked.device.kind,
       name: tracked.device.name,
       displayName: stripLanSuffix(tracked.device.name),
       downloadBps: dl,
@@ -586,14 +614,14 @@ export function stepLiveTrafficSmoothing(
     }
     const metricVal = selectMetricValue(dl, ul, direction);
     if (metricVal <= 0) continue;
-    if (metricVal < NOISE_FLOOR_BPS) subFloorCount++;
+    if (metricVal < noiseFloorBps) subFloorCount++;
     remainderTracked.push(tracked);
     remainderDl += dl;
     remainderUl += ul;
   }
 
   const remainderMetric = selectMetricValue(remainderDl, remainderUl, direction);
-  if (remainderTracked.length > 0 && remainderMetric >= NOISE_FLOOR_BPS) {
+  if (remainderTracked.length > 0 && remainderMetric >= noiseFloorBps) {
     const otherId = "dev:other";
     for (const tracked of remainderTracked) {
       collapsedDeviceIds.add(`dev:${tracked.device.entryId}`);
@@ -660,6 +688,7 @@ export function stepLiveTrafficSmoothing(
       flowId: item.flowId,
       isDefault: item.isDefault,
       isUnattributed: item.isUnattributed,
+      blocked: item.blocked,
       routeLabel: item.routeLabel,
       download: item.downloadBps,
       upload: item.uploadBps,
@@ -686,6 +715,7 @@ export function stepLiveTrafficSmoothing(
       flowId: item.flowId,
       isDefault: item.isDefault,
       isUnattributed: item.isUnattributed,
+      ...(item.blocked ? { blocked: true } : {}),
       routeLabel: item.routeLabel,
       downloadBps: item.downloadBps,
       uploadBps: item.uploadBps,
@@ -746,6 +776,7 @@ export function stepLiveTrafficSmoothing(
           flowId: entry.route.flowId,
           isDefault: entry.route.isDefault,
           isUnattributed: entry.route.isUnattributed,
+          blocked: entry.route.blocked,
           routeLabel: entry.route.routeLabel,
           exits: entry.route.exits,
         },
@@ -755,19 +786,22 @@ export function stepLiveTrafficSmoothing(
       const exitCandidates = resolveExitCandidates(resolved.targets, exitById);
       const primaryExit = exitCandidates[0];
       const displayName = stripLanSuffix(entry.device.name);
+      const sourceKind = classifyLiveSourceKind(entry.device, wanIps);
       return {
         id: `${entry.device.entryId}::${entry.route.key}`,
         deviceId: entry.deviceNodeId,
-        device: entry.device,
-        deviceKind: entry.device.kind,
+        device: sourceKind === "lan" ? entry.device : null,
+        sourceKind,
+        deviceKind: sourceKind === "router" ? "router" : entry.device.kind,
         deviceName: entry.device.name,
         deviceDisplayName: displayName,
         deviceIp: entry.device.ip ?? entry.device.ipv6,
-        deviceUnnamed: Boolean(entry.device.isUnnamed || isBareIpAddress(displayName)),
+        deviceUnnamed: sourceKind === "router" ? false : Boolean(entry.device.isUnnamed || isBareIpAddress(displayName)),
         routeId: entry.route.id,
         flowId: entry.route.flowId,
         isDefault: entry.route.isDefault,
         isUnattributed: entry.route.isUnattributed,
+        ...(entry.route.blocked ? { blocked: true } : {}),
         routeLabel: entry.route.routeLabel,
         routeColorKey: routeColorById.get(entry.route.id) ?? "slate",
         sampleDomain: entry.route.sampleDomain,

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
@@ -6,11 +8,13 @@ import {
 } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
+import { dnsBreakdown, mapDnsMetrics } from "../src/lib/domain/telemetry.ts";
 import {
   buildWatershedModel,
   computeWatershedGeometry,
   formatContainerDisplayNames,
   middleEllipsis,
+  resolveRouteExits,
   sortDevicesByRouteBarycenter,
   stripCommonContainerPrefix,
   stripLanSuffix,
@@ -366,7 +370,8 @@ test("zero-weight flow targets are excluded, unassigned LAN srcIpStats prevents 
     { kind: "interface", id: "uplink" },
   ]);
   const allZero = reading.routes?.find((r) => r.flowId === 102);
-  assert.equal(allZero?.exits, undefined);
+  assert.equal(allZero?.blocked, true);
+  assert.deepEqual(allZero?.exits, []);
 
   // br0 gets attributed traffic from device "a", while br1 stays null (not fake 0 bps) due to unassigned active traffic
   const br0 = reading.lan.ports.find((p) => p.ifaceName === "br0");
@@ -691,6 +696,16 @@ test("the poll ring bounds history, preserves nulls and rejects completions from
   ring.reset(3); // new sign in
   assert.equal(poll(202, 3).seriesByRange.sample.all.length, 1);
   assert.equal(poll(1103, 3).vitals.history, undefined);
+
+  // An 8-minute pause between two polls inside the 15-minute window inserts a null gap point
+  // so Recharts breaks the curve instead of interpolating a fake arc across missing minutes.
+  const gapRing = createOverviewSamples(1, { storage: null });
+  gapRing.record(1, { ...base, updatedAtIso: new Date(at).toISOString(), totalDownloadBps: 25_000_000 });
+  const afterGap = gapRing.record(1, { ...base, updatedAtIso: new Date(at + 8 * 60_000).toISOString(), totalDownloadBps: 3_000_000 });
+  assert.equal(afterGap.seriesByRange.sample.all.length, 3);
+  assert.equal(afterGap.seriesByRange.sample.all[0].downloadMbps, 25);
+  assert.equal(afterGap.seriesByRange.sample.all[1].downloadMbps, null);
+  assert.equal(afterGap.seriesByRange.sample.all[2].downloadMbps, 3);
 });
 
 test("overview polling stops on error and resumes once a fetch succeeds", async (t) => {
@@ -735,4 +750,70 @@ test("overview polling stops on error and resumes once a fetch succeeds", async 
   const pausedAt = calls;
   await new Promise((resolve) => setTimeout(resolve, 90));
   assert.equal(calls, pausedAt);
+});
+
+test("blocked flows (empty or all-zero-weight flow_targets) mark blocked=true with zero exit edges", () => {
+  const input = payload();
+  input.flows = [
+    { enable: true, flow_id: 101, name: "Work", flow_targets: [{ target: { t: "netns", container_name: "xray" } }] },
+    { enable: true, flow_id: 205, name: "No Internet", flow_targets: [] },
+    { enable: true, flow_id: 206, name: "Zero Weight", flow_targets: [{ weight: 0, target: { t: "interface", link_id: "uplink" } }] },
+  ];
+  input.connections.push({ src_ip: "192.0.2.4", flow_id: 205, l4_proto: 6, ingress_bps: 1_500, egress_bps: 500 });
+
+  const reading = mapLiveOverview(input, at);
+  const blockedRoute = reading.routes.find((r) => r.flowId === 205);
+  const zeroWeightRoute = reading.routes.find((r) => r.flowId === 206);
+  const normalRoute = reading.routes.find((r) => r.flowId === 101);
+  assert.ok(blockedRoute);
+  assert.equal(blockedRoute.blocked, true);
+  assert.deepEqual(blockedRoute.exits, []);
+  assert.ok(zeroWeightRoute);
+  assert.equal(zeroWeightRoute.blocked, true);
+  assert.deepEqual(zeroWeightRoute.exits, []);
+  assert.equal(normalRoute?.blocked, undefined);
+
+  const snapshot = { ...reading, seriesByRange: { sample: { all: [], byWan: {} } } };
+  const wanIds = new Set(snapshot.wanLinks.map((w) => w.id));
+  assert.deepEqual(resolveRouteExits(blockedRoute, snapshot, wanIds), { targets: [], fallback: false });
+
+  const model = buildWatershedModel(snapshot);
+  const wsBlocked = model.routes.find((r) => r.flowId === 205);
+  assert.ok(wsBlocked);
+  assert.equal(wsBlocked.blocked, true);
+  assert.equal(wsBlocked.colorKey, "slate");
+  assert.deepEqual(wsBlocked.exitIds, []);
+  assert.ok(model.exitEdges.every((edge) => edge.routeId !== wsBlocked.id));
+  assert.ok(model.exits.every((exit) => exit.id !== "exit:default"));
+});
+
+test("DNS breakdown denominator matches total_queries and semantic palette reserves red strictly for errors", () => {
+  const dns = mapDnsMetrics({
+    total_queries: 1000,
+    total_effective_queries: 800,
+    cache_hit_count: 320,
+    filter_count: 120,
+    block_count: 75,
+    error_count: 5,
+    nxdomain_count: 40,
+    avg_duration_ms: 18,
+    p50_duration_ms: 9,
+    p95_duration_ms: 340,
+    p99_duration_ms: 510,
+  }, 300);
+
+  assert.equal(dns.cacheHitPct, 40); // 320 / 800 effective queries
+  const parts = dnsBreakdown(dns);
+  assert.deepEqual(parts, { hits: 320, misses: 480, filtered: 120, blocked: 75, errors: 5 });
+  assert.equal(parts.hits + parts.misses + parts.filtered + parts.blocked + parts.errors, dns.queries);
+
+  const css = fs.readFileSync(path.resolve("src/index.css"), "utf8");
+  assert.match(css, /--palette-cache:\s*#1e9455;/);
+  assert.match(css, /--palette-dns-miss:\s*#cbd5e1;/);
+  assert.match(css, /--palette-dns-filter:\s*#c47a0a;/);
+  assert.match(css, /--palette-dns-block:\s*#5d6bc0;/);
+  assert.match(css, /--palette-cache:\s*#3bbf78;/);
+  assert.match(css, /--palette-dns-miss:\s*#3e4d66;/);
+  assert.match(css, /--palette-dns-filter:\s*#e3a23a;/);
+  assert.match(css, /--palette-dns-block:\s*#8795e6;/);
 });

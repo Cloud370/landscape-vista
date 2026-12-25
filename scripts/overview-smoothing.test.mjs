@@ -333,4 +333,19 @@ test("composite overview smoother is idempotent on identical snapshot and resets
   // Subsequent steady-state attributed sample resumes normal EMA smoothing
   const f4 = stepOverviewSmoothing(f3.state, steadySnap, { resetKey: "unattr-switch" });
   assert.equal(f4.view.flows[0].smoothedDownloadBps, 13_500_000);
+
+  // Blocked flows retain blocked=true and empty exits across smoothing frames
+  const blockedSnap = {
+    ...makeSnap("2026-01-01T00:00:20.000Z", 10_000_000),
+    routes: [
+      { flowId: 0, isDefault: true, routeLabel: "", deviceCount: 1, downloadBps: 10_000_000, uploadBps: 0 },
+      { flowId: 99, isDefault: false, blocked: true, routeLabel: "Blocked", deviceCount: 0, downloadBps: 0, uploadBps: 0, exits: [] },
+    ],
+  };
+  const bStep = stepOverviewSmoothing(createOverviewSmootherState(), blockedSnap, { resetKey: "blocked" });
+  const blockedItem = bStep.view.flows.find((f) => f.route.flowId === 99);
+  assert.ok(blockedItem);
+  assert.equal(blockedItem.route.blocked, true);
+  assert.deepEqual(blockedItem.route.exits, []);
+  assert.equal(blockedItem.isIdle, true);
 });

@@ -180,6 +180,7 @@ export interface FoldableRouteBucket {
   flowId?: number;
   isDefault?: boolean;
   isUnattributed?: boolean;
+  blocked?: boolean;
   routeLabel: string;
   download: number;
   upload: number;
@@ -238,6 +239,7 @@ export function foldOverflowRoutes(params: {
         flowId: item.flowId,
         isDefault: item.isDefault,
         isUnattributed: item.isUnattributed,
+        blocked: item.blocked,
         routeLabel: item.routeLabel,
         exits: item.exits,
       },
@@ -277,6 +279,7 @@ export function foldOverflowRoutes(params: {
       flowId: item.flowId,
       isDefault: item.isDefault,
       isUnattributed: item.isUnattributed,
+      ...(item.blocked ? { blocked: true } : {}),
       routeLabel: item.routeLabel,
       downloadBps: item.download,
       uploadBps: item.upload,
