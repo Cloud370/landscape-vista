@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Ban } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { formatContainerDisplayNames } from "@/lib/domain/watershed";
 import { cn, formatBitRateInline, formatCompactBitRate } from "@/lib/utils";
 import { buildFlowColorMap, formatFlowLabel } from "./useOverviewMotion";
 
-const MAX_FLOW_ROWS = 6;
+const MAX_FLOW_ROWS = 8;
 
 interface FlowsSummaryCardProps {
   data: OverviewSnapshot;
@@ -71,36 +71,41 @@ export function FlowsSummaryCard({
   );
 
   const resolveExitLabel = (item: SmoothedFlowItem) => {
+    if (item.route.blocked) {
+      const blocked = t("overview.flows.blockedExit");
+      return { short: blocked, full: blocked, blocked: true };
+    }
     if (item.route.isUnattributed) {
       const unknown = t("overview.flows.exitUnknown");
-      return { short: unknown, full: unknown };
+      return { short: unknown, full: unknown, blocked: false };
     }
     const exits = item.route.exits ?? [];
     if (exits.length === 0) {
       const fallback = isDefaultFlow(item.route)
         ? (primaryWanName ?? t("overview.watershed.defaultExit"))
         : t("overview.watershed.defaultExit");
-      return { short: fallback, full: fallback };
+      return { short: fallback, full: fallback, blocked: false };
     }
     const formatOne = (exit: (typeof exits)[number]) =>
       exit.kind === "interface"
         ? { short: wanById.get(exit.id) ?? exit.id, full: wanById.get(exit.id) ?? exit.id }
         : { short: containerNames.get(exit.id) ?? exit.id, full: exit.id };
     const mapped = exits.map(formatOne);
-    if (mapped.length === 1) return mapped[0]!;
+    if (mapped.length === 1) return { ...mapped[0]!, blocked: false };
     return {
       short: t("insights.traffic.table.multiExit", {
         primary: mapped[0]!.short,
         count: mapped.length,
       }),
       full: mapped.map((m) => m.full).join(" / "),
+      blocked: false,
     };
   };
 
   return (
     <section
       className={cn(
-        "flex min-w-0 flex-col rounded-card border border-hairline bg-surface p-3.5 shadow-card tabular-nums",
+        "flex min-w-0 flex-col rounded-card border border-hairline bg-surface p-4 shadow-card tabular-nums",
         className,
       )}
     >
@@ -126,7 +131,7 @@ export function FlowsSummaryCard({
       {flows.length === 0 ? (
         <p className="flex-1 py-6 text-xs text-muted">{t("overview.routeDist.empty")}</p>
       ) : (
-        <ul className="mt-2 flex-1 divide-y divide-hairline">
+        <ul className="mt-2 min-h-[252px] flex-1 divide-y divide-hairline">
           {visibleFlows.map((item) => {
             const label = formatFlowLabel(t, item.route);
             const color = colorByKey.get(item.key) ?? FLOW_COLOR_CSS.slate;
@@ -145,13 +150,13 @@ export function FlowsSummaryCard({
                     disabled={!canTrace}
                     onClick={() => onTraceRoute(sampleDomain, item.route.flowId)}
                     className={cn(
-                      "flex h-[44px] w-full items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
-                      canTrace ? "cursor-pointer rounded-[8px] px-1 -mx-1 hover:bg-surface-subtle" : "cursor-default",
+                      "flex h-[36px] w-full items-center gap-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+                      canTrace ? "cursor-pointer rounded-[6px] px-1.5 hover:bg-surface-subtle" : "cursor-default px-1.5",
                     )}
                   >
                     <span
                       aria-hidden="true"
-                      className="h-5 w-1.5 shrink-0 rounded-full"
+                      className="h-4 w-1.5 shrink-0 rounded-full"
                       style={{ backgroundColor: color, opacity: item.isIdle ? 0.45 : 1 }}
                     />
 
@@ -159,7 +164,7 @@ export function FlowsSummaryCard({
                       {label}
                     </span>
 
-                    <span aria-hidden="true" className="hidden h-1 w-[84px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[110px]">
+                    <span aria-hidden="true" className="hidden h-1 w-[48px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[64px]">
                       <span
                         className="vista-smooth-bar block h-full rounded-full"
                         style={{ width: `${barPct}%`, backgroundColor: color }}
@@ -174,8 +179,17 @@ export function FlowsSummaryCard({
                       )}
                     </span>
 
-                    <span className="inline-flex w-[5.5rem] shrink-0 items-center gap-1 font-mono text-xs text-muted">
-                      <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+                    <span
+                      className={cn(
+                        "inline-flex min-w-[5.25rem] max-w-[7.5rem] shrink-0 items-center justify-end gap-1 text-xs",
+                        exit.blocked ? "font-medium text-muted" : "font-mono text-muted",
+                      )}
+                    >
+                      {exit.blocked ? (
+                        <Ban className="size-3 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+                      )}
                       <span className="truncate">{exit.short}</span>
                     </span>
                   </button>
@@ -185,16 +199,16 @@ export function FlowsSummaryCard({
           })}
 
           {hasOverflow ? (
-            <li className="flex h-[44px] items-center gap-2.5">
+            <li className="flex h-[36px] items-center gap-2 px-1.5">
               <span
                 aria-hidden="true"
-                className="h-5 w-1.5 shrink-0 rounded-full"
+                className="h-4 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: "var(--vista-flow-slate)", opacity: overflowIdle ? 0.45 : 1 }}
               />
               <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-muted">
                 {t("overview.flows.otherCount", { count: overflowFlows.length })}
               </span>
-              <span aria-hidden="true" className="hidden h-1 w-[84px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[110px]">
+              <span aria-hidden="true" className="hidden h-1 w-[48px] shrink-0 overflow-hidden rounded-full bg-ink/10 sm:block @min-[82rem]/workspace:w-[64px]">
                 <span
                   className="vista-smooth-bar block h-full rounded-full"
                   style={{
@@ -213,13 +227,13 @@ export function FlowsSummaryCard({
                   })()
                 )}
               </span>
-              <span className="w-[5.5rem] shrink-0" aria-hidden="true" />
+              <span className="min-w-[5.25rem] shrink-0" aria-hidden="true" />
             </li>
           ) : null}
         </ul>
       )}
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-xs text-hint">
+      <div className="mt-auto flex h-9 shrink-0 items-center justify-between gap-2 border-t border-hairline pt-2.5 text-xs text-hint">
         <span className="truncate">
           {data.kpis.matchedRulesCount !== null
             ? t("overview.flows.rulesMeta", { count: data.kpis.matchedRulesCount })

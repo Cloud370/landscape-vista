@@ -276,6 +276,11 @@ export function ThroughputPlot({
   }
 
   const lastPoint = series.at(-1);
+  const validPointCount = series.reduce(
+    (count, point) => count + (point.downloadMbps !== null || point.uploadMbps !== null ? 1 : 0),
+    0,
+  );
+  const curveType = validPointCount < 6 ? "linear" : "monotoneX";
 
   return (
     <div className={cn("mt-2 w-full tabular-nums", tall ? "h-44 sm:h-[11rem]" : "h-32 sm:h-[7.75rem]")}>
@@ -289,10 +294,6 @@ export function ThroughputPlot({
             <linearGradient id="vista-dl-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--vista-download)" stopOpacity={0.22} />
               <stop offset="100%" stopColor="var(--vista-download)" stopOpacity={0.01} />
-            </linearGradient>
-            <linearGradient id="vista-ul-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--vista-upload)" stopOpacity={0.18} />
-              <stop offset="100%" stopColor="var(--vista-upload)" stopOpacity={0.01} />
             </linearGradient>
           </defs>
           <CartesianGrid
@@ -323,7 +324,7 @@ export function ThroughputPlot({
           />
           <RechartsTooltip content={MetricTooltip} cursor={chartCursor} isAnimationActive={false} />
           <Area
-            type="monotone"
+            type={curveType}
             dataKey="downloadMbps"
             name={t("overview.download")}
             stroke="var(--vista-download)"
@@ -334,13 +335,13 @@ export function ThroughputPlot({
             isAnimationActive={false}
           />
           <Area
-            type="monotone"
+            type={curveType}
             dataKey="uploadMbps"
             name={t("overview.upload")}
             stroke="var(--vista-upload)"
-            strokeWidth={1.85}
+            strokeWidth={1.75}
             dot={false}
-            fill="url(#vista-ul-fill)"
+            fill="none"
             connectNulls={false}
             isAnimationActive={false}
           />
@@ -383,6 +384,8 @@ export function LatencyPlot({ series, latencyLabel, elevated, resetKey = "defaul
   const latTicks = axis.ticks.length ? axis.ticks : niceScaleTicks(Math.max(maxMs, 10), 2, 10);
   const topMs = latTicks[latTicks.length - 1] ?? 10;
   const lastPoint = series.at(-1);
+  const validLatencyCount = series.reduce((count, point) => count + (point.latencyMs !== null ? 1 : 0), 0);
+  const curveType = validLatencyCount < 6 ? "linear" : "monotoneX";
 
   return (
     <div className="mt-1 h-16 w-full tabular-nums">
@@ -429,7 +432,7 @@ export function LatencyPlot({ series, latencyLabel, elevated, resetKey = "defaul
           />
           <RechartsTooltip content={MetricTooltip} cursor={chartCursor} isAnimationActive={false} />
           <Area
-            type="monotone"
+            type={curveType}
             dataKey="latencyMs"
             name={latencyLabel}
             stroke={stroke}

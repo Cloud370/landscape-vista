@@ -1,4 +1,4 @@
-import { Info, Layers } from "lucide-react";
+import { ArrowRight, Ban, Globe, Info, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
 import type { OverviewSnapshot, TopDeviceSummary, WanLinkSummary } from "@/lib/domain/overview";
 import {
   isIpv4Address,
+  middleEllipsis,
   nodeMetric,
   type TrafficUnitMode,
   type WatershedExitNode,
@@ -171,11 +172,25 @@ export function WatershedDesktopCanvas({
                 const isSelected = selectedFilter?.kind === "device" && selectedFilter.id === node.id;
                 const dimmed = active !== null && !active.devices.has(node.id);
                 const highlighted = isSelected || (active !== null && active.devices.has(node.id));
-                const label = node.kind === "other"
+                const isRouter = node.sourceKind === "router";
+                const isExternal = node.sourceKind === "external";
+                const rawLabel = node.kind === "other"
                   ? t("overview.watershed.otherDevices", { count: node.otherCount ?? 0 })
-                  : node.displayName;
-                const isIp = node.kind !== "other" && isIpv4Address(label);
-                const baseTip = `${node.kind === "other" ? label : node.name} · ↓ ${formatInlineMetric(node.downloadBps, unitMode)} · ↑ ${formatInlineMetric(node.uploadBps, unitMode)}`;
+                  : isRouter
+                    ? t("insights.traffic.routerSelf")
+                    : node.displayName;
+                const isIp = node.kind !== "other" && !isRouter && isIpv4Address(rawLabel);
+                const visibleLabel = node.kind === "other" || isRouter || isIp
+                  ? rawLabel
+                  : middleEllipsis(rawLabel, isExternal ? 16 : 20);
+                const tipHead = node.kind === "other"
+                  ? rawLabel
+                  : isRouter
+                    ? `${rawLabel} (${node.displayName})`
+                    : isExternal
+                      ? `${node.displayName} · ${t("insights.traffic.sourceExternalTag")}`
+                      : node.name;
+                const baseTip = `${tipHead} · ↓ ${formatInlineMetric(node.downloadBps, unitMode)} · ↑ ${formatInlineMetric(node.uploadBps, unitMode)}`;
                 const tooltipText = unitMode === "bytes" && node.connectCount !== undefined
                   ? `${baseTip} · ${t("insights.traffic.connectionsCount", { count: formatNumber(node.connectCount) })}`
                   : baseTip;
@@ -185,7 +200,7 @@ export function WatershedDesktopCanvas({
                     onToggleFilter(
                       isSelected
                         ? null
-                        : { kind: "device", id: node.id, label, device: node.device },
+                        : { kind: "device", id: node.id, label: rawLabel, device: node.device },
                     );
                   } else if (node.device) {
                     onSelectDevice(node.device);
@@ -197,18 +212,33 @@ export function WatershedDesktopCanvas({
                     <IconTile size="sm" tone="subtle">
                       {node.kind === "other" ? (
                         <Layers className="size-3.5 text-muted" strokeWidth={1.7} aria-hidden="true" />
+                      ) : isRouter ? (
+                        <DeviceArtwork kind="router" className="size-3.5" />
+                      ) : isExternal ? (
+                        <Globe className="size-3.5 text-muted" strokeWidth={1.7} aria-hidden="true" />
                       ) : (
                         <DeviceArtwork kind={node.kind} className="size-3.5" />
                       )}
                     </IconTile>
                     <Tooltip content={tooltipText}>
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate font-medium text-ink",
-                          isIp ? "font-mono text-[0.78125rem]" : "text-[0.8125rem]",
-                        )}
-                      >
-                        {label}
+                      <span className="flex min-w-0 flex-1 items-center gap-1">
+                        <span
+                          className={cn(
+                            "min-w-0 truncate font-medium text-ink",
+                            (isIp || isExternal) ? "font-mono text-[0.78125rem]" : "text-[0.8125rem]",
+                          )}
+                        >
+                          {visibleLabel}
+                        </span>
+                        {isRouter ? (
+                          <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none font-medium text-muted">
+                            {t("insights.traffic.sourceRouterTag")}
+                          </span>
+                        ) : isExternal ? (
+                          <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
+                            {t("insights.traffic.sourceExternalTag")}
+                          </span>
+                        ) : null}
                       </span>
                     </Tooltip>
                     <span className="w-[4.25rem] shrink-0 text-right">
@@ -325,11 +355,23 @@ export function WatershedDesktopCanvas({
               const canTrace = Boolean(route.sampleDomain) && !data.capture && !route.isOtherRoutes && !route.isUnattributed;
               const interactive = Boolean((onToggleFilter && !isIdle) || (!onToggleFilter && canTrace));
               const hasOutgoing = route.exitIds.length > 0;
+              const idleLabel = unitMode === "bytes"
+                ? t("overview.watershed.noRecordFlow")
+                : t("overview.watershed.idleFlow");
+              const primaryExitNode = route.exitIds.length ? exitById.get(route.exitIds[0]!) : null;
+              const idleExitHint = route.blocked
+                ? null
+                : primaryExitNode
+                  ? primaryExitNode.kind === "default"
+                    ? t("overview.watershed.defaultExit")
+                    : primaryExitNode.displayName
+                  : null;
+              const blockedHint = route.blocked ? ` · ${t("overview.flows.blockedExit")}` : "";
               const routeTip = isIdle
-                ? `${routeName} · ${t("overview.watershed.idleFlow")}`
+                ? `${routeName} · ${idleLabel}${blockedHint}${idleExitHint ? ` · → ${idleExitHint}` : ""}`
                 : unitMode === "bytes" && route.connectCount !== undefined
-                  ? `${routeName} · ↓ ${formatBytesInline(route.downloadBps)} · ↑ ${formatBytesInline(route.uploadBps)} · ${t("insights.traffic.connectionsCount", { count: formatNumber(route.connectCount) })}`
-                  : `${routeName} · ↓ ${formatBitRateInline(route.downloadBps)} · ↑ ${formatBitRateInline(route.uploadBps)}`;
+                  ? `${routeName} · ↓ ${formatBytesInline(route.downloadBps)} · ↑ ${formatBytesInline(route.uploadBps)} · ${t("insights.traffic.connectionsCount", { count: formatNumber(route.connectCount) })}${blockedHint}`
+                  : `${routeName} · ↓ ${formatBitRateInline(route.downloadBps)} · ↑ ${formatBitRateInline(route.uploadBps)}${blockedHint}`;
 
               const handleRouteClick = () => {
                 if (onToggleFilter) {
@@ -377,7 +419,7 @@ export function WatershedDesktopCanvas({
                     onFocus={() => onFocusChange({ kind: "route", id: route.id })}
                     onBlur={() => onFocusChange(null)}
                     className={cn(
-                      "vista-watershed-row absolute right-1.5 left-3 flex flex-col justify-center rounded-[8px] px-2 text-left focus-visible:outline-2 focus-visible:outline-accent",
+                      "vista-watershed-row absolute right-1.5 left-3 flex flex-col justify-center rounded-[6px] px-2 text-left focus-visible:outline-2 focus-visible:outline-accent",
                       isSelected
                         ? "bg-surface-subtle ring-1 ring-accent/35"
                         : highlighted
@@ -399,16 +441,33 @@ export function WatershedDesktopCanvas({
                         </span>
                       </Tooltip>
                       {isIdle ? (
-                        <span className="shrink-0 text-xs text-hint">{t("overview.watershed.idleFlow")}</span>
+                        <span className="shrink-0 text-xs text-hint">{idleLabel}</span>
                       ) : (
                         <CompactMetric value={metricVal} unitMode={unitMode} className="shrink-0" />
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-hint tabular-nums">
-                      {isIdle
-                        ? t("overview.watershed.idleFlow")
-                        : t("overview.watershed.flowMeta", { count: route.deviceCount, pct: sharePct })}
-                    </p>
+                    {route.blocked ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                        <Ban className="size-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span className="truncate">{t("overview.flows.blockedExit")}</span>
+                        {!isIdle ? (
+                          <span className="ml-auto shrink-0 text-hint tabular-nums">
+                            {t("overview.watershed.flowMeta", { count: route.deviceCount, pct: sharePct })}
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : isIdle ? (
+                      idleExitHint ? (
+                        <p className="mt-0.5 flex items-center gap-1 font-mono text-xs text-hint/80">
+                          <ArrowRight className="size-3 shrink-0" strokeWidth={1.7} aria-hidden="true" />
+                          <span className="truncate">{idleExitHint}</span>
+                        </p>
+                      ) : null
+                    ) : (
+                      <p className="mt-0.5 truncate text-xs text-hint tabular-nums">
+                        {t("overview.watershed.flowMeta", { count: route.deviceCount, pct: sharePct })}
+                      </p>
+                    )}
                   </button>
 
                   {hasOutgoing ? (

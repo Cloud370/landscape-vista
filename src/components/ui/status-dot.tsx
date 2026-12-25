@@ -21,6 +21,16 @@ const TONE_BG: Record<StatusDotTone, string> = {
   latency: "bg-latency",
 };
 
+const TONE_BORDER: Record<StatusDotTone, string> = {
+  healthy: "border-healthy",
+  warn: "border-warn",
+  danger: "border-danger",
+  hint: "border-hint",
+  download: "border-download",
+  upload: "border-upload",
+  latency: "border-latency",
+};
+
 const SIZE_CLASS: Record<StatusDotSize, string> = {
   sm: "size-1.5",
   md: "size-2",
@@ -29,6 +39,8 @@ const SIZE_CLASS: Record<StatusDotSize, string> = {
 interface StatusDotProps {
   tone: StatusDotTone;
   size?: StatusDotSize;
+  /** Hollow ring indicates a running link without active health probes. */
+  hollow?: boolean;
   /** Gentle 2s pulse applies strictly to warning or danger states; normal healthy dots remain still. */
   pulse?: boolean;
   label?: string;
@@ -38,6 +50,7 @@ interface StatusDotProps {
 export function StatusDot({
   tone,
   size = "md",
+  hollow = false,
   pulse = false,
   label,
   className,
@@ -52,7 +65,7 @@ export function StatusDot({
       className={cn(
         "inline-block shrink-0 rounded-full",
         SIZE_CLASS[size],
-        TONE_BG[tone],
+        hollow ? cn("border-[1.5px] bg-transparent", TONE_BORDER[tone]) : TONE_BG[tone],
         animatePulse && "vista-status-pulse",
         className,
       )}

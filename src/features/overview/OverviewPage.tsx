@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { AlertTriangle, CircleAlert, Radio } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -8,7 +8,6 @@ import { GuideNavigation } from "@/components/ui/guide-navigation";
 import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { StatusDot } from "@/components/ui/status-dot";
-import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import { useSession } from "@/lib/api/session";
@@ -22,16 +21,24 @@ import {
   type TopDeviceSummary,
 } from "@/lib/domain/overview";
 import { cn, formatBitRateInline, formatLatency } from "@/lib/utils";
-import { DeviceDetailDrawer } from "./DeviceDetailDrawer";
 import { FlowsSummaryCard } from "./FlowsSummaryCard";
 import { DnsCard, RouterStatusCard } from "./OverviewGroundGrid";
 import { TopDevicesCard } from "./TopDevicesCard";
 import { TopologyStrip } from "./TopologyStrip";
 import { LatencyPlot, ThroughputPlot } from "./TrafficPlots";
-import { WanDetailDrawer } from "./WanDetailDrawer";
 import { WanSelector } from "./WanSelector";
 import { useSmoothedOverview } from "./useOverviewMotion";
 import { useOverviewQuery } from "./useOverviewQuery";
+
+const DeviceDetailDrawer = lazy(() =>
+  import("./DeviceDetailDrawer").then((mod) => ({ default: mod.DeviceDetailDrawer })),
+);
+const WanDetailDrawer = lazy(() =>
+  import("./WanDetailDrawer").then((mod) => ({ default: mod.WanDetailDrawer })),
+);
+const DomainTraceDrawer = lazy(() =>
+  import("@/features/diagnostics/DomainTraceDrawer").then((mod) => ({ default: mod.DomainTraceDrawer })),
+);
 
 type OverviewDrawer =
   | { kind: "wan"; id: string }
@@ -169,7 +176,7 @@ export function OverviewPage() {
 
         {/* Row 2 (12 cols): Live Throughput (8/7 cols) + Flows & Exits (4/5 cols), equal height */}
         <div className="grid grid-cols-1 items-stretch gap-3.5 lg:gap-4 @min-[60rem]/workspace:grid-cols-12">
-          <section className="flex min-w-0 flex-col justify-between rounded-card border border-hairline bg-surface p-3.5 shadow-card @min-[60rem]/workspace:col-span-7 @min-[73rem]/workspace:col-span-8">
+          <section className="flex min-w-0 flex-col justify-between rounded-card border border-hairline bg-surface p-4 shadow-card @min-[60rem]/workspace:col-span-7 @min-[73rem]/workspace:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-[0.875rem] font-semibold text-ink">
@@ -216,7 +223,7 @@ export function OverviewPage() {
             />
 
             {probeOff ? (
-              <p className="mt-2 flex h-8 items-center gap-2 rounded-[8px] bg-surface-subtle px-3 text-xs text-muted">
+              <p className="mt-auto flex h-9 shrink-0 items-center gap-2 border-t border-hairline pt-2.5 text-xs text-muted">
                 <Radio className="size-3.5 shrink-0 text-hint" aria-hidden="true" />
                 <span className="truncate">{t("overview.noLatency")}</span>
               </p>
@@ -306,31 +313,37 @@ export function OverviewPage() {
       </div>
 
       {selectedWan ? (
-        <WanDetailDrawer
-          key={selectedWan.id}
-          link={selectedWan}
-          capture={!!data.capture}
-          onClose={closeDrawer}
-        />
+        <Suspense fallback={null}>
+          <WanDetailDrawer
+            key={selectedWan.id}
+            link={selectedWan}
+            capture={!!data.capture}
+            onClose={closeDrawer}
+          />
+        </Suspense>
       ) : null}
       {selectedDevice ? (
-        <DeviceDetailDrawer
-          device={selectedDevice}
-          capture={!!data.capture}
-          onClose={closeDrawer}
-          onTrace={() => openTrace(sampleDomainForRoute(selectedDevice.routeLabel, data), selectedDevice)}
-        />
+        <Suspense fallback={null}>
+          <DeviceDetailDrawer
+            device={selectedDevice}
+            capture={!!data.capture}
+            onClose={closeDrawer}
+            onTrace={() => openTrace(sampleDomainForRoute(selectedDevice.routeLabel, data), selectedDevice)}
+          />
+        </Suspense>
       ) : null}
       {drawer?.kind === "trace" ? (
-        <DomainTraceDrawer
-          open
-          onOpenChange={(open) => { if (!open) closeDrawer(); }}
-          snapshot={data}
-          initialDomain={drawer.domain}
-          deviceContext={drawer.device}
-          flowId={drawer.flowId}
-          onManageNetwork={() => navigate("/network/flows")}
-        />
+        <Suspense fallback={null}>
+          <DomainTraceDrawer
+            open
+            onOpenChange={(open) => { if (!open) closeDrawer(); }}
+            snapshot={data}
+            initialDomain={drawer.domain}
+            deviceContext={drawer.device}
+            flowId={drawer.flowId}
+            onManageNetwork={() => navigate("/network/flows")}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

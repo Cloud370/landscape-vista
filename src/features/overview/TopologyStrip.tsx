@@ -16,8 +16,8 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatBitRateInline, formatLatency, formatNumber } from "@/lib/utils";
 import { useInterpolatedValue, usePageHidden } from "./useOverviewMotion";
 
-const ROW_HEIGHT = 52;
-const ROW_GAP = 12;
+const ROW_HEIGHT = 54;
+const ROW_GAP = 8;
 const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
 
 interface TopologyStripProps {
@@ -61,11 +61,13 @@ function WanNodeRow({
   const isOffline = link.state === "offline";
   const isDegraded = link.state === "degraded";
   const isHealthy = link.state === "online" || link.state === "running";
+  const isUnprobedRunning = !link.probeEnabled && isHealthy;
   const dlBps = rate?.smoothedDownloadBps ?? link.downloadBps;
   const ulBps = rate?.smoothedUploadBps ?? link.uploadBps;
 
   const tooltipLines = [
     `${link.name} (${link.ifaceName})`,
+    isUnprobedRunning ? t("overview.topology.runningUnprobed") : null,
     link.addressHidden
       ? `${t("overview.wanDrawer.ipv4")}: ${t("overview.capture.hidden")}`
       : link.ipv4
@@ -83,12 +85,12 @@ function WanNodeRow({
         onClick={onSelect}
         aria-label={t("overview.wanDrawer.open", { name: link.name })}
         className={cn(
-          "flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+          "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isOffline
             ? "border border-danger/25 bg-danger-soft opacity-55 hover:opacity-75"
             : isDegraded
               ? "border border-warn/25 bg-warn-soft hover:bg-warn-soft/80"
-              : "bg-surface-subtle hover:bg-hairline/45",
+              : "border border-hairline/70 bg-surface-subtle hover:bg-hairline/45",
         )}
       >
         <IconTile size="md" tone="surface">
@@ -112,6 +114,7 @@ function WanNodeRow({
             <StatusDot
               tone={isOffline ? "danger" : isDegraded ? "warn" : isHealthy ? "healthy" : "hint"}
               size="md"
+              hollow={isUnprobedRunning}
               pulse={isOffline || isDegraded}
             />
           </span>
@@ -150,6 +153,7 @@ function LanNodeRow({
   const dlBps = rate?.smoothedDownloadBps ?? port.downloadBps;
   const ulBps = rate?.smoothedUploadBps ?? port.uploadBps;
   const hasRates = dlBps !== null && ulBps !== null;
+  const isIdle = hasRates && Math.round(dlBps) === 0 && Math.round(ulBps) === 0;
 
   const dhcpTag = port.dhcp === "running"
     ? t("overview.lan.dhcp")
@@ -157,29 +161,38 @@ function LanNodeRow({
       ? t("overview.lan.dhcpState", { state: t("status.disabled") })
       : null;
 
-  const tooltipText = hasRates
-    ? `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.instantRate")}: ↓ ${formatBitRateInline(port.downloadBps)} · ↑ ${formatBitRateInline(port.uploadBps)}`
-    : `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })}`;
+  const tooltipText = !hasRates
+    ? `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.noRateStatsTip")}`
+    : isIdle
+      ? `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.idlePort")}`
+      : `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.instantRate")}: ↓ ${formatBitRateInline(port.downloadBps)} · ↑ ${formatBitRateInline(port.uploadBps)}`;
 
   return (
     <Tooltip content={tooltipText}>
       <button
         type="button"
         onClick={onOpenDevices}
-        className="flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] bg-surface-subtle px-2.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
+        className={cn(
+          "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+          isIdle && "opacity-75 hover:opacity-100",
+        )}
       >
         <IconTile size="md" tone="surface">
-          <Network className="size-4 text-ink" strokeWidth={1.65} aria-hidden="true" />
+          <Network
+            className={cn("size-4", isIdle || !hasRates ? "text-muted" : "text-ink")}
+            strokeWidth={1.65}
+            aria-hidden="true"
+          />
         </IconTile>
 
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex items-center justify-between gap-1.5">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-mono text-[0.8125rem] leading-tight font-semibold text-ink">
+              <span className={cn("truncate font-mono text-[0.8125rem] leading-tight font-semibold", isIdle ? "text-muted" : "text-ink")}>
                 {port.ifaceName}
               </span>
               {dhcpTag ? (
-                <span className="shrink-0 rounded-[5px] bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none text-muted">
+                <span className="shrink-0 rounded-badge bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none text-muted">
                   {dhcpTag}
                 </span>
               ) : null}
@@ -189,7 +202,17 @@ function LanNodeRow({
             </span>
           </span>
 
-          {hasRates ? <TrafficPair download={dlBps} upload={ulBps} /> : null}
+          {!hasRates ? (
+            <span className="block truncate text-xs leading-tight text-hint">
+              {t("overview.topology.noRateStats")}
+            </span>
+          ) : isIdle ? (
+            <span className="block truncate text-xs leading-tight text-hint">
+              {t("overview.topology.idlePort")}
+            </span>
+          ) : (
+            <TrafficPair download={dlBps} upload={ulBps} />
+          )}
         </span>
       </button>
     </Tooltip>
@@ -224,7 +247,7 @@ function RouterCoreCard({
   return (
     <div
       className={cn(
-        "flex min-h-[116px] flex-col justify-between rounded-[14px] border border-hairline bg-surface px-4 py-3 tabular-nums shadow-card",
+        "flex min-h-[108px] flex-col justify-between rounded-card border border-hairline bg-surface px-4 py-2.5 tabular-nums shadow-card",
         className,
       )}
     >
@@ -292,9 +315,9 @@ export function TopologyStrip({
 }: TopologyStripProps) {
   const { t } = useTranslation();
   const pageHidden = usePageHidden();
-  // Minimum wide 3-column width is 840px (240 + 40 + 260 + 40 + 260); with sidebar (228px)
-  // and page/card paddings (106px), 75rem (1200px) ensures the wide layout never overflows.
-  const isWide = useMediaQuery("(min-width: 75rem)");
+  // Minimum wide 3-column width is 868px (260 + 36 + 260 + 36 + 276); with sidebar (228px)
+  // and page/card paddings (112px), 77rem (1232px) ensures the wide layout always has clean margins.
+  const isWide = useMediaQuery("(min-width: 77rem)");
 
   const visibleWans = sortVisibleWans(data.wanLinks);
   const visibleLans = data.lan.ports.filter((port) => Boolean(port.ifaceName));
@@ -322,14 +345,14 @@ export function TopologyStrip({
     <section
       data-slot="topology-strip"
       data-motion-paused={pageHidden ? "true" : undefined}
-      className="rounded-card border border-hairline bg-surface px-4 py-3.5 shadow-card sm:px-5 lg:px-6 lg:py-4"
+      className="rounded-card border border-hairline bg-surface px-5 py-3.5 shadow-card lg:px-6 lg:py-3.5"
     >
       {/* Single-mounted responsive topology strip so RouterCoreCard never runs duplicate rAF loops */}
       {isWide ? (
       <div>
         <div className="mx-auto w-full max-w-[1460px]">
-          <div className="mb-2 flex items-center justify-between text-xs text-hint">
-            <span className="w-[240px] shrink-0 @min-[82rem]/workspace:w-[280px]">
+          <div className="mb-2.5 flex items-center justify-between text-xs text-hint">
+            <span className="w-[260px] shrink-0 pl-0.5 @min-[82rem]/workspace:w-[296px]">
               <GuideHoverCard
                 topic="wan"
                 facts={[
@@ -339,7 +362,7 @@ export function TopologyStrip({
                 {t("overview.topology.wanColumn")}
               </GuideHoverCard>
             </span>
-            <span className="w-[260px] shrink-0 text-right @min-[82rem]/workspace:w-[300px]">
+            <span className="w-[276px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[312px]">
               <GuideHoverCard
                 topic="lan"
                 facts={[
@@ -357,7 +380,7 @@ export function TopologyStrip({
           <div className="flex items-center" style={{ height: trackHeight }}>
             {/* Column 1: Active WAN links */}
             <div
-              className="flex w-[240px] shrink-0 flex-col justify-center gap-3 @min-[82rem]/workspace:w-[280px]"
+              className="flex w-[260px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[296px]"
               style={{ height: trackHeight }}
             >
               {visibleWans.length > 0 ? (
@@ -373,7 +396,7 @@ export function TopologyStrip({
                 <button
                   type="button"
                   onClick={onConfigureNetwork}
-                  className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
+                  className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
                 >
                   <Plus className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>{t("overview.configureNetwork")}</span>
@@ -414,7 +437,7 @@ export function TopologyStrip({
                           d={path}
                           fill="none"
                           stroke="var(--vista-hairline)"
-                          strokeWidth={1.5}
+                          strokeWidth={style?.animated ? 1.5 : 1}
                           vectorEffect="non-scaling-stroke"
                         />
                         {style?.animated ? (
@@ -499,7 +522,7 @@ export function TopologyStrip({
                         d={path}
                         fill="none"
                         stroke="var(--vista-hairline)"
-                        strokeWidth={1.5}
+                        strokeWidth={style?.animated ? 1.5 : 1}
                         vectorEffect="non-scaling-stroke"
                       />
                       {style?.animated ? (
@@ -545,7 +568,7 @@ export function TopologyStrip({
 
             {/* Column 3: LAN Ports */}
             <div
-              className="flex w-[260px] shrink-0 flex-col justify-center gap-3 @min-[82rem]/workspace:w-[300px]"
+              className="flex w-[276px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[312px]"
               style={{ height: trackHeight }}
             >
               {visibleLans.map((port) => (
@@ -600,7 +623,7 @@ export function TopologyStrip({
               <button
                 type="button"
                 onClick={onConfigureNetwork}
-                className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted"
+                className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-dashed border-hairline bg-surface-subtle px-3 text-xs font-medium text-muted"
               >
                 <Plus className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>{t("overview.configureNetwork")}</span>

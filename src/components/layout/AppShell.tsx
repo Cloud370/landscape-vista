@@ -1,28 +1,44 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Compass, Search } from "lucide-react";
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
-import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
 import { SignOutControl } from "@/features/auth/SignOutControl";
 import {
   useOverviewQuery,
   useOverviewShellSummary,
-  useOverviewVitals,
+  useOverviewSidebarIdentity,
+  useOverviewSidebarPulse,
 } from "@/features/overview/useOverviewQuery";
 import { CompatibilityBanner, VersionPill } from "@/features/system/RouterCompatibility";
 import { useRouterSystemQuery } from "@/features/system/useRouterSystemQuery";
 import { guides } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
 import { OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
-import { CommandPaletteDrawer } from "./CommandPaletteDrawer";
-import { SidebarVitalsCard } from "./SidebarVitalsCard";
+import { SidebarIdentityCard, SidebarPulseCard } from "./SidebarVitalsCard";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
-function SidebarVitalsSlot() {
-  const { data: vitals } = useOverviewVitals();
-  return vitals ? <SidebarVitalsCard vitals={vitals} /> : null;
+const CommandPaletteDrawer = lazy(() =>
+  import("./CommandPaletteDrawer").then((mod) => ({ default: mod.CommandPaletteDrawer })),
+);
+const DomainTraceDrawer = lazy(() =>
+  import("@/features/diagnostics/DomainTraceDrawer").then((mod) => ({ default: mod.DomainTraceDrawer })),
+);
+
+function SidebarIdentitySlot({ version }: { version?: string | null }) {
+  const { data } = useOverviewSidebarIdentity();
+  return data ? <SidebarIdentityCard identity={data} version={version} /> : null;
+}
+
+function SidebarPulseSlot() {
+  const { data } = useOverviewSidebarPulse();
+  return data ? <SidebarPulseCard pulse={data} /> : null;
+}
+
+function SidebarVitalsSlot({ version }: { version?: string | null }) {
+  const location = useLocation();
+  return location.pathname === "/" ? <SidebarIdentitySlot version={version} /> : <SidebarPulseSlot />;
 }
 
 function ShellDrawersSlot({
@@ -41,15 +57,21 @@ function ShellDrawersSlot({
   const { data } = useOverviewQuery({ paused: true });
   return (
     <>
-      {drawer === "command" ? <CommandPaletteDrawer data={data} onClose={onCloseDrawer} /> : null}
+      {drawer === "command" ? (
+        <Suspense fallback={null}>
+          <CommandPaletteDrawer data={data} onClose={onCloseDrawer} />
+        </Suspense>
+      ) : null}
       {data && (drawer === "trace" || hasTraceGuide) ? (
-        <DomainTraceDrawer
-          open
-          onOpenChange={onTraceOpenChange}
-          snapshot={data}
-          initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
-          onManageNetwork={onManageNetwork}
-        />
+        <Suspense fallback={null}>
+          <DomainTraceDrawer
+            open
+            onOpenChange={onTraceOpenChange}
+            snapshot={data}
+            initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
+            onManageNetwork={onManageNetwork}
+          />
+        </Suspense>
       ) : null}
     </>
   );
@@ -194,7 +216,7 @@ export function AppShell() {
             </button>
           </div>
           <div className="mt-auto">
-            {location.pathname !== "/" ? <SidebarVitalsSlot /> : null}
+            <SidebarVitalsSlot version={system.version} />
             <SignOutControl variant="sidebar" accessory={versionPill} />
           </div>
         </aside>

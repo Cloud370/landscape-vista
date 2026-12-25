@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { fetchOverviewSnapshot } from "@/lib/api/overview";
 import { overviewPollInterval } from "@/lib/api/overview-samples";
 import {
+  isVitalsElevated,
   summarizeWanLinkCounts,
   type OverviewSnapshot,
   type RouterVitals,
@@ -24,6 +25,25 @@ export interface OverviewShellSummary {
   capture: { minutes: number; idleLinks: number } | null;
 }
 
+export interface SidebarIdentitySummary {
+  uptimeHours: number;
+  dnsStatus: RouterVitals["dnsStatus"];
+  cpuModel: string;
+  coreCount: number;
+  isElevated: boolean;
+}
+
+export interface SidebarPulseSummary {
+  cpuPct: number;
+  memoryPct: number | null;
+  temperatureC: number | null;
+  uptimeHours: number;
+  dnsStatus: RouterVitals["dnsStatus"];
+  isElevated: boolean;
+  totalDownloadBps: number | null;
+  totalUploadBps: number | null;
+}
+
 function selectOverviewShellSummary(snapshot: OverviewSnapshot): OverviewShellSummary {
   return {
     onlineDevices: snapshot.lan.online,
@@ -35,10 +55,27 @@ function selectOverviewShellSummary(snapshot: OverviewSnapshot): OverviewShellSu
   };
 }
 
-function selectSidebarVitals(snapshot: OverviewSnapshot): RouterVitals {
-  const vitals: RouterVitals = { ...snapshot.vitals };
-  delete vitals.history;
-  return vitals;
+function selectSidebarIdentity(snapshot: OverviewSnapshot): SidebarIdentitySummary {
+  return {
+    uptimeHours: snapshot.vitals.uptimeHours,
+    dnsStatus: snapshot.vitals.dnsStatus,
+    cpuModel: snapshot.vitals.hardware.cpuModel,
+    coreCount: snapshot.vitals.hardware.coreUsagePct.length,
+    isElevated: isVitalsElevated(snapshot.vitals),
+  };
+}
+
+function selectSidebarPulse(snapshot: OverviewSnapshot): SidebarPulseSummary {
+  return {
+    cpuPct: snapshot.vitals.cpuPct,
+    memoryPct: snapshot.vitals.memoryPct,
+    temperatureC: snapshot.vitals.temperatureC,
+    uptimeHours: snapshot.vitals.uptimeHours,
+    dnsStatus: snapshot.vitals.dnsStatus,
+    isElevated: isVitalsElevated(snapshot.vitals),
+    totalDownloadBps: snapshot.totalDownloadBps,
+    totalUploadBps: snapshot.totalUploadBps,
+  };
 }
 
 export function useOverviewQuery(options?: { paused?: boolean }) {
@@ -67,13 +104,27 @@ export function useOverviewShellSummary(options?: { paused?: boolean }) {
 }
 
 /**
- * Isolated subscription for the non-home SidebarVitalsCard leaf component.
- * Omits the 5-second rolling `history` array so the card only re-renders when vitals readings change.
+ * Isolated subscription for the homepage sidebar identity card.
+ * Excludes volatile 5s throughput and CPU readings so the sidebar stays quiet on `/`.
  */
-export function useOverviewVitals() {
+export function useOverviewSidebarIdentity() {
   return useQuery({
     ...overviewQueryOptions,
-    select: selectSidebarVitals,
+    select: selectSidebarIdentity,
+    notifyOnChangeProps: ["data"],
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Isolated subscription for the sub-page sidebar live pulse card.
+ * Keeps 5s updates confined to the sidebar leaf without re-rendering AppShell.
+ */
+export function useOverviewSidebarPulse() {
+  return useQuery({
+    ...overviewQueryOptions,
+    select: selectSidebarPulse,
     notifyOnChangeProps: ["data"],
     refetchInterval: false,
     refetchOnWindowFocus: false,

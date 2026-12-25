@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Box, Compass, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ArrowRight, Ban, Box, ChevronRight, Compass, Globe, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,18 @@ import type { TrafficDirection, TrafficUnitMode } from "@/lib/domain/watershed";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatCompactBitRate, formatCompactBytes, formatNumber } from "@/lib/utils";
 
-const PAGE_SIZE = 25;
+const INITIAL_PAGE_SIZE = 10;
+const MORE_BATCH_SIZE = 15;
+
+interface DeviceAttributionGroup {
+  deviceId: string;
+  primary: TrafficAttributionRow;
+  rows: TrafficAttributionRow[];
+  download: number;
+  upload: number;
+  metricValue: number;
+  connectCount: number | null;
+}
 
 function MetricCell({
   value,
@@ -35,6 +46,45 @@ function MetricCell({
       weight={emphasized ? "semibold" : "medium"}
     />
   );
+}
+
+function ShareCell({
+  metricValue,
+  totalMetric,
+  color,
+}: {
+  metricValue: number;
+  totalMetric: number;
+  color: string;
+}) {
+  const rawPct = totalMetric > 0 ? (metricValue * 100) / totalMetric : 0;
+  if (metricValue <= 0 || totalMetric <= 0) {
+    return <span className="text-xs text-hint">0%</span>;
+  }
+  if (rawPct < 1) {
+    return <span className="text-xs text-hint">&lt;1%</span>;
+  }
+  const rounded = Math.min(100, Math.round(rawPct));
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
+        <span
+          className="vista-smooth-bar block h-full rounded-full"
+          style={{
+            width: `${Math.max(4, rounded)}%`,
+            backgroundColor: color,
+          }}
+        />
+      </span>
+      <span className="w-8 text-right text-xs text-muted">{rounded}%</span>
+    </div>
+  );
+}
+
+function formatShareText(metricValue: number, totalMetric: number): string {
+  if (metricValue <= 0 || totalMetric <= 0) return "0%";
+  const rawPct = (metricValue * 100) / totalMetric;
+  return rawPct < 1 ? "<1%" : `${Math.min(100, Math.round(rawPct))}%`;
 }
 
 function formatCandidateShort(
@@ -80,12 +130,19 @@ export function TrafficAttributionTable({
 }: TrafficAttributionTableProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_PAGE_SIZE);
+  const [expandedDevices, setExpandedDevices] = useState<Set<string>>(() => new Set());
 
   const filterKey = selectedFilter ? `${selectedFilter.kind}:${selectedFilter.id}` : "";
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
+    setVisibleCount(INITIAL_PAGE_SIZE);
+    setExpandedDevices(new Set());
   }, [filterKey]);
+
+  const totalAllMetric = useMemo(
+    () => rows.reduce((sum, row) => sum + row.metricValue, 0),
+    [rows],
+  );
 
   const filteredRows = useMemo(() => {
     if (!selectedFilter) return rows;
@@ -101,19 +158,75 @@ export function TrafficAttributionTable({
     return rows.filter((row) => row.routeId === selectedFilter.id);
   }, [rows, selectedFilter, collapsedDeviceIds, collapsedRouteIds]);
 
-  const visibleRows = filteredRows.slice(0, visibleCount);
-  const remaining = Math.max(0, filteredRows.length - visibleRows.length);
-  const nextBatch = Math.min(PAGE_SIZE, remaining);
+  // Default group by device so multi-flow devices collapse cleanly into one expandable parent row.
+  const groups = useMemo(() => {
+    const byDevice = new Map<string, DeviceAttributionGroup>();
+    for (const row of filteredRows) {
+      const existing = byDevice.get(row.deviceId);
+      if (!existing) {
+        byDevice.set(row.deviceId, {
+          deviceId: row.deviceId,
+          primary: row,
+          rows: [row],
+          download: row.download,
+          upload: row.upload,
+          metricValue: row.metricValue,
+          connectCount: row.connectCount,
+        });
+      } else {
+        existing.rows.push(row);
+        existing.download += row.download;
+        existing.upload += row.upload;
+        existing.metricValue += row.metricValue;
+        if (row.connectCount !== null) {
+          existing.connectCount = (existing.connectCount ?? 0) + row.connectCount;
+        }
+        if (row.metricValue > existing.primary.metricValue) {
+          existing.primary = row;
+        }
+      }
+    }
+    const list = Array.from(byDevice.values());
+    for (const group of list) {
+      group.rows.sort((a, b) => b.metricValue - a.metricValue || a.id.localeCompare(b.id));
+    }
+    list.sort((a, b) => b.metricValue - a.metricValue || a.deviceId.localeCompare(b.deviceId));
+    return list;
+  }, [filteredRows]);
+
+  const visibleGroups = groups.slice(0, visibleCount);
+  const remaining = Math.max(0, groups.length - visibleGroups.length);
+  const nextBatch = Math.min(MORE_BATCH_SIZE, remaining);
   const defaultExitLabel = t("overview.watershed.defaultExit");
   const unknownExitLabel = t("overview.flows.exitUnknown");
+  const blockedExitLabel = t("overview.flows.blockedExit");
+
+  const toggleExpanded = (deviceId: string) => {
+    setExpandedDevices((prev) => {
+      const next = new Set(prev);
+      if (next.has(deviceId)) next.delete(deviceId);
+      else next.add(deviceId);
+      return next;
+    });
+  };
 
   const describeRowExits = (row: TrafficAttributionRow) => {
+    if (row.blocked) {
+      return {
+        short: blockedExitLabel,
+        full: blockedExitLabel,
+        primary: null as TrafficExitCandidate | null,
+        isMulti: false,
+        blocked: true,
+      };
+    }
     if (row.isUnattributed || row.exits.length === 0) {
       return {
         short: unknownExitLabel,
         full: unknownExitLabel,
         primary: null as TrafficExitCandidate | null,
         isMulti: false,
+        blocked: false,
       };
     }
     const primary = row.exits[0]!;
@@ -124,6 +237,7 @@ export function TrafficAttributionTable({
         full: formatCandidateFull(primary, defaultExitLabel),
         primary,
         isMulti: false,
+        blocked: false,
       };
     }
     return {
@@ -134,7 +248,166 @@ export function TrafficAttributionTable({
       full: row.exits.map((item) => formatCandidateFull(item, defaultExitLabel)).join(" · "),
       primary,
       isMulti: true,
+      blocked: false,
     };
+  };
+
+  const renderFlowExitCell = (row: TrafficAttributionRow) => {
+    const flowColor = FLOW_COLOR_CSS[row.routeColorKey];
+    const flowLabel = formatFlowLabel(t, {
+      flowId: row.flowId,
+      isDefault: row.isDefault,
+      isUnattributed: row.isUnattributed,
+      routeLabel: row.routeLabel,
+    });
+    const exitInfo = describeRowExits(row);
+    const canTrace = !capture && !row.isUnattributed && Boolean(row.sampleDomain);
+
+    const flowChip = canTrace ? (
+      <Tooltip content={t("insights.traffic.table.traceFlow")}>
+        <button
+          type="button"
+          onClick={() => onTraceRoute(row.sampleDomain, row.device, row.flowId)}
+          className="inline-flex max-w-[11rem] cursor-pointer items-center gap-1.5 rounded-badge bg-surface-subtle px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span
+            aria-hidden="true"
+            className="size-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: flowColor }}
+          />
+          <span className="truncate">{flowLabel}</span>
+        </button>
+      </Tooltip>
+    ) : (
+      <span className="inline-flex max-w-[11rem] items-center gap-1.5 rounded-badge bg-surface-subtle px-2 py-0.5 text-xs font-medium text-ink">
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: flowColor }}
+        />
+        <span className="truncate">{flowLabel}</span>
+      </span>
+    );
+
+    if (exitInfo.blocked) {
+      return (
+        <div className="flex min-w-0 items-center gap-1.5">
+          {flowChip}
+          <span className="text-hint" aria-hidden="true">·</span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
+            <Ban className="size-3 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
+            <span>{exitInfo.short}</span>
+          </span>
+        </div>
+      );
+    }
+
+    if (!exitInfo.primary) {
+      return (
+        <div className="flex min-w-0 items-center gap-1.5">
+          {flowChip}
+          {!row.isUnattributed ? (
+            <span className="text-xs text-hint">{exitInfo.short}</span>
+          ) : null}
+        </div>
+      );
+    }
+
+    const exitNode = exitInfo.primary.wanLink ? (
+      <button
+        type="button"
+        onClick={() => onSelectWan(exitInfo.primary!.wanLink!)}
+        className="inline-flex max-w-[11rem] cursor-pointer items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+        <span className="truncate">{exitInfo.short}</span>
+      </button>
+    ) : exitInfo.primary.kind === "container" ? (
+      <span className="inline-flex max-w-[11rem] items-center gap-1 font-mono text-xs text-muted">
+        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+        <Box className="size-3 shrink-0 text-accent" strokeWidth={1.8} aria-hidden="true" />
+        <span className="truncate">{exitInfo.short}</span>
+      </span>
+    ) : (
+      <span className="inline-flex max-w-[11rem] items-center gap-1 text-xs text-hint">
+        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
+        <span className="truncate">{exitInfo.short}</span>
+      </span>
+    );
+
+    const needsExitTooltip = exitInfo.isMulti || exitInfo.primary.kind === "container";
+    return (
+      <div className="flex min-w-0 items-center gap-1.5">
+        {flowChip}
+        {needsExitTooltip ? <Tooltip content={exitInfo.full}>{exitNode}</Tooltip> : exitNode}
+      </div>
+    );
+  };
+
+  const renderSourceIdentity = (row: TrafficAttributionRow) => {
+    const isRouter = row.sourceKind === "router";
+    const isExternal = row.sourceKind === "external";
+    const primaryLabel = isRouter ? t("insights.traffic.routerSelf") : row.deviceDisplayName;
+
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <IconTile size="sm" tone="subtle">
+          {isRouter ? (
+            <DeviceArtwork kind="router" className="size-3.5" />
+          ) : isExternal ? (
+            <Globe className="size-3.5 text-muted" strokeWidth={1.7} aria-hidden="true" />
+          ) : (
+            <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
+          )}
+        </IconTile>
+        {row.device && !isRouter && !isExternal ? (
+          <button
+            type="button"
+            onClick={() => onSelectDevice(row.device!)}
+            className="flex min-w-0 cursor-pointer items-baseline gap-2 text-left hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span
+              className={cn(
+                "truncate text-[0.8125rem] font-medium text-ink transition-colors hover:text-accent",
+                row.deviceUnnamed && "font-mono text-xs",
+              )}
+            >
+              {primaryLabel}
+            </span>
+            {!row.deviceUnnamed && row.deviceIp ? (
+              <span className="hidden shrink-0 font-mono text-[0.6875rem] text-hint xl:inline">
+                {row.deviceIp}
+              </span>
+            ) : null}
+          </button>
+        ) : (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={cn(
+                "truncate text-[0.8125rem] font-medium text-ink",
+                isExternal && "font-mono text-xs",
+              )}
+            >
+              {primaryLabel}
+            </span>
+            {isRouter ? (
+              <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium text-muted">
+                {t("insights.traffic.sourceRouterTag")}
+              </span>
+            ) : isExternal ? (
+              <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-hint">
+                {t("insights.traffic.sourceExternalTag")}
+              </span>
+            ) : null}
+            {isRouter && row.deviceIp ? (
+              <span className="hidden shrink-0 font-mono text-[0.6875rem] text-hint xl:inline">
+                {row.deviceIp}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -146,7 +419,7 @@ export function TrafficAttributionTable({
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-ink">{t("insights.traffic.table.title")}</h3>
           <span className="rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs text-hint tabular-nums">
-            {t("insights.traffic.table.entriesCount", { count: filteredRows.length })}
+            {t("insights.traffic.table.entriesCount", { count: groups.length })}
           </span>
         </div>
 
@@ -190,7 +463,7 @@ export function TrafficAttributionTable({
         ) : null}
       </div>
 
-      {filteredRows.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="border-t border-hairline py-6 text-center text-xs text-muted">
           {t(selectedFilter ? "insights.traffic.table.emptyFiltered" : "insights.traffic.table.empty")}
         </p>
@@ -202,8 +475,7 @@ export function TrafficAttributionTable({
                 <thead>
                   <tr className="border-y border-hairline text-xs font-medium text-hint">
                     <th className="py-2 pr-3 font-medium">{t("insights.traffic.table.colDevice")}</th>
-                    <th className="px-3 py-2 font-medium">{t("insights.traffic.table.colFlow")}</th>
-                    <th className="px-3 py-2 font-medium">{t("insights.traffic.table.colExit")}</th>
+                    <th className="px-3 py-2 font-medium">{t("insights.traffic.table.colFlowExit")}</th>
                     <th className="px-3 py-2 text-right font-medium">{t("insights.traffic.table.colDownload")}</th>
                     <th className="px-3 py-2 text-right font-medium">{t("insights.traffic.table.colUpload")}</th>
                     <th className="w-[8.5rem] px-3 py-2 text-right font-medium">{t("insights.traffic.table.colShare")}</th>
@@ -213,157 +485,146 @@ export function TrafficAttributionTable({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">
-                  {visibleRows.map((row) => {
-                    const flowColor = FLOW_COLOR_CSS[row.routeColorKey];
-                    const flowLabel = formatFlowLabel(t, {
-                      flowId: row.flowId,
-                      isDefault: row.isDefault,
-                      isUnattributed: row.isUnattributed,
-                      routeLabel: row.routeLabel,
+                  {visibleGroups.map((group) => {
+                    const isMulti = group.rows.length > 1;
+                    const expanded = isMulti && expandedDevices.has(group.deviceId);
+                    const primaryColor = FLOW_COLOR_CSS[group.primary.routeColorKey];
+                    const primaryFlowLabel = formatFlowLabel(t, {
+                      flowId: group.primary.flowId,
+                      isDefault: group.primary.isDefault,
+                      isUnattributed: group.primary.isUnattributed,
+                      routeLabel: group.primary.routeLabel,
                     });
-                    const exitInfo = describeRowExits(row);
-                    const canTrace = !capture && !row.isUnattributed && Boolean(row.sampleDomain);
-
-                    const exitCell = !exitInfo.primary ? (
-                      <span className="text-xs text-hint">{exitInfo.short}</span>
-                    ) : exitInfo.primary.wanLink ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectWan(exitInfo.primary!.wanLink!)}
-                        className="inline-flex max-w-[12rem] cursor-pointer items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-                        <span className="truncate">{exitInfo.short}</span>
-                      </button>
-                    ) : exitInfo.primary.kind === "container" ? (
-                      <span className="inline-flex max-w-[12rem] items-center gap-1.5 font-mono text-xs text-muted">
-                        <Box className="size-3 shrink-0 text-accent" strokeWidth={1.8} aria-hidden="true" />
-                        <span className="truncate">{exitInfo.short}</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex max-w-[12rem] items-center gap-1.5 text-xs text-hint">
-                        <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-                        <span className="truncate">{exitInfo.short}</span>
-                      </span>
-                    );
-
-                    const needsExitTooltip = exitInfo.isMulti || exitInfo.primary?.kind === "container";
 
                     return (
-                      <tr
-                        key={row.id}
-                        className="transition-colors hover:bg-surface-subtle/60"
-                      >
-                        <td className="py-2.5 pr-3">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <IconTile size="sm" tone="subtle">
-                              <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
-                            </IconTile>
-                            {row.device ? (
-                              <button
-                                type="button"
-                                onClick={() => onSelectDevice(row.device!)}
-                                className="flex min-w-0 cursor-pointer items-baseline gap-2 text-left hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                              >
-                                <span
-                                  className={cn(
-                                    "truncate text-[0.8125rem] font-medium text-ink transition-colors hover:text-accent",
-                                    row.deviceUnnamed && "font-mono text-xs",
-                                  )}
+                      <Fragment key={group.deviceId}>
+                        <tr className="transition-colors hover:bg-surface-subtle/60">
+                          <td className="py-2.5 pr-3">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              {isMulti ? (
+                                <button
+                                  type="button"
+                                  aria-expanded={expanded}
+                                  aria-label={t(expanded ? "insights.traffic.table.collapseFlows" : "insights.traffic.table.expandFlows")}
+                                  onClick={() => toggleExpanded(group.deviceId)}
+                                  className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge text-hint transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                                 >
-                                  {row.deviceDisplayName}
-                                </span>
-                                {!row.deviceUnnamed && row.deviceIp ? (
-                                  <span className="hidden shrink-0 font-mono text-[0.6875rem] text-hint xl:inline">
-                                    {row.deviceIp}
-                                  </span>
-                                ) : null}
-                              </button>
-                            ) : (
-                              <span className="truncate text-[0.8125rem] font-medium text-ink">
-                                {row.deviceDisplayName}
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                                  <ChevronRight
+                                    className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
+                                    strokeWidth={1.8}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              ) : (
+                                <span className="size-5 shrink-0" aria-hidden="true" />
+                              )}
+                              {renderSourceIdentity(group.primary)}
+                            </div>
+                          </td>
 
-                        <td className="px-3 py-2.5">
-                          {canTrace ? (
-                            <Tooltip content={t("insights.traffic.table.traceFlow")}>
+                          <td className="px-3 py-2.5">
+                            {isMulti ? (
                               <button
                                 type="button"
-                                onClick={() => onTraceRoute(row.sampleDomain, row.device, row.flowId)}
-                                className="inline-flex max-w-[11rem] cursor-pointer items-center gap-1.5 rounded-badge bg-surface-subtle px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                                aria-expanded={expanded}
+                                onClick={() => toggleExpanded(group.deviceId)}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-badge bg-surface-subtle px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
                               >
                                 <span
                                   aria-hidden="true"
                                   className="size-1.5 shrink-0 rounded-full"
-                                  style={{ backgroundColor: flowColor }}
+                                  style={{ backgroundColor: primaryColor }}
                                 />
-                                <span className="truncate">{flowLabel}</span>
+                                <span className="max-w-[10rem] truncate">{primaryFlowLabel}</span>
+                                <span className="shrink-0 text-hint">
+                                  {t("insights.traffic.table.moreFlows", { count: group.rows.length - 1 })}
+                                </span>
                               </button>
-                            </Tooltip>
-                          ) : (
-                            <span className="inline-flex max-w-[11rem] items-center gap-1.5 rounded-badge bg-surface-subtle px-2 py-0.5 text-xs font-medium text-ink">
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: flowColor }}
-                              />
-                              <span className="truncate">{flowLabel}</span>
-                            </span>
-                          )}
-                        </td>
+                            ) : (
+                              renderFlowExitCell(group.primary)
+                            )}
+                          </td>
 
-                        <td className="px-3 py-2.5">
-                          {needsExitTooltip ? (
-                            <Tooltip content={exitInfo.full}>{exitCell}</Tooltip>
-                          ) : (
-                            exitCell
-                          )}
-                        </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <MetricCell
+                              value={group.download}
+                              unitMode={unitMode}
+                              emphasized={direction === "download" || direction === "total"}
+                            />
+                          </td>
 
-                        <td className="px-3 py-2.5 text-right">
-                          <MetricCell
-                            value={row.download}
-                            unitMode={unitMode}
-                            emphasized={direction === "download" || direction === "total"}
-                          />
-                        </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <MetricCell
+                              value={group.upload}
+                              unitMode={unitMode}
+                              emphasized={direction === "upload"}
+                            />
+                          </td>
 
-                        <td className="px-3 py-2.5 text-right">
-                          <MetricCell
-                            value={row.upload}
-                            unitMode={unitMode}
-                            emphasized={direction === "upload"}
-                          />
-                        </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <ShareCell
+                              metricValue={group.metricValue}
+                              totalMetric={totalAllMetric}
+                              color={primaryColor}
+                            />
+                          </td>
 
-                        <td className="px-3 py-2.5">
-                          <div className="flex items-center justify-end gap-2">
-                            <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
-                              <span
-                                className="vista-smooth-bar block h-full rounded-full"
-                                style={{
-                                  width: `${Math.max(row.sharePct > 0 ? 4 : 0, Math.min(100, row.sharePct))}%`,
-                                  backgroundColor: flowColor,
-                                }}
-                              />
-                            </span>
-                            <span className="w-8 text-right text-xs text-muted">{row.sharePct}%</span>
-                          </div>
-                        </td>
+                          <td className="py-2.5 pl-3 text-right">
+                            {unitMode === "bytes" ? (
+                              <span className="text-xs font-medium text-ink">
+                                {formatNumber(group.connectCount)}
+                              </span>
+                            ) : (
+                              <MetricCell value={group.download + group.upload} unitMode="bps" emphasized />
+                            )}
+                          </td>
+                        </tr>
 
-                        <td className="py-2.5 pl-3 text-right">
-                          {unitMode === "bytes" ? (
-                            <span className="text-xs font-medium text-ink">
-                              {formatNumber(row.connectCount)}
-                            </span>
-                          ) : (
-                            <MetricCell value={row.download + row.upload} unitMode="bps" emphasized />
-                          )}
-                        </td>
-                      </tr>
+                        {expanded
+                          ? group.rows.map((subRow) => {
+                              const subColor = FLOW_COLOR_CSS[subRow.routeColorKey];
+                              return (
+                                <tr
+                                  key={subRow.id}
+                                  className="bg-surface-subtle/35 transition-colors hover:bg-surface-subtle/65"
+                                >
+                                  <td className="py-2 pr-3 pl-9 text-xs text-hint" />
+                                  <td className="px-3 py-2">{renderFlowExitCell(subRow)}</td>
+                                  <td className="px-3 py-2 text-right">
+                                    <MetricCell
+                                      value={subRow.download}
+                                      unitMode={unitMode}
+                                      emphasized={direction === "download"}
+                                    />
+                                  </td>
+                                  <td className="px-3 py-2 text-right">
+                                    <MetricCell
+                                      value={subRow.upload}
+                                      unitMode={unitMode}
+                                      emphasized={direction === "upload"}
+                                    />
+                                  </td>
+                                  <td className="px-3 py-2 text-right">
+                                    <ShareCell
+                                      metricValue={subRow.metricValue}
+                                      totalMetric={totalAllMetric}
+                                      color={subColor}
+                                    />
+                                  </td>
+                                  <td className="py-2 pl-3 text-right">
+                                    {unitMode === "bytes" ? (
+                                      <span className="text-xs text-muted">
+                                        {formatNumber(subRow.connectCount)}
+                                      </span>
+                                    ) : (
+                                      <MetricCell value={subRow.download + subRow.upload} unitMode="bps" />
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          : null}
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -371,111 +632,115 @@ export function TrafficAttributionTable({
             </div>
           ) : (
             <ul className="divide-y divide-hairline border-t border-hairline tabular-nums">
-              {visibleRows.map((row) => {
-                const flowColor = FLOW_COLOR_CSS[row.routeColorKey];
-                const flowLabel = formatFlowLabel(t, {
-                  flowId: row.flowId,
-                  isDefault: row.isDefault,
-                  isUnattributed: row.isUnattributed,
-                  routeLabel: row.routeLabel,
+              {visibleGroups.map((group) => {
+                const isMulti = group.rows.length > 1;
+                const expanded = isMulti && expandedDevices.has(group.deviceId);
+                const primaryColor = FLOW_COLOR_CSS[group.primary.routeColorKey];
+                const primaryFlowLabel = formatFlowLabel(t, {
+                  flowId: group.primary.flowId,
+                  isDefault: group.primary.isDefault,
+                  isUnattributed: group.primary.isUnattributed,
+                  routeLabel: group.primary.routeLabel,
                 });
-                const exitInfo = describeRowExits(row);
-                const canTrace = !capture && !row.isUnattributed && Boolean(row.sampleDomain);
 
                 return (
-                  <li key={row.id} className="space-y-1.5 py-2.5">
+                  <li key={group.deviceId} className="space-y-1.5 py-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      {row.device ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectDevice(row.device!)}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                        >
-                          <IconTile size="sm" tone="subtle">
-                            <DeviceArtwork kind={row.deviceKind} className="size-3.5" />
-                          </IconTile>
-                          <span
-                            className={cn(
-                              "truncate text-[0.8125rem] font-medium text-ink",
-                              row.deviceUnnamed && "font-mono text-xs",
-                            )}
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        {isMulti ? (
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-label={t(expanded ? "insights.traffic.table.collapseFlows" : "insights.traffic.table.expandFlows")}
+                            onClick={() => toggleExpanded(group.deviceId)}
+                            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-badge text-hint"
                           >
-                            {row.deviceDisplayName}
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="truncate text-[0.8125rem] font-medium text-ink">
-                          {row.deviceDisplayName}
-                        </span>
-                      )}
-                      <span className="shrink-0 text-xs font-medium text-muted">{row.sharePct}%</span>
+                            <ChevronRight
+                              className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ) : null}
+                        {renderSourceIdentity(group.primary)}
+                      </div>
+                      <span className="shrink-0 text-xs font-medium text-muted">
+                        {formatShareText(group.metricValue, totalAllMetric)}
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        {canTrace ? (
+                      <div className="min-w-0">
+                        {isMulti ? (
                           <button
                             type="button"
-                            onClick={() => onTraceRoute(row.sampleDomain, row.device, row.flowId)}
-                            className="inline-flex max-w-[9rem] cursor-pointer items-center gap-1 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs font-medium text-ink"
+                            aria-expanded={expanded}
+                            onClick={() => toggleExpanded(group.deviceId)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs font-medium text-ink"
                           >
                             <span
                               aria-hidden="true"
                               className="size-1.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: flowColor }}
+                              style={{ backgroundColor: primaryColor }}
                             />
-                            <span className="truncate">{flowLabel}</span>
+                            <span className="max-w-[8rem] truncate">{primaryFlowLabel}</span>
+                            <span className="shrink-0 text-hint">
+                              {t("insights.traffic.table.moreFlows", { count: group.rows.length - 1 })}
+                            </span>
                           </button>
                         ) : (
-                          <span className="inline-flex max-w-[9rem] items-center gap-1 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs font-medium text-ink">
-                            <span
-                              aria-hidden="true"
-                              className="size-1.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: flowColor }}
-                            />
-                            <span className="truncate">{flowLabel}</span>
-                          </span>
+                          renderFlowExitCell(group.primary)
                         )}
-                        <span className="text-hint">·</span>
-                        <span
-                          className={cn(
-                            "truncate text-muted",
-                            exitInfo.primary?.kind === "container" && !exitInfo.isMulti && "font-mono",
-                          )}
-                        >
-                          {exitInfo.short}
-                        </span>
                       </div>
 
                       <div className="flex items-center gap-2.5 text-xs">
                         <TrafficPair
-                          download={row.download}
-                          upload={row.upload}
+                          download={group.download}
+                          upload={group.upload}
                           unitMode={unitMode}
                           emphasizedDirection={direction}
                         />
-                        {unitMode === "bytes" && row.connectCount !== null ? (
+                        {unitMode === "bytes" && group.connectCount !== null ? (
                           <span className="text-hint">
-                            {formatNumber(row.connectCount)} {t("insights.traffic.connectionsShort")}
+                            {formatNumber(group.connectCount)} {t("insights.traffic.connectionsShort")}
                           </span>
                         ) : null}
                       </div>
                     </div>
+
+                    {expanded ? (
+                      <div className="mt-1.5 space-y-1.5 border-l border-hairline pl-3">
+                        {group.rows.map((subRow) => (
+                          <div key={subRow.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            {renderFlowExitCell(subRow)}
+                            <div className="flex items-center gap-2">
+                              <TrafficPair
+                                download={subRow.download}
+                                upload={subRow.upload}
+                                unitMode={unitMode}
+                                emphasizedDirection={direction}
+                              />
+                              <span className="text-hint">{formatShareText(subRow.metricValue, totalAllMetric)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}
             </ul>
           )}
 
-          {remaining > 0 || visibleCount > PAGE_SIZE ? (
+          {remaining > 0 || visibleCount > INITIAL_PAGE_SIZE ? (
             <div className="mt-2 flex items-center justify-center gap-2 border-t border-hairline pt-2.5">
               {remaining > 0 ? (
-                <Button variant="ghost" size="xs" onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}>
-                  {t("insights.traffic.table.showMoreBatch", { next: nextBatch, total: filteredRows.length })}
+                <Button variant="ghost" size="xs" onClick={() => setVisibleCount((c) => c + MORE_BATCH_SIZE)}>
+                  {t("insights.traffic.table.showMoreBatch", { next: nextBatch, total: groups.length })}
                 </Button>
               ) : null}
-              {visibleCount > PAGE_SIZE ? (
-                <Button variant="ghost" size="xs" onClick={() => setVisibleCount(PAGE_SIZE)}>
+              {visibleCount > INITIAL_PAGE_SIZE ? (
+                <Button variant="ghost" size="xs" onClick={() => setVisibleCount(INITIAL_PAGE_SIZE)}>
                   {t("insights.traffic.table.showLess")}
                 </Button>
               ) : null}

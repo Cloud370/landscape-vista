@@ -5,9 +5,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { DomainTraceDrawer } from "@/features/diagnostics/DomainTraceDrawer";
-import { DeviceDetailDrawer } from "@/features/overview/DeviceDetailDrawer";
-import { WanDetailDrawer } from "@/features/overview/WanDetailDrawer";
 import type { WatershedFilter } from "@/features/overview/WatershedFlow";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
@@ -18,6 +15,15 @@ import { useTrafficInsightsData } from "./useTrafficInsightsData";
 
 const WatershedFlow = lazy(() =>
   import("@/features/overview/WatershedFlow").then((mod) => ({ default: mod.WatershedFlow })),
+);
+const DeviceDetailDrawer = lazy(() =>
+  import("@/features/overview/DeviceDetailDrawer").then((mod) => ({ default: mod.DeviceDetailDrawer })),
+);
+const WanDetailDrawer = lazy(() =>
+  import("@/features/overview/WanDetailDrawer").then((mod) => ({ default: mod.WanDetailDrawer })),
+);
+const DomainTraceDrawer = lazy(() =>
+  import("@/features/diagnostics/DomainTraceDrawer").then((mod) => ({ default: mod.DomainTraceDrawer })),
 );
 
 type TrafficDrawer =
@@ -224,31 +230,37 @@ export function TrafficInsightsWorkbench() {
       </div>
 
       {selectedWan ? (
-        <WanDetailDrawer
-          key={selectedWan.id}
-          link={selectedWan}
-          capture={vm.isCaptureReplay}
-          onClose={closeDrawer}
-        />
+        <Suspense fallback={null}>
+          <WanDetailDrawer
+            key={selectedWan.id}
+            link={selectedWan}
+            capture={vm.isCaptureReplay}
+            onClose={closeDrawer}
+          />
+        </Suspense>
       ) : null}
       {selectedDevice ? (
-        <DeviceDetailDrawer
-          device={selectedDevice}
-          capture={vm.isCaptureReplay}
-          onClose={closeDrawer}
-          onTrace={() => openTrace(sampleDomainForRoute(selectedDevice.routeLabel, liveData), selectedDevice)}
-        />
+        <Suspense fallback={null}>
+          <DeviceDetailDrawer
+            device={selectedDevice}
+            capture={vm.isCaptureReplay}
+            onClose={closeDrawer}
+            onTrace={() => openTrace(sampleDomainForRoute(selectedDevice.routeLabel, liveData), selectedDevice)}
+          />
+        </Suspense>
       ) : null}
       {drawer?.kind === "trace" ? (
-        <DomainTraceDrawer
-          open
-          onOpenChange={(open) => { if (!open) closeDrawer(); }}
-          snapshot={liveData}
-          initialDomain={drawer.domain}
-          deviceContext={drawer.device}
-          flowId={drawer.flowId}
-          onManageNetwork={() => navigate("/network/flows")}
-        />
+        <Suspense fallback={null}>
+          <DomainTraceDrawer
+            open
+            onOpenChange={(open) => { if (!open) closeDrawer(); }}
+            snapshot={liveData}
+            initialDomain={drawer.domain}
+            deviceContext={drawer.device}
+            flowId={drawer.flowId}
+            onManageNetwork={() => navigate("/network/flows")}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

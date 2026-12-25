@@ -57,11 +57,11 @@ export interface GuideFactItem {
 export const FLOW_COLOR_KEYS: readonly WatershedFlowColorKey[] = ["0", "1", "2", "3", "4", "slate"];
 
 export const WATERSHED_GRID = cn(
-  "mx-auto grid w-full max-w-[1508px] items-stretch gap-0",
-  "grid-cols-[176px_minmax(64px,1fr)_168px_minmax(48px,88px)_216px]",
-  "@min-[56rem]/watershed:grid-cols-[200px_minmax(120px,1fr)_184px_clamp(64px,8cqw,120px)_240px]",
-  "@min-[66rem]/watershed:grid-cols-[220px_minmax(120px,1fr)_196px_clamp(80px,10cqw,140px)_256px]",
-  "@min-[82rem]/watershed:grid-cols-[240px_minmax(140px,560px)_208px_clamp(120px,12cqw,200px)_300px]",
+  "mx-auto grid w-full max-w-[1520px] items-stretch gap-0",
+  "grid-cols-[204px_minmax(56px,1fr)_204px_minmax(44px,80px)_216px]",
+  "@min-[56rem]/watershed:grid-cols-[224px_minmax(96px,1fr)_224px_clamp(60px,7cqw,112px)_240px]",
+  "@min-[66rem]/watershed:grid-cols-[248px_minmax(108px,1fr)_240px_clamp(72px,9cqw,132px)_256px]",
+  "@min-[82rem]/watershed:grid-cols-[272px_minmax(120px,500px)_256px_clamp(100px,10cqw,180px)_292px]",
 );
 
 export function computeActiveGraph(model: WatershedModel, focus: FocusTarget | null): ActiveGraph | null {
@@ -195,7 +195,7 @@ function WanExitStatus({ link }: { link: WanLinkSummary }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-hint">
       {link.state === "online" || link.state === "running" ? (
-        <StatusDot tone="healthy" size="sm" />
+        <StatusDot tone="healthy" size="sm" hollow={!link.probeEnabled} />
       ) : null}
       {t(`status.${link.state}`)}
     </span>
@@ -241,9 +241,9 @@ export function ExitRowContent({ exit }: { exit: WatershedExitNode }) {
               </span>
             ) : isOffline ? (
               <span className="shrink-0 text-[0.6875rem] text-danger">{t("overview.noReply")}</span>
-            ) : (
+            ) : link.ifaceName && link.ifaceName !== link.name ? (
               <span className="shrink-0 font-mono text-[0.6875rem] text-hint">{link.ifaceName}</span>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

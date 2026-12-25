@@ -1,7 +1,7 @@
 import { Curve } from "recharts";
 import { cn } from "@/lib/utils";
 
-type SparklineVariant = "mini" | "area";
+type SparklineVariant = "mini" | "area" | "bars";
 type SparklineTone = "accent" | "latency";
 type SparklineSize = "sm" | "md";
 
@@ -11,9 +11,11 @@ const TONE_CLASS: Record<SparklineTone, string> = {
 };
 
 const SIZE_CLASS: Record<SparklineSize, string> = {
-  sm: "h-5 w-[60px] shrink-0",
+  sm: "h-[22px] w-[62px] shrink-0",
   md: "h-6 w-24 shrink-0",
 };
+
+const BAR_SLOTS = 12;
 
 interface SparklineProps {
   points: readonly number[];
@@ -30,6 +32,76 @@ export function Sparkline({
   size = variant === "area" ? "md" : "sm",
   className,
 }: SparklineProps) {
+  if (variant === "bars") {
+    const width = 62;
+    const height = 22;
+    const barW = 3.2;
+    const gap = 2;
+    const step = barW + gap;
+    const baselineY = 20;
+    const maxBarH = 17;
+    const recent = points.slice(-BAR_SLOTS);
+    const padCount = BAR_SLOTS - recent.length;
+    const max = Math.max(...recent, 1);
+
+    return (
+      <svg
+        data-slot="sparkline"
+        viewBox={`0 0 ${width} ${height}`}
+        className={cn(SIZE_CLASS[size], TONE_CLASS[tone], className)}
+        aria-hidden="true"
+      >
+        <line
+          x1="0"
+          y1={baselineY + 1}
+          x2={width}
+          y2={baselineY + 1}
+          stroke="var(--vista-hairline)"
+          strokeWidth="1"
+        />
+        {Array.from({ length: BAR_SLOTS }, (_, slotIdx) => {
+          const x = slotIdx * step + 0.8;
+          if (slotIdx < padCount) {
+            return (
+              <rect
+                key={slotIdx}
+                x={x}
+                y={baselineY - 2}
+                width={barW}
+                height={2}
+                rx={1}
+                fill="currentColor"
+                fillOpacity={0.14}
+              />
+            );
+          }
+          const sampleIdx = slotIdx - padCount;
+          const val = recent[sampleIdx] ?? 0;
+          const isLatest = sampleIdx === recent.length - 1;
+          const ratio = val > 0 ? Math.max(0.18, Math.sqrt(val / max)) : 0;
+          const barH = val > 0 ? Math.max(3, Math.round(ratio * maxBarH * 10) / 10) : 2;
+          const opacity = val <= 0
+            ? 0.2
+            : isLatest
+              ? 0.95
+              : 0.36 + (sampleIdx / Math.max(1, recent.length - 1)) * 0.44;
+          return (
+            <rect
+              key={slotIdx}
+              x={x}
+              y={baselineY - barH}
+              width={barW}
+              height={barH}
+              rx={1.4}
+              fill="currentColor"
+              fillOpacity={Number(opacity.toFixed(2))}
+            />
+          );
+        })}
+      </svg>
+    );
+  }
+
   if (variant === "area") {
     if (points.length < 2) return null;
     const min = Math.min(...points);

@@ -148,7 +148,10 @@ export function useTrafficInsightsData(options: {
     ? stepLiveTrafficSmoothing(smootherState, activeLiveSnapshot, {
         direction,
         resetKey,
-        maxIdleExits: options.expandIdleExits ? 99 : 2,
+        maxDevices: 10,
+        maxRoutes: 10,
+        maxIdleExits: options.expandIdleExits ? 99 : 6,
+        noiseFloorBps: 128,
       })
     : null;
   if (liveStep && liveStep.state !== smootherState) {
@@ -165,9 +168,9 @@ export function useTrafficInsightsData(options: {
       networks: historyQuery.data.networks,
       flows: historyQuery.data.flows,
       direction,
-      maxDevices: 6,
-      maxRoutes: 6,
-      maxIdleExits: options.expandIdleExits ? 99 : 2,
+      maxDevices: 10,
+      maxRoutes: 10,
+      maxIdleExits: options.expandIdleExits ? 99 : 6,
     });
   }, [isLiveMode, liveData, historyQuery.data, direction, options.expandIdleExits]);
 

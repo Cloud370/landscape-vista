@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MetricValue } from "@/components/ui/metric-value";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useInterpolatedValue } from "@/features/overview/useOverviewMotion";
@@ -41,11 +42,23 @@ export function TrafficHeadline({
     ? formatBitRate(interpolatedLiveUl ?? totalUpload)
     : formatCompactBytes(totalUpload);
 
+  const guideFacts = [
+    { label: t("overview.download"), value: `${dlFormatted.value}${dlFormatted.unit ? ` ${dlFormatted.unit}` : ""}` },
+    { label: t("overview.upload"), value: `${ulFormatted.value}${ulFormatted.unit ? ` ${ulFormatted.unit}` : ""}` },
+    ...(!isLiveMode && totalConnectCount !== null
+      ? [{ label: t("insights.traffic.table.colConnections"), value: formatNumber(totalConnectCount) }]
+      : []),
+  ];
+
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
       <div className="flex items-center gap-2">
         {isLiveMode ? <StatusDot tone={livePaused ? "hint" : "healthy"} size="md" /> : null}
-        <h2 className="text-sm font-semibold text-ink">{pageTitle}</h2>
+        <h2 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic="trafficAttribution" facts={guideFacts}>
+            {pageTitle}
+          </GuideHoverCard>
+        </h2>
         {isLiveMode && livePaused ? (
           <Badge variant="neutral">{t("insights.traffic.pausedBadge")}</Badge>
         ) : null}

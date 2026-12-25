@@ -2,9 +2,11 @@ import { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Ban,
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  Globe,
   Info,
   Layers,
 } from "lucide-react";
@@ -111,22 +113,27 @@ export function WatershedMobileList({
               const sharePct = totalMetricValue > 0 ? Math.round((metricVal / totalMetricValue) * 100) : 0;
               const barWidthPct = totalMetricValue > 0 && !isIdle ? Math.max(8, sharePct) : 0;
 
+              const idleLabel = unitMode === "bytes"
+                ? t("overview.watershed.noRecordFlow")
+                : t("overview.watershed.idleFlow");
               const resolvedExits = route.exitIds
                 .map((id) => exitById.get(id))
                 .filter((node): node is WatershedExitNode => Boolean(node));
               const primaryExit = resolvedExits[0];
               const formatOneExit = (node: WatershedExitNode) =>
                 node.kind === "default" ? t("overview.watershed.defaultExit") : node.displayName;
-              const exitLabel = route.isUnattributed
-                ? t("overview.flows.exitUnknown")
-                : resolvedExits.length === 0
-                  ? t("overview.watershed.defaultExit")
-                  : resolvedExits.length === 1
-                    ? formatOneExit(resolvedExits[0]!)
-                    : t("insights.traffic.table.multiExit", {
-                        primary: formatOneExit(resolvedExits[0]!),
-                        count: resolvedExits.length,
-                      });
+              const exitLabel = route.blocked
+                ? t("overview.flows.blockedExit")
+                : route.isUnattributed
+                  ? t("overview.flows.exitUnknown")
+                  : resolvedExits.length === 0
+                    ? t("overview.watershed.defaultExit")
+                    : resolvedExits.length === 1
+                      ? formatOneExit(resolvedExits[0]!)
+                      : t("insights.traffic.table.multiExit", {
+                          primary: formatOneExit(resolvedExits[0]!),
+                          count: resolvedExits.length,
+                        });
               const exitAlert = primaryExit?.state === "offline"
                 ? "danger"
                 : primaryExit?.state === "degraded"
@@ -162,7 +169,7 @@ export function WatershedMobileList({
                         ) : null}
                       </span>
                       {isIdle ? (
-                        <span className="shrink-0 text-xs text-hint">{t("overview.watershed.idleFlow")}</span>
+                        <span className="shrink-0 text-xs text-hint">{idleLabel}</span>
                       ) : (
                         <CompactMetric value={metricVal} unitMode={unitMode} className="shrink-0" />
                       )}
@@ -187,21 +194,23 @@ export function WatershedMobileList({
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-hint tabular-nums">
                         {isIdle
-                          ? t("overview.watershed.idleFlow")
+                          ? idleLabel
                           : t("overview.watershed.flowMeta", { count: route.deviceCount, pct: sharePct })}
                       </span>
                       <span className={cn(
                         "inline-flex min-w-0 items-center gap-1 font-medium",
                         exitAlert === "danger" ? "text-danger" : exitAlert === "warn" ? "text-warn" : "text-muted",
                       )}>
-                        {exitAlert === "danger" ? (
+                        {route.blocked ? (
+                          <Ban className="size-3 shrink-0 text-muted" aria-hidden="true" />
+                        ) : exitAlert === "danger" ? (
                           <CircleAlert className="size-3 shrink-0" aria-hidden="true" />
                         ) : exitAlert === "warn" ? (
                           <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
                         ) : (
                           <ArrowRight className="size-3 shrink-0 text-hint" aria-hidden="true" />
                         )}
-                        <span className={cn("truncate", primaryExit?.kind === "container" && "font-mono")}>
+                        <span className={cn("truncate", !route.blocked && primaryExit?.kind === "container" && "font-mono")}>
                           {exitLabel}
                         </span>
                       </span>
@@ -213,20 +222,37 @@ export function WatershedMobileList({
                       {routeRibbons.map((r) => {
                         const dev = deviceById.get(r.deviceId);
                         if (!dev) return null;
+                        const isRouter = dev.sourceKind === "router";
+                        const isExternal = dev.sourceKind === "external";
                         const devLabel = dev.kind === "other"
                           ? t("overview.watershed.otherDevices", { count: dev.otherCount ?? 0 })
-                          : dev.displayName;
+                          : isRouter
+                            ? t("insights.traffic.routerSelf")
+                            : dev.displayName;
                         const rowContent = (
                           <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-2">
                               <IconTile size="xs" tone="subtle">
                                 {dev.kind === "other" ? (
                                   <Layers className="size-3 text-muted" aria-hidden="true" />
+                                ) : isRouter ? (
+                                  <DeviceArtwork kind="router" className="size-3" />
+                                ) : isExternal ? (
+                                  <Globe className="size-3 text-muted" aria-hidden="true" />
                                 ) : (
                                   <DeviceArtwork kind={dev.kind} className="size-3" />
                                 )}
                               </IconTile>
                               <span className="truncate text-xs font-medium text-ink">{devLabel}</span>
+                              {isRouter ? (
+                                <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-muted">
+                                  {t("insights.traffic.sourceRouterTag")}
+                                </span>
+                              ) : isExternal ? (
+                                <span className="shrink-0 rounded-badge bg-surface-subtle px-1 py-0.5 text-[0.625rem] leading-none text-hint">
+                                  {t("insights.traffic.sourceExternalTag")}
+                                </span>
+                              ) : null}
                             </span>
                             <CompactMetric value={nodeMetric(r)} unitMode={unitMode} className="shrink-0" />
                           </div>

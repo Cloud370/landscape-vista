@@ -34,7 +34,7 @@ export function formatFlowLabel(
 }
 
 export function buildFlowColorMap(
-  routes: readonly Pick<RouteTraffic, "flowId" | "isDefault" | "isUnattributed" | "routeLabel">[],
+  routes: readonly Pick<RouteTraffic, "flowId" | "isDefault" | "isUnattributed" | "blocked" | "routeLabel">[],
 ): Map<string, string> {
   const colors = new Map<string, string>();
   let paletteIdx = 0;
@@ -45,7 +45,7 @@ export function buildFlowColorMap(
         ? `flow:${route.flowId}`
         : `label:${route.routeLabel}`;
     if (colors.has(key)) continue;
-    if (route.isUnattributed || isDefaultFlow(route)) {
+    if (route.isUnattributed || route.blocked || isDefaultFlow(route)) {
       colors.set(key, FLOW_COLOR_CSS.slate);
     } else {
       colors.set(key, FLOW_PALETTE[paletteIdx % FLOW_PALETTE.length]!);
