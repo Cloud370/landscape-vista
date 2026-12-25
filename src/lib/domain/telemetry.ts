@@ -1,6 +1,7 @@
-import type { LandscapeStatus } from "@landscape-router/types/api/schemas/landscapeStatus.ts";
-import type { LanDeviceView } from "@landscape-router/types/api/schemas/lanDeviceView.ts";
-import type { DnsLightweightSummaryResponse } from "@landscape-router/types/api/schemas/dnsLightweightSummaryResponse.ts";
+import type {
+  DnsLightweightSummaryResponse, IfaceRealtimeStat, IfacesInfo, LandscapeStatus, LanDeviceView, ServiceStatus,
+} from "@landscape-router/types/api/schemas/index.ts";
+import type { ServiceState } from "./overview";
 
 // Some routers return explicit nulls for unavailable sensors, even when the SDK marks them optional.
 type SystemSample = Pick<LandscapeStatus, "global_cpu_info" | "mem" | "uptime" | "load_avg"> & {
@@ -39,6 +40,7 @@ type DnsWindow = Pick<DnsLightweightSummaryResponse,
 export function mapDnsMetrics(sample: DnsWindow, windowSeconds: number) {
   const effective = sample.total_effective_queries;
   return {
+    windowSeconds,
     queries: sample.total_queries,
     effective,
     qps: sample.total_queries / windowSeconds,
@@ -66,9 +68,30 @@ export function dnsBreakdown(dns: ReturnType<typeof mapDnsMetrics>) {
   };
 }
 
+export function serviceState(enabled: boolean, ...statuses: (ServiceStatus | undefined)[]): ServiceState {
+  if (!enabled) return "disabled";
+  if (statuses.some((status) => status?.t === "running")) return "running";
+  if (statuses.some((status) => status?.t === "failed" || status?.t === "stop")) return "stopped";
+  if (statuses.some((status) => status?.t === "disabled")) return "disabled";
+  return "unknown";
+}
+
+export function interfaceReadings(ifaces: IfacesInfo, stats?: IfaceRealtimeStat[] | null) {
+  const indices = new Map<string, number>();
+  for (const { status } of [...ifaces.managed, ...ifaces.unmanaged]) {
+    if (status) indices.set(status.iface_name, status.index);
+  }
+  const counters = new Map(stats?.map(({ ifindex, stats }) => [ifindex, stats]));
+  function rates(index?: number) {
+    const values = index === undefined ? undefined : counters.get(index);
+    return { downloadBps: values?.ingress_bps ?? null, uploadBps: values?.egress_bps ?? null };
+  }
+  return { indices, rates };
+}
+
 interface PortReading {
   ifaceName: string | null;
-  dhcp: "running" | "disabled" | "unknown";
+  dhcp: ServiceState;
   downloadBps: number | null;
   uploadBps: number | null;
 }

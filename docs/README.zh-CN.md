@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-待真机 API 适配完成后，`dist/web/` 将可直接部署至 **Landscape Router `0.29.x`（`>= 0.29.0`）** 的 `web_root` 目录；连接低版本路由器时界面会在运行时给出非阻塞的优雅升级提示。
+概览和域名诊断已接入 **Landscape Router `0.29.x`（`>= 0.29.0`）** 的 API。`dist/web/` 的部署目标为路由器的 `web_root` 目录。连接低版本路由器时，界面会给出非阻塞的升级提示。
 
 > [!IMPORTANT]
 > 未来将 `dist/web/` 覆盖进 `web_root` 时请务必**保留原有的 `/scalar/*` 目录**，否则访问 `/api/docs` 会白屏。
@@ -199,7 +199,8 @@ flowchart LR
 每次改动都经过静态检查、生产包防泄漏检查以及真实浏览器布局不变量检查：
 
 ```bash
-pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语对齐 + 兼容性测试 + Knip
+pnpm test           # 版本兼容、真机概览与域名诊断
+pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语对齐 + 单元测试 + Knip
 pnpm build && pnpm check:prod-guard
 pnpm build:demo && pnpm check:ui   # 全部已注册路由 × 3 视口（390/1366/1920）× 中英文
 ```

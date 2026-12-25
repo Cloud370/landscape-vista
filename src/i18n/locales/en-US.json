@@ -166,7 +166,7 @@
   "trace": {
     "title": "Domain Route Trace",
     "subtitle": "Follow the DNS rule, routing action and configured exit.",
-    "subtitleForDevice": "Inspect a sample domain and configured exit for {{device}}.",
+    "subtitleForDevice": "Inspect DNS and configured exits for {{device}}.",
     "placeholder": "Enter a domain, e.g. netflix.com or github.com",
     "run": "Trace",
     "close": "Close",
@@ -194,7 +194,21 @@
     "record": "{{type}}  {{data}} · TTL {{ttl}} s",
     "noRecord": "No answers",
     "cachedRecords": "Cached",
-    "redirect": "redirect → flow_id {{id}}",
+    "redirect": "Route to flow {{id}}",
+    "actions": {
+      "direct": "Direct",
+      "keep_going": "Keep current route",
+      "drop": "Block",
+      "redirect": "Redirect"
+    },
+    "filters": {
+      "unfilter": "No filter",
+      "only_ipv4": "IPv4 only",
+      "only_ipv6": "IPv6 only"
+    },
+    "liveNote": "Checks A records with DNS filters applied. Actual forwarding also depends on link health and weights.",
+    "failed": "Lookup failed. Try again.",
+    "noRule": "No rule reported",
     "blocked": "Blocked",
     "container": "Container {{name}}",
     "unknownExit": "Exit unavailable"
@@ -254,7 +268,7 @@
     "vitalsHigh": "Elevated usage or temperature",
     "highUsage": "High usage",
     "peakUsage": "Peak {{peak}}%",
-    "sampleWindow": "Last 15 min",
+    "sampleWindow": "Last {{minutes}} min",
     "unusedMemory": "Unused memory",
     "swap": "Swap",
     "loadAverage": "Load · 1 / 5 / 15 min",
@@ -317,9 +331,10 @@
     "noReply": "No reply",
     "packetLoss": "{{pct}}% loss",
     "probeAgo": "Probed {{sec}}s ago",
-    "noProbeYet": "Waiting for first check",
+    "noProbeYet": "No probe reading",
     "staleNotice": "Live polling paused or unreachable. Showing last received snapshot.",
     "onboardingBannerTitle": "Welcome to Landscape Vista",
+    "setupWan": "Set up an internet link, then check your devices and routes.",
     "onboardingBannerDesc": "One internet link is active. Inspect connected devices or add smart routes and backup links anytime.",
     "configureNetwork": "Configure Network",
     "wanDrawer": {
@@ -362,7 +377,9 @@
       "openInDevices": "Jump to Devices",
       "close": "Close"
     },
+    "noMetrics": "Metrics unavailable.",
     "emptyDevices": "No active bandwidth consumers right now.",
+    "noEventData": "Event data unavailable.",
     "emptyEvents": "No notable network events recently.",
     "emptyIssues": "No active warnings or faults in recent events.",
     "probeOff": "Checks off",

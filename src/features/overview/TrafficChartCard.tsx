@@ -59,12 +59,12 @@ export function TrafficChartCard({ data, onSelectDevice }: {
             </span>
           ) : null}
           <span className={cn("text-xs text-muted tabular-nums", capture && "basis-full @min-[31rem]/traffic:basis-auto")}>
-            {t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps * 1_000_000) })}
+            {t("overview.peakDownload", { rate: formatBitRateInline(trafficStats.peakDownloadMbps === null ? null : trafficStats.peakDownloadMbps * 1_000_000) })}
           </span>
         </div>
         <div className={cn("flex min-w-0 items-center gap-2", capture ? "max-w-[45%] shrink-0" : "max-w-full")}>
           <WanSelector links={data.wanLinks} selected={activeWanLink} onSelect={setWanFilter} />
-          {!capture ? <SegmentedControl
+          {!("sample" in data.seriesByRange) ? <SegmentedControl
             options={rangeOptions}
             value={timeRange}
             onChange={setTimeRange}

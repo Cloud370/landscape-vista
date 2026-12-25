@@ -21,7 +21,7 @@ import { useOverviewQuery } from "./useOverviewQuery";
 type OverviewDrawer =
   | { kind: "wan"; id: string }
   | { kind: "device"; device: TopDeviceSummary }
-  | { kind: "trace"; domain: string; device: TopDeviceSummary | null };
+  | { kind: "trace"; domain: string; device: TopDeviceSummary | null; flowId?: number };
 
 export function OverviewPage() {
   const { t } = useTranslation();
@@ -81,14 +81,15 @@ export function OverviewPage() {
             </div>
           ) : null}
 
-          {data.scenarioId === "onboarding" ? (
+          {data.needsInitialSetup ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-hairline bg-surface-subtle/70 px-3.5 py-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className="font-semibold text-ink">
                   {t("overview.onboardingBannerTitle")}
                 </span>
                 <span className="text-muted">·</span>
-                <span className="text-muted">{t("overview.onboardingBannerDesc")}</span>
+                <span className="text-muted">{t(data.wanLinks.some((link) => link.state !== "unconfigured")
+                    ? "overview.onboardingBannerDesc" : "overview.setupWan")}</span>
               </div>
               <Button variant="secondary" size="xs" onClick={() => navigate("/network/topology")}>
                 {t("overview.configureNetwork")}
@@ -105,7 +106,7 @@ export function OverviewPage() {
           {/* Routing and DNS details */}
           <section className="grid grid-cols-1 gap-3 @min-[41rem]/workspace:grid-cols-2 @min-[65rem]/workspace:grid-cols-3 sm:gap-4 md:short:gap-3">
             <LocalNetworkCard lan={data.lan} />
-            <RouteDistributionCard data={data} onTrace={openTrace} />
+            <RouteDistributionCard data={data} onTrace={(domain, flowId) => setDrawer({ kind: "trace", domain, flowId, device: null })} />
             <DnsSummaryCard dns={data.kpis.dns} status={data.vitals.dnsStatus} />
           </section>
 
@@ -137,6 +138,7 @@ export function OverviewPage() {
           snapshot={data}
           initialDomain={drawer.domain}
           deviceContext={drawer.device}
+          flowId={drawer.flowId}
           onManageNetwork={() => navigate("/network/flows")}
         />
       ) : null}

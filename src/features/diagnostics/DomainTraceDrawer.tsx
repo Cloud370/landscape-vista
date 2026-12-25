@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { looksLikeDomain, normalizeDomainInput, type OverviewSnapshot, type TopDeviceSummary } from "@/lib/domain/overview";
-import { resolveDomainTrace } from "@/lib/domain/trace";
+import { useDomainTrace } from "./useDomainTrace";
 import { cn } from "@/lib/utils";
 
 export function DomainInput({ value, onChange, compact = false }: {
@@ -40,21 +40,25 @@ export function DomainInput({ value, onChange, compact = false }: {
   );
 }
 
-export function TraceResult({ result, compact = false }: {
-  result: ReturnType<typeof resolveDomainTrace>;
+export function TraceResult({ trace, compact = false }: {
+  trace: ReturnType<typeof useDomainTrace>;
   compact?: boolean;
 }) {
   const { t } = useTranslation();
-  const { domain, policy, exits } = result;
+  const { domain, result } = trace;
+  if (!domain) return null;
+  if (trace.loading) return <p className="text-xs text-muted">{t("common.loading")}</p>;
+  if (trace.failed) return <p className="text-xs text-muted">{t("trace.failed")}</p>;
   if (!looksLikeDomain(domain)) return <p className="text-xs text-muted">{t("trace.invalid")}</p>;
-  if (!policy) return <p className="text-xs text-muted">{t("trace.unavailable")}</p>;
+  if (!result?.policy) return <p className="text-xs text-muted">{t("trace.unavailable")}</p>;
 
-  const rule = policy.rule ?? t("trace.defaultRule");
-  const filter = policy.filter ?? t("status.unknownService");
+  const { policy, exits } = result;
+  const rule = policy.rule ?? t(policy.action ? "trace.defaultRule" : "trace.noRule");
+  const filter = policy.filter ? t(`trace.filters.${policy.filter}`) : t("status.unknownService");
   const upstream = policy.upstream ?? t("status.unknownService");
   const mark = policy.flowId !== undefined
     ? t("trace.redirect", { id: policy.flowId })
-    : policy.action ?? t("status.unknownService");
+    : policy.action ? t(`trace.actions.${policy.action}`) : t("status.unknownService");
   const target = policy.blocked ? t("trace.blocked") : exits.map(({ kind, label }) =>
     t(kind === "netns" ? "trace.container" : "trace.interface", { name: label }),
   ).join(" · ") || t("trace.unknownExit");
@@ -73,8 +77,8 @@ export function TraceResult({ result, compact = false }: {
       <div className={cn("flex items-start justify-between gap-3", !compact && "px-3.5 py-3")}>
         <strong className="min-w-0 font-mono font-semibold">{domain}</strong>
         <span className="flex shrink-0 items-center gap-1.5 text-muted">
-          <span className={cn("size-1.5 rounded-full", policy.cached.length ? "bg-cache" : "bg-muted/60")} />
-          {t(policy.cached.length ? "trace.cacheHit" : "trace.cacheMiss")}
+          <span className={cn("size-1.5 rounded-full", policy.cacheHit ? "bg-cache" : "bg-muted/60")} />
+          {t(policy.cacheHit ? "trace.cacheHit" : "trace.cacheMiss")}
         </span>
       </div>
       <div className={cn(!compact && "space-y-3 p-3.5")}>
@@ -134,18 +138,21 @@ interface DomainTraceDrawerProps {
   snapshot: OverviewSnapshot;
   initialDomain?: string;
   deviceContext?: TopDeviceSummary | null;
+  flowId?: number;
   onManageNetwork: () => void;
 }
 
-function TraceForm({ snapshot, initialDomain }: Pick<DomainTraceDrawerProps, "snapshot" | "initialDomain">) {
+function TraceForm({ snapshot, initialDomain, deviceContext, flowId }: Pick<
+  DomainTraceDrawerProps, "snapshot" | "initialDomain" | "deviceContext" | "flowId"
+>) {
   const { t } = useTranslation();
   const samples = snapshot.tracePolicies.flatMap(({ domains }) => domains.slice(0, 1));
-  const seed = initialDomain || samples[0] || "example.com";
+  const seed = initialDomain || samples[0] || (__VISTA_MOCK__ ? "example.com" : "");
   const [input, setInput] = useState(seed);
-  const [domain, setDomain] = useState(seed);
+  const trace = useDomainTrace(snapshot, seed, deviceContext, flowId);
   return (
     <div className="min-w-0 space-y-3.5">
-      <form onSubmit={(e) => { e.preventDefault(); setDomain(input); }} className="flex items-center gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); trace.run(input); }} className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
           <DomainInput value={input} onChange={setInput} />
@@ -159,7 +166,7 @@ function TraceForm({ snapshot, initialDomain }: Pick<DomainTraceDrawerProps, "sn
             <button
               key={sample}
               type="button"
-              onClick={() => { setInput(sample); setDomain(sample); }}
+              onClick={() => { setInput(sample); trace.run(sample); }}
               className="min-w-0 cursor-pointer rounded-control px-1 py-0.5 font-mono text-xs text-muted [overflow-wrap:anywhere] hover:bg-accent-soft hover:text-accent"
             >
               {sample}
@@ -168,15 +175,18 @@ function TraceForm({ snapshot, initialDomain }: Pick<DomainTraceDrawerProps, "sn
         </div>
       ) : null}
       <div aria-live="polite">
-        <TraceResult result={resolveDomainTrace(domain, snapshot)} />
+        {!trace.domain ? <p className="flex gap-3 text-xs text-muted">
+          <GuideHoverCard topic="rule" facts={[]}>{t("trace.stepDns")}</GuideHoverCard>
+          <GuideHoverCard topic="mark" facts={[]}>{t("trace.stepFlow")}</GuideHoverCard>
+        </p> : <TraceResult trace={trace} />}
       </div>
-      <p className="text-xs leading-relaxed text-muted">{t("trace.note")}</p>
+      <p className="text-xs leading-relaxed text-muted">{t(__VISTA_MOCK__ ? "trace.note" : "trace.liveNote")}</p>
     </div>
   );
 }
 
 export function DomainTraceDrawer({
-  open, onOpenChange, snapshot, initialDomain, deviceContext, onManageNetwork,
+  open, onOpenChange, snapshot, initialDomain, deviceContext, flowId, onManageNetwork,
 }: DomainTraceDrawerProps) {
   const { t } = useTranslation();
   return (
@@ -195,7 +205,7 @@ export function DomainTraceDrawer({
         </div>
       }
     >
-      <TraceForm key={initialDomain} snapshot={snapshot} initialDomain={initialDomain} />
+      <TraceForm key={initialDomain} snapshot={snapshot} initialDomain={initialDomain} deviceContext={deviceContext} flowId={flowId} />
     </ResponsiveDrawer>
   );
 }

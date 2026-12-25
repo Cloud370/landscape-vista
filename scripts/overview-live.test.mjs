@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createOverviewSamples } from "../src/lib/api/overview-samples.ts";
+import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
+import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
+
+const running = { t: "running" };
+const stopped = { t: "stop" };
+const at = Date.UTC(2026, 0, 1);
+const stat = (ifindex, ingress_bps, egress_bps) => ({ ifindex, stats: { ingress_bps, egress_bps } });
+const connection = (src_ip, flow_id, l4_proto, ingress_bps, egress_bps) =>
+  ({ src_ip, flow_id, l4_proto, ingress_bps, egress_bps });
+
+function payload() {
+  return {
+    system: {
+      cpus: [{ brand: " CPU ", usage: 10.6, frequency: 1200 }, { brand: "CPU", usage: 30, frequency: null }],
+      global_cpu_info: 20.3, global_cpu_temp: null, uptime: 7300, load_avg: { one: 1, five: 2, fifteen: 3 },
+      mem: { total_mem: 4096, used_mem: 1024, total_swap: 0, used_swap: 0 },
+    },
+    links: [{
+      id: "uplink", name: "Office", attach_iface_name: "eth0",
+      session: {
+        kind: { t: "pppd", ppp_iface_name: "ppp1", password: "fixture-only" },
+        v4: { enable: true, model: { t: "ipcp", default_router: true } }, pd: { enable: true },
+      },
+      health_check: { enable: true }, mss: { enable: true, clamp_size: 1452 }, nat: { enable: true },
+    }],
+    statuses: { uplink: {
+      state: "running", session: running, ipv4: running, pd: running, nat4: running, nat6: stopped,
+      firewall: stopped, mss: running, health_check: running, health_check_v6: stopped,
+    } },
+    runtimes: { uplink: {
+      health_check: { running: { state: "healthy", rtt_ewma_ms: 12.5, probes: [{ target: "192.0.2.1", rtt_ms: 12 }] } },
+      health_check_v6: "stopped",
+      v4: { t: "pppd", online: { local_ip: "192.0.2.2" } },
+      pd: { renewing: { prefix_ip: "2001:db8:1::", prefix_len: 56 } },
+    } },
+    routing: {
+      ipv4_wan: [
+        { owner: { Netns: "uplink" }, info: { ifindex: 9, iface_ip: "192.0.2.100" } },
+        { owner: { Link: "uplink" }, info: { ifindex: 7, default_route: true, iface_ip: "192.0.2.2" }, health: "healthy" },
+      ], ipv6_wan: [],
+    },
+    ifaces: {
+      managed: [
+        { config: { name: "eth0", zone_type: "wan" }, status: { iface_name: "eth0", index: 1 } },
+        { config: { name: "br0", zone_type: "lan" }, status: { iface_name: "br0", index: 2 } },
+      ],
+      unmanaged: [{ status: { iface_name: "ppp1", index: 7 } }],
+    },
+    networks: [{ id: "lan-id", iface_name: "br0" }], dhcp: { "lan-id": running },
+    devices: [
+      { entry_id: "a", display_name: "Desk", device_id: "bound", iface_name: "br0", online: true,
+        ipv4: { ip: "192.0.2.3" }, ipv6_addrs: [{ ip: "2001:db8::a" }, { ip: "2001:db8::b" }] },
+      { entry_id: "b", hostname: "Phone", online: true, ipv4: { ip: "192.0.2.4" }, ipv6_addrs: [] },
+      { entry_id: "c", online: false, ipv4: { ip: "192.0.2.5" }, ipv6_addrs: [] },
+    ],
+    metricStatus: running,
+    metricConfig: { connect: { enabled: true }, dns: { enabled: true } },
+    ifaceStats: [stat(1, 99, 99), stat(7, 5_000_000, 125_000), stat(2, 100, 50)],
+    connections: [
+      connection("192.0.2.3", 101, 6, 800, 40), connection("2001:db8::b", 0, 17, 10, 50),
+      connection("192.0.2.4", 0, 6, 80, 20), connection("192.0.2.5", 0, 1, 201, 52),
+    ],
+    flows: [{ enable: true, flow_id: 101, name: "Work" }, { enable: false, flow_id: 102 }],
+    rules: [{ enable: true }, { enable: false }],
+    dnsStatus: { phase: "running" },
+    dnsSummary: {
+      total_queries: 600, total_effective_queries: 500, cache_hit_count: 250,
+      filter_count: 60, block_count: 30, error_count: 10, nxdomain_count: 5,
+      avg_duration_ms: 7, p50_duration_ms: 4, p95_duration_ms: 15, p99_duration_ms: 18,
+    },
+  };
+}
+
+test("0.29.x joins link UUIDs, PPP interface indices, LAN network IDs and router vitals", () => {
+  const snapshot = mapLiveOverview(payload(), at);
+  assert.equal(snapshot.needsInitialSetup, false);
+  assert.equal("scenarioId" in snapshot, false);
+  assert.ok(!JSON.stringify(snapshot).includes("fixture-only"));
+  assert.equal(snapshot.totalDownloadBps, 5_000_000);
+  assert.equal(snapshot.totalUploadBps, 125_000);
+  assert.equal(snapshot.primaryLatencyMs, 12.5);
+  const [wan] = snapshot.wanLinks;
+  assert.equal(wan.ifaceName, "ppp1");
+  assert.deepEqual(wan.session, { kind: "PPPoE", physicalIface: "eth0" });
+  assert.equal(wan.state, "online");
+  assert.equal(wan.ipv4, "192.0.2.2");
+  assert.equal(wan.ipv6Prefix, "2001:db8:1::/56");
+  assert.equal(wan.services.nat, "running");
+  assert.equal(wan.services.mssValue, 1452);
+  assert.equal(wan.services.firewall, "disabled");
+  assert.equal(wan.packetLossPct, null);
+  assert.equal(wan.lastProbeSecondsAgo, null);
+  assert.deepEqual(snapshot.lan, {
+    online: 2, discovered: 3, bound: 1, ports: [
+      { ifaceName: "br0", dhcp: "running", online: 1, discovered: 1, downloadBps: 100, uploadBps: 50 },
+      { ifaceName: null, dhcp: "unknown", online: 1, discovered: 2, downloadBps: null, uploadBps: null },
+    ],
+  });
+  const { vitals, kpis } = snapshot;
+  assert.deepEqual([vitals.cpuPct, vitals.memoryPct, vitals.temperatureC, vitals.uptimeHours], [20, 25, null, 2]);
+  assert.deepEqual(vitals.hardware.coreFrequencyMHz, [1200, null]);
+  assert.equal(vitals.dnsStatus, "running");
+  assert.deepEqual([kpis.dns.cacheHitPct, kpis.dns.qps, kpis.dns.p95Ms], [50, 2, 15]);
+  assert.deepEqual([kpis.tcpConnections, kpis.udpConnections, kpis.otherConnections], [2, 1, 1]);
+  assert.deepEqual([kpis.activeFlowsCount, kpis.matchedRulesCount], [1, 1]);
+});
+
+test("live IPv4 and IPv6 rates count once per online device and split across observed flows", () => {
+  const reading = mapLiveOverview(payload(), at);
+  assert.deepEqual(reading.topDevices.map((d) => [d.name, d.downloadBps, d.uploadBps, d.sharePct]), [
+    ["Desk", 810, 90, 90], ["Phone", 80, 20, 10],
+  ]);
+  assert.deepEqual(summarizeRouteDistribution(reading).map((r) =>
+    [r.flowId, r.routeLabel, r.deviceCount, r.totalBps, r.sharePct]), [
+    [101, "Work", 1, 840, 84], [0, "#0", 2, 160, 16],
+  ]);
+});
+
+test("no active acquisition requests setup, including idle native PPPoE with PD retained", () => {
+  const input = payload();
+  const empty = mapLiveOverview({ ...input, links: [], statuses: {} }, at);
+  assert.equal(empty.needsInitialSetup, true);
+  assert.equal(empty.totalDownloadBps, null);
+  input.links[0].session = { kind: { t: "pppoe_native" }, v4: { enable: false }, pd: { enable: true } };
+  assert.equal(mapLiveOverview(input, at).needsInitialSetup, true);
+  input.links[0].session.kind = { t: "ethernet" };
+  assert.equal(mapLiveOverview(input, at).needsInitialSetup, false);
+  input.statuses.uplink.state = "failed";
+  const failed = mapLiveOverview(input, at);
+  assert.equal(failed.needsInitialSetup, false);
+  assert.equal(failed.wanLinks[0].state, "offline");
+});
+
+test("disabled checks ignore stale probe and route data, and a timeout never reuses the previous EWMA", () => {
+  const input = payload();
+  input.links[0].health_check.enable = false;
+  const [link] = mapLiveOverview(input, at).wanLinks;
+  assert.equal(link.state, "running");
+  assert.equal(link.services.healthCheck, "disabled");
+  assert.equal(link.latencyMs, null);
+  assert.equal(link.packetLossPct, null);
+  input.links[0].health_check.enable = true;
+  input.runtimes.uplink.health_check.running.probes[0].rtt_ms = null;
+  assert.equal(mapLiveOverview(input, at).primaryLatencyMs, null);
+  input.runtimes.uplink.health_check.running.state = "unhealthy";
+  assert.equal(mapLiveOverview(input, at).wanLinks[0].state, "offline");
+});
+
+test("optional failures and stopped services stay distinct from measured zeros", () => {
+  const input = payload();
+  const partial = mapLiveOverview({
+    ...input, runtimes: {}, routing: null, dhcp: null, ifaceStats: null, connections: null,
+    dnsStatus: null, flows: null, rules: null,
+  }, at);
+  assert.equal(partial.wanLinks[0].state, "running");
+  assert.equal(partial.wanLinks[0].downloadBps, null);
+  assert.equal(partial.primaryLatencyMs, null);
+  assert.equal(partial.lan.ports[0].dhcp, "unknown");
+  assert.equal(partial.vitals.dnsStatus, "unknown");
+  assert.deepEqual([partial.kpis.tcpConnections, partial.kpis.dns, partial.kpis.activeFlowsCount,
+    partial.kpis.matchedRulesCount], [null, null, null, null]);
+  const disabled = mapLiveOverview({ ...input, metricStatus: stopped, dnsStatus: { phase: "stopped" } }, at);
+  assert.equal(disabled.totalDownloadBps, null);
+  assert.equal(disabled.kpis.dns, null);
+  assert.equal(disabled.vitals.dnsStatus, "disabled");
+  assert.equal(disabled.kpis.udpConnections, null);
+  assert.deepEqual(disabled.topDevices, []);
+  const dnsOff = mapLiveOverview({ ...input, metricConfig: { dns: { enabled: false } } }, at);
+  assert.equal(dnsOff.kpis.dns, null);
+  assert.equal(dnsOff.kpis.tcpConnections, 2);
+  const connectionsOff = mapLiveOverview({ ...input, metricConfig: { connect: { enabled: false } } }, at);
+  assert.equal(connectionsOff.kpis.dns.queries, 600);
+  assert.equal(connectionsOff.totalDownloadBps, null);
+  assert.equal(connectionsOff.kpis.tcpConnections, null);
+  const zero = mapLiveOverview({
+    ...input, connections: [], ifaceStats: [stat(7, 0, 0)],
+    dnsSummary: { ...input.dnsSummary, total_queries: 0, total_effective_queries: 0, cache_hit_count: 0 },
+  }, at);
+  assert.equal(zero.kpis.udpConnections, 0);
+  assert.equal(zero.totalDownloadBps, 0);
+  assert.equal(zero.kpis.dns.queries, 0);
+  const unconfirmedZero = mapLiveOverview({
+    ...input, metricConfig: null, connections: [], ifaceStats: [stat(7, 0, 0)],
+    dnsSummary: { ...input.dnsSummary, total_queries: 0, total_effective_queries: 0, cache_hit_count: 0 },
+  }, at);
+  assert.equal(unconfirmedZero.kpis.tcpConnections, null);
+  assert.equal(unconfirmedZero.totalDownloadBps, null);
+  assert.equal(unconfirmedZero.kpis.dns, null);
+  const unconfirmedActive = mapLiveOverview({ ...input, metricConfig: null }, at);
+  assert.equal(unconfirmedActive.kpis.tcpConnections, 2);
+  assert.equal(unconfirmedActive.kpis.dns.queries, 600);
+});
+
+test("shared WAN counters are counted once without attributing them to either link", () => {
+  const input = payload();
+  input.links.push({ ...input.links[0], id: "other" });
+  const reading = mapLiveOverview(input, at);
+  assert.equal(reading.totalDownloadBps, 5_000_000);
+  const snapshot = createOverviewSamples(0).record(0, reading);
+  const view = selectTrafficView(snapshot, "15m", "other");
+  assert.equal(view.downloadBps, null);
+  assert.equal(summarizeTrafficStats(view.series).peakDownloadMbps, null);
+});
+
+test("the poll ring bounds history, preserves nulls and rejects completions from an earlier session", () => {
+  const ring = createOverviewSamples(1);
+  const base = mapLiveOverview(payload(), at);
+  const poll = (i, generation = 1) => ring.record(generation, {
+    ...base, updatedAtIso: new Date(at + i * 1000).toISOString(),
+    totalDownloadBps: i === 199 ? null : i * 1_000_000,
+    vitals: { ...base.vitals, cpuPct: i % 100 },
+  });
+  assert.equal(poll(0).vitals.history, undefined);
+  for (let i = 1; i < 200; i++) poll(i);
+  ring.reset(1); // token refresh
+  const result = poll(200);
+  const series = result.seriesByRange.sample;
+  assert.equal(series.all.length, 181);
+  assert.equal(series.byWan.uplink.length, 181);
+  assert.equal(series.all[0].downloadMbps, 20);
+  assert.equal(series.all.at(-2).downloadMbps, null);
+  assert.equal(series.all.at(-1).downloadMbps, 200);
+  assert.equal(series.byWan.uplink.at(-1).uploadMbps, 0.125);
+  assert.equal(result.vitals.history.cpuPct[0], 20);
+  assert.equal(result.vitals.history.memoryPct.length, 181);
+  ring.reset(2); // sign out
+  assert.throws(() => poll(201), { name: "AbortError" });
+  ring.reset(3); // new sign in
+  assert.equal(poll(202, 3).seriesByRange.sample.all.length, 1);
+  assert.equal(poll(1103, 3).vitals.history, undefined);
+});

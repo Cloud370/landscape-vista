@@ -126,7 +126,7 @@ function WanLinkCard({
           <span className="text-hint">
             {!link.probeEnabled ? t("overview.probeOff") : link.lastProbeSecondsAgo !== null
               ? t("overview.probeAgo", { sec: link.lastProbeSecondsAgo })
-              : t("overview.noProbeYet")}
+              : t(link.latencyMs === null ? "overview.noProbeYet" : "status.running")}
           </span>
         </div>
       </div>

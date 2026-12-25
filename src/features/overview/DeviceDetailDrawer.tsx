@@ -72,7 +72,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             {device.ifaceName ?? t("overview.lan.unknown")}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.ipAddress")} mono>
-            {device.ip ?? t("overview.capture.hidden")}
+            {device.ip ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}
           </KeyValueRow>
           <KeyValueRow label={t("overview.deviceDrawer.ipv6Address")} mono>
             {device.ipv6 ?? t(capture ? "overview.capture.hidden" : "overview.deviceDrawer.notRecorded")}

@@ -8,26 +8,26 @@ export function cn(...inputs: ClassValue[]) {
 
 interface FormattedSpeed {
   value: string;
-  unit: "bps" | "Kbps" | "Mbps" | "Gbps";
+  unit: "" | "bps" | "Kbps" | "Mbps" | "Gbps";
 }
 
-export function formatBitRate(bitsPerSec: number): FormattedSpeed {
-  const safe = Number.isFinite(bitsPerSec) && bitsPerSec > 0 ? bitsPerSec : 0;
-  if (safe >= 1_000_000_000) {
-    return { value: (safe / 1_000_000_000).toFixed(2), unit: "Gbps" };
+export function formatBitRate(bitsPerSec: number | null): FormattedSpeed {
+  if (bitsPerSec === null || !Number.isFinite(bitsPerSec) || bitsPerSec < 0) return { value: "--", unit: "" };
+  if (bitsPerSec >= 1_000_000_000) {
+    return { value: (bitsPerSec / 1_000_000_000).toFixed(2), unit: "Gbps" };
   }
-  if (safe >= 1_000_000) {
-    return { value: (safe / 1_000_000).toFixed(1), unit: "Mbps" };
+  if (bitsPerSec >= 1_000_000) {
+    return { value: (bitsPerSec / 1_000_000).toFixed(1), unit: "Mbps" };
   }
-  if (safe >= 1_000) {
-    return { value: (safe / 1_000).toFixed(0), unit: "Kbps" };
+  if (bitsPerSec >= 1_000) {
+    return { value: (bitsPerSec / 1_000).toFixed(0), unit: "Kbps" };
   }
-  return { value: safe.toFixed(0), unit: "bps" };
+  return { value: bitsPerSec.toFixed(0), unit: "bps" };
 }
 
-export function formatBitRateInline(bitsPerSec: number): string {
+export function formatBitRateInline(bitsPerSec: number | null): string {
   const { value, unit } = formatBitRate(bitsPerSec);
-  return `${value} ${unit}`;
+  return unit ? `${value} ${unit}` : value;
 }
 
 export function formatLatency(ms: number | null): string {
@@ -41,7 +41,8 @@ export function formatUptime(t: TFunction, hours: number) {
     : t("overview.uptime", { hours });
 }
 
-export function formatNumber(value: number): string {
+export function formatNumber(value: number | null): string {
+  if (value === null) return "--";
   const safe = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
   return safe.toLocaleString("en-US");
 }

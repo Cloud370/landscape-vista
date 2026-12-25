@@ -25,7 +25,7 @@ export function SidebarVitalsCard({ vitals }: { vitals: RouterVitals }) {
           </div>
           <Tooltip
             content={t("sidebar.dnsStatusTooltip", {
-              status: t(`status.${vitals.dnsStatus}`),
+              status: t(vitals.dnsStatus === "unknown" ? "status.unknownService" : `status.${vitals.dnsStatus}`),
             })}
           >
             <span className="inline-flex cursor-default items-center gap-1.5 font-mono text-[0.6875rem] text-muted tabular-nums">

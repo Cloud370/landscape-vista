@@ -2,7 +2,7 @@ import { mapDnsMetrics } from "@/lib/domain/telemetry";
 import { lanSample, systemSample, traceSamples } from "./telemetry";
 import type { OverviewSnapshot } from "@/lib/domain/overview";
 
-export type MockScenarioId = OverviewSnapshot["scenarioId"];
+export type MockScenarioId = "onboarding" | "home" | "power" | "incident" | "sample";
 
 const SCENARIO_STORAGE_KEY = "landscape_vista_mock_scenario";
 
@@ -19,9 +19,11 @@ export async function loadLocalCapture() {
   try {
     const response = await fetch("/__vista/capture", { cache: "no-store", credentials: "omit" });
     if (!response.ok) return;
-    const snapshot: OverviewSnapshot = await response.json();
-    if (snapshot.scenarioId !== "sample" || !snapshot.capture) return;
-    sample = snapshot;
+    const { scenarioId, ...snapshot }: OverviewSnapshot & { scenarioId?: string } = await response.json();
+    if (scenarioId !== "sample" || !snapshot.capture) return;
+    // Older capture files used a fixed 15-minute DNS window.
+    if (snapshot.kpis.dns) snapshot.kpis.dns.windowSeconds ??= 15 * 60;
+    sample = { ...snapshot, needsInitialSetup: false };
     scenarios.push("sample");
     currentScenario = loadInitialScenario();
   } catch {
@@ -66,7 +68,7 @@ export function subscribeMockScenario(listener: (id: MockScenarioId) => void): (
 
 const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   onboarding: {
-    scenarioId: "onboarding",
+    needsInitialSetup: true,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 14_600_000,
@@ -256,7 +258,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   home: {
-    scenarioId: "home",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 92_400_000,
@@ -495,7 +497,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   power: {
-    scenarioId: "power",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 128_400_000,
@@ -787,7 +789,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
   },
 
   incident: {
-    scenarioId: "incident",
+    needsInitialSetup: false,
     updatedAtIso: "2026-12-25T00:15:00.000Z",
     isStale: false,
     totalDownloadBps: 42_100_000,

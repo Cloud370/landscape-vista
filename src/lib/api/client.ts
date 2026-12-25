@@ -60,3 +60,13 @@ export function initApiClient(): void {
   setAxiosInstance(apiHttp);
   initialized = true;
 }
+
+// Optional telemetry must not hide an expired session or a cancelled query.
+export async function optionalReading<T>(request: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  try {
+    return (await request) ?? null;
+  } catch (error) {
+    if (signal?.aborted || (error as NormalizedApiError).status === 401) throw error;
+    return null;
+  }
+}

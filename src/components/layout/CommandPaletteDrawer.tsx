@@ -4,7 +4,8 @@ import { ArrowUpRight, BookOpen, ChevronRight, Compass, Search } from "lucide-re
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
-import { resolveDomainTrace } from "@/lib/domain/trace";
+import { useDomainTrace } from "@/features/diagnostics/useDomainTrace";
+import { Button } from "@/components/ui/button";
 import { TraceResult } from "@/features/diagnostics/DomainTraceDrawer";
 import { looksLikeDomain, normalizeDomainInput, type OverviewSnapshot } from "@/lib/domain/overview";
 import { buildGuideLink, guides, searchGuideTopics, type GuideTopic } from "@/lib/guide/registry";
@@ -21,12 +22,11 @@ export function CommandPaletteDrawer({ data, onClose }: {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [tracedDomain, setTracedDomain] = useState<string | null>(null);
+  const trace = useDomainTrace(data);
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
   const queryIsDomain = looksLikeDomain(trimmedQuery);
-  const activeTraceDomain =
-    tracedDomain ?? (queryIsDomain ? normalizeDomainInput(trimmedQuery) : null);
+  const activeTraceDomain = queryIsDomain ? normalizeDomainInput(trimmedQuery) : null;
 
   const filteredRoutes = useMemo<readonly SearchableRouteItem[]>(() => {
     if (!normalizedQuery) {
@@ -126,7 +126,9 @@ export function CommandPaletteDrawer({ data, onClose }: {
             aria-label={t("command.triggerLabel")}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing && normalizedQuery) {
-                if (matches[0]) {
+                if (activeTraceDomain) {
+                  trace.run(activeTraceDomain);
+                } else if (matches[0]) {
                   openGuide(matches[0]);
                 } else if (filteredRoutes[0]) {
                   go(filteredRoutes[0].path);
@@ -135,7 +137,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
             }}
             onChange={(e) => {
               setQuery(e.target.value);
-              setTracedDomain(null);
+              trace.run(__VISTA_MOCK__ ? e.target.value : "");
             }}
             placeholder={t("command.placeholder")}
             className="h-9 w-full rounded-[var(--radius-control)] border border-hairline bg-surface pr-3 pl-8 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
@@ -148,8 +150,11 @@ export function CommandPaletteDrawer({ data, onClose }: {
               <span className="min-w-0 text-xs font-medium text-muted [overflow-wrap:anywhere]">
                 {t(data.capture ? "overview.capture.trace" : "command.traceAction", { domain: activeTraceDomain })}
               </span>
+              {!__VISTA_MOCK__ ? <Button size="xs" variant="secondary" onClick={() => trace.run(activeTraceDomain)}>
+                {t("trace.run")}
+              </Button> : null}
             </div>
-            <TraceResult result={resolveDomainTrace(activeTraceDomain, data)} compact />
+            <TraceResult trace={trace} compact />
           </div>
         ) : data && !normalizedQuery ? (
           <div className="space-y-1.5">
@@ -161,7 +166,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
                   type="button"
                   onClick={() => {
                     setQuery(sample);
-                    setTracedDomain(sample);
+                    trace.run(sample);
                   }}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-badge)] border border-hairline bg-surface-subtle/70 px-2 py-1 font-mono text-xs font-medium text-ink transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
                 >

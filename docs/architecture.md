@@ -44,6 +44,8 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 ### 2. Overview & Custom Dashboard Evolution
 
 - The default Overview (`/`) stays a high-signal troubleshooting workbench: objective WAN cards, synchronized traffic/latency, hardware performance, LAN port tree, route distribution, DNS health, and the right live dock. Clicking any WAN or LAN node opens its detail drawer with quick actions and a direct link into `/network/topology`.
+- Live Overview joins WAN, interface, LAN and service snapshots with optional connection and DNS metrics. It retains only the current session’s last 15 minutes of chart samples in memory. Missing readings leave gaps. DNS uses the router’s own five-minute window.
+- Domain inspection uses the router’s read-only DNS check. The returned rule ID selects the upstream and routing action. Configured exits describe policy, while live connection metrics describe observed traffic. Only the offline demo and local replay use sample policies.
 - State persistence is designed to align with Landscape's `GET/PUT /api/v1/system/dashboard/{profile}` preference model so power users can later opt into pinning an interactive mini-topology widget or rearranging overview modules without bloating the default home screen.
 
 ### 3. Progressive Disclosure (90% Clean Surface, 100% Underlying Power)

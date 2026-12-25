@@ -18,8 +18,8 @@ export function TrafficShareBar({ share }: { share: TrafficShare }) {
 }
 
 interface TrafficSummaryProps {
-  downloadBps: number;
-  uploadBps: number;
+  downloadBps: number | null;
+  uploadBps: number | null;
   devices: readonly TopDeviceSummary[];
   separateSample?: boolean;
   onSelect: (device: TopDeviceSummary) => void;
@@ -57,7 +57,7 @@ export function TrafficSummary({ downloadBps, uploadBps, devices, onSelect, sepa
             (best, next) => (next[key] > (best?.[key] ?? 0) ? next : best),
             undefined,
           );
-          if (!device || (!separateSample && (total <= 0 || device[key] > total))) return null;
+          if (!device || total === null || (!separateSample && (total <= 0 || device[key] > total))) return null;
           const pct = total > 0 ? Math.round((device[key] / total) * 100) || "<1" : 0;
           const share = separateSample
             ? t("overview.capture.deviceRate", { direction: label, rate: formatBitRateInline(device[key]) })

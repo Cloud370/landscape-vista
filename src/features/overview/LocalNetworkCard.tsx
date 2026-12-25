@@ -46,7 +46,7 @@ export function LocalNetworkCard({ lan }: { lan: OverviewSnapshot["lan"] }) {
                     <strong className="font-mono font-medium">{port.ifaceName ?? t("overview.lan.unknown")}</strong>
                     <span className="text-[0.6875rem] text-muted">
                       {port.dhcp === "running" ? t("overview.lan.dhcp") : t("overview.lan.dhcpState", {
-                        state: t(port.dhcp === "disabled" ? "status.disabled" : "status.unknownService"),
+                        state: t(port.dhcp === "unknown" ? "status.unknownService" : `status.${port.dhcp}`),
                       })}
                     </span>
                   </div>

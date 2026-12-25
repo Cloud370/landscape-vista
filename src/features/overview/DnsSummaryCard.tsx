@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardFooter, CardHeader } from "@/components/ui/card";
 import { MeterBar, meterColors } from "@/components/ui/meter-bar";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import type { OperationalKpis, LinkHealthState } from "@/lib/domain/overview";
+import type { OperationalKpis, RouterVitals } from "@/lib/domain/overview";
 import { dnsBreakdown } from "@/lib/domain/telemetry";
 import { cn, formatLatency, formatNumber } from "@/lib/utils";
 
-type DnsMetrics = OperationalKpis["dns"];
+type DnsMetrics = NonNullable<OperationalKpis["dns"]>;
 
 function QueryComposition({ dns }: { dns: DnsMetrics }) {
   const { t } = useTranslation();
@@ -78,10 +78,10 @@ function ResponseTimes({ dns, degraded }: { dns: DnsMetrics; degraded: boolean }
   );
 }
 
-export function DnsSummaryCard({ dns, status }: { dns: DnsMetrics; status: LinkHealthState }) {
+export function DnsSummaryCard({ dns, status }: { dns: DnsMetrics | null; status: RouterVitals["dnsStatus"] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const cacheRate = dns.cacheHitPct === null ? "--" : `${dns.cacheHitPct}%`;
+  const cacheRate = dns?.cacheHitPct == null ? "--" : `${dns.cacheHitPct}%`;
 
   return (
     <Card padding="none" className="flex min-w-0 flex-col tabular-nums">
@@ -90,10 +90,10 @@ export function DnsSummaryCard({ dns, status }: { dns: DnsMetrics; status: LinkH
         <span className="inline-flex items-center gap-1.5 text-xs text-muted">
           <span className={cn("size-1.5 rounded-full", status === "online" ? "bg-healthy" :
             status === "degraded" ? "bg-warn" : status === "offline" ? "bg-danger" : "bg-muted")} />
-          {t(`status.${status}`)}
+          {t(status === "unknown" ? "status.unknownService" : `status.${status}`)}
         </span>
       </CardHeader>
-      <div className="flex flex-1 flex-col justify-evenly gap-2.5 px-4 py-3 text-xs text-muted">
+      {dns ? <div className="flex flex-1 flex-col justify-evenly gap-2.5 px-4 py-3 text-xs text-muted">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="flex items-baseline gap-1.5">
             {t("overview.dnsSummary.total")}
@@ -113,9 +113,11 @@ export function DnsSummaryCard({ dns, status }: { dns: DnsMetrics; status: LinkH
         <div className="border-t border-hairline pt-2.5">
           <ResponseTimes dns={dns} degraded={status === "degraded" && dns.p95Ms >= 200} />
         </div>
-      </div>
+      </div> : <p className="flex-1 py-8 text-center text-xs text-muted">{t("overview.noMetrics")}</p>}
       <CardFooter>
-        <span>{t("overview.sampleWindow")} · {t("overview.dnsSummary.qps", { count: Math.round(dns.qps * 10) / 10 })}</span>
+        <span>{dns ? <>
+          {t("overview.sampleWindow", { minutes: dns.windowSeconds / 60 })} · {t("overview.dnsSummary.qps", { count: Math.round(dns.qps * 10) / 10 })}
+        </> : null}</span>
         <Button variant="ghost" size="xs" onClick={() => navigate("/network/dns")}>
           {t("overview.dnsSummary.openDnsRouting")}<ChevronRight className="size-3.5" />
         </Button>

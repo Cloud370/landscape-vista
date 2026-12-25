@@ -166,7 +166,7 @@
   "trace": {
     "title": "域名分流诊断",
     "subtitle": "从 DNS 解析到分流出口，查看每一步匹配的配置。",
-    "subtitleForDevice": "从 {{device}} 的通道查看示例域名和出口配置。",
+    "subtitleForDevice": "查看 {{device}} 的域名解析和出口配置。",
     "placeholder": "输入域名，例如 netflix.com 或 github.com",
     "run": "诊断",
     "close": "关闭",
@@ -194,7 +194,21 @@
     "record": "{{type}}  {{data}} · TTL {{ttl}} s",
     "noRecord": "未返回记录",
     "cachedRecords": "缓存记录",
-    "redirect": "redirect → flow_id {{id}}",
+    "redirect": "转至通道 {{id}}",
+    "actions": {
+      "direct": "直连",
+      "keep_going": "沿用当前通道",
+      "drop": "阻断",
+      "redirect": "重定向"
+    },
+    "filters": {
+      "unfilter": "不过滤",
+      "only_ipv4": "仅 IPv4",
+      "only_ipv6": "仅 IPv6"
+    },
+    "liveNote": "按当前规则查询 A 记录。实际转发还取决于链路状态和权重。",
+    "failed": "查询失败，请重试。",
+    "noRule": "未返回匹配规则",
     "blocked": "阻断访问",
     "container": "容器 {{name}}",
     "unknownExit": "未获取出口配置"
@@ -254,7 +268,7 @@
     "vitalsHigh": "占用率或温度偏高",
     "highUsage": "占用偏高",
     "peakUsage": "峰值 {{peak}}%",
-    "sampleWindow": "近 15 分钟",
+    "sampleWindow": "近 {{minutes}} 分钟",
     "unusedMemory": "未用内存",
     "swap": "交换空间",
     "loadAverage": "负载均值 · 1 / 5 / 15 分钟",
@@ -317,9 +331,10 @@
     "noReply": "无响应",
     "packetLoss": "丢包 {{pct}}%",
     "probeAgo": "{{sec}} 秒前探测",
-    "noProbeYet": "等待首次探测",
+    "noProbeYet": "暂无探测读数",
     "staleNotice": "与路由器的实时轮询暂时中断，当前显示上次获取的快照。",
     "onboardingBannerTitle": "欢迎使用 Landscape Vista",
+    "setupWan": "请先配置宽带连接，再检查局域网设备和分流规则。",
     "onboardingBannerDesc": "当前仅配置了 1 条宽带，可检查局域网设备或按需启用智能分流与备线。",
     "configureNetwork": "配置网络",
     "wanDrawer": {
@@ -362,7 +377,9 @@
       "openInDevices": "前往设备页",
       "close": "关闭"
     },
+    "noMetrics": "暂无监控数据。",
     "emptyDevices": "当前暂无明显流量占用设备。",
+    "noEventData": "暂无可用的事件数据。",
     "emptyEvents": "最近没有新的状态变更。",
     "emptyIssues": "近期没有告警或异常事件。",
     "probeOff": "未启用探测",

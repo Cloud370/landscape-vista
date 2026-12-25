@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { DomainInput, TraceResult } from "@/features/diagnostics/DomainTraceDrawer";
 import { isIssueEvent, type OverviewSnapshot, type TopDeviceSummary } from "@/lib/domain/overview";
-import { resolveDomainTrace } from "@/lib/domain/trace";
+import { useDomainTrace } from "@/features/diagnostics/useDomainTrace";
 import { cn, formatBitRateInline } from "@/lib/utils";
 import { TrafficShareBar } from "./TrafficSummary";
 
@@ -23,8 +23,8 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
   const navigate = useNavigate();
   const { capture } = data;
   const [eventFilter, setEventFilter] = useState<EventFilterKey>("all");
-  const [quickTraceInput, setQuickTraceInput] = useState("netflix.com");
-  const [quickTraceDomain, setQuickTraceDomain] = useState("netflix.com");
+  const [quickTraceInput, setQuickTraceInput] = useState(__VISTA_MOCK__ ? "netflix.com" : "");
+  const trace = useDomainTrace(data, __VISTA_MOCK__ ? "netflix.com" : "");
   const eventFilterOptions: readonly SegmentedOption<EventFilterKey>[] = useMemo(
     () => [
       { value: "all", label: t("overview.eventsFilter.all") },
@@ -32,15 +32,14 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
     ],
     [t],
   );
-  const visibleEvents =
-    !capture && eventFilter === "issues" ? data.events.filter(isIssueEvent) : data.events;
-  const inlineTraceResult = resolveDomainTrace(quickTraceDomain, data);
+  const events = data.events ?? [];
+  const visibleEvents = !capture && eventFilter === "issues" ? events.filter(isIssueEvent) : events;
 
   function handleQuickTraceSubmit(e: FormEvent) {
     e.preventDefault();
     const cleaned = quickTraceInput.trim();
     if (!cleaned) return;
-    setQuickTraceDomain(cleaned);
+    trace.run(cleaned);
   }
 
   return (
@@ -57,7 +56,7 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
           </div>
 
           {data.topDevices.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted">{t("overview.emptyDevices")}</p>
+            <p className="py-8 text-center text-xs text-muted">{t(data.kpis.tcpConnections === null ? "overview.noMetrics" : "overview.emptyDevices")}</p>
           ) : (
             <div className="divide-y divide-hairline">
               {data.topDevices.slice(0, 5).map((device) => (
@@ -120,7 +119,7 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
 
           {visibleEvents.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted">
-              {t(eventFilter === "issues" ? "overview.emptyIssues" : "overview.emptyEvents")}
+              {t(!data.events ? "overview.noEventData" : eventFilter === "issues" ? "overview.emptyIssues" : "overview.emptyEvents")}
             </p>
           ) : (
             <ol className="px-4 pb-2 2xl:px-5">
@@ -171,7 +170,7 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => onTrace(inlineTraceResult.domain)}
+            onClick={() => onTrace(trace.domain)}
           >
             {t("overview.quickTrace.expand")}
             <ChevronRight className="h-3.5 w-3.5" />
@@ -192,11 +191,11 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
               type="button"
               onClick={() => {
                 setQuickTraceInput(sample);
-                setQuickTraceDomain(sample);
+                trace.run(sample);
               }}
               className={cn(
                 "cursor-pointer rounded-[var(--radius-badge)] border px-2 py-0.5 font-mono text-xs transition-colors",
-                inlineTraceResult.domain === sample
+                trace.domain === sample
                   ? "border-accent/40 bg-accent-soft text-accent"
                   : "border-hairline bg-surface text-muted hover:text-ink",
               )}
@@ -207,7 +206,7 @@ export function LiveDockPanel({ data, onSelectDevice, onTrace }: {
         </div>
 
         <div aria-live="polite" className="min-w-0 lg:max-xl:col-start-2 lg:max-xl:row-span-3 lg:max-xl:row-start-1 lg:max-xl:self-center">
-          <TraceResult result={inlineTraceResult} compact />
+          <TraceResult trace={trace} compact />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5 md:hidden">

@@ -143,6 +143,7 @@ export function initializeSession(initialToken?: string) {
 }
 
 export const sessionManager = {
+  subscribe,
   getToken: () => current.token,
   getGeneration: () => generation,
 

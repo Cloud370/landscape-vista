@@ -127,7 +127,7 @@ export function WanDetailDrawer({ link, capture, onClose }: {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const subtitle = !link.probeEnabled ? t("overview.probeOff") : link.lastProbeSecondsAgo !== null
-    ? t("overview.probeAgo", { sec: link.lastProbeSecondsAgo }) : t("overview.noProbeYet");
+    ? t("overview.probeAgo", { sec: link.lastProbeSecondsAgo }) : t(link.latencyMs === null ? "overview.noProbeYet" : "status.running");
 
   return (
     <ResponsiveDrawer

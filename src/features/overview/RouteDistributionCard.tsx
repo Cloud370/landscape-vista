@@ -7,7 +7,7 @@ import { TrafficShareBar } from "./TrafficSummary";
 
 export function RouteDistributionCard({ data, onTrace }: {
   data: OverviewSnapshot;
-  onTrace: (domain: string) => void;
+  onTrace: (domain: string, flowId?: number) => void;
 }) {
   const { t } = useTranslation();
   const { capture } = data;
@@ -18,28 +18,28 @@ export function RouteDistributionCard({ data, onTrace }: {
       <CardHeader>
         <h2 className="text-sm font-semibold text-ink">
           <GuideHoverCard topic="flow" tip={capture ? t("overview.capture.flowTip") : undefined} facts={[
-            { label: t("overview.routeDist.routes"), value: data.kpis.activeFlowsCount },
-            { label: t("overview.routeDist.rules"), value: data.kpis.matchedRulesCount },
+            { label: t("overview.routeDist.routes"), value: data.kpis.activeFlowsCount ?? "--" },
+            { label: t("overview.routeDist.rules"), value: data.kpis.matchedRulesCount ?? "--" },
             { label: t("overview.routeDist.topRoute"), value: routeDistribution[0]?.routeLabel ?? "--" },
             { label: t("overview.routeDist.scope"), value: t(capture ? "overview.capture.flowScope" : "overview.routeDist.scopeValue") },
           ]}>{t("overview.routeDist.title")}</GuideHoverCard>
         </h2>
         <span className="text-right text-xs text-muted tabular-nums">
-          {t(capture ? "overview.capture.flows" : "overview.routeDist.activeFlows", { count: data.kpis.activeFlowsCount, rules: data.kpis.matchedRulesCount })}
+          {t(capture ? "overview.capture.flows" : "overview.routeDist.activeFlows", { count: data.kpis.activeFlowsCount ?? "--", rules: data.kpis.matchedRulesCount ?? "--" })}
         </span>
       </CardHeader>
       {routeDistribution.length === 0 ? (
         <p className="py-8 text-center text-xs text-muted">
-          {t("overview.routeDist.empty")}
+          {t(data.kpis.tcpConnections === null ? "overview.noMetrics" : "overview.routeDist.empty")}
         </p>
       ) : (
         <div className="divide-y divide-hairline">
           {routeDistribution.map((route) => (
             <button
-              key={route.routeLabel}
+              key={route.flowId ?? route.routeLabel}
               type="button"
               disabled={!!capture}
-              onClick={() => onTrace(route.sampleDomain)}
+              onClick={() => onTrace(route.sampleDomain, route.flowId)}
               className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-2 text-left transition-colors enabled:hover:bg-surface-subtle/60 disabled:cursor-default @min-[65rem]/workspace:tall:py-3"
             >
               <div className="flex items-center justify-between gap-2">

@@ -53,7 +53,8 @@ export function PerformanceCard({ vitals, kpis }: { vitals: RouterVitals; kpis: 
   const { t } = useTranslation();
   const { cpuPct, memoryPct, hardware, temperatureC, history, uptimeHours } = vitals;
   const other = kpis.otherConnections ?? 0;
-  const total = kpis.tcpConnections + kpis.udpConnections + other;
+  const total = kpis.tcpConnections === null || kpis.udpConnections === null
+    ? null : kpis.tcpConnections + kpis.udpConnections + other;
   const highCpu = cpuPct >= 80;
   const highMemory = memoryPct !== null && memoryPct >= 85;
   const swap = hardware.totalSwapBytes > 0
@@ -163,7 +164,7 @@ export function PerformanceCard({ vitals, kpis }: { vitals: RouterVitals; kpis: 
           <span className="text-base font-semibold">{formatNumber(total)}</span>
         </div>
         <div className="flex-1 @min-[38rem]/performance:flex @min-[38rem]/performance:items-center @min-[38rem]/performance:gap-3">
-          <MeterBar className="flex-1" gap="sm" segments={[
+          <MeterBar className="flex-1" gap="sm" segments={kpis.tcpConnections === null || kpis.udpConnections === null ? [] : [
             { tone: "tcp", value: kpis.tcpConnections },
             { tone: "udp", value: kpis.udpConnections },
             { tone: "other", value: other },

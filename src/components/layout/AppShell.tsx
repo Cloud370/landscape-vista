@@ -205,7 +205,7 @@ export function AppShell() {
               if (!open) traceGuide?.dismiss();
             }}
             snapshot={data}
-            initialDomain="netflix.com"
+            initialDomain={__VISTA_MOCK__ ? "netflix.com" : undefined}
             onManageNetwork={() => navigate("/network/flows")}
           />
         ) : null}

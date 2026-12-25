@@ -52,9 +52,9 @@ export function traceSamples(scenario: MockScenarioId): TracePolicy[] {
           rule_filter: container ? "only_ipv4" : "unfilter",
           query_filtered: false,
           records: [record],
-          cache_records: cached ? [{ ...record, ttl: 214 }] : [],
+          cache_records: cached ? [{ ...record, ttl: 214 }] : undefined,
         },
-        geoKey,
+        ruleLabel: geoKey,
         upstream: container
           ? { protocol: "DoT", address: "192.0.2.53", port: 853 }
           : { protocol: "UDP", address: "198.51.100.53", port: 53 },
