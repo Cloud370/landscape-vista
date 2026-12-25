@@ -16,7 +16,7 @@ import {
 } from "../domain/geo.ts";
 import type { ConfigEdit } from "../domain/policy.ts";
 import { invalidationKeys } from "../query-keys.ts";
-import { fetchBinaryBlob, type NormalizedApiError, optionalReading } from "./client.ts";
+import { fetchBinaryBlob, type NormalizedApiError, optionalReading, pathSegment as segment } from "./client.ts";
 import { executeOptimisticWrite, importConfigs, saveConfig } from "./concurrency.ts";
 
 const keys = invalidationKeys.geo;
@@ -44,11 +44,6 @@ function write<T>(request: () => Promise<T>) {
 }
 
 // Refresh and upload are addressed by source name. Other item routes use the UUID.
-function segment(value: string) {
-  if (!value.trim() || value === "." || value === "..") throw new TypeError("Invalid Geo source");
-  return encodeURIComponent(value);
-}
-
 export const deleteGeoSite = (id: string) => write(() => delGeoSite(segment(id)));
 export const deleteGeoIp = (id: string) => write(() => delGeoIp(segment(id)));
 export const refreshGeoSiteCache = () => write(() => refreshSites());

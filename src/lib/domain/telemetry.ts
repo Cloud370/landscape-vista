@@ -37,13 +37,11 @@ type DnsWindow = Pick<DnsLightweightSummaryResponse,
   "p50_duration_ms" | "p95_duration_ms" | "p99_duration_ms"
 >;
 
-export function mapDnsMetrics(sample: DnsWindow, windowSeconds: number) {
+export function mapDnsCounts(sample: DnsWindow) {
   const effective = sample.total_effective_queries;
   return {
-    windowSeconds,
     queries: sample.total_queries,
     effective,
-    qps: sample.total_queries / windowSeconds,
     cacheHits: sample.cache_hit_count,
     cacheHitPct: effective > 0 ? Math.round(sample.cache_hit_count * 100 / effective) : null,
     blocked: sample.block_count,
@@ -55,6 +53,10 @@ export function mapDnsMetrics(sample: DnsWindow, windowSeconds: number) {
     p95Ms: sample.p95_duration_ms,
     p99Ms: sample.p99_duration_ms,
   };
+}
+
+export function mapDnsMetrics(sample: DnsWindow, windowSeconds: number) {
+  return { ...mapDnsCounts(sample), windowSeconds, qps: sample.total_queries / windowSeconds };
 }
 
 // NXDOMAIN and local answers can be effective. Neither is another slice of the total.

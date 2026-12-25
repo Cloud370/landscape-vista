@@ -44,7 +44,10 @@ test("write groups invalidate dependent descendants and leave unrelated caches f
     dns: ["dns", "insights"],
     geo: ["geo", "flows", "dns", "security"],
     security: ["security", "flows"],
-    config: ["config", "system", "dns", "gateway", "insights"],
+    containers: ["containers", "flows"],
+    domains: ["domains", "dns", "gateway"],
+    gateway: ["gateway", "domains"],
+    config: ["config", "system", "dns", "domains", "gateway", "insights"],
   };
   for (const [write, dependencies] of Object.entries(cases)) {
     const client = new QueryClient();

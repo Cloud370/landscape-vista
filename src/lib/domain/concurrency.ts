@@ -52,7 +52,9 @@ const writeFields = {
   doh: "new_doh", gateway: "new_gateway", ui: "new_ui",
 } as const;
 
-export function withExpectedHash<K extends keyof typeof writeFields, T extends { hash: string } & Record<K, object>>(
+export type ConfigField = keyof typeof writeFields;
+
+export function withExpectedHash<K extends ConfigField, T extends { hash: string } & Record<K, object>>(
   original: T, section: K, patch: Patch<T[K]>,
 ) {
   if (!isPlainObject(original) || typeof original.hash !== "string" || !original.hash ||

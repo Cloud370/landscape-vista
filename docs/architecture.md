@@ -57,8 +57,9 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 - **Security** keeps firewall sources and IPv4 port translations distinct from IPv6 port policies. The IPv4 port check is advisory and the router enforces conflicts on save.
 - **IPv6-PD Visual Prefix Planner**: Turns raw delegated prefixes and IAID/subnet math into a visual allocation view inside `/network/topology` while preserving exact raw parameters for advanced editing.
 - **Devices (`/devices`)** joins the live directory with enrolled devices by device ID, with unique MAC addresses as a fallback. Retain offline bindings and temporary visitors. Attribute traffic only to uniquely owned online addresses. Missing statistics stay unknown. The device drawer groups DHCP options, static assignments, icons and tags under Advanced.
-- **Unified Containers & Web PTY (`/services/containers`)**: Consolidates Docker and Landscape native containers (gated by `container` capability) into a single workbench with exit-route visibility and an integrated WebSocket PTY console (`/api/ws/pty`).
-- **End-to-End Domain Chain (`/services/domains` & `/services/gateway`)**: Links DNS Provider Profiles -> DDNS jobs -> ACME Cert Accounts & Orders -> HTTPS Reverse Proxy Gateway routes so users can trace why a public hostname is live or failing from a single flow.
+- **Unified Containers & Web PTY (`/services/containers`)** keeps Docker and native container identities separate. Only probe the native runtime with the `container` capability. Image task streams and the terminal use session-bound WebSockets. Logs and editable configuration are separate from list summaries.
+- **Domain chains (`/services/domains` and `/services/gateway`)** join DDNS and DNS providers, certificate coverage and optional HTTPS routes by hostname. Router list responses can contain credentials and private keys. Project public fields before caching summaries and load edit payloads separately.
+- **Insights** distinguishes unavailable collectors and unsupported persistent history from a measured zero. Query bounds and timestamps use the units of the corresponding router service.
 
 ## Core Engineering Invariants
 
@@ -67,6 +68,7 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
    - Use [query keys and invalidation groups](../src/lib/query-keys.ts) to refresh affected reads after a successful write. Session changes clear the query cache.
    - [Managed sockets](../src/lib/api/ws.ts) read the current token on each connection and stop on session changes. Task streams reconnect with bounded backoff after transient closures. A PTY opens a new shell per connection and requires explicit opt-in to reconnect.
    - Binary downloads use `fetchBinaryBlob` on the authenticated HTTP client. Only JSON responses carry the SDK’s `data` envelope.
+   - The initialization export is a JSON envelope containing TOML. Import validation and staging require separate submissions. Staging writes the initialization file for the next startup and leaves the running configuration unchanged. Dashboard profiles use their own `updated_at` revision and distinguish a missing layout from a saved empty one.
 3. **Three-tier build & data isolation**:
    - **Live local capture replay**: Loopback-only in `pnpm dev:mock` via `VISTA_CAPTURE_FILE` in ignored `.env.mock.local`; never committed or bundled.
    - **Public offline demo (`dist/demo/`)**: Uses sanitized static MSW scenarios (`onboarding`, `home`, `power`, `incident`) with relative `base: "./"`.

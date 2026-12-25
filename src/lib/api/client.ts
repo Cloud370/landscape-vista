@@ -79,6 +79,11 @@ export function initApiClient(): void {
   initialized = true;
 }
 
+export function pathSegment(value: string) {
+  if (!value.trim() || value === "." || value === "..") throw new TypeError("Invalid path segment");
+  return encodeURIComponent(value);
+}
+
 // The interceptor already yields the response body. Binary downloads have no SDK data envelope.
 export function fetchBinaryBlob(url: string, signal?: AbortSignal): Promise<Blob> {
   return apiHttp.get<Blob, Blob>(url, { responseType: "blob", signal });
@@ -91,5 +96,18 @@ export async function optionalReading<T>(request: Promise<T>, signal?: AbortSign
   } catch (error) {
     if (signal?.aborted || (error as NormalizedApiError).status === 401) throw error;
     return null;
+  }
+}
+
+// A compiled-out service is different from an installed service that failed.
+export async function capabilityReading<T>(request: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  try {
+    const value = await request;
+    signal?.throwIfAborted();
+    return value ?? null;
+  } catch (error) {
+    const status = (error as NormalizedApiError | null)?.status;
+    if (!signal?.aborted && (status === 404 || status === 501)) return null;
+    throw error;
   }
 }

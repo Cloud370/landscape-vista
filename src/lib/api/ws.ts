@@ -32,7 +32,7 @@ export function openLandscapeWebSocket(endpoint: LandscapeWsEndpoint): WebSocket
 type SocketState = "connecting" | "open" | "reconnecting" | "closed";
 type SocketData = Parameters<WebSocket["send"]>[0];
 
-interface ManagedOptions extends ReconnectOptions {
+export interface ManagedOptions extends ReconnectOptions {
   reconnect?: boolean;
   onOpen?: () => void;
   onMessage?: (event: MessageEvent) => void;
