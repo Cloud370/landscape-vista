@@ -278,6 +278,14 @@ body {
     transition: width 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  .vista-watershed-row {
+    transition: top 500ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease, background-color 150ms ease;
+  }
+
+  .vista-watershed-bar {
+    transition: height 500ms cubic-bezier(0.2, 0.8, 0.2, 1), top 500ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
+  }
+
   .vista-guide:popover-open,
   [data-slot="toast"],
   [data-slot="dialog"],
@@ -294,6 +302,12 @@ body {
   .vista-flow-line,
   .vista-status-pulse {
     animation: none;
+  }
+
+  .vista-smooth-bar,
+  .vista-watershed-row,
+  .vista-watershed-bar {
+    transition: none;
   }
 }
 

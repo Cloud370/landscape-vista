@@ -1,6 +1,6 @@
 import { http, HttpResponse, delay } from "msw";
 import { getOverviewForCurrentScenario } from "./scenarios";
-import { memorySample } from "./telemetry";
+import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
 export const demoCredentials = { username: "root", password: "root" };
 
@@ -108,6 +108,43 @@ export const handlers = [
   http.get("/api/v1/self-monitor/memory/modules", () => mockOption("mockMemory") === "missing"
     ? new HttpResponse(null, { status: 404 })
     : HttpResponse.json({ data: memorySample() })),
+
+  http.get("/api/v1/system/config/metric", () => HttpResponse.json({
+    data: {
+      connect: {
+        enabled: true,
+        store: { backend: "sqlite" },
+        summary_retention_days: 7,
+        retention_1m_days: 1,
+        retention_1h_days: 7,
+        retention_1d_days: 30,
+      },
+      dns: {
+        enabled: true,
+        store: { backend: "sqlite" },
+      },
+    },
+  })),
+
+  http.get("/api/v1/metrics/connections/history/src_ip_stats", async ({ request }) => {
+    await delay(90);
+    const sp = new URL(request.url).searchParams;
+    const num = (key: string) => {
+      const raw = sp.get(key);
+      if (raw === null || raw === "") return undefined;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+    const data = historySrcIpStatsSample(getOverviewForCurrentScenario(), {
+      startTime: num("start_time"),
+      endTime: num("end_time"),
+      flowId: num("flow_id"),
+      sortKey: sp.get("sort_key") ?? undefined,
+      sortOrder: sp.get("sort_order") ?? undefined,
+      limit: num("limit"),
+    });
+    return HttpResponse.json({ data });
+  }),
 
   http.get("/api/v1/vista/overview", async () => {
     await delay(120);

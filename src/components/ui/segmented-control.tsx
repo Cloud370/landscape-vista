@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  disabled?: boolean;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -34,19 +35,24 @@ export function SegmentedControl<T extends string>({
     >
       {options.map((opt) => {
         const active = opt.value === value;
+        const disabled = Boolean(opt.disabled);
         return (
           <button
             key={opt.value}
             type="button"
             role="radio"
             aria-checked={active}
-            onClick={() => onChange(opt.value)}
+            disabled={disabled}
+            onClick={() => { if (!disabled) onChange(opt.value); }}
             className={cn(
-              "shrink-0 cursor-pointer rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
+              "shrink-0 rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
+              disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
               size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs",
               active
                 ? "bg-surface text-ink shadow-control"
-                : "text-muted hover:text-ink",
+                : disabled
+                  ? "text-hint"
+                  : "text-muted hover:text-ink",
             )}
           >
             {opt.label}

@@ -30,7 +30,13 @@ export const queryKeys = {
   containers: scope("containers"),
   domains: scope("domains"),
   gateway: scope("gateway"),
-  insights: { ...insights, memory: [...insights.all, "memory"] as const },
+  insights: {
+    ...insights,
+    memory: [...insights.all, "memory"] as const,
+    metricConfig: [...insights.all, "metric-config"] as const,
+    trafficHistory: (window: string, direction: string, scopeKey: string) =>
+      [...insights.all, "traffic-history", window, direction, scopeKey] as const,
+  },
   config: scope("config"),
 } as const;
 

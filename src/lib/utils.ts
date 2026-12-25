@@ -47,6 +47,34 @@ export function formatBitRateInline(bitsPerSec: number | null): string {
   return unit ? `${value} ${unit}` : value;
 }
 
+interface FormattedBytes {
+  value: string;
+  unit: "" | "B" | "KB" | "MB" | "GB" | "TB";
+}
+
+function sig3(val: number): string {
+  return val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2);
+}
+
+/** Formats cumulative bytes to 3 significant digits (e.g. 840 B, 24.5 KB, 386 MB, 1.42 GB). */
+export function formatCompactBytes(bytes: number | null): FormattedBytes {
+  if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return { value: "--", unit: "" };
+  const KB = 1024;
+  const MB = KB * 1024;
+  const GB = MB * 1024;
+  const TB = GB * 1024;
+  if (bytes >= TB) return { value: sig3(bytes / TB), unit: "TB" };
+  if (bytes >= GB) return { value: sig3(bytes / GB), unit: "GB" };
+  if (bytes >= MB) return { value: sig3(bytes / MB), unit: "MB" };
+  if (bytes >= KB) return { value: sig3(bytes / KB), unit: "KB" };
+  return { value: Math.round(bytes).toString(), unit: "B" };
+}
+
+export function formatBytesInline(bytes: number | null): string {
+  const { value, unit } = formatCompactBytes(bytes);
+  return unit ? `${value} ${unit}` : value;
+}
+
 export function formatLatency(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return "--";
   return `${Math.round(ms)} ms`;

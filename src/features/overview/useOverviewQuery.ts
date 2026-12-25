@@ -12,6 +12,10 @@ const overviewQueryOptions = queryOptions({
   retry: 1,
 });
 
-export function useOverviewQuery() {
-  return useQuery(overviewQueryOptions);
+export function useOverviewQuery(options?: { paused?: boolean }) {
+  const paused = options?.paused ?? false;
+  return useQuery({
+    ...overviewQueryOptions,
+    refetchInterval: paused ? false : overviewQueryOptions.refetchInterval,
+  });
 }

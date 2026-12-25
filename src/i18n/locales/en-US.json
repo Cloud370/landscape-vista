@@ -556,6 +556,7 @@
       "colDevices": "Active devices",
       "colRoutes": "Flows",
       "colExits": "Exits",
+      "liveRateTag": "Live rate",
       "containerTag": "Container",
       "defaultTag": "Default",
       "containerSub": "Container · configured exit",
@@ -569,11 +570,14 @@
       "idleExitsSub": "Click to inspect idle exits",
       "scopeHintLabel": "View data scope note",
       "zeroTitle": "No active routed traffic",
-      "zeroDesc": "Flow bands appear as soon as devices send traffic. Outbound link status on the right continues updating independently.",
+      "zeroDesc": "Flow bands appear as soon as devices send traffic. Configured flows and outbound links on the right stay visible.",
+      "historyZeroTitle": "No recorded traffic in this window",
+      "historyZeroDesc": "No cumulative connection bytes were recorded for the selected window. Try a wider window or switch to Live.",
       "metricsOffTitle": "Connection metrics off",
       "metricsOffDesc": "Enable connection metrics to map live device-to-flow traffic here. Configured exits remain visible on the right.",
       "onboardingNote": "All devices currently share the default exit. Add smart flows or a backup link anytime.",
-      "sampleNote": "Device and flow rates come from active connections, while exit rates reflect independent link counters."
+      "sampleNote": "Device and flow rates come from active connections, while exit rates reflect independent link counters.",
+      "historyExitScopeNote": "Devices and flows reflect cumulative bytes for the selected window, while WAN exits show independent live link rates rather than synthetic per-WAN byte totals."
     }
   },
   "events": {
@@ -771,7 +775,56 @@
   "insights": {
     "traffic": {
       "title": "Live traffic flow",
-      "subtitle": "Live bandwidth distribution across devices, routing flows, and outbound exits."
+      "historyTitle": "Traffic attribution · {{window}}",
+      "subtitle": "Inspect bandwidth and cumulative volume across devices, smart flows, and exits.",
+      "windowLabel": "Time window",
+      "directionLabel": "Traffic direction",
+      "windows": {
+        "live": "Live",
+        "5m": "5m",
+        "15m": "15m",
+        "1h": "1h",
+        "24h": "24h"
+      },
+      "windowLong": {
+        "5m": "Last 5m",
+        "15m": "Last 15m",
+        "1h": "Last 1h",
+        "24h": "Last 24h"
+      },
+      "directions": {
+        "total": "Total",
+        "download": "Download",
+        "upload": "Upload"
+      },
+      "pause": "Pause",
+      "resume": "Resume",
+      "pausedBadge": "Paused",
+      "refresh": "Refresh",
+      "connectionsCount": "{{count}} connections",
+      "connectionsShort": "conns",
+      "historyUnavailable": "Persistent connection history isn’t enabled on this router, so live flow is shown. Enable history persistence to inspect 5m / 15m / 1h / 24h cumulative attribution.",
+      "historyLoadError": "Couldn’t load historical stats for this window. Refresh to try again.",
+      "table": {
+        "title": "Attribution details",
+        "entriesCount": "{{count}} entries",
+        "filteredBy": "Filtered: {{label}}",
+        "clearFilter": "Clear filter",
+        "inspectDevice": "Device details",
+        "traceFlow": "Trace route",
+        "colDevice": "Device",
+        "colFlow": "Flow",
+        "colExit": "Exit",
+        "colDownload": "Download",
+        "colUpload": "Upload",
+        "colShare": "Share",
+        "colConnections": "Connections",
+        "colTotal": "Total rate",
+        "empty": "No attributed traffic entries for this window.",
+        "emptyFiltered": "No matching entries for the current selection.",
+        "showMore": "Show all {{count}}",
+        "showLess": "Show less"
+      }
     }
   }
 }

@@ -556,6 +556,7 @@
       "colDevices": "活跃设备",
       "colRoutes": "流",
       "colExits": "出口",
+      "liveRateTag": "实时速率",
       "containerTag": "容器",
       "defaultTag": "默认",
       "containerSub": "容器 · 配置出口",
@@ -569,11 +570,14 @@
       "idleExitsSub": "点击展开未连线的出口",
       "scopeHintLabel": "查看数据口径说明",
       "zeroTitle": "当前暂无活跃分流流量",
-      "zeroDesc": "设备产生流量后，这里会按实时连接绘制设备到各条流的流向。右侧出口状态保持独立更新。",
+      "zeroDesc": "设备产生流量后，这里会按实时连接绘制设备到各条流的流向。右侧配置好的流与出口保持独立更新。",
+      "historyZeroTitle": "该时间窗口暂无流量记录",
+      "historyZeroDesc": "所选时间段内未查询到累计连接流量。可切换更长窗口或查看实时流向。",
       "metricsOffTitle": "未开启连接采集",
       "metricsOffDesc": "开启连接指标采集后，可在此查看设备与分流策略的实时流向。右侧仍显示已配置的出口状态。",
       "onboardingNote": "当前全部设备均走默认出口，可按需配置智能分流或添加备线。",
-      "sampleNote": "左侧设备与流速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。"
+      "sampleNote": "左侧设备与流速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。",
+      "historyExitScopeNote": "左侧设备与流展示所选窗口内的累计字节，右侧 WAN 出口第二行仍显示当前独立实测实时速率，不伪造按口历史字节。"
     }
   },
   "events": {
@@ -770,8 +774,57 @@
   },
   "insights": {
     "traffic": {
-      "title": "实时流量流向",
-      "subtitle": "按实时活跃连接展示设备、分流通道与出口之间的带宽分布。"
+      "title": "实时流向",
+      "historyTitle": "流量归因 · {{window}}",
+      "subtitle": "按活跃连接与历史统计查看设备、分流通道与出口之间的流量分布。",
+      "windowLabel": "时间窗口",
+      "directionLabel": "流量方向",
+      "windows": {
+        "live": "实时",
+        "5m": "5m",
+        "15m": "15m",
+        "1h": "1h",
+        "24h": "24h"
+      },
+      "windowLong": {
+        "5m": "近 5 分钟",
+        "15m": "近 15 分钟",
+        "1h": "近 1 小时",
+        "24h": "近 24 小时"
+      },
+      "directions": {
+        "total": "总流量",
+        "download": "下载",
+        "upload": "上传"
+      },
+      "pause": "暂停",
+      "resume": "继续",
+      "pausedBadge": "已暂停",
+      "refresh": "刷新",
+      "connectionsCount": "{{count}} 次连接",
+      "connectionsShort": "连接",
+      "historyUnavailable": "当前路由器未开启历史连接统计，已自动停留在实时流向。开启持久化历史连接统计后，可按 5m / 15m / 1h / 24h 回看累计流量归因。",
+      "historyLoadError": "未能读取该时间窗口的历史统计，请点击刷新重试。",
+      "table": {
+        "title": "归因明细",
+        "entriesCount": "{{count}} 条记录",
+        "filteredBy": "已筛选：{{label}}",
+        "clearFilter": "清除筛选",
+        "inspectDevice": "设备详情",
+        "traceFlow": "分流追踪",
+        "colDevice": "设备",
+        "colFlow": "流",
+        "colExit": "出口",
+        "colDownload": "下载",
+        "colUpload": "上传",
+        "colShare": "占比",
+        "colConnections": "连接数",
+        "colTotal": "总速率",
+        "empty": "当前窗口下暂无可归因的流量明细。",
+        "emptyFiltered": "当前筛选条件下没有匹配的明细记录。",
+        "showMore": "展开全部 {{count}} 条",
+        "showLess": "收起"
+      }
     }
   }
 }
