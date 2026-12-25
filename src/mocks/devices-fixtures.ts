@@ -23,7 +23,6 @@ interface ScenarioDeviceStore {
   enrolled: EnrolledDevice[];
   discovered: LanDeviceView[];
   stats: IpRealtimeStat[];
-  metricsActive: boolean;
 }
 
 const LAN_HOME_ID = "10000000-aaaa-4ddd-bbbb-000000000001";
@@ -126,7 +125,6 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioDeviceStore {
         stat("192.0.2.21", 3_200_000, 700_000, 19),
         stat("192.0.2.45", 0, 0, 2),
       ],
-      metricsActive: true,
     };
   }
 
@@ -274,7 +272,6 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioDeviceStore {
         stat("192.0.2.54", 0, 0, 6),
         stat("198.51.100.14", 4_800_000, 900_000, 15),
       ],
-      metricsActive: true,
     };
   }
 
@@ -559,7 +556,6 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioDeviceStore {
     enrolled,
     discovered,
     stats,
-    metricsActive: !isIncident,
   };
 }
 
@@ -816,12 +812,5 @@ export const deviceMockHandlers = [
   http.get("/api/v1/metrics/connections/src_ip_stats", async () => {
     await delay(50);
     return HttpResponse.json({ data: currentStore().stats });
-  }),
-
-  http.get("/api/v1/metrics/status", async () => {
-    await delay(30);
-    return HttpResponse.json({
-      data: { t: currentStore().metricsActive ? "running" : "stop" },
-    });
   }),
 ];

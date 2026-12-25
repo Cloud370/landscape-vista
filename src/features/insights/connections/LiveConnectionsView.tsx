@@ -1,0 +1,414 @@
+import { useCallback, useMemo } from "react";
+import { Database } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
+import { DataToolbar, type ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
+import { DataView } from "@/components/ui/data-view/data-view";
+import { EmptyResult } from "@/components/ui/data-view/empty";
+import { DataList } from "@/components/ui/data-view/list";
+import { LiveLock } from "@/components/ui/data-view/live-lock";
+import { LoadMoreBar } from "@/components/ui/data-view/pager";
+import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
+import { DataTable } from "@/components/ui/data-view/table";
+import {
+  matchesIp,
+  matchesText,
+  type EmptyRecoveryHint,
+  type FacetSpec,
+  type SortDirection,
+  type SortSpec,
+} from "@/lib/domain/collection";
+import { useCollectionView } from "@/lib/hooks/useCollectionView";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { formatProtoLabel } from "./ConnectionDetailModal";
+import { buildLiveConnectionColumns, LiveConnectionMobileRow } from "./LiveConnectionCells";
+import {
+  getLiveConnectionHysteresisMetric,
+  LIVE_CONNECTION_COMPARATORS,
+  parseL4ProtoInput,
+  type FlowDisplayMeta,
+  type LiveConnectionRow,
+} from "./model";
+
+const INITIAL_PAGE_SIZE = 30;
+const PAGE_STEP = 50;
+const TOKEN_KEYS = ["proto", "flow", "src", "dst", "port", "status"] as const;
+const EXTERNAL_URL_TOKENS = ["src", "dst", "flow", "proto"] as const;
+const DEFAULT_SORT: SortSpec = { key: "ingress", dir: "desc" };
+const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
+  ingress: "desc",
+  egress: "desc",
+  duration: "desc",
+  src: "asc",
+  dst: "asc",
+  proto: "asc",
+};
+
+interface LiveConnectionsViewProps {
+  rows: readonly LiveConnectionRow[];
+  flows: ReadonlyMap<number, FlowDisplayMeta>;
+  isLoading: boolean;
+  isUnavailable: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  onSelectRow: (row: LiveConnectionRow) => void;
+}
+
+export function LiveConnectionsView({
+  rows,
+  flows,
+  isLoading,
+  isUnavailable,
+  isError,
+  onRetry,
+  onSelectRow,
+}: LiveConnectionsViewProps) {
+  const { t } = useTranslation();
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+
+  const protoLabelByKey = useCallback(
+    (key: string): string => {
+      if (key === "tcp") return t("connections.proto.tcp");
+      if (key === "udp") return t("connections.proto.udp");
+      if (key === "icmp") return t("connections.proto.icmp");
+      if (key === "icmpv6") return t("connections.proto.icmpv6");
+      if (key.startsWith("other:")) return t("connections.proto.other", { num: key.slice(6) });
+      return key.toUpperCase();
+    },
+    [t],
+  );
+
+  const facets = useMemo<FacetSpec<LiveConnectionRow>[]>(
+    () => [
+      {
+        id: "fproto",
+        label: t("connections.live.facetProto"),
+        multi: true,
+        getValues: (row) => [row.protoKey],
+        formatOption: (value) => ({ label: protoLabelByKey(value) }),
+      },
+      {
+        id: "fflow",
+        label: t("connections.live.facetFlow"),
+        multi: true,
+        getValues: (row) => [String(row.flowId)],
+        formatOption: (value) => {
+          const meta = flows.get(Number(value));
+          return { label: meta?.label ?? `#${value}`, color: meta?.color };
+        },
+      },
+      {
+        id: "fstatus",
+        label: t("connections.live.facetStatus"),
+        multi: true,
+        getValues: (row) => [row.status],
+        formatOption: (value) => ({ label: t(`connections.status.${value}`, { defaultValue: value }) }),
+      },
+      {
+        id: "fgress",
+        label: t("connections.live.facetGress"),
+        multi: true,
+        getValues: (row) => [row.gressKey],
+        formatOption: (value) => ({ label: t(`connections.gress.${value}`, { defaultValue: value }) }),
+      },
+    ],
+    [flows, protoLabelByKey, t],
+  );
+
+  const searchConfig = useMemo(
+    () => ({
+      getTextFields: (row: LiveConnectionRow) => ({
+        primary: row.srcDeviceName ?? row.srcIp,
+        secondary: [row.dstIp, row.flowLabel, row.ifaceName, formatProtoLabel(t, row.l4Proto)],
+        ips: [row.srcIp, row.dstIp],
+      }),
+      tokenKeys: TOKEN_KEYS,
+      tokenLabels: {
+        proto: t("connections.live.tokenProto"),
+        flow: t("connections.live.tokenFlow"),
+        src: t("connections.live.tokenSrc"),
+        dst: t("connections.live.tokenDst"),
+        port: t("connections.live.tokenPort"),
+        status: t("connections.live.tokenStatus"),
+      },
+      tokenMatchers: {
+        proto: (row: LiveConnectionRow, val: string) => {
+          const parsed = parseL4ProtoInput(val);
+          if (parsed !== undefined) return row.l4Proto === parsed;
+          return matchesText(formatProtoLabel(t, row.l4Proto), val) || matchesText(row.protoKey, val);
+        },
+        flow: (row: LiveConnectionRow, val: string) =>
+          String(row.flowId) === val.trim() || matchesText(row.flowLabel, val),
+        src: (row: LiveConnectionRow, val: string) =>
+          matchesIp(row.srcIp, val) || (row.srcDeviceName ? matchesText(row.srcDeviceName, val) : false),
+        dst: (row: LiveConnectionRow, val: string) => matchesIp(row.dstIp, val),
+        port: (row: LiveConnectionRow, val: string) => {
+          const num = Number(val.trim());
+          return Number.isInteger(num) && (row.srcPort === num || row.dstPort === num);
+        },
+        status: (row: LiveConnectionRow, val: string) => {
+          const clean = val.trim().toLowerCase();
+          return row.status === clean || matchesText(t(`connections.status.${row.status}`), clean);
+        },
+      },
+      formatTokenValue: (key: string, val: string) => {
+        if (key === "flow") {
+          const id = Number(val);
+          if (Number.isInteger(id)) return flows.get(id)?.label ?? val;
+        }
+        if (key === "proto") {
+          const num = parseL4ProtoInput(val);
+          if (num !== undefined) return formatProtoLabel(t, num);
+        }
+        if (key === "status" && (val === "active" || val === "disabled" || val === "unknow")) {
+          return t(`connections.status.${val}`);
+        }
+        return val;
+      },
+      textConditionLabel: t("collection.searchLabel"),
+    }),
+    [flows, t],
+  );
+
+  // CRITICAL UX: Start order-frozen by default (`defaultFrozen: true`) so 600+ rows stay readable.
+  const view = useCollectionView<LiveConnectionRow>({
+    items: rows,
+    getId: (row) => row.id,
+    search: searchConfig,
+    facets,
+    comparators: LIVE_CONNECTION_COMPARATORS,
+    defaultSort: DEFAULT_SORT,
+    defaultSortDirByKey: DEFAULT_SORT_DIR,
+    live: {
+      enabled: true,
+      defaultFrozen: true,
+      hysteresisRatio: 1.25,
+      getHysteresisMetric: getLiveConnectionHysteresisMetric,
+    },
+    pageSize: INITIAL_PAGE_SIZE,
+    pageStep: PAGE_STEP,
+    urlSync: {
+      enabled: true,
+      externalTokenParams: EXTERNAL_URL_TOKENS,
+    },
+  });
+
+  const suggestionGroups = useMemo<QuerySuggestionGroup[]>(() => {
+    const protoFacet = view.computedFacets.find((f) => f.id === "fproto");
+    const flowFacet = view.computedFacets.find((f) => f.id === "fflow");
+    const statusFacet = view.computedFacets.find((f) => f.id === "fstatus");
+    const portCounts = new Map<number, number>();
+    for (const row of rows) {
+      if (row.dstPort > 0) portCounts.set(row.dstPort, (portCounts.get(row.dstPort) ?? 0) + 1);
+    }
+    const topPorts = [...portCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([port, count]) => ({ value: String(port), label: String(port), count }));
+
+    return [
+      {
+        key: "proto",
+        label: t("connections.live.tokenProto"),
+        options: (protoFacet?.options ?? []).map((opt) => ({
+          value: opt.value.startsWith("other:") ? opt.value.slice(6) : opt.value,
+          label: opt.label,
+          count: opt.count,
+        })),
+      },
+      {
+        key: "flow",
+        label: t("connections.live.tokenFlow"),
+        options: (flowFacet?.options ?? []).map((opt) => ({
+          value: opt.value,
+          label: opt.label,
+          count: opt.count,
+          color: opt.color,
+        })),
+      },
+      { key: "port", label: t("connections.live.tokenPort"), options: topPorts },
+      {
+        key: "status",
+        label: t("connections.live.tokenStatus"),
+        options: (statusFacet?.options ?? []).map((opt) => ({
+          value: opt.value,
+          label: opt.label,
+          count: opt.count,
+        })),
+      },
+    ];
+  }, [rows, view.computedFacets, t]);
+
+  const sortOptions = useMemo<ToolbarSortOption[]>(
+    () => [
+      { key: "ingress", label: t("connections.live.colDownload") },
+      { key: "egress", label: t("connections.live.colUpload") },
+      { key: "duration", label: t("connections.live.colDuration") },
+      { key: "src", label: t("connections.live.colSource") },
+      { key: "dst", label: t("connections.live.colDestination") },
+    ],
+    [t],
+  );
+
+  const columns = useMemo(
+    () => buildLiveConnectionColumns(t, (flowId) => view.upsertToken("flow", String(flowId))),
+    [t, view],
+  );
+
+  const liveLockTooltip = view.liveLock.pendingReorderCount > 0 && view.liveLock.isFrozen
+    ? t("collection.liveLockTipPending", { count: view.liveLock.pendingReorderCount })
+    : view.liveLock.isFrozen
+      ? t("collection.liveLockTipFrozen")
+      : t("collection.liveLockTipLive");
+
+  const formatRecovery = (hint: EmptyRecoveryHint) => {
+    const label = hint.condition.valueLabel
+      ? `${hint.condition.label}: ${hint.condition.valueLabel}`
+      : hint.condition.label;
+    return t("collection.recoverRemove", { label, count: hint.recoveredCount });
+  };
+
+  if (isLoading) {
+    return <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
+  }
+
+  if (isUnavailable) {
+    return (
+      <div
+        data-slot="connections-live-unavailable"
+        role="status"
+        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
+      >
+        <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
+        <p className="text-sm font-medium text-ink">{t("connections.live.unavailableTitle")}</p>
+        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.live.unavailableDesc")}</p>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
+        <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>
+        <p>{t("connections.loadErrorDesc")}</p>
+        <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <DataView
+      variant="embedded"
+      dataSlot="connections-live-view"
+      toolbar={
+        <DataToolbar
+          search={
+            <QuerySearch
+              value={view.rawQuery}
+              onChange={view.setQuery}
+              placeholder={t("connections.live.searchPlaceholder")}
+              clearLabel={t("collection.searchClear")}
+              suggestionsLabel={t("collection.suggestionsLabel")}
+              suggestions={suggestionGroups}
+              onSelectToken={view.upsertToken}
+              onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
+            />
+          }
+          facets={view.computedFacets}
+          onToggleFacet={view.toggleFacetValue}
+          onClearFacet={view.clearFacet}
+          onClearAllFacets={view.clearAllFacets}
+          onPopoverOpenChange={(open) => view.liveLock.setAutoLock("popover", open)}
+          sort={view.sort}
+          sortOptions={sortOptions}
+          onToggleSort={view.toggleSort}
+          trailing={
+            <LiveLock
+              isFrozen={view.liveLock.isFrozen}
+              manualPaused={view.liveLock.manualPaused}
+              pendingReorderCount={view.liveLock.pendingReorderCount}
+              liveLabel={t("collection.live")}
+              frozenLabel={t("collection.frozen")}
+              pendingLabel={t("collection.pendingUpdates", { count: view.liveLock.pendingReorderCount })}
+              tooltip={liveLockTooltip}
+              onToggleManual={view.liveLock.toggleManualLock}
+              onApplyOrder={view.liveLock.applyPendingOrder}
+            />
+          }
+          labels={{
+            facetSearchPlaceholder: t("collection.facetSearch"),
+            facetClear: t("collection.facetClear"),
+            facetEmpty: t("collection.facetEmpty"),
+            mobileFilterButton: t("collection.filterAndSort"),
+            mobileDrawerTitle: t("collection.mobileDrawerTitle"),
+            mobileDrawerClose: t("collection.mobileDrawerClose"),
+            mobileSortTitle: t("collection.mobileSortTitle"),
+            mobileClearAll: t("collection.mobileClearAll"),
+            mobileDone: t("collection.mobileDone"),
+          }}
+        />
+      }
+      activeFilters={
+        <ActiveFilterBar
+          conditions={view.activeConditions}
+          resultSummary={t("collection.resultCount", { count: view.totalMatchedCount })}
+          clearAllLabel={t("collection.clearAll")}
+          removeLabel={(label) => t("collection.removeCondition", { label })}
+          onRemove={view.removeCondition}
+          onClearAll={view.clearAllFilters}
+        />
+      }
+      footer={
+        <LoadMoreBar
+          summary={t("collection.showingSummary", {
+            shown: view.visibleItems.length,
+            total: view.totalMatchedCount,
+          })}
+          remainingCount={view.remainingCount}
+          canCollapse={view.visibleItems.length > INITIAL_PAGE_SIZE}
+          loadMoreLabel={t("connections.live.showMoreBatch", {
+            next: view.nextBatchCount,
+            total: view.totalMatchedCount,
+          })}
+          collapseLabel={t("connections.live.showLess")}
+          onLoadMore={view.loadMore}
+          onCollapse={view.resetPagination}
+        />
+      }
+    >
+      {view.visibleItems.length === 0 ? (
+        <EmptyResult
+          kind={view.activeConditions.length > 0 ? "filtered" : "empty"}
+          title={t(view.activeConditions.length > 0 ? "connections.live.emptyFiltered" : "connections.live.empty")}
+          description={view.activeConditions.length > 0 ? t("collection.emptyFilteredDesc") : undefined}
+          recoveryHints={view.recoveryHints}
+          formatRecoveryLabel={formatRecovery}
+          clearAllLabel={t("collection.clearAllFilters")}
+          onRemoveCondition={view.removeCondition}
+          onClearAll={view.clearAllFilters}
+        />
+      ) : isDesktop ? (
+        <DataTable
+          columns={columns}
+          rows={view.visibleItems}
+          getRowId={(row) => row.id}
+          sort={view.sort}
+          onToggleSort={view.toggleSort}
+          onRowActivate={onSelectRow}
+          onRowClick={onSelectRow}
+          onTableHoverChange={(hovered) => view.liveLock.setAutoLock("hover", hovered)}
+          onFocusLockChange={(focused) => view.liveLock.setAutoLock("focus", focused)}
+        />
+      ) : (
+        <DataList
+          rows={view.visibleItems}
+          getRowId={(row) => row.id}
+          renderItem={(row) => <LiveConnectionMobileRow row={row} t={t} onSelect={onSelectRow} />}
+        />
+      )}
+    </DataView>
+  );
+}

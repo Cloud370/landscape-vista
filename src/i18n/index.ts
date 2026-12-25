@@ -58,12 +58,17 @@ export function setAppLocale(locale: "zh-CN" | "en-US"): void {
   }
 }
 
+const initialLocale = resolveInitialLocale();
+if (typeof document !== "undefined") {
+  document.documentElement.lang = initialLocale;
+}
+
 void i18n.use(initReactI18next).init({
   resources: {
     "zh-CN": { translation: zhCN },
     "en-US": { translation: enUS },
   },
-  lng: resolveInitialLocale(),
+  lng: initialLocale,
   fallbackLng: "zh-CN",
   interpolation: {
     escapeValue: false,

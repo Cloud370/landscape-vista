@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export interface ViewPresetItem {
   id: string;
   label: string;
-  count: number;
+  count?: number;
   disabled?: boolean;
   dividerBefore?: boolean;
 }
@@ -63,14 +63,16 @@ export function ViewPresets({
               )}
             >
               <span>{item.label}</span>
-              <span
-                className={cn(
-                  "text-[0.6875rem] tabular-nums",
-                  active ? "text-accent/80" : "text-hint",
-                )}
-              >
-                {item.count}
-              </span>
+              {item.count !== undefined ? (
+                <span
+                  className={cn(
+                    "text-[0.6875rem] tabular-nums",
+                    active ? "text-accent/80" : "text-hint",
+                  )}
+                >
+                  {item.count}
+                </span>
+              ) : null}
             </button>
           </Fragment>
         );

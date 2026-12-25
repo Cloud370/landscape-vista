@@ -361,7 +361,7 @@ export const OBSERVE_ROUTES = [
     labelKey: "nav.insights",
     descriptionKey: "placeholder.insightsDesc",
     icon: BarChart3,
-    status: "planned",
+    status: "shipped",
     searchKeywords: [
       "insights",
       "metrics",
@@ -404,7 +404,7 @@ export const OBSERVE_ROUTES = [
         mobileLabelKey: "nav.subMobile.insightsConnections",
         descriptionKey: "placeholder.sub.insightsConnectionsDesc",
         icon: Activity,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "connections",
           "conntrack",
@@ -429,7 +429,7 @@ export const OBSERVE_ROUTES = [
         mobileLabelKey: "nav.subMobile.insightsDns",
         descriptionKey: "placeholder.sub.insightsDnsDesc",
         icon: ScrollText,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "dns metric",
           "dns log",

@@ -73,7 +73,7 @@ export function ModalDialog({
                 {closeLabel ? (
                   <Dialog.Close
                     aria-label={closeLabel}
-                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted transition-colors hover:bg-surface-subtle hover:text-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                   >
                     <X className="h-3.5 w-3.5" />
                   </Dialog.Close>
@@ -92,7 +92,7 @@ export function ModalDialog({
                 {closeLabel ? (
                   <Dialog.Close
                     aria-label={closeLabel}
-                    className="-mr-1 -mt-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+                    className="-mr-1 -mt-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted transition-colors hover:bg-surface-subtle hover:text-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                   >
                     <X className="h-3.5 w-3.5" />
                   </Dialog.Close>
