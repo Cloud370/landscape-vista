@@ -89,7 +89,7 @@ export function GuideHoverCard({ topic, facts, children, tip, variant = "label" 
         className={cn(
           "relative cursor-help rounded-sm outline-accent transition-colors hover:text-accent focus-visible:outline-2",
           variant === "region" ? "block w-full text-left" : children
-            ? "text-left hover:underline hover:decoration-accent/45 hover:decoration-dotted hover:underline-offset-4 focus-visible:underline focus-visible:decoration-accent/45 focus-visible:decoration-dotted focus-visible:underline-offset-4"
+            ? "text-left underline decoration-hint/45 decoration-dotted underline-offset-[5px] hover:decoration-accent/70 focus-visible:decoration-accent/70"
             : "inline-flex size-5 shrink-0 items-center justify-center align-middle text-hint",
         )}
         onPointerEnter={(e) => {
