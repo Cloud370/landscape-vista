@@ -159,6 +159,7 @@ interface DataTableProps<T> {
     },
   ) => ReactNode;
   onRowActivate?: (row: T) => void;
+  onRowClick?: (row: T) => void;
   onRowHoverChange?: (row: T | null) => void;
   onTableHoverChange?: (hovered: boolean) => void;
   onFocusLockChange?: (focused: boolean) => void;
@@ -196,6 +197,7 @@ export function DataTable<T>({
   onToggleSort,
   renderSubRows,
   onRowActivate,
+  onRowClick,
   onRowHoverChange,
   onTableHoverChange,
   onFocusLockChange,
@@ -377,6 +379,18 @@ export function DataTable<T>({
               setFocusMode("keyboard");
             }
           }}
+          onClick={
+            onRowClick
+              ? (event) => {
+                  const target = event.target as HTMLElement | null;
+                  if (target?.closest('button, a, input, select, textarea, [role="button"], [role="option"]')) {
+                    return;
+                  }
+                  if (window.getSelection()?.toString().trim()) return;
+                  onRowClick(row);
+                }
+              : undefined
+          }
           onKeyDown={(event) => {
             // Only activate the row when real DOM focus is directly on the <tr> itself,
             // never hijacking Enter pressed on nested buttons/links or controls outside the table.
@@ -387,6 +401,7 @@ export function DataTable<T>({
           }}
           className={cn(
             "group/row outline-none transition-colors hover:bg-surface-subtle/60",
+            onRowClick && "cursor-pointer",
             isKeyboardFocused && "bg-accent-soft/45",
           )}
         >

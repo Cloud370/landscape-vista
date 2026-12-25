@@ -1,0 +1,286 @@
+{
+  "guide": {
+    "deviceIpSource": {
+      "title": "IPv4 address source",
+      "description": "Shows how Landscape observed this IPv4 on the LAN. Static comes from an enrolled reservation, Lease comes from Landscape's DHCPv4 table with remaining lease time, and ARP only means seen in neighbor discovery without a DHCPv4 lease.",
+      "tip": "A new static IP takes effect on the client's next DHCP renewal; persistent ARP only usually means a manually configured client IP or an external DHCP server."
+    },
+    "devicePresence": {
+      "title": "24-slot presence trail",
+      "description": "Records ARP reachability across the last 24 scan intervals from Landscape's LAN device directory (oldest left to latest right). It tracks neighbor liveness, not WAN throughput.",
+      "tip": "Sleeping phones or rotating MAC addresses can leave gaps; if an active client shows no trail, check discovery on its LAN interface."
+    }
+  },
+  "devices": {
+    "title": "LAN Devices",
+    "subtitle": "Check online devices, live bandwidth, and static IPs.",
+    "countBadge": "{{count}} devices",
+    "onlineCountBadge": "{{online}} online / {{total}} total",
+    "addDevice": "Add device",
+    "refresh": "Refresh",
+    "loading": "Loading LAN devices...",
+    "errorTitle": "Unable to load devices",
+    "errorDesc": "Check your connection to the Landscape router and try again.",
+    "presetsLabel": "Device views",
+    "presets": {
+      "all": "All",
+      "online": "Online",
+      "offline": "Offline",
+      "static": "Static IP",
+      "unnamed": "Unnamed",
+      "mismatch": "Name mismatch"
+    },
+    "searchPlaceholder": "Search name, IP, MAC, or source:",
+    "tokens": {
+      "iface": "Interface",
+      "source": "Source",
+      "tag": "Tag",
+      "status": "Status",
+      "ip": "IP",
+      "mac": "MAC"
+    },
+    "facets": {
+      "iface": "Interface",
+      "source": "IP source",
+      "tag": "Tags",
+      "unassignedIface": "Unassigned"
+    },
+    "statusValues": {
+      "online": "Online",
+      "offline": "Offline",
+      "registered": "Registered",
+      "unregistered": "Unregistered",
+      "static": "Static IP",
+      "unnamed": "Unnamed",
+      "mismatch": "Name mismatch"
+    },
+    "columns": {
+      "device": "Device",
+      "ipv4": "IPv4 / Source",
+      "iface": "Network",
+      "rate": "Live rate",
+      "presence": "24h presence",
+      "lastActive": "Last active"
+    },
+    "identity": {
+      "unnamed": "Unnamed device",
+      "unregisteredAction": "Unregistered · Name it",
+      "hostnamePrefix": "hostname",
+      "hostnameTooltip": "Device reported hostname \"{{hostname}}\" via DHCP or LAN discovery, which differs from its registered name.",
+      "macTailTooltip": "Copy full MAC: {{mac}}",
+      "registered": "Registered",
+      "unregistered": "Unregistered",
+      "moreTags": "+{{count}}"
+    },
+    "source": {
+      "static": "Static",
+      "lease": "Lease",
+      "arp": "ARP only",
+      "none": "No IP",
+      "staticTooltip": "Assigned via static IPv4 reservation on the router.",
+      "staticOfflineTooltip": "Static IPv4 reservation configured while device is offline.",
+      "leaseTooltip": "Assigned via router DHCPv4. Lease expires: {{expires}}.",
+      "leaseNoExpiryTooltip": "Assigned via router DHCPv4 lease.",
+      "leaseExpired": "Expiring",
+      "leaseRemainingDays": "{{days}}d {{hours}}h",
+      "leaseRemainingHours": "{{hours}}h {{minutes}}m",
+      "leaseRemainingMinutes": "{{minutes}}m",
+      "leaseRemainingSoon": "<1m",
+      "arpTooltip": "Observed via ARP neighbor table without an active DHCPv4 lease (manual client IP or external DHCP)."
+    },
+    "ipv6Source": {
+      "static": "Static",
+      "dhcpv6": "DHCPv6",
+      "slaac": "SLAAC",
+      "link_local": "Link-local"
+    },
+    "rate": {
+      "silent": "Silent",
+      "idle": "Idle",
+      "unavailableTooltip": "Live rate stats are not available for this device.",
+      "silentTooltip": "Active connections detected, currently at 0 bps.",
+      "connections": "{{count}} conns"
+    },
+    "presence": {
+      "unknown": "No trail",
+      "unknownTooltip": "No ARP presence trail has been recorded for this device yet.",
+      "summaryTooltip": "Active in {{active}} of {{total}} recent scan intervals (oldest → latest).",
+      "activeRatio": "{{active}}/{{total}} active",
+      "oldest": "Oldest",
+      "latest": "Now",
+      "slotActive": "Slot {{index}}/{{total}} · Active",
+      "slotInactive": "Slot {{index}}/{{total}} · Absent",
+      "ariaLabel": "ARP presence trail: {{active}} of {{total}} active"
+    },
+    "lastActive": {
+      "onlineNow": "Online",
+      "justNow": "Just now",
+      "minutesAgo": "{{count}}m ago",
+      "hoursAgo": "{{count}}h ago",
+      "daysAgo": "{{count}}d ago",
+      "never": "Never seen",
+      "exactTooltip": "Last observed: {{time}}"
+    },
+    "empty": {
+      "title": "No LAN devices discovered yet",
+      "desc": "Connect a client or add a static device binding to see it here."
+    },
+    "pager": {
+      "showMore": "Show {{next}} more ({{total}} total)",
+      "showLess": "Show less"
+    },
+    "modal": {
+      "close": "Close device dialog",
+      "createTitle": "Add device",
+      "createDesc": "Enroll a device by MAC address to assign a name, static IP, or tags.",
+      "quickRename": "Rename device",
+      "registerAction": "Register device",
+      "pinIpAction": "Pin current IP",
+      "pinIpNote": "Filled {{ip}}. Takes effect on the next DHCP lease renewal after saving.",
+      "viewTraffic": "Traffic",
+      "viewConnections": "Connections",
+      "noIpForInsights": "No IP address recorded for this device.",
+      "sectionFacts": "Network facts",
+      "sectionLive": "Live rate & presence",
+      "sectionIdentity": "Identity & binding",
+      "facts": {
+        "ipv4": "IPv4 address",
+        "mac": "MAC address",
+        "lan": "LAN network",
+        "ipv6": "IPv6 addresses",
+        "leaseExpires": "Lease expires",
+        "none": "--",
+        "unassigned": "Unassigned"
+      },
+      "live": {
+        "rate": "Live rate",
+        "connections": "Active conns",
+        "presence": "24-slot presence"
+      },
+      "form": {
+        "name": "Device name",
+        "namePlaceholder": "e.g. Living Room TV, Work Laptop",
+        "mac": "MAC address",
+        "macPlaceholder": "e.g. 02:aa:bb:cc:dd:ee",
+        "lanNetwork": "LAN network",
+        "lanUnassigned": "Unassigned",
+        "staticIpv4": "Static IPv4",
+        "staticIpv4Placeholder": "Leave blank for dynamic DHCP",
+        "ipChecking": "Checking LAN subnet...",
+        "ipValid": "IP is valid for the selected LAN subnet",
+        "ipInvalid": "IP is outside the selected LAN subnet or already reserved",
+        "ipNeedsLan": "Select a LAN network to activate static IPv4 assignment",
+        "icon": "Device icon",
+        "iconUploadedNotice": "Using an uploaded icon. Pick any preset below to replace it.",
+        "tags": "Tags",
+        "addTag": "Tag",
+        "manageTags": "Manage",
+        "doneManageTags": "Done",
+        "noTagsYet": "No tags yet. Create one to group devices.",
+        "tagNamePlaceholder": "Tag name",
+        "tagCreate": "Create",
+        "tagSave": "Save",
+        "tagColorLabel": "Choose tag color",
+        "tagDeleteConfirm": "Delete tag \"{{name}}\"",
+        "remark": "Remark",
+        "remarkPlaceholder": "Optional location or purpose"
+      },
+      "advanced": {
+        "title": "Advanced DHCP & identity",
+        "summaryCounts": "{{custom}} custom · {{filter}} filtered",
+        "summaryCustomOnly": "{{custom}} custom",
+        "summaryFilterOnly": "{{filter}} filtered",
+        "restartNotice": "Changes to custom or filtered DHCP options require restarting the LAN DHCP service.",
+        "dnsHostname": "LAN DNS hostname",
+        "dnsHostnamePlaceholder": "e.g. nas-box (for local DNS)",
+        "staticIpv6": "Static IPv6 / host suffix",
+        "staticIpv6Placeholder": "Full IPv6 or host suffix like ::1234",
+        "fakeName": "Private mode name",
+        "fakeNamePlaceholder": "Optional alias shown in private mode",
+        "showInTopology": "Show this device by default in topology",
+        "filterOptions": "Filtered DHCP option codes",
+        "filterOptionsPlaceholder": "Option code (0-255), e.g. 15 or 66",
+        "filterOptionsAdd": "Add",
+        "filterOptionItem": "Option {{code}}",
+        "filterOptionRemove": "Remove option {{code}}",
+        "customOptions": "Custom DHCP options",
+        "tftpServer": "TFTP server (Option 66)",
+        "tftpServerPlaceholder": "e.g. 192.0.2.5",
+        "bootfileName": "Bootfile name (Option 67)",
+        "bootfileNamePlaceholder": "e.g. ipxe.kpxe",
+        "vendorExtensions": "Vendor extensions hex (Option 43)",
+        "vendorExtensionsPlaceholder": "e.g. ff0001",
+        "preservedOptions": "Preserved advanced options (kept intact on save)",
+        "preservedNtp": "Option 42 NTP Servers",
+        "preservedRelay": "Option 82 Relay Agent Info",
+        "preservedDnr": "Option 162 DNR Resolver Config",
+        "preservedUnknown": "Preserved custom option ({{key}})",
+        "removeOption": "Remove option"
+      },
+      "validation": {
+        "name": "Enter a device name.",
+        "mac": "Enter a valid MAC address (e.g. 02:aa:bb:cc:dd:ee).",
+        "lan_network_id": "Select a valid LAN network.",
+        "ipv4": "Enter a valid IPv4 address (not 0.0.0.0).",
+        "ipv6": "Enter a valid IPv6 address or host suffix.",
+        "version": "Device version is missing. Reload and try again.",
+        "filterCode": "Enter an integer option code between 0 and 255.",
+        "filterCodeReserved": "Option {{code}} is DHCP protocol-reserved (0 / 255) and cannot be filtered.",
+        "filterCodeServerManaged": "Option {{code}} is server-managed (1 / 3 / 6 / 51 / 53 / 54) and cannot be filtered.",
+        "customOptionAscii": "Must be ASCII text up to 255 bytes.",
+        "vendorHex": "Enter an even-length hex string (e.g. ff0001), up to 255 bytes."
+      },
+      "errors": {
+        "stale": "This device was updated elsewhere. Reload the latest data before saving.",
+        "reload": "Reload",
+        "conflict": "Conflict: MAC address or static IP is already assigned to another device.",
+        "validationFailed": "The router rejected these settings. Review the form and advanced DHCP options.",
+        "invalidHostname": "Invalid LAN DNS hostname format.",
+        "saveFailed": "Could not save device settings. Check your connection and try again.",
+        "deleteFailed": "Could not remove device registration. Try again later.",
+        "tagFailed": "Tag update failed. Try again later.",
+        "tagConflict": "Tag changed elsewhere or name already exists. Refresh and try again.",
+        "tagNameRequired": "Enter a tag name."
+      },
+      "actions": {
+        "save": "Save changes",
+        "registerSave": "Register device",
+        "createSave": "Add device",
+        "saving": "Saving...",
+        "delete": "Remove",
+        "deleting": "Removing...",
+        "deleteConfirmTitle": "Remove device registration?",
+        "deleteConfirmDesc": "This clears the custom name, static IP, and tags. Online devices remain visible in LAN discovery.",
+        "deleteConfirmAction": "Remove"
+      },
+      "toast": {
+        "saved": "Saved settings for {{name}}.",
+        "created": "Registered {{name}}.",
+        "deleted": "Removed registration for {{name}}.",
+        "tagCreated": "Created tag \"{{name}}\".",
+        "tagUpdated": "Updated tag \"{{name}}\".",
+        "tagDeleted": "Deleted tag \"{{name}}\"."
+      }
+    },
+    "icons": {
+      "generic": "Generic",
+      "desktop": "Desktop",
+      "laptop": "Laptop",
+      "smartphone": "Phone",
+      "tablet": "Tablet",
+      "router": "Router",
+      "switch": "Switch",
+      "access_point": "Access point",
+      "server": "Server",
+      "nas": "NAS",
+      "virtual_machine": "VM",
+      "container": "Container",
+      "tv": "TV",
+      "speaker": "Speaker",
+      "camera": "Camera",
+      "appliance": "Appliance",
+      "printer": "Printer",
+      "gamepad": "Console"
+    }
+  }
+}

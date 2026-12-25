@@ -775,6 +775,179 @@ async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
+async function checkDevicesFlow(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+  await page.goto(`${baseUrl}/#/devices`);
+  const workbench = page.locator('[data-slot="devices-workbench"]');
+  await workbench.waitFor();
+  await workbench.locator('[data-slot="view-presets"]').waitFor();
+  await workbench.locator('[data-slot="query-search"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // ViewPresets filter strip with group divider: click Static IP, Unnamed, Name mismatch, then back to All
+  const presets = workbench.locator('[data-slot="view-presets"]');
+  assert.equal(await presets.locator('[data-slot="view-preset-divider"]').count(), 1);
+  for (const label of [
+    copy.devices.presets.static,
+    copy.devices.presets.unnamed,
+    copy.devices.presets.mismatch,
+    copy.devices.presets.all,
+  ]) {
+    await presets.getByRole("tab", { name: new RegExp(`^${label}`) }).click();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  }
+
+  // Tokenized search (`status:registered` must exclude unregistered hosts even in English) + empty recovery
+  const searchInput = workbench.locator('[data-slot="query-search"] input');
+  await searchInput.fill("status:registered");
+  await searchInput.blur();
+  const activeBar = workbench.locator('[data-slot="active-filter-bar"]');
+  await activeBar.waitFor();
+  assert.ok(!(await workbench.innerText()).includes("android-9f8e7d6c5b4a3210-pixel"));
+  await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
+  await activeBar.waitFor({ state: "hidden" });
+
+  await searchInput.fill("source:static");
+  await searchInput.blur();
+  await activeBar.waitFor();
+  await activeBar.getByRole("button", { name: copy.collection.clearAll }).click();
+  await activeBar.waitFor({ state: "hidden" });
+
+  await searchInput.fill("zzznomatch999");
+  await searchInput.blur();
+  const emptyFiltered = workbench.locator('[data-slot="empty-result"][data-kind="filtered"]');
+  await emptyFiltered.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await emptyFiltered.getByRole("button").first().click();
+  await emptyFiltered.waitFor({ state: "hidden" });
+
+  // Desktop facets, sorting, LiveLock vs Mobile filter drawer
+  if (!isMobile) {
+    const facets = workbench.locator('[data-slot="facet-popover"]');
+    assert.equal(await facets.count(), 3, "Expected Interface, IP Source, and Tags facets on power scenario");
+    await facets.nth(0).click();
+    await page.keyboard.press("Escape");
+
+    // Verify onboarding scenario auto-hides Interface (<=1) and Tags (0) facets, leaving only IP Source
+    const previewBar = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
+    await previewBar.getByRole("button", { name: copy.preview.onboarding, exact: true }).click();
+    await workbench.locator('[data-slot="view-presets"]')
+      .getByRole("tab", { name: new RegExp(`^${copy.devices.presets.all}\\s*3$`) })
+      .waitFor();
+    assert.equal(await facets.count(), 1, "Expected Tags (0) and Interface (<=1) facets auto-hidden on onboarding");
+    await previewBar.getByRole("button", { name: copy.preview.power, exact: true }).click();
+    await workbench.locator('[data-slot="facet-popover"]').nth(2).waitFor();
+
+    const sortBtn = workbench.locator('[data-slot="sort-header"] button').first();
+    await sortBtn.click();
+    const ariaSort = await workbench.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
+    assert.ok(ariaSort === "ascending" || ariaSort === "descending");
+
+    const liveLock = workbench.locator('[data-slot="live-lock"]');
+    await liveLock.click();
+    assert.equal(await liveLock.getAttribute("data-state"), "frozen");
+    await liveLock.click();
+  } else {
+    await workbench.locator('[data-action="open-mobile-filters"]').click();
+    const drawer = page.locator('[data-slot="drawer"]');
+    await drawer.waitFor();
+    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+    await drawer.waitFor({ state: "hidden" });
+  }
+
+  // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
+  const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
+  if (!isMobile) {
+    const tvRow = workbench.locator('tbody tr[data-row-id="device:dev-tv"]');
+    await tvRow.locator('[data-slot="copy-chip"]').first().click();
+    assert.equal(await dialog.count(), 0);
+    await tvRow.locator("td").nth(2).click();
+  } else {
+    await workbench.locator('[data-row-id="device:dev-tv"]').click();
+  }
+  await dialog.waitFor();
+  await dialog.locator('[data-slot="presence-ribbon"]').waitFor();
+  const dialogHeaderText = await dialog.innerText();
+  assert.ok(!dialogHeaderText.includes(`${copy.status.online} · ${copy.status.online}`));
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Context deep links present
+  assert.ok((await dialog.locator('a[href*="/insights/traffic?ip="]').count()) >= 1);
+  assert.ok((await dialog.locator('a[href*="/insights/connections?src="]').count()) >= 1);
+
+  // Pin current IP quick action fills static IPv4 & reveals renewal notice
+  await dialog.locator('[data-action="pin-current-ip"]').click();
+  await dialog.locator('[data-slot="pin-ip-notice"]').waitFor();
+  assert.equal(await dialog.locator("#device-static-ipv4").inputValue(), "192.0.2.30");
+
+  // Collapsible Advanced DHCP toggles open cleanly and rejects server-managed filter option 3 locally
+  const advBtn = dialog.locator('[data-action="toggle-advanced-dhcp"]');
+  assert.equal(await advBtn.getAttribute("aria-expanded"), "false");
+  await advBtn.click();
+  assert.equal(await advBtn.getAttribute("aria-expanded"), "true");
+  await dialog.locator("#device-dhcp-filter-code").fill("3");
+  await dialog.locator('[data-action="add-dhcp-filter"]').click();
+  await dialog.locator('[data-slot="device-advanced-dhcp"] [data-slot="form-error"]').waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+
+  // Create a new tag inline inside the modal
+  await dialog.locator('[data-action="add-device-tag"]').click();
+  await dialog.locator('[data-slot="device-tags-field"] input').fill("Gaming");
+  await dialog.locator('[data-action="submit-device-tag"]').click();
+  await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+
+  // Save device edits
+  await dialog.locator('[data-action="save-device"]').click();
+  await dialog.waitFor({ state: "hidden" });
+
+  // Add a manual device via toolbar button, then delete it behind ConfirmDialog
+  await workbench.locator('[data-action="add-device"]').click();
+  await dialog.waitFor();
+  await dialog.locator("#device-name").fill("Lab Switch");
+  await dialog.locator("#device-mac").fill("02:cc:30:00:99:01");
+  await dialog.locator('[data-action="save-device"]').click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await searchInput.fill("Lab Switch");
+  await searchInput.blur();
+  const addedTrigger = isMobile
+    ? workbench.locator('[data-slot="data-list"] button').filter({ hasText: "Lab Switch" }).first()
+    : workbench.locator('tbody tr button').filter({ hasText: "Lab Switch" }).first();
+  await addedTrigger.waitFor();
+  await addedTrigger.click();
+  await dialog.waitFor();
+  await dialog.locator('[data-action="delete-device"]').click();
+  const confirmDialog = page.locator('[data-slot="dialog"][data-size="compact"]');
+  await confirmDialog.waitFor();
+  await confirmDialog.getByRole("button", { name: copy.devices.modal.actions.deleteConfirmAction }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await searchInput.fill("");
+  await searchInput.blur();
+
+  // Deep link `?ip=192.0.2.20` and `?device=dev-nas` (browser Back closes URL-opened modal cleanly)
+  await page.goto(`${baseUrl}/#/devices?ip=192.0.2.20`);
+  await activeBar.filter({ hasText: "192.0.2.20" }).waitFor();
+  assert.ok((await workbench.innerText()).includes("Home NAS"));
+
+  await page.goto(`${baseUrl}/#/devices`);
+  await workbench.waitFor();
+  await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
+  await dialog.waitFor();
+  assert.ok((await dialog.innerText()).includes("Home NAS"));
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#/devices");
+
+  // Closing a URL-opened modal via Escape also clears `?device=` in-place
+  await page.goto(`${baseUrl}/#/devices?device=dev-nas`);
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(!page.url().includes("device="));
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
 async function checkMemoryFlow(page, baseUrl, copy) {
   await page.goto(`${baseUrl}/#/insights/memory`);
   const snapshot = page.locator('[data-slot="memory-snapshot"]');
@@ -1019,6 +1192,7 @@ async function main() {
           await checkPasswordFlow(page, baseUrl, copy);
           await checkSystemPagesFlow(page, baseUrl, viewport, copy);
           await checkTrafficAttributionFlow(page, baseUrl, viewport, copy);
+          await checkDevicesFlow(page, baseUrl, viewport, copy);
           await checkMemoryFlow(page, baseUrl, copy);
           await checkCompatibility(page, baseUrl, viewport);
           await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");

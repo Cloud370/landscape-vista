@@ -1,10 +1,23 @@
 import type {
-  DeviceTag, EnrolledDevice, IpRealtimeStat, LanDeviceView, LanNetworkConfig, LandscapeMetricConfig, ServiceStatus,
+  CustomDhcpOption, DeviceIconPreset, DeviceTag, EnrolledDevice, EnrolledDeviceIcon,
+  IpRealtimeStat, LanDeviceIpv4Source, LanDeviceIpv6Source, LanDeviceView, LanNetworkConfig,
+  LandscapeMetricConfig, ServiceStatus,
 } from "@landscape-router/types/api/schemas/index.ts";
 import { z } from "zod";
 import { mergePreservingUnknown, withUpdateAt } from "./concurrency.ts";
 import { lanIfaceName } from "./lan.ts";
 import { hasMetricReadings, onlineAddressOwners } from "./telemetry.ts";
+
+export type {
+  CustomDhcpOption,
+  DeviceIconPreset,
+  DeviceTag,
+  EnrolledDevice,
+  EnrolledDeviceIcon,
+  LanDeviceIpv4Source,
+  LanDeviceIpv6Source,
+  LanNetworkConfig,
+};
 
 interface InventoryReadings {
   discovered: LanDeviceView[];
@@ -174,6 +187,10 @@ export function prepareDeviceBinding(original: EnrolledDevice | null, draft: Par
   // Both new and existing registrations may omit lan_network_id when unassigned.
   if (device.lan_network_id === "") delete device.lan_network_id;
   if (device.lan_network_id != null && !networkId.safeParse(device.lan_network_id).success) issues.push("lan_network_id");
+  if (typeof device.hostname === "string") {
+    device.hostname = device.hostname.trim();
+    if (!device.hostname) delete device.hostname;
+  }
   if (device.ipv4 === "") delete device.ipv4;
   if (device.ipv6 === "") delete device.ipv6;
   if (device.ipv4 && (!ipv4Format.safeParse(device.ipv4).success || device.ipv4 === "0.0.0.0")) issues.push("ipv4");
