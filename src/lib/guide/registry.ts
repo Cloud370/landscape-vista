@@ -80,6 +80,14 @@ const topics = {
     route: "/insights/traffic", category: "metrics",
     keywords: ["流量归因", "累计流量", "活跃连接", "本机", "外部来源", "traffic attribution", "cumulative", "router", "external", "history"],
   },
+  deviceIpSource: {
+    route: "/devices", category: "concept", docsUrl: docs,
+    keywords: ["IP 来源", "固定 IP", "静态", "租约", "DHCP", "ARP", "static", "lease", "ip source", "mac binding"],
+  },
+  devicePresence: {
+    route: "/devices", category: "metrics",
+    keywords: ["在线轨迹", "活跃轨迹", "24h", "ARP", "设备发现", "presence", "arp_presence", "liveness", "trail"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

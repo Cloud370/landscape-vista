@@ -1,4 +1,5 @@
 import { http, HttpResponse, delay } from "msw";
+import { deviceMockHandlers } from "./devices-fixtures";
 import { getOverviewForCurrentScenario } from "./scenarios";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
@@ -152,4 +153,6 @@ export const handlers = [
       data: getOverviewForCurrentScenario(),
     });
   }),
+
+  ...deviceMockHandlers,
 ];

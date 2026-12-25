@@ -1,0 +1,278 @@
+{
+  "guide": {
+    "deviceIpSource": {
+      "title": "IPv4 地址来源",
+      "description": "标识 Landscape 在当前局域网中观察到该 IPv4 的途径。「固定」来自设备静态绑定，「租约」来自路由器 DHCPv4 分配并附带剩余租期，「仅 ARP」表示仅在邻居表看到但无 DHCPv4 租约。",
+      "tip": "刚固定 IP 后仍显示「租约」，待终端下次续约生效；长期「仅 ARP」多为设备手动设了静态 IP 或使用了外部 DHCP。"
+    },
+    "devicePresence": {
+      "title": "24 槽在线轨迹",
+      "description": "记录 Landscape 局域网设备目录近 24 个 ARP 探测周期的在线状态（从左到右由早到近），反映终端是否响应局域网探测，不代表公网吞吐大小。",
+      "tip": "手机息屏省电或开启随机 MAC 时可能出现间隔断续；若终端持续在线却无轨迹，可检查对应 LAN 接口的设备发现状态。"
+    }
+  },
+  "devices": {
+    "title": "局域网设备",
+    "subtitle": "查看在线设备与实时带宽，管理固定 IP。",
+    "countBadge": "共 {{count}} 台",
+    "onlineCountBadge": "{{online}} 在线 / {{total}} 台",
+    "addDevice": "添加设备",
+    "refresh": "刷新",
+    "loading": "正在加载局域网设备...",
+    "errorTitle": "无法读取设备列表",
+    "errorDesc": "请检查与 Landscape 路由器的连接后重试。",
+    "presetsLabel": "设备视图",
+    "presets": {
+      "all": "全部",
+      "online": "在线",
+      "offline": "离线",
+      "static": "已固定",
+      "unnamed": "未命名",
+      "mismatch": "名称不一致"
+    },
+    "searchPlaceholder": "搜索名称、IP、MAC，或 iface: / source: / tag:",
+    "tokens": {
+      "iface": "接口",
+      "source": "来源",
+      "tag": "标签",
+      "status": "状态",
+      "ip": "IP",
+      "mac": "MAC"
+    },
+    "facets": {
+      "iface": "接口",
+      "source": "IP 来源",
+      "tag": "标签",
+      "unassignedIface": "未分配接口"
+    },
+    "statusValues": {
+      "online": "在线",
+      "offline": "离线",
+      "registered": "已登记",
+      "unregistered": "未登记",
+      "static": "已固定",
+      "unnamed": "未命名",
+      "mismatch": "名称不一致"
+    },
+    "columns": {
+      "device": "设备",
+      "ipv4": "IPv4 / 来源",
+      "iface": "局域网",
+      "rate": "实时速率",
+      "presence": "24h 轨迹",
+      "lastActive": "最近活跃"
+    },
+    "identity": {
+      "unnamed": "未命名设备",
+      "unregisteredAction": "未登记 · 起个名字",
+      "hostnamePrefix": "主机名",
+      "hostnameTooltip": "设备通过 DHCP 或局域网探测上报的主机名为「{{hostname}}」，与当前登记名称不同。",
+      "macTailTooltip": "点击复制完整 MAC：{{mac}}",
+      "registered": "已登记",
+      "unregistered": "未登记",
+      "moreTags": "+{{count}}"
+    },
+    "source": {
+      "static": "固定",
+      "lease": "租约",
+      "arp": "仅 ARP",
+      "none": "无地址",
+      "staticTooltip": "已配置静态 IPv4 绑定，DHCP 续约时会始终分配此地址。",
+      "staticOfflineTooltip": "已配置静态 IPv4 绑定，当前设备离线。",
+      "leaseTooltip": "由路由器 DHCPv4 分配，租约到期时间：{{expires}}。",
+      "leaseNoExpiryTooltip": "由路由器 DHCPv4 租约分配。",
+      "leaseExpired": "即将到期",
+      "leaseRemainingDays": "{{days}}天{{hours}}时",
+      "leaseRemainingHours": "{{hours}}时{{minutes}}分",
+      "leaseRemainingMinutes": "{{minutes}}分",
+      "leaseRemainingSoon": "<1分",
+      "arpTooltip": "仅通过 ARP 邻居表发现，无对应 DHCPv4 租约（可能是设备手动配置静态 IP 或其他 DHCP 分配）。"
+    },
+    "ipv6Source": {
+      "static": "静态",
+      "dhcpv6": "DHCPv6",
+      "slaac": "SLAAC",
+      "link_local": "链路本地"
+    },
+    "rate": {
+      "silent": "静默",
+      "idle": "空闲",
+      "unavailableTooltip": "当前未采集到该设备的实时速率统计。",
+      "silentTooltip": "存在活跃连接，当前瞬时速率为 0。",
+      "connections": "{{count}} 连接"
+    },
+    "presence": {
+      "unknown": "暂无轨迹",
+      "unknownTooltip": "该设备尚未记录 ARP 活跃轨迹。",
+      "summaryTooltip": "近 {{total}} 个扫描周期活跃 {{active}} 次（从左到右：早 → 近）。",
+      "activeRatio": "近 {{total}} 槽活跃 {{active}} 次",
+      "oldest": "较早",
+      "latest": "现在",
+      "slotActive": "第 {{index}}/{{total}} 槽 · 活跃",
+      "slotInactive": "第 {{index}}/{{total}} 槽 · 未见",
+      "ariaLabel": "ARP 活跃轨迹：{{active}}/{{total}} 活跃"
+    },
+    "lastActive": {
+      "onlineNow": "在线",
+      "justNow": "刚刚",
+      "minutesAgo": "{{count}} 分钟前",
+      "hoursAgo": "{{count}} 小时前",
+      "daysAgo": "{{count}} 天前",
+      "never": "从未活跃",
+      "exactTooltip": "最近观测时间：{{time}}"
+    },
+    "empty": {
+      "title": "暂未发现局域网设备",
+      "desc": "接入局域网终端或手动添加静态绑定后，设备会显示在这里。"
+    },
+    "pager": {
+      "showMore": "再显示 {{next}} 台（共 {{total}} 台）",
+      "showLess": "收起"
+    },
+    "modal": {
+      "close": "关闭设备窗口",
+      "createTitle": "添加设备",
+      "createDesc": "按 MAC 地址预先登记设备，并可绑定固定 IP 与标签。",
+      "quickRename": "重命名设备",
+      "registerAction": "登记此设备",
+      "pinIpAction": "固定当前 IP",
+      "pinIpNote": "已填入当前 IP（{{ip}}），保存后将在下次 DHCP 续约时生效。",
+      "viewTraffic": "看流量",
+      "viewConnections": "看连接",
+      "noIpForInsights": "该设备暂无 IP 地址，无法定位流量或连接。",
+      "sectionFacts": "网络信息",
+      "sectionLive": "实时速率与活跃轨迹",
+      "sectionIdentity": "身份与绑定",
+      "facts": {
+        "ipv4": "IPv4 地址",
+        "mac": "MAC 地址",
+        "lan": "所属局域网",
+        "ipv6": "IPv6 地址",
+        "leaseExpires": "租约到期",
+        "none": "--",
+        "unassigned": "未分配"
+      },
+      "live": {
+        "rate": "实时速率",
+        "connections": "活跃连接",
+        "presence": "24 槽在线轨迹"
+      },
+      "form": {
+        "name": "设备名称",
+        "namePlaceholder": "例如：客厅电视、工作电脑",
+        "mac": "MAC 地址",
+        "macPlaceholder": "例如：02:aa:bb:cc:dd:ee",
+        "lanNetwork": "所属局域网",
+        "lanUnassigned": "暂不绑定局域网",
+        "staticIpv4": "固定 IPv4",
+        "staticIpv4Placeholder": "留空则按 DHCP 动态分配",
+        "ipChecking": "正在校验所选局域网网段...",
+        "ipValid": "地址位于所选局域网可用范围内",
+        "ipInvalid": "地址不在所选局域网网段内或已被其他绑定占用",
+        "ipNeedsLan": "选择所属局域网后才会启用固定 IPv4 分配",
+        "icon": "设备图标",
+        "iconUploadedNotice": "当前使用自定义上传图标，点选下方预设可替换。",
+        "tags": "标签",
+        "addTag": "标签",
+        "manageTags": "管理",
+        "doneManageTags": "完成",
+        "noTagsYet": "尚未创建标签，点击右侧即可新建。",
+        "tagNamePlaceholder": "输入标签名",
+        "tagCreate": "创建",
+        "tagSave": "保存",
+        "tagColorLabel": "选择标签颜色",
+        "tagDeleteConfirm": "删除标签「{{name}}」",
+        "remark": "备注",
+        "remarkPlaceholder": "可选，例如所在房间或用途"
+      },
+      "advanced": {
+        "title": "高级 DHCP 与标识选项",
+        "summaryCounts": "{{custom}} 项自定义 · {{filter}} 项过滤",
+        "summaryCustomOnly": "{{custom}} 项自定义",
+        "summaryFilterOnly": "{{filter}} 项过滤",
+        "restartNotice": "修改自定义或过滤 DHCP 选项后，需要重启对应局域网的 DHCP 服务才能生效。",
+        "dnsHostname": "局域网 DNS 主机名",
+        "dnsHostnamePlaceholder": "例如：nas-box（用于内网解析）",
+        "staticIpv6": "固定 IPv6 / 后缀",
+        "staticIpv6Placeholder": "完整 IPv6 或主机后缀，如 ::1234",
+        "fakeName": "隐私模式名称",
+        "fakeNamePlaceholder": "可选，开启隐私模式时展示",
+        "showInTopology": "在拓扑图中默认显示该设备",
+        "filterOptions": "过滤 DHCP 选项编号",
+        "filterOptionsPlaceholder": "输入编号（0-255），如 3 或 6",
+        "filterOptionsAdd": "添加",
+        "filterOptionItem": "选项 {{code}}",
+        "filterOptionRemove": "移除选项 {{code}}",
+        "customOptions": "自定义 DHCP 选项",
+        "tftpServer": "TFTP 服务器（Option 66）",
+        "tftpServerPlaceholder": "例如：192.0.2.5",
+        "bootfileName": "引导文件名（Option 67）",
+        "bootfileNamePlaceholder": "例如：ipxe.kpxe",
+        "vendorExtensions": "厂商扩展十六进制（Option 43）",
+        "vendorExtensionsPlaceholder": "例如：ff0001",
+        "preservedOptions": "保留的高级选项（保存时原样保留）",
+        "preservedRelay": "Option 82 中继代理信息",
+        "preservedDnr": "Option 162 DNR 解析器配置",
+        "removeOption": "移除此项"
+      },
+      "validation": {
+        "name": "请输入设备名称。",
+        "mac": "请输入有效的 MAC 地址（如 02:aa:bb:cc:dd:ee）。",
+        "lan_network_id": "请选择有效的局域网。",
+        "ipv4": "请输入有效的 IPv4 地址（不能为 0.0.0.0）。",
+        "ipv6": "请输入有效的 IPv6 地址或主机后缀。",
+        "version": "设备版本信息缺失，请重新加载后再试。",
+        "filterCode": "请输入 0 到 255 之间的整数选项编号。"
+      },
+      "errors": {
+        "stale": "该设备已在其他位置更新，请重新加载最新配置后再保存。",
+        "reload": "重新加载",
+        "conflict": "保存冲突：MAC 地址或固定 IP 已被其他设备占用。",
+        "saveFailed": "无法保存设备配置，请检查连接后重试。",
+        "deleteFailed": "移除设备登记失败，请稍后重试。",
+        "tagFailed": "标签操作失败，请稍后重试。",
+        "tagConflict": "标签已在其他位置更新或名称冲突，请刷新后重试。",
+        "tagNameRequired": "请输入标签名称。"
+      },
+      "actions": {
+        "save": "保存更改",
+        "registerSave": "保存并登记",
+        "createSave": "添加设备",
+        "saving": "正在保存...",
+        "delete": "移除登记",
+        "deleting": "正在移除...",
+        "deleteConfirmTitle": "移除设备登记？",
+        "deleteConfirmDesc": "移除后将清除该设备的自定义名称、固定 IP 和标签；设备在线时仍会显示在局域网发现列表中。",
+        "deleteConfirmAction": "确认移除"
+      },
+      "toast": {
+        "saved": "已保存「{{name}}」的配置。",
+        "created": "已登记设备「{{name}}」。",
+        "deleted": "已移除「{{name}}」的设备登记。",
+        "tagCreated": "已创建标签「{{name}}」。",
+        "tagUpdated": "已更新标签「{{name}}」。",
+        "tagDeleted": "已删除标签「{{name}}」。"
+      }
+    },
+    "icons": {
+      "generic": "默认通用",
+      "desktop": "台式机",
+      "laptop": "笔记本",
+      "smartphone": "手机",
+      "tablet": "平板",
+      "router": "路由器",
+      "switch": "交换机",
+      "access_point": "无线 AP",
+      "server": "服务器",
+      "nas": "NAS 存储",
+      "virtual_machine": "虚拟机",
+      "container": "容器",
+      "tv": "电视",
+      "speaker": "音箱",
+      "camera": "摄像头",
+      "appliance": "家电",
+      "printer": "打印机",
+      "gamepad": "游戏机"
+    }
+  }
+}

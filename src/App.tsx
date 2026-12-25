@@ -13,6 +13,7 @@ import { ALL_SECTIONS, LOGIN_ROUTE, type VistaSectionMeta } from "@/router/route
 type SectionPageLoader = () => Promise<ComponentType<{ section: VistaSectionMeta }>>;
 
 const pageLoaders = new Map<string, SectionPageLoader>([
+  ["devices", () => import("@/features/devices/DevicesPage").then((m) => m.DevicesPage)],
   ["insights-traffic", () => import("@/features/insights/TrafficInsightsPage").then((m) => m.TrafficInsightsPage)],
   ["insights-memory", () => import("@/features/insights/MemoryPage").then((m) => m.MemoryPage)],
   ["system-security", () => import("@/features/system/SecurityPage").then((m) => m.SecurityPage)],

@@ -69,7 +69,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.devices",
     descriptionKey: "placeholder.devicesDesc",
     icon: Laptop,
-    status: "planned",
+    status: "shipped",
     searchKeywords: [
       "devices",
       "clients",

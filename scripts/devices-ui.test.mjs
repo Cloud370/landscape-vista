@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  buildDeviceRows,
+  formatLeaseDuration,
+  formatMacTail,
+  formatRelativeTime,
+  resolveDeviceIdentity,
+  resolveDeviceIpSource,
+  summarizePresence,
+} from "../src/features/devices/devices-model.ts";
+import {
+  buildDeviceSuggestionGroups,
+  createDeviceComparators,
+  findDeepLinkedDevice,
+  getDeviceHysteresisMetric,
+  matchesDeviceToken,
+} from "../src/features/devices/devices-query-model.ts";
+import { sortCollectionItems } from "../src/lib/domain/collection/index.ts";
+import { buildDeviceInventory } from "../src/lib/domain/devices.ts";
+
+const NOW = 1_735_000_000_000;
+const LAN_HOME = "10000000-aaaa-4ddd-bbbb-000000000001";
+const LAN_GUEST = "10000000-aaaa-4ddd-bbbb-000000000002";
+
+function sampleInventory(trafficEnabled = true) {
+  const discovered = [
+    {
+      entry_id: "ent-match",
+      device_id: "dev-match",
+      display_name: "MacBook-Pro",
+      hostname: "macbook-pro",
+      mac: "02:aa:bb:00:01:01",
+      iface_name: "br0",
+      ipv4: { ip: "192.0.2.10", source: "static" },
+      ipv6_addrs: [{ ip: "2001:db8::10", source: "dhcpv6" }],
+      arp_presence: Array.from({ length: 24 }, () => true),
+      last_active: NOW - 15_000,
+      online: true,
+    },
+    {
+      entry_id: "ent-mismatch",
+      device_id: "dev-mismatch",
+      display_name: "Living Room TV",
+      hostname: "AppleTV-4K-A1B2",
+      mac: "02:aa:bb:00:01:02",
+      iface_name: "br0",
+      ipv4: { ip: "192.0.2.30", source: "lease" },
+      dhcp_lease: { ip: "192.0.2.30", last_request: NOW - 3_600_000, expires: NOW + 7_500_000 },
+      ipv6_addrs: [{ ip: "2001:db8::30", source: "slaac" }],
+      arp_presence: Array.from({ length: 24 }, (_, idx) => idx >= 6),
+      last_active: NOW - 30_000,
+      online: true,
+    },
+    {
+      entry_id: "ent-host-only",
+      hostname: "android-9f8e7d6c5b4a3210-pixel",
+      mac: "02:aa:bb:00:01:03",
+      iface_name: "ld_sw.20",
+      ipv4: { ip: "198.51.100.14", source: "lease" },
+      dhcp_lease: { ip: "198.51.100.14", last_request: NOW - 600_000, expires: NOW + 1_800_000 },
+      ipv6_addrs: [],
+      arp_presence: Array.from({ length: 24 }, (_, idx) => idx % 2 === 0),
+      last_active: NOW - 120_000,
+      online: true,
+    },
+    {
+      entry_id: "ent-unnamed",
+      mac: "02:aa:bb:00:01:04",
+      iface_name: "br0",
+      ipv4: { ip: "192.0.2.2", source: "arp" },
+      ipv6_addrs: [],
+      arp_presence: [],
+      last_active: NOW - 300_000,
+      online: true,
+    },
+  ];
+
+  const enrolled = [
+    {
+      id: "dev-match",
+      name: "MacBook-Pro",
+      mac: "02:aa:bb:00:01:01",
+      ipv4: "192.0.2.10",
+      lan_network_id: LAN_HOME,
+      tag_ids: ["tag-work"],
+      update_at: 100.5,
+    },
+    {
+      id: "dev-mismatch",
+      name: "Living Room TV",
+      mac: "02:aa:bb:00:01:02",
+      lan_network_id: LAN_HOME,
+      tag_ids: ["tag-media"],
+      dhcp_custom_options: [{ TFTPServerName: "192.0.2.5" }],
+      dhcp_filter_options: [3, 6],
+      update_at: 101.5,
+    },
+    {
+      id: "dev-offline",
+      name: "Cold Backup",
+      mac: "02:aa:bb:00:01:99",
+      ipv4: "192.0.2.99",
+      lan_network_id: LAN_HOME,
+      tag_ids: [],
+      update_at: 102.5,
+    },
+  ];
+
+  const networks = [
+    { id: LAN_HOME, name: "Home LAN", mode: { t: "interface", iface_name: "br0" } },
+    { id: LAN_GUEST, name: "Guest VLAN", mode: { t: "vlan_filtering", vid: 20 } },
+  ];
+
+  const tags = [
+    { id: "tag-work", name: "Work", color: "#2f5be0", update_at: 1 },
+    { id: "tag-media", name: "Media", color: "#0e98a6", update_at: 2 },
+  ];
+
+  const stats = [
+    { ip: "192.0.2.10", stats: { ingress_bps: 12_000_000, egress_bps: 3_000_000, active_conns: 40 } },
+    { ip: "192.0.2.30", stats: { ingress_bps: 50_000_000, egress_bps: 1_000_000, active_conns: 18 } },
+    { ip: "198.51.100.14", stats: { ingress_bps: 0, egress_bps: 0, active_conns: 5 } },
+    { ip: "192.0.2.2", stats: { ingress_bps: 0, egress_bps: 0, active_conns: 0 } },
+  ];
+
+  return buildDeviceInventory({
+    discovered,
+    enrolled,
+    networks,
+    tags,
+    stats: trafficEnabled ? stats : null,
+    metricStatus: { t: trafficEnabled ? "running" : "stop" },
+    metricConfig: { connect: { enabled: trafficEnabled } },
+  });
+}
+
+test("resolves all four identity rules without fabricating device types", () => {
+  const { devices, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  assert.equal(byId.get("device:dev-match").identityKind, "registered-match");
+  assert.equal(byId.get("device:dev-mismatch").identityKind, "registered-mismatch");
+  assert.equal(byId.get("device:dev-mismatch").observedHostname, "AppleTV-4K-A1B2");
+  assert.equal(byId.get("entry:ent-host-only").identityKind, "hostname-only");
+  assert.equal(byId.get("entry:ent-unnamed").identityKind, "unnamed");
+  assert.equal(byId.get("device:dev-offline").identityKind, "registered-match");
+
+  // Direct identity helper check for case-insensitive match
+  const matchRecord = devices.find((d) => d.id === "device:dev-match");
+  assert.equal(resolveDeviceIdentity(matchRecord).kind, "registered-match");
+});
+
+test("classifies IPv4 sources, lease countdowns, presence ribbons, and rate states honestly", () => {
+  const { devices, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  assert.equal(byId.get("device:dev-match").ipSource, "static");
+  assert.equal(byId.get("device:dev-mismatch").ipSource, "lease");
+  assert.equal(byId.get("device:dev-mismatch").hasStaticIp, false);
+  assert.equal(byId.get("device:dev-mismatch").leaseRemainingMs, 7_500_000);
+  assert.equal(byId.get("entry:ent-unnamed").ipSource, "arp");
+  assert.equal(byId.get("device:dev-offline").ipSource, "static");
+  assert.equal(byId.get("device:dev-offline").hasStaticIp, true);
+  assert.equal(resolveDeviceIpSource({ ...devices[0], observation: null, binding: null }), "none");
+
+  assert.deepEqual(summarizePresence(null), { slots: [], known: false, activeCount: 0, totalCount: 0 });
+  assert.equal(byId.get("device:dev-match").presence.activeCount, 24);
+  assert.equal(byId.get("device:dev-mismatch").presence.activeCount, 18);
+  assert.equal(byId.get("entry:ent-unnamed").presence.known, false);
+  assert.equal(byId.get("device:dev-offline").presence.known, false);
+
+  assert.equal(byId.get("device:dev-mismatch").rateState, "active");
+  assert.equal(byId.get("entry:ent-host-only").rateState, "silent");
+  assert.equal(byId.get("entry:ent-unnamed").rateState, "idle");
+  assert.equal(byId.get("device:dev-offline").rateState, "unavailable");
+
+  const offlineMetrics = sampleInventory(false);
+  const unavailableRows = buildDeviceRows(offlineMetrics.devices, offlineMetrics.trafficAvailable, NOW);
+  assert.ok(unavailableRows.every((row) => row.rateState === "unavailable" && row.totalBps === null));
+});
+
+test("tokenized search, natural sorting, hysteresis, and deep-link matching behave accurately", () => {
+  const { devices, trafficAvailable } = sampleInventory(true);
+  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
+
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "iface", "ld_sw.20")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "iface", "Guest")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "source", "arp")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "source", "static")).length, 2);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "tag", "media")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "status", "mismatch")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "status", "unnamed")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "status", "offline")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "ip", "192.0.2.30")).length, 1);
+  assert.equal(rows.filter((r) => matchesDeviceToken(r, "mac", "000104")).length, 1);
+
+  const comparators = createDeviceComparators("Unnamed device");
+  const byIpAsc = sortCollectionItems(rows, { key: "ipv4", dir: "asc" }, comparators, (r) => r.id);
+  assert.equal(byIpAsc[0].ipv4, "192.0.2.2");
+  assert.equal(byIpAsc[1].ipv4, "192.0.2.10");
+
+  const byDeviceAsc = sortCollectionItems(rows, { key: "device", dir: "asc" }, comparators, (r) => r.id);
+  assert.equal(byDeviceAsc.at(-1).identityKind, "unnamed");
+
+  const byRateDesc = sortCollectionItems(rows, { key: "rate", dir: "desc" }, comparators, (r) => r.id);
+  assert.equal(byRateDesc[0].id, "device:dev-mismatch");
+  assert.equal(getDeviceHysteresisMetric(byRateDesc[0], "rate"), 51_000_000);
+  assert.equal(getDeviceHysteresisMetric(byRateDesc[0], "device"), null);
+
+  assert.equal(findDeepLinkedDevice(rows, "dev-mismatch")?.id, "device:dev-mismatch");
+  assert.equal(findDeepLinkedDevice(rows, "02-AA-BB-00-01-04")?.id, "entry:ent-unnamed");
+  assert.equal(findDeepLinkedDevice(rows, "198.51.100.14")?.id, "entry:ent-host-only");
+  assert.equal(findDeepLinkedDevice(rows, "not-found"), null);
+
+  const suggestions = buildDeviceSuggestionGroups(rows, {
+    tokens: { iface: "Interface", source: "Source", tag: "Tag", status: "Status", ip: "IP", mac: "MAC" },
+    sourceLabels: { static: "Static", lease: "Lease", arp: "ARP only", none: "No IP" },
+    statusLabels: { online: "Online", offline: "Offline" },
+    unassignedIfaceLabel: "Unassigned",
+  });
+  assert.deepEqual(suggestions.map((g) => g.key), ["iface", "source", "tag", "status", "ip", "mac"]);
+});
+
+test("MAC tail, lease duration, and relative time formatting helpers cover edge cases", () => {
+  assert.equal(formatMacTail("02-AA-BB-00-01-04"), "··00:01:04");
+  assert.equal(formatMacTail(null), null);
+
+  assert.deepEqual(formatLeaseDuration(-1000), { expired: true, days: 0, hours: 0, minutes: 0 });
+  assert.deepEqual(formatLeaseDuration(2 * 3_600_000 + 15 * 60_000), { expired: false, days: 0, hours: 2, minutes: 15 });
+  assert.equal(formatLeaseDuration(null), null);
+
+  assert.deepEqual(formatRelativeTime(null, NOW), { unit: "never", count: 0 });
+  assert.deepEqual(formatRelativeTime(NOW - 20_000, NOW), { unit: "justNow", count: 0 });
+  assert.deepEqual(formatRelativeTime(NOW - 12 * 60_000, NOW), { unit: "minutes", count: 12 });
+  assert.deepEqual(formatRelativeTime(NOW - 3 * 3_600_000, NOW), { unit: "hours", count: 3 });
+  assert.deepEqual(formatRelativeTime(NOW - 48 * 3_600_000, NOW), { unit: "days", count: 2 });
+});

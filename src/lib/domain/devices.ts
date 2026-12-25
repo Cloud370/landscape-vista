@@ -1,10 +1,23 @@
 import type {
-  DeviceTag, EnrolledDevice, IpRealtimeStat, LanDeviceView, LanNetworkConfig, LandscapeMetricConfig, ServiceStatus,
+  CustomDhcpOption, DeviceIconPreset, DeviceTag, EnrolledDevice, EnrolledDeviceIcon,
+  IpRealtimeStat, LanDeviceIpv4Source, LanDeviceIpv6Source, LanDeviceView, LanNetworkConfig,
+  LandscapeMetricConfig, ServiceStatus,
 } from "@landscape-router/types/api/schemas/index.ts";
 import { z } from "zod";
 import { mergePreservingUnknown, withUpdateAt } from "./concurrency.ts";
 import { lanIfaceName } from "./lan.ts";
 import { hasMetricReadings, onlineAddressOwners } from "./telemetry.ts";
+
+export type {
+  CustomDhcpOption,
+  DeviceIconPreset,
+  DeviceTag,
+  EnrolledDevice,
+  EnrolledDeviceIcon,
+  LanDeviceIpv4Source,
+  LanDeviceIpv6Source,
+  LanNetworkConfig,
+};
 
 interface InventoryReadings {
   discovered: LanDeviceView[];
