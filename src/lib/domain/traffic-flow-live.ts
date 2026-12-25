@@ -112,6 +112,61 @@ function classifyLiveSourceKind(
   return "lan";
 }
 
+function mergeLiveExtraSources(extras: readonly TopDeviceSummary[]): TopDeviceSummary[] {
+  if (extras.length <= 1) return [...extras];
+  const byEntry = new Map<string, TopDeviceSummary>();
+  for (const item of extras) {
+    const existing = byEntry.get(item.entryId);
+    if (!existing) {
+      byEntry.set(item.entryId, {
+        ...item,
+        routeShares: item.routeShares ? item.routeShares.map((s) => ({ ...s })) : undefined,
+      });
+      continue;
+    }
+
+    const mergedShares = new Map<string, DeviceRouteShare>();
+    const addShares = (dev: TopDeviceSummary) => {
+      const list = dev.routeShares?.length
+        ? dev.routeShares
+        : [{
+            isUnattributed: !dev.routeLabel,
+            routeLabel: dev.routeLabel,
+            downloadBps: dev.downloadBps,
+            uploadBps: dev.uploadBps,
+            ...(dev.connectCount !== undefined ? { connectCount: dev.connectCount } : {}),
+          }];
+      for (const s of list) {
+        const key = s.isUnattributed
+          ? "unattributed"
+          : flowStableKey({ flowId: s.flowId, routeLabel: s.routeLabel });
+        const cur = mergedShares.get(key);
+        if (!cur) {
+          mergedShares.set(key, { ...s });
+        } else {
+          cur.downloadBps += s.downloadBps;
+          cur.uploadBps += s.uploadBps;
+          if (cur.connectCount !== undefined || s.connectCount !== undefined) {
+            cur.connectCount = (cur.connectCount ?? 0) + (s.connectCount ?? 0);
+          }
+        }
+      }
+    };
+    addShares(existing);
+    addShares(item);
+
+    existing.downloadBps += item.downloadBps;
+    existing.uploadBps += item.uploadBps;
+    if (existing.connectCount !== undefined || item.connectCount !== undefined) {
+      existing.connectCount = (existing.connectCount ?? 0) + (item.connectCount ?? 0);
+    }
+    if (!existing.ip && item.ip) existing.ip = item.ip;
+    if (!existing.ipv6 && item.ipv6) existing.ipv6 = item.ipv6;
+    existing.routeShares = Array.from(mergedShares.values());
+  }
+  return Array.from(byEntry.values());
+}
+
 function normalizeLiveShares(device: TopDeviceSummary): DeviceRouteShare[] {
   if (device.routeShares !== undefined) {
     const positive = device.routeShares.filter((s) => s.downloadBps + s.uploadBps > 0);
@@ -503,23 +558,14 @@ export function stepLiveTrafficSmoothing(
     ensureRouteAccum({ flowId: r.flowId, isDefault: r.isDefault, blocked: r.blocked, routeLabel: r.routeLabel, exits: r.exits });
   }
 
-  // 4. Build visible devices, "other N" remainder, ribbons, and attribution rows.
+  // 4. Build visible devices, "other N" remainder, and ribbons for Watershed Sankey.
   const devices: WatershedDeviceNode[] = [];
   let ribbons: WatershedRibbon[] = [];
   const collapsedDeviceIds = new Set<string>();
-  const rawAttributions: Array<{
-    device: TopDeviceSummary;
-    deviceNodeId: string;
-    route: RouteAccum;
-    downloadBps: number;
-    uploadBps: number;
-    metricValue: number;
-  }> = [];
 
   const attachDeviceShares = (
     deviceNodeId: string,
     tracked: TrackedLiveDeviceShares,
-    recordAttribution: boolean,
   ) => {
     for (const share of tracked.shares.values()) {
       const metricValue = selectMetricValue(share.downloadBps, share.uploadBps, direction);
@@ -551,17 +597,6 @@ export function stepLiveTrafficSmoothing(
           totalBps: share.downloadBps + share.uploadBps,
           metricValue,
           colorKey: "slate",
-        });
-      }
-
-      if (recordAttribution && metricValue >= noiseFloorBps) {
-        rawAttributions.push({
-          device: tracked.device,
-          deviceNodeId: `dev:${tracked.device.entryId}`,
-          route,
-          downloadBps: share.downloadBps,
-          uploadBps: share.uploadBps,
-          metricValue,
         });
       }
     }
@@ -596,7 +631,7 @@ export function stepLiveTrafficSmoothing(
       primaryRouteId: null,
       colorKey: "slate",
     });
-    attachDeviceShares(id, tracked, true);
+    attachDeviceShares(id, tracked);
   }
 
   const remainderTracked: TrackedLiveDeviceShares[] = [];
@@ -624,7 +659,7 @@ export function stepLiveTrafficSmoothing(
     const otherId = "dev:other";
     for (const tracked of remainderTracked) {
       collapsedDeviceIds.add(`dev:${tracked.device.entryId}`);
-      attachDeviceShares(otherId, tracked, true);
+      attachDeviceShares(otherId, tracked);
     }
     devices.push({
       id: otherId,
@@ -768,56 +803,128 @@ export function stepLiveTrafficSmoothing(
     { useTrafficWeight: false, wanRateOverrides: nextWanRates },
   );
 
-  const attributionRows: TrafficAttributionRow[] = rawAttributions
-    .map((entry) => {
+  // Build attribution table rows directly from the CURRENT snapshot (decoupled from Sankey EMA
+  // decay and visual noise-floor filtering) so low-rate recoveries (e.g. 64 bps across multiple
+  // flows), transitions back to silent (0 bps + active conns), multi-flow silent devices, and
+  // non-LAN live sources stay 100% honest without mutating Watershed Sankey routes.
+  const attributionRows: TrafficAttributionRow[] = [];
+  const emittedDeviceIds = new Set<string>();
+
+  const emitDeviceAttribution = (
+    dev: TopDeviceSummary,
+    opts: { isSilent: boolean; explicitSourceKind?: TrafficSourceKind },
+  ) => {
+    const deviceId = `dev:${dev.entryId}`;
+    const sourceKind = opts.explicitSourceKind ?? dev.sourceKind ?? classifyLiveSourceKind(dev, wanIps);
+    const displayName = stripLanSuffix(dev.name);
+    const activeOrSilentShares = dev.routeShares?.filter(
+      (s) => s.downloadBps + s.uploadBps > 0 || (s.connectCount ?? 0) > 0,
+    );
+    const shares: DeviceRouteShare[] = opts.isSilent
+      ? (activeOrSilentShares?.length
+          ? activeOrSilentShares
+          : [{
+              isUnattributed: true,
+              routeLabel: "",
+              downloadBps: 0,
+              uploadBps: 0,
+              connectCount: dev.connectCount,
+            }])
+      : (activeOrSilentShares?.length ? activeOrSilentShares : normalizeLiveShares(dev));
+
+    let emittedAny = false;
+    for (const share of shares) {
+      const dl = opts.isSilent ? 0 : Math.max(0, share.downloadBps);
+      const ul = opts.isSilent ? 0 : Math.max(0, share.uploadBps);
+      const metricValue = opts.isSilent ? 0 : selectMetricValue(dl, ul, direction);
+      if (!opts.isSilent && metricValue <= 0 && !(share.connectCount && share.connectCount > 0)) continue;
+
+      const isUnattributed = Boolean(share.isUnattributed);
+      const isDefault = !isUnattributed && isDefaultFlow(share);
+      const flowId = isUnattributed ? undefined : (share.flowId ?? (isDefault ? 0 : undefined));
+      const meta = flowId !== undefined ? flowCatalog.get(flowId) : undefined;
+      const routeLabel = isUnattributed
+        ? ""
+        : isDefault
+          ? (meta?.routeLabel ?? "")
+          : (meta?.routeLabel || share.routeLabel || (flowId !== undefined ? `#${flowId}` : ""));
+      const routeKey = isUnattributed ? "unattributed" : flowStableKey({ flowId, routeLabel });
+      const routeId = `route:${routeKey}`;
+      const blocked = Boolean(!isUnattributed && !isDefault && meta?.blocked);
       const resolved = resolveRouteExits(
-        {
-          flowId: entry.route.flowId,
-          isDefault: entry.route.isDefault,
-          isUnattributed: entry.route.isUnattributed,
-          blocked: entry.route.blocked,
-          routeLabel: entry.route.routeLabel,
-          exits: entry.route.exits,
-        },
+        { flowId, isDefault, isUnattributed, blocked, routeLabel, exits: meta?.exits },
         snapshot,
         wanIds,
       );
       const exitCandidates = resolveExitCandidates(resolved.targets, exitById);
       const primaryExit = exitCandidates[0];
-      const displayName = stripLanSuffix(entry.device.name);
-      const sourceKind = classifyLiveSourceKind(entry.device, wanIps);
-      return {
-        id: `${entry.device.entryId}::${entry.route.key}`,
-        deviceId: entry.deviceNodeId,
-        device: sourceKind === "lan" ? entry.device : null,
+
+      attributionRows.push({
+        id: `${dev.entryId}::${routeKey}`,
+        deviceId,
+        device: sourceKind === "lan" ? dev : null,
         sourceKind,
-        deviceKind: sourceKind === "router" ? "router" : entry.device.kind,
-        deviceName: entry.device.name,
+        deviceKind: sourceKind === "router" ? "router" : dev.kind,
+        deviceName: dev.name,
         deviceDisplayName: displayName,
-        deviceIp: entry.device.ip ?? entry.device.ipv6,
-        deviceUnnamed: sourceKind === "router" ? false : Boolean(entry.device.isUnnamed || isBareIpAddress(displayName)),
-        routeId: entry.route.id,
-        flowId: entry.route.flowId,
-        isDefault: entry.route.isDefault,
-        isUnattributed: entry.route.isUnattributed,
-        ...(entry.route.blocked ? { blocked: true } : {}),
-        routeLabel: entry.route.routeLabel,
-        routeColorKey: routeColorById.get(entry.route.id) ?? "slate",
-        sampleDomain: entry.route.sampleDomain,
+        deviceIp: dev.ip ?? dev.ipv6,
+        deviceUnnamed: sourceKind === "router" ? false : Boolean(dev.isUnnamed || isBareIpAddress(displayName)),
+        routeId,
+        flowId,
+        isDefault,
+        isUnattributed,
+        ...(blocked ? { blocked: true } : {}),
+        routeLabel,
+        routeColorKey: routeColorById.get(routeId) ?? "slate",
+        sampleDomain: meta?.sampleDomain ?? sampleDomainForRoute(routeLabel, snapshot),
         exitId: primaryExit?.id ?? null,
         exitKind: primaryExit?.kind ?? null,
         exitName: primaryExit?.name ?? "",
         exitDisplayName: primaryExit?.displayName ?? "",
         exitWanLink: primaryExit?.wanLink,
         exits: exitCandidates,
-        download: entry.downloadBps,
-        upload: entry.uploadBps,
-        metricValue: entry.metricValue,
-        sharePct: totalFlowValue > 0 ? Math.round((entry.metricValue / totalFlowValue) * 100) : 0,
-        connectCount: null,
-      };
-    })
-    .sort((a, b) => b.metricValue - a.metricValue || a.id.localeCompare(b.id));
+        download: dl,
+        upload: ul,
+        metricValue,
+        sharePct: 0,
+        connectCount:
+          share.connectCount !== undefined
+            ? share.connectCount
+            : shares.length === 1
+              ? (dev.connectCount ?? null)
+              : null,
+      });
+      emittedAny = true;
+    }
+    if (emittedAny) emittedDeviceIds.add(deviceId);
+  };
+
+  for (const dev of snapshot.topDevices) {
+    if (!dev.online || dev.downloadBps + dev.uploadBps <= 0) continue;
+    emitDeviceAttribution(dev, { isSilent: false });
+  }
+
+  for (const silentDev of snapshot.liveSilentDevices ?? []) {
+    if (!silentDev.online || !(silentDev.connectCount && silentDev.connectCount > 0)) continue;
+    if (emittedDeviceIds.has(`dev:${silentDev.entryId}`)) continue;
+    emitDeviceAttribution(silentDev, { isSilent: true });
+  }
+
+  for (const extra of mergeLiveExtraSources(snapshot.liveExtraSources ?? [])) {
+    if (emittedDeviceIds.has(`dev:${extra.entryId}`)) continue;
+    const isActiveExtra = extra.downloadBps + extra.uploadBps > 0;
+    if (!isActiveExtra && !(extra.connectCount && extra.connectCount > 0)) continue;
+    emitDeviceAttribution(extra, {
+      isSilent: !isActiveExtra,
+      explicitSourceKind: extra.sourceKind,
+    });
+  }
+
+  const totalAttributionMetric = attributionRows.reduce((sum, row) => sum + row.metricValue, 0);
+  for (const row of attributionRows) {
+    row.sharePct = totalAttributionMetric > 0 ? Math.round((row.metricValue / totalAttributionMetric) * 100) : 0;
+  }
+  attributionRows.sort((a, b) => b.metricValue - a.metricValue || a.id.localeCompare(b.id));
 
   const idleDeviceCount = Math.max(topStep.result.idleDeviceCount, subFloorCount);
   const model: WatershedModel = {

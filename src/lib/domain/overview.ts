@@ -86,6 +86,7 @@ export interface DeviceRouteShare {
   routeLabel: string;
   downloadBps: number;
   uploadBps: number;
+  connectCount?: number;
 }
 
 export interface RouteExitTarget {
@@ -109,6 +110,8 @@ export interface TopDeviceSummary {
   uploadBps: number;
   sharePct: number;
   online: boolean;
+  connectCount?: number;
+  sourceKind?: "lan" | "router" | "external" | "unidentified";
 }
 
 type NetworkEventLevel = "info" | "warn" | "danger" | "healthy";
@@ -150,6 +153,8 @@ export interface OverviewSnapshot {
   wanLinks: WanLinkSummary[];
   seriesByRange: Record<TimeRangeKey, TrafficWindowData> | { sample: TrafficWindowData };
   topDevices: TopDeviceSummary[];
+  liveSilentDevices?: TopDeviceSummary[];
+  liveExtraSources?: TopDeviceSummary[];
   routes?: RouteTraffic[];
   events: NetworkEventItem[] | null;
   vitals: RouterVitals;

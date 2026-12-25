@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import type { WatershedFilter } from "@/features/overview/WatershedFlow";
+import type { FocusTarget, WatershedFilter } from "@/features/overview/WatershedFlow";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
@@ -42,11 +42,15 @@ export function TrafficInsightsWorkbench() {
   const navigate = useNavigate();
   const [expandIdleExits, setExpandIdleExits] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<WatershedFilter | null>(null);
+  const [tableFocus, setTableFocus] = useState<FocusTarget | null>(null);
   const [drawer, setDrawer] = useState<TrafficDrawer | null>(null);
 
   const vm = useTrafficInsightsData({
     expandIdleExits,
-    onResetFilter: () => setSelectedFilter(null),
+    onResetFilter: () => {
+      setSelectedFilter(null);
+      setTableFocus(null);
+    },
   });
 
   if (vm.isLoading) {
@@ -82,14 +86,24 @@ export function TrafficInsightsWorkbench() {
     setDrawer({ kind: "trace", domain, device, flowId });
   const closeDrawer = () => setDrawer(null);
 
+  const scopeWindowLabel =
+    vm.effectiveWindow === "live"
+      ? t("insights.traffic.windows.live")
+      : t(`insights.traffic.windowLong.${vm.effectiveWindow}`);
+  const scopeLabel = t("insights.traffic.table.scopeEcho", {
+    window: scopeWindowLabel,
+    direction: t(`insights.traffic.directions.${vm.direction}`),
+  });
+
   return (
     <div data-motion-paused={vm.isLiveMode && vm.livePaused ? "true" : undefined}>
-      <div className="mx-auto w-full max-w-[110rem] space-y-3.5 px-4 py-4 sm:px-6 lg:px-7">
+      <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
         <section
           aria-busy={vm.historyFetching}
-          className="rounded-card border border-hairline bg-surface px-4 py-4 shadow-card sm:px-5 lg:px-6"
+          className="rounded-card border border-hairline bg-surface shadow-card"
         >
-          {/* Compact header toolbar */}
+          <div className="px-4 pt-4 pb-3 sm:px-5 lg:px-6">
+            {/* Compact header toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-hairline pb-3.5">
             <TrafficHeadline
               isLiveMode={vm.isLiveMode}
@@ -201,6 +215,7 @@ export function TrafficInsightsWorkbench() {
                 data={liveData}
                 model={activeView.model}
                 selectedFilter={selectedFilter}
+                externalFocus={tableFocus}
                 onToggleFilter={setSelectedFilter}
                 onExpandIdleExits={() => setExpandIdleExits(true)}
                 onSelectDevice={openDevice}
@@ -210,23 +225,28 @@ export function TrafficInsightsWorkbench() {
               />
             </Suspense>
           ) : null}
-        </section>
+          </div>
 
-        {activeView ? (
-          <TrafficAttributionTable
-            rows={activeView.attributionRows}
-            unitMode={activeView.unitMode}
-            direction={vm.direction}
-            capture={vm.isCaptureReplay}
-            selectedFilter={selectedFilter}
-            collapsedDeviceIds={activeView.collapsedDeviceIds}
-            collapsedRouteIds={activeView.collapsedRouteIds}
-            onClearFilter={() => setSelectedFilter(null)}
-            onSelectDevice={openDevice}
-            onSelectWan={(link) => openWan(link.id)}
-            onTraceRoute={openTrace}
-          />
-        ) : null}
+          {activeView ? (
+            <TrafficAttributionTable
+              variant="embedded"
+              scopeLabel={scopeLabel}
+              rows={activeView.attributionRows}
+              unitMode={activeView.unitMode}
+              direction={vm.direction}
+              isLiveMode={vm.isLiveMode}
+              capture={vm.isCaptureReplay}
+              selectedFilter={selectedFilter}
+              collapsedDeviceIds={activeView.collapsedDeviceIds}
+              collapsedRouteIds={activeView.collapsedRouteIds}
+              onClearFilter={() => setSelectedFilter(null)}
+              onHoverFocus={setTableFocus}
+              onSelectDevice={openDevice}
+              onSelectWan={(link) => openWan(link.id)}
+              onTraceRoute={openTrace}
+            />
+          ) : null}
+        </section>
       </div>
 
       {selectedWan ? (
