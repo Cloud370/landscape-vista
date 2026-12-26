@@ -154,7 +154,7 @@
       "stale": "Configuration changed on the router. Reload and retry.",
       "conflict": "Conflict detected: port or target collides with an existing rule.",
       "error": "Request failed. Check router connectivity and try again.",
-      "clearGeoInverse": "Clear GeoIP inversion before enabling this rule."
+      "clearGeoInverse": "Clear unsupported GeoIP inversion or attribute options before saving."
     },
     "editor": {
       "updatePair": "Update",
@@ -268,8 +268,8 @@
         "geoDuplicate": "That GeoIP entry is already in the list.",
         "generic": "Please fix the highlighted validation issues."
       },
-      "geoInverseUnsupported": "This router version does not support GeoIP blacklist inversion.",
-      "geoInverseRisk": "This rule has GeoIP inversion enabled. The router still blocks the networks included in the key. Turn off inversion to match the effective behavior."
+      "geoInverseUnsupported": "GeoIP blacklists do not support inversion or attribute filters.",
+      "geoInverseRisk": "This rule contains legacy GeoIP inversion or attribute options that the router does not apply and newer routers reject on save. Clear them before saving."
     },
     "layout": {
       "label": "Ledger layout",

@@ -301,12 +301,12 @@ function PullTasks({ tasks, streaming }: Pick<ImagesNetworksPanelProps, "tasks" 
   return (
     <ul data-slot="pull-tasks-strip" className="divide-y divide-hairline" aria-label={t("containers.stage.pullTasks")}>
       {tasks.map((task) => {
-        const state = task.failed ? "failed" : task.complete ? "complete" : "pulling";
+        const state = task.failed ? "failed" : task.complete ? (task.runtime === "docker" ? "finished" : "complete") : "pulling";
         const percent = task.progress?.percent ?? null;
         const stateLabel = t(`containers.assets.pull.status.${state}`);
         return (
           <li key={task.key} data-slot="pull-task-row" data-status={state} className="relative flex min-h-10 items-center gap-2 px-3 text-xs sm:px-4">
-            <StatusDot size="sm" tone={task.failed ? "danger" : task.complete ? "healthy" : "download"} />
+            <StatusDot size="sm" tone={task.failed ? "danger" : state === "complete" ? "healthy" : state === "finished" ? "hint" : "download"} />
             <TruncateMiddle value={task.image} maxLen={45} mono className="flex-1" />
             <span className="hidden text-muted sm:inline">{t(`containers.tabs.${task.runtime}`)}</span>
             {state === "pulling" ? <span className="hidden text-muted md:inline">{t(streaming ? "containers.assets.pull.liveStream" : "containers.assets.pull.pollingMode")}</span> : null}

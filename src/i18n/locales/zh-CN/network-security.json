@@ -154,7 +154,7 @@
       "stale": "路由器上的配置已变更，请刷新后重试",
       "conflict": "保存冲突：端口或目标与现有规则冲突",
       "error": "操作失败，请检查路由器连接后重试",
-      "clearGeoInverse": "启用前请先清除 GeoIP 反选。"
+      "clearGeoInverse": "保存前请先清除不支持的 GeoIP 反选或属性筛选选项。"
     },
     "editor": {
       "updatePair": "更新",
@@ -268,8 +268,8 @@
         "geoDuplicate": "该 GeoIP 条目已在列表中。",
         "generic": "部分配置未通过校验，请核对高亮字段。"
       },
-      "geoInverseUnsupported": "当前路由器版本尚不支持 GeoIP 黑名单反选。",
-      "geoInverseRisk": "现有配置包含 GeoIP 反选，但路由器实际仍按正选网段拦截。建议关闭反选。"
+      "geoInverseUnsupported": "GeoIP 黑名单不支持反选或属性筛选选项。",
+      "geoInverseRisk": "现有配置包含 GeoIP 反选或属性筛选选项，路由器不会按此生效且新版本会拒绝保存。请关闭清除后再保存。"
     },
     "layout": {
       "label": "台账布局",

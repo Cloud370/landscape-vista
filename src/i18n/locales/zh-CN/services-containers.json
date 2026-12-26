@@ -336,6 +336,7 @@
         "status": {
           "pulling": "拉取中",
           "complete": "已完成",
+          "finished": "已结束",
           "failed": "失败"
         },
         "layersProgress": "{{done}} / {{total}} 层"

@@ -253,7 +253,9 @@
       "savedToast": "已保存目标规则 #{{index}}。",
       "createdToast": "已创建目标规则 #{{index}}。",
       "sourcesOr": "IP、GeoIP 和端口条件按「或」匹配，命中任意一项即可。",
-      "qosHint": "QoS 档位仅用于 CAKE diffserv4 的出站队列。"
+      "qosHint": "QoS 档位仅用于 CAKE diffserv4 的出站队列。",
+      "geoLegacyWarning": "部分 GeoIP 来源包含旧版反选或属性筛选选项，路由器不会按此生效。请清除后再保存。",
+      "clearLegacyGeo": "清除旧选项"
     },
     "shaperModal": {
       "title": "CAKE 出口上行整形 · {{name}}",

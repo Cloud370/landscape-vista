@@ -115,10 +115,8 @@ export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
   });
 }
 
-export function makeDstGeoSource(
-  name: string, key: string, original?: Extract<WanIpRuleConfig["source"][number], { t: "geo_key" }>,
-) {
-  return { inverse: false, attribute_key: null, ...original, t: "geo_key" as const, name, key };
+export function makeDstGeoSource(name: string, key: string) {
+  return { t: "geo_key" as const, name, key, inverse: false, attribute_key: null };
 }
 
 const destinationSchema = z.object({
@@ -154,10 +152,14 @@ export function prepareDstIpRule(...edit: ConfigEdit<WanIpRuleConfig>) {
     const issues: string[] = [];
     if (original && rule.flow_id !== original.flow_id) issues.push("dst_ip_rule.cannot_change_flow");
     const hasPorts = rule.source.some((source) => source.t === "port");
-    for (const source of rule.source) {
-      if (source.t !== "port") continue;
-      if (source.start_port > source.end_port) issues.push("source.port_range");
-    }
+    rule.source.forEach((source, index) => {
+      if (source.t === "geo_key") {
+        if (source.inverse === true) issues.push(`source.${index}.inverse`);
+        if (source.attribute_key != null) issues.push(`source.${index}.attribute_key`);
+      } else if (source.t === "port" && source.start_port > source.end_port) {
+        issues.push("source.port_range");
+      }
+    });
     if (hasPorts && rule.index > PORT_RULE_PRIORITY_MAX) issues.push("index");
     if (countFlowPorts([rule]) > FLOW_PORT_LIMIT) issues.push("source.port_limit");
     return issues;

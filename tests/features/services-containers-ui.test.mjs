@@ -295,6 +295,40 @@ test("mergePullTasks combines HTTP and WS task updates, ranks active before fail
     includeNative: false,
   });
   assert.ok(dockerOnly.every((t) => t.runtime === "docker"));
+
+  // Incremental Docker ImgPullEvent uses task_id (not layer id), accumulates layers, and preserves REST completion.
+  const afterLayer1 = parseDockerTasksWsMessage({
+    task_id: "pull1",
+    img_name: "registry.example/edge:1.0",
+    id: "layer1",
+    current: 500,
+    total: 1000,
+  });
+  const afterLayer2 = parseDockerTasksWsMessage(
+    {
+      task_id: "pull1",
+      img_name: "registry.example/edge:1.0",
+      id: "layer2",
+      current: 500,
+      total: 500,
+    },
+    afterLayer1,
+  );
+  assert.deepEqual(afterLayer2.map((task) => task.key), ["docker:pull1"]);
+  assert.equal(afterLayer2[0].progress?.totalLayers, 2);
+  assert.equal(afterLayer2[0].progress?.completedLayers, 1);
+  assert.equal(afterLayer2[0].progress?.percent, 67);
+
+  const mergedWithDoneRest = mergePullTasks({
+    dockerTasks: [{ id: "pull1", image: "registry.example/edge:1.0", complete: true }],
+    liveDockerTasks: afterLayer2,
+    includeNative: false,
+  });
+  assert.deepEqual(
+    mergedWithDoneRest.map((task) => `${task.key}:${task.complete ? "done" : "active"}`),
+    ["docker:pull1:done"],
+  );
+  assert.equal(mergedWithDoneRest[0].progress?.totalLayers, 2);
 });
 
 test("summarizeLogTailPage mirrors chronological newest-first paging and honest atLimit truncation", () => {

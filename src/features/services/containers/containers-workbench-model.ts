@@ -48,6 +48,7 @@ export interface MergedPullTask {
   failed: boolean;
   digest: string | null;
   progress: PullTaskProgress | null;
+  layers?: Record<string, { current?: number; total?: number }>;
 }
 
 export interface ShipyardStageSummary {
@@ -309,13 +310,53 @@ function unwrapTaskList(raw: unknown): Record<string, unknown>[] {
     const obj = raw as Record<string, unknown>;
     if (Array.isArray(obj.data)) return unwrapTaskList(obj.data);
     if (Array.isArray(obj.tasks)) return unwrapTaskList(obj.tasks);
-    if (typeof obj.id === "string") return [obj];
+    if (typeof obj.task_id === "string" || typeof obj.id === "string") return [obj];
   }
   return [];
 }
 
-export function parseDockerTasksWsMessage(payload: unknown): MergedPullTask[] {
+function toLayerEntry(raw: Record<string, unknown>) {
+  const entry: { current?: number; total?: number } = {};
+  if (typeof raw.current === "number" && Number.isFinite(raw.current) && raw.current >= 0) {
+    entry.current = raw.current;
+  }
+  if (typeof raw.total === "number" && Number.isFinite(raw.total) && raw.total > 0) {
+    entry.total = raw.total;
+  }
+  return entry;
+}
+
+export function parseDockerTasksWsMessage(
+  payload: unknown,
+  previous: readonly MergedPullTask[] = [],
+): MergedPullTask[] {
   const items = unwrapTaskList(payload);
+  const incremental = items.length > 0 && items.every((item) => typeof item.task_id === "string");
+  if (incremental) {
+    const byKey = new Map(previous.map((task) => [task.key, task]));
+    for (const item of items) {
+      if (typeof item.task_id !== "string" || typeof item.img_name !== "string") continue;
+      const key = `docker:${item.task_id}`;
+      const existing = byKey.get(key);
+      const layers = { ...(existing?.layers ?? {}) };
+      if (typeof item.id === "string" && item.id.length > 0) {
+        layers[item.id] = toLayerEntry(item);
+      }
+      byKey.set(key, {
+        key,
+        id: item.task_id,
+        runtime: "docker",
+        image: item.img_name,
+        complete: existing?.complete ?? false,
+        failed: false,
+        digest: null,
+        progress: computeLayerProgress(layers),
+        layers,
+      });
+    }
+    return [...byKey.values()];
+  }
+
   const parsed: MergedPullTask[] = [];
   for (const item of items) {
     if (typeof item.id !== "string" || typeof item.img_name !== "string") continue;
@@ -392,7 +433,15 @@ export function mergePullTasks(input: {
   }
 
   for (const live of input.liveDockerTasks ?? []) {
-    map.set(live.key, live);
+    const existing = map.get(live.key);
+    if (existing?.complete && !live.complete) {
+      map.set(live.key, {
+        ...existing,
+        progress: live.progress ?? existing.progress,
+      });
+    } else {
+      map.set(live.key, live);
+    }
   }
   if (input.includeNative) {
     for (const live of input.liveNativeTasks ?? []) {

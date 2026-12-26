@@ -8,6 +8,7 @@ import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { GeoSourceFields } from "@/features/network/dns/PolicyCatalogField";
 import { useToast } from "@/components/ui/toast";
+import { clearUnsupportedGeoIpSources, hasUnsupportedGeoIpSources } from "@/lib/domain/policy";
 import { buildBlacklistDraft } from "@/lib/domain/security";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { cn } from "@/lib/utils";
@@ -102,11 +103,10 @@ export function BlacklistEditorModal({
     [form.source],
   );
 
-  // TODO(upstream): firewall_blacklist_service expands GeoIpKey without applying inverse
-  const hasInverse = geoEntries.some((item) => item.inverse);
-  const clearInverse = () => setForm((prev) => ({
+  const hasUnsupportedGeo = hasUnsupportedGeoIpSources(form.source);
+  const clearUnsupportedGeo = () => setForm((prev) => ({
     ...prev,
-    source: prev.source.map((item) => item.t === "geo_key" && item.inverse ? { ...item, inverse: false } : item),
+    source: clearUnsupportedGeoIpSources(prev.source),
   }));
 
   const handleAddCidr = () => {
@@ -244,7 +244,7 @@ export function BlacklistEditorModal({
         const issues = extractValidationIssues(result.error);
         if (issues.some((issue) => /source\.\d+\.(ip|prefix)/.test(issue))) {
           setCidrError(t("networkSecurity.editor.validation.cidrInvalid"));
-        } else if (issues.includes("enable") && hasInverse) {
+        } else if (issues.some((issue) => /source\.\d+\.(inverse|attribute_key)/.test(issue))) {
           setValidationError(t("networkSecurity.toast.clearGeoInverse"));
         } else if (issues.some((issue) => /source\.\d+\.(name|key)/.test(issue))) {
           setGeoError(t("networkSecurity.editor.validation.geoInvalid"));
@@ -460,11 +460,11 @@ export function BlacklistEditorModal({
             label={t("networkSecurity.editor.geoInverseLabel")}
             guideTopic="firewallBlacklist"
             hint={t("networkSecurity.editor.geoInverseUnsupported")}
-            checked={hasInverse}
-            disabled={saving || !hasInverse}
-            onChange={clearInverse}
+            checked={hasUnsupportedGeo}
+            disabled={saving || !hasUnsupportedGeo}
+            onChange={clearUnsupportedGeo}
           />
-          {hasInverse && <p role="alert" className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">
+          {hasUnsupportedGeo && <p role="alert" className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">
             {t("networkSecurity.editor.geoInverseRisk")}
           </p>}
 
@@ -473,8 +473,8 @@ export function BlacklistEditorModal({
           {geoEntries.length > 0 ? (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {geoEntries.map((item, idx) => {
-                const code = item.attribute_key
-                  ? `${item.name}:${item.key}@${item.attribute_key}`
+                const code = item.attribute_key != null
+                  ? `${item.name}:${item.key}@${item.attribute_key || '""'}`
                   : `${item.name}:${item.key}`;
                 return (
                   <span

@@ -36,18 +36,19 @@ test("security projections retain raw snapshots, distinguish v4 translations fro
   assert.equal(prepareBlacklist(blacklist, { source: [{ t: "config", ip: "192.0.2.1", prefix: 33 }] }).kind, "validation");
 });
 
-test("GeoIP blacklist writes can preserve or clear legacy inversion and reject new inverse entries", () => {
-  const positive = { ...geo, inverse: false };
+test("GeoIP blacklist writes reject inverse or attribute_key (including empty string) until cleared", () => {
+  const positive = { ...geo, inverse: false, attribute_key: null };
   assert.deepEqual(prepareBlacklist(null, blacklist).error.issues, ["source.0.inverse"]);
   assert.equal(prepareBlacklist(null, { ...blacklist, source: [positive] }).kind, "create");
-  assert.equal(prepareBlacklist(blacklist, { remark: "Legacy" }).data.source[0].inverse, true);
+  assert.deepEqual(prepareBlacklist(blacklist, { remark: "Legacy" }).error.issues, ["source.0.inverse"]);
+  assert.deepEqual(prepareBlacklist(blacklist, { enable: false }).error.issues, ["source.0.inverse"]);
+  assert.equal(prepareBlacklist(blacklist, { enable: false, source: [positive] }).kind, "update");
   assert.equal(prepareBlacklist(blacklist, { source: [positive] }).data.source[0].inverse, false);
-  assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, { ...geo, key: "US" }] }).error.issues, ["source.1.inverse"]);
-  assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, geo] }).error.issues, ["source.1.inverse"]);
+  assert.deepEqual(prepareBlacklist(null, { ...blacklist, source: [{ ...positive, attribute_key: "" }] }).error.issues, ["source.0.attribute_key"]);
+  assert.deepEqual(prepareBlacklist(blacklist, { source: [{ ...positive, attribute_key: "ads" }] }).error.issues, ["source.0.attribute_key"]);
   const disabled = { ...blacklist, enable: false };
-  assert.deepEqual(prepareBlacklist(disabled, { enable: true }).error.issues, ["enable"]);
+  assert.deepEqual(prepareBlacklist(disabled, { enable: true }).error.issues, ["source.0.inverse"]);
   assert.equal(prepareBlacklist(disabled, { enable: true, source: [positive] }).kind, "update");
-  assert.equal(prepareBlacklist(blacklist, { enable: false }).kind, "update");
 });
 
 test("IPv4 validates inclusive ranges, translated end ports, duplicate WAN ports, protocol and LAN targets", () => {
@@ -114,12 +115,12 @@ test("firewall and NAT write paths preserve versions, reject invalid batches and
   assert.equal(queryClient.getQueryState(key).isInvalidated, false);
   blocked = false;
   for (const [path, row, save, remove, batch] of [
-    ["firewall/blacklists", blacklist, api.saveFirewallBlacklist, api.deleteFirewallBlacklist],
+    ["firewall/blacklists", { ...blacklist, source: [{ ...geo, inverse: false }, blacklist.source[1]] }, api.saveFirewallBlacklist, api.deleteFirewallBlacklist],
     ["nat/static_mappings/v4", nat4, api.saveNatV4Mapping, api.deleteNatV4Mapping, api.importNatV4Mappings],
     ["nat/static_mappings/v6", nat6, api.saveNatV6Mapping, api.deleteNatV6Mapping, api.importNatV6Mappings],
   ]) {
     const url = "/api/v1/" + path;
-    const draft = row === blacklist ? { ...row, source: [{ ...geo, inverse: false }, row.source[1]] } : row;
+    const draft = row;
     assert.equal((await save(null, draft)).kind, "success");
     await save(row, { remark: "edited", update_at: 1, id: "other" });
     await remove(row.id);

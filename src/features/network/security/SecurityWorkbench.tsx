@@ -22,7 +22,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { hasInvertedGeoSource } from "@/lib/domain/security";
+import { hasUnsupportedGeoIpSources } from "@/lib/domain/policy";
 import { cn } from "@/lib/utils";
 import { SecurityFilters } from "./SecurityFilters";
 import { BlacklistEditorModal } from "./BlacklistEditorModal";
@@ -292,7 +292,7 @@ export function SecurityWorkbench() {
       const id = entry.config.id;
       if (!id) return;
       const nextEnable = !entry.config.enable;
-      if (nextEnable && hasInvertedGeoSource(entry.config.source)) {
+      if (hasUnsupportedGeoIpSources(entry.config.source)) {
         notify(t("networkSecurity.toast.clearGeoInverse"), "error");
         setEditor({ kind: "blacklist", original: entry.config });
         return;

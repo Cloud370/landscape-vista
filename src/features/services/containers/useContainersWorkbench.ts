@@ -79,17 +79,19 @@ export function useLivePullTaskStreams(options: {
         onMessage: (event) => {
           const parsed = tryParseJson(event.data);
           if (parsed == null) return;
-          const next = parseDockerTasksWsMessage(parsed);
-          const nextIncomplete = new Set(next.filter((item) => !item.complete).map((item) => item.id));
-          let completedAny = false;
-          for (const prevId of prevDockerIncompleteRef.current) {
-            if (!nextIncomplete.has(prevId)) completedAny = true;
-          }
-          prevDockerIncompleteRef.current = nextIncomplete;
-          setLiveDockerTasks(next);
-          if (completedAny) {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.containers.all });
-          }
+          setLiveDockerTasks((previous) => {
+            const next = parseDockerTasksWsMessage(parsed, previous);
+            const nextIncomplete = new Set(next.filter((item) => !item.complete).map((item) => item.id));
+            let completedAny = false;
+            for (const prevId of prevDockerIncompleteRef.current) {
+              if (!nextIncomplete.has(prevId)) completedAny = true;
+            }
+            prevDockerIncompleteRef.current = nextIncomplete;
+            if (completedAny) {
+              void queryClient.invalidateQueries({ queryKey: queryKeys.containers.all });
+            }
+            return next;
+          });
         },
       });
     } catch {
