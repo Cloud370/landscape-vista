@@ -40,7 +40,9 @@
       "lanNetworks": "LAN Networks",
       "lanSub": "{{count}} logical networks",
       "unmanagedCandidates": "Unmanaged Candidates",
-      "unmanagedSub": "{{count}} ready to manage"
+      "unmanagedSub": "{{count}} ready to manage",
+      "wanOnline": "Verified WAN links",
+      "wanRunning": "{{count}} running"
     },
     "caller": {
       "criticalBadge": "Active Admin Path",
@@ -54,7 +56,6 @@
       "logicalShort": "Logical",
       "physicalShort": "Physical",
       "ipv6PdShort": "IPv6-PD",
-
       "ariaLabel": "Topology workbench views",
       "logical": "Logical Topology",
       "physical": "Physical Backplane",
@@ -274,7 +275,8 @@
         "change-controller": "Change Bridge of {{target}}",
         "delete-lan-network": "Delete LAN {{target}}",
         "remove-from-lan": "Remove {{target}} from LAN",
-        "delete-wan-link": "Delete WAN {{target}}"
+        "delete-wan-link": "Delete WAN {{target}}",
+        "replace-lan-memberships": "Change LAN memberships on {{target}}"
       }
     },
     "modals": {
@@ -348,15 +350,20 @@
       "manageZoneLabel": "Initial Zone",
       "manageLifecycleLabel": "Lifecycle",
       "lifecycleLandscape": "Managed by Landscape (create & state)",
-      "lifecycleExternal": "Externally created (policy only)"
+      "lifecycleExternal": "Externally created (policy only)",
+      "wanPppEnable": "Enable PPPoE session",
+      "wanPppEnableHint": "Turning this off stops the entire PPPoE session, including IPv6-PD.",
+      "wanProbeGateway": "Probe the default gateway"
     },
     "validation": {
       "required": "This field is required.",
       "vidRange": "Enter a valid VLAN ID between 1 and 4094.",
       "pcpRange": "Enter a priority between 0 and 7.",
-      "pdLenRange": "Enter a valid prefix length between 48 and 64.",
+      "pdLenRange": "Enter a valid prefix length between 56 and 64.",
       "macInvalid": "Enter a valid MAC address (e.g. 02:00:5e:00:00:01).",
-      "ipv4Invalid": "Enter a valid IPv4 address."
+      "ipv4Invalid": "Enter a valid IPv4 address.",
+      "wanProbeRequired": "Enable gateway probing or keep an existing probe target.",
+      "integerRange": "Enter an integer within the allowed range."
     },
     "toast": {
       "saved": "Configuration saved",

@@ -327,7 +327,7 @@ export function PhysicalBackplaneView({
 
         {/* Faceplate Port Grid */}
         <div className="bg-surface-subtle/35 p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-6">
+          <div data-slot="physical-port-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[100rem]:grid-cols-6">
             {sortedPorts.map((port) => (
               <FaceplatePortTile
                 key={port.id}

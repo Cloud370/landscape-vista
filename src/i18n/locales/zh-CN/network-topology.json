@@ -40,7 +40,9 @@
       "lanNetworks": "局域网",
       "lanSub": "{{count}} 个逻辑网段",
       "unmanagedCandidates": "未纳管候选",
-      "unmanagedSub": "{{count}} 个可纳管接口"
+      "unmanagedSub": "{{count}} 个可纳管接口",
+      "wanOnline": "已验证在线",
+      "wanRunning": "{{count}} 运行中"
     },
     "caller": {
       "criticalBadge": "当前管理链路",
@@ -54,7 +56,6 @@
       "logicalShort": "逻辑拓扑",
       "physicalShort": "物理网口",
       "ipv6PdShort": "IPv6-PD",
-
       "ariaLabel": "拓扑工作台视图模式",
       "logical": "逻辑拓扑画布",
       "physical": "物理网口面板",
@@ -274,7 +275,8 @@
         "change-controller": "调整网桥归属 {{target}}",
         "delete-lan-network": "删除局域网 {{target}}",
         "remove-from-lan": "从局域网移除 {{target}}",
-        "delete-wan-link": "删除宽带出口 {{target}}"
+        "delete-wan-link": "删除宽带出口 {{target}}",
+        "replace-lan-memberships": "更新 {{target}} 的 LAN 成员关系"
       }
     },
     "modals": {
@@ -348,15 +350,20 @@
       "manageZoneLabel": "初始区域",
       "manageLifecycleLabel": "生命周期",
       "lifecycleLandscape": "由 Landscape 托管创建与状态",
-      "lifecycleExternal": "外部系统创建，仅纳管策略"
+      "lifecycleExternal": "外部系统创建，仅纳管策略",
+      "wanPppEnable": "启用 PPPoE 会话",
+      "wanPppEnableHint": "关闭将停止整个 PPPoE 会话，包括 IPv6-PD。",
+      "wanProbeGateway": "探测默认网关"
     },
     "validation": {
       "required": "此项为必填项。",
       "vidRange": "请输入 1 到 4094 之间的有效 VLAN ID。",
       "pcpRange": "请输入 0 到 7 之间的优先级。",
-      "pdLenRange": "请输入 48 到 64 之间的有效前缀长度。",
+      "pdLenRange": "请输入 56 到 64 之间的有效前缀长度。",
       "macInvalid": "请输入合法的 MAC 地址（如 02:00:5e:00:00:01）。",
-      "ipv4Invalid": "请输入合法的 IPv4 地址。"
+      "ipv4Invalid": "请输入合法的 IPv4 地址。",
+      "wanProbeRequired": "启用网关探测，或保留已配置的探测目标。",
+      "integerRange": "请输入范围内的整数。"
     },
     "toast": {
       "saved": "配置已保存",

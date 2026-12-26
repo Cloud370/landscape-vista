@@ -79,10 +79,7 @@ interface TopologyInspectorDrawerProps {
     original: LanNetworkMemberConfig | null,
   ) => Promise<void>;
   onRemoveLanMember: (lanId: string, ifaceName: string) => Promise<void>;
-  onReplaceInterfaceMembers: (
-    ifaceName: string,
-    desired: Record<string, boolean>,
-  ) => Promise<void>;
+  onReplaceInterfaceMembers: (ifaceName: string, desired: Record<string, boolean>) => void;
   onEditWan: (wanLinkId: string) => void;
   onDeleteWan: (wanLinkId: string) => Promise<void>;
 }
@@ -308,7 +305,7 @@ function SwitchMembershipSection({
   iface: InterfaceNode;
   topology: TopologySnapshot;
   busy: boolean;
-  onReplace: (ifaceName: string, desired: Record<string, boolean>) => Promise<void>;
+  onReplace: (ifaceName: string, desired: Record<string, boolean>) => void;
 }) {
   const { t } = useTranslation();
   const vlanLans = useMemo(
@@ -386,8 +383,7 @@ function SwitchMembershipSection({
                 if (mode === "tagged") desired[lanId] = true;
                 else if (mode === "untagged") desired[lanId] = false;
               }
-              setDirty(false);
-              void onReplace(iface.ifaceName, desired);
+              onReplace(iface.ifaceName, desired);
             }}
           >
             {t("networkTopology.actions.applyMembers")}
@@ -909,14 +905,16 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
                         size="xs"
                         disabled={busy}
                         value={member.tagged ? "tagged" : "untagged"}
-                        onChange={(val) =>
-                          void props.onSaveLanMember(
-                            lanNode.networkId,
+                        onChange={(val) => {
+                          const tagged = val === "tagged";
+                          if (tagged === Boolean(member.tagged)) return;
+                          onExecuteGuarded(
+                            { kind: "replace-lan-memberships", ifaceName: member.iface_name, lanNetworkIds: [lanNode.networkId] },
+                            "replace-lan-memberships",
                             member.iface_name,
-                            val === "tagged",
-                            member,
-                          )
-                        }
+                            () => props.onSaveLanMember(lanNode.networkId, member.iface_name, tagged, member),
+                          );
+                        }}
                         options={[
                           { value: "untagged", label: t("networkTopology.inspector.memberUntagged") },
                           { value: "tagged", label: t("networkTopology.inspector.memberTagged") },

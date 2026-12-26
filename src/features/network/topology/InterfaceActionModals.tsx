@@ -25,6 +25,7 @@ export type ConfirmActionLabelKind =
   | "change-zone"
   | "change-controller"
   | "delete-lan-network"
+  | "replace-lan-memberships"
   | "remove-from-lan"
   | "delete-wan-link";
 

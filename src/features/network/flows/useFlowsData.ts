@@ -62,6 +62,7 @@ export function useFlowsData() {
       ifaceName: link.ifaceName,
       media: link.media,
       state: link.state,
+      probeEnabled: link.probeEnabled,
       ipv4: link.ipv4,
       ipv6Prefix: link.ipv6Prefix,
       defaultRoute: link.defaultRoute ?? link.role === "primary",

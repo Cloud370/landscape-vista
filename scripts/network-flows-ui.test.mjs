@@ -15,7 +15,8 @@ import {
   suggestNextFlowId,
   summarizeFlowsWorkbench,
 } from "../src/features/network/flows/flows-workbench-model.ts";
-import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, prepareDstIpRule } from "../src/lib/domain/flows.ts";
+import { parsePrefixLength } from "../src/lib/domain/policy.ts";
+import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../src/lib/domain/flows.ts";
 
 const WAN_FIBER = "00000000-0000-4000-8000-000000000001";
 const WAN_5G = "00000000-0000-4000-8000-000000000002";
@@ -440,4 +441,59 @@ test("null selected_target leaves all candidates unchecked and an unnamed LAN ro
     effective_flow_id_v4: 102, effective_flow_id_v6: 104,
   });
   assert.deepEqual([...highlight.entryFlowIds], [102, 104]);
+});
+
+test("CIDR prefix fields require an explicit integer, including deliberate /0", () => {
+  for (const ip of ["192.0.2.12", "2001:db8::1"]) {
+    assert.equal(parsePrefixLength(ip, ""), null);
+    assert.equal(parsePrefixLength(ip, "  "), null);
+    assert.equal(parsePrefixLength(ip, " 0 "), 0);
+    assert.equal(parsePrefixLength(ip, "0x0"), null);
+  }
+  assert.equal(parsePrefixLength("192.0.2.12", "33"), null);
+  assert.equal(parsePrefixLength("2001:db8::1", "128"), 128);
+});
+
+test("destination GeoIP sources preserve legacy metadata without creating new negations", () => {
+  const legacy = { t: "geo_key", name: "geoip.dat", key: "cn", inverse: true, attribute_key: "legacy" };
+  assert.deepEqual(makeDstGeoSource("geoip.dat", "us", legacy), { ...legacy, key: "us" });
+  assert.deepEqual(makeDstGeoSource("geoip.dat", "cn"), { ...legacy, inverse: false, attribute_key: null });
+});
+
+test("existing flow IDs are immutable and the name is independent of an updated remark", () => {
+  const flow = makeBundleWithAllFiveStates().lanes.find((lane) => lane.flowId === 102).flow;
+  assert.deepEqual(prepareFlowRule(flow, { flow_id: 112 }), { kind: "validation", error: { issues: ["flow_id"] } });
+  const edited = prepareFlowRule(flow, { remark: "changed remark" });
+  assert.equal(edited.kind, "update");
+  assert.equal(edited.data.name, flow.name);
+  assert.equal(edited.data.remark, "changed remark");
+});
+
+test("LAN short-circuit keeps only the ingress highlight even when the computed mark redirects", () => {
+  const mark = { action: { t: "redirect" }, flow_id: 106, allow_reuse_port: false };
+  const highlight = resolveVerdictHighlight(102, { verdicts: [{
+    dst_ip: "192.0.2.2", effective_mark: mark, effective_rule_source: "ip_rule",
+    ip_rule_match: { mark, priority: 20 },
+    lan_route: { ifindex: 2, kind: "lan_direct" }, egress: null,
+  }] });
+  assert.deepEqual([...highlight.highlightedFlowIds], [102]);
+  assert.equal(highlight.finalFlowIds.size, 0);
+  assert.equal(highlight.matchedPrioritiesByFlowId.size, 0);
+  assert.equal(highlight.selectedExitIfaces.size, 0);
+});
+
+test("WAN exit health preserves unprobed running and degrades conflicting family readings", () => {
+  const context = buildFlowsContextIndex([
+    { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "running", probeEnabled: false },
+  ]);
+  const bundle = makeBundleWithAllFiveStates();
+  const fiber = (result) => result.find((exit) => exit.id === WAN_FIBER).health;
+  assert.equal(fiber(buildExitCrossbar(bundle, context)), "running");
+  const failedV6 = { ...SAMPLE_ROUTING.ipv4_wan[0], health: "unhealthy" };
+  const mixed = { ...bundle, routing: { ...bundle.routing, ipv6_wan: [failedV6] } };
+  assert.equal(fiber(buildExitCrossbar(mixed)), "degraded");
+  assert.equal(fiber(buildExitCrossbar(bundle)), "online");
+  const failed = { ...bundle, routing: { ...bundle.routing, ipv4_wan: [failedV6] } };
+  assert.equal(fiber(buildExitCrossbar(failed)), "offline");
+  assert.equal(fiber(buildExitCrossbar({ ...bundle, routing: null })), "unknown");
 });

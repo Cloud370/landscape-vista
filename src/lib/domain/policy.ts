@@ -6,6 +6,13 @@ const ipv4Address = z.ipv4();
 export const ipAddress = z.union([ipv4Address, z.ipv6()]);
 export const ipNetwork = z.object({ ip: ipAddress, prefix: z.uint32() })
   .refine(({ ip, prefix }) => prefix <= (ip.includes(":") ? 128 : 32), { path: ["prefix"] });
+export function parsePrefixLength(ip: string, input: string): number | null {
+  const raw = input.trim();
+  const prefix = Number(raw);
+  const max = ip.includes(":") ? 128 : 32;
+  return /^\d+$/.test(raw) && Number.isInteger(prefix) && prefix <= max ? prefix : null;
+}
+
 export const geoReference = z.object({ name: z.string().trim().min(1), key: z.string().trim().min(1) });
 export const domainPattern = z.object({
   match_type: z.enum(["plain", "regex", "domain", "full"]), value: z.string().trim().min(1),

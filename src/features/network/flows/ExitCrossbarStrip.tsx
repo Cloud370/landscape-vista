@@ -147,7 +147,7 @@ export function ExitCrossbarStrip({
                           <StatusDot
                             tone={healthTone(exit.health)}
                             size="sm"
-                            hollow={exit.health === "unknown"}
+                            hollow={exit.health === "unknown" || exit.health === "running"}
                           />
                           <span className="truncate text-xs font-semibold text-ink">
                             {exit.label}
@@ -157,6 +157,7 @@ export function ExitCrossbarStrip({
                           {exit.ifaceName ? (
                             <span className="font-mono text-hint">{exit.ifaceName}</span>
                           ) : null}
+                          <span>{t(`status.${exit.health}`)}</span>
                           <span>{sharedLabel}</span>
                         </div>
                       </div>

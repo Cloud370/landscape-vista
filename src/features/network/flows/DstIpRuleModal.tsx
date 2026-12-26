@@ -7,7 +7,8 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { countFlowPorts, FLOW_PORT_LIMIT } from "@/lib/domain/flows";
+import { parsePrefixLength } from "@/lib/domain/policy";
+import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
 import { useToast } from "@/components/ui/toast";
 import {
   extractValidationIssues,
@@ -38,8 +39,7 @@ interface SourceDraftRow {
   // geo_key
   geoName: string;
   geoKey: string;
-  geoAttr: string;
-  geoInverse: boolean;
+  originalGeo?: Extract<DstIpRuleSource, { t: "geo_key" }>;
   // config CIDR
   ip: string;
   prefix: string;
@@ -73,8 +73,7 @@ function sourceToDraft(src: DstIpRuleSource): SourceDraftRow {
       kind: "geo_key",
       geoName: src.name,
       geoKey: src.key,
-      geoAttr: src.attribute_key ?? "",
-      geoInverse: src.inverse,
+      originalGeo: src,
       ip: "",
       prefix: "24",
       protocol: "tcp",
@@ -88,8 +87,6 @@ function sourceToDraft(src: DstIpRuleSource): SourceDraftRow {
       kind: "config",
       geoName: "geoip.dat",
       geoKey: "",
-      geoAttr: "",
-      geoInverse: false,
       ip: src.ip,
       prefix: String(src.prefix),
       protocol: "tcp",
@@ -102,8 +99,6 @@ function sourceToDraft(src: DstIpRuleSource): SourceDraftRow {
     kind: "port",
     geoName: "geoip.dat",
     geoKey: "",
-    geoAttr: "",
-    geoInverse: false,
     ip: "",
     prefix: "24",
     protocol: src.protocol ?? "any",
@@ -240,8 +235,6 @@ export function DstIpRuleModal({
           kind,
           geoName: "geoip.dat",
           geoKey: "",
-          geoAttr: "",
-          geoInverse: false,
           ip: "",
           prefix: "24",
           protocol: "tcp",
@@ -294,18 +287,11 @@ export function DstIpRuleModal({
           errors.sources = t("networkFlows.errors.invalidGeoSource");
           continue;
         }
-        parsedSources.push({
-          t: "geo_key",
-          name,
-          key,
-          attribute_key: row.geoAttr.trim() || null,
-          inverse: row.geoInverse,
-        });
+        parsedSources.push(makeDstGeoSource(name, key, row.originalGeo));
       } else if (row.kind === "config") {
         const ip = row.ip.trim();
-        const prefix = Number(row.prefix.trim());
-        const maxPrefix = ip.includes(":") ? 128 : 32;
-        if (!ip || !Number.isInteger(prefix) || prefix < 0 || prefix > maxPrefix) {
+        const prefix = parsePrefixLength(ip, row.prefix);
+        if (!ip || prefix === null) {
           errors.sources = t("networkFlows.errors.invalidIpPrefix");
           continue;
         }
@@ -624,26 +610,6 @@ export function DstIpRuleModal({
                         }
                         className="h-8 min-w-[6rem] flex-1 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
                       />
-                      <input
-                        type="text"
-                        value={row.geoAttr}
-                        placeholder={t("networkFlows.dstModal.geoAttrPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.geoAttrPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, geoAttr: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-24 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none placeholder:font-sans placeholder:text-xs placeholder:text-hint focus:border-accent md:text-xs"
-                      />
-                      <SwitchRow label={t("networkFlows.dstModal.inverse")} checked={row.geoInverse}
-                        onChange={(geoInverse) => setDraft((prev) => ({
-                          ...prev,
-                          sources: prev.sources.map((item) => item.uid === row.uid ? { ...item, geoInverse } : item),
-                        }))} />
                     </>
                   ) : row.kind === "config" ? (
                     <>

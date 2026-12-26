@@ -2,6 +2,10 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseIpv6ToBigInt } from "../src/lib/domain/policy.ts";
+import { planVlanMembershipChange, lanMembershipReplacement } from "../src/lib/domain/lan.ts";
+import { assessInterfaceActionRisk } from "../src/lib/domain/iface-guard.ts";
+import { prepareWanLinkUpdate } from "../src/lib/domain/wan.ts";
+import { createWanLinkDraft, prepareWanLinkDraft, wanIpv4Modes } from "../src/features/network/topology/wan-link-editor.ts";
 import { buildTopology } from "../src/lib/domain/topology.ts";
 import {
   buildIpv6PdMatrix,
@@ -261,7 +265,8 @@ test("physical port sorting, multi-role stripe ordering, KPIs, fabric layout, an
   const kpis = buildTopologyKpis(topology);
   assert.equal(kpis.managedTotal, 7);
   assert.equal(kpis.managedUp, 6);
-  assert.equal(kpis.wanOnline, 2);
+  assert.equal(kpis.wanOnline, 0);
+  assert.equal(kpis.wanRunning, 2);
   assert.equal(kpis.wanTotal, 2);
   assert.equal(kpis.lanCount, 3);
   assert.equal(kpis.unmanagedCount, 1);
@@ -292,4 +297,94 @@ test("the desktop topology inspector uses an inline landmark and holds the modal
   assert.match(inspector, /useMediaQuery\("\(min-width: 64rem\)"\)/);
   assert.match(workbench, /grid-cols-\[minmax\(0,1fr\)_384px\]/);
   assert.match(workbench, /<RiskConfirmDialog/);
+});
+
+test("VLAN batch changes retain bridge memberships and have one impact preview for every changed LAN", () => {
+  const topology = buildSampleTopology({ caller: { iface_name: "ld_sw.20" } });
+  const bridge = { iface_name: "eth10", lan_network_id: "home", tagged: false, update_at: 15 };
+  const snapshot = { ...topology.lan, members: [...topology.lan.members, bridge] };
+  const plan = planVlanMembershipChange("eth10", snapshot, { guest: true });
+  assert.deepEqual(plan.desired, { guest: true, home: false });
+  assert.deepEqual(plan.changedLanIds, ["office", "guest"]);
+  assert.deepEqual(lanMembershipReplacement("eth10", snapshot.members, plan.desired), {
+    tagged_by_network: { home: false, guest: true },
+    versions: { office: 4, guest: 5, home: 15 },
+  });
+  const action = { kind: "replace-lan-memberships", ifaceName: "eth10", lanNetworkIds: plan.changedLanIds };
+  const risk = assessInterfaceActionRisk(topology, topology.caller, action);
+  assert.equal(risk.level, "critical");
+  assert.equal(risk.requiresConfirmation, true);
+  const overlay = buildImpactOverlay(topology, action);
+  assert.deepEqual([...overlay.impactedNodeIds], ["iface:eth10", "lan:office", "lan:guest"]);
+  assert.ok(!overlay.impactedNodeIds.has("lan:home"));
+});
+
+const wanSample = {
+  id: "sample-wan", update_at: 9, name: "WAN A", attach_iface_name: "eth0",
+  vlan: { t: "single", vid: 100, pcp: 5 },
+  session: {
+    kind: { t: "ethernet" },
+    v4: { enable: true, model: { t: "static", ipv4: "192.0.2.1", ipv4_mask: 24, ipv6: "2001:db8::1", default_router_ip: null } },
+    pd: { enable: false, mac: "02:00:5e:00:00:01", expected_pd_len: null },
+  },
+  mss: { enable: true, clamp_size: null },
+};
+
+test("new WAN defaults disable health checks and enforce gateway or configured probe targets and valid PD lengths", () => {
+  const initial = createWanLinkDraft(null, undefined);
+  const created = prepareWanLinkDraft(initial, initial, null);
+  assert.deepEqual(created.errors, {});
+  assert.equal(created.payload.health_check.enable, false);
+  assert.equal(prepareWanLinkDraft({ ...initial, healthEnable: true }, initial, null).errors.healthEnable, "wanProbeRequired");
+  const gateway = prepareWanLinkDraft({ ...initial, healthEnable: true, probeGateway: true }, initial, null);
+  assert.equal(gateway.payload.health_check.probe.probe_gateway, true);
+  assert.deepEqual(gateway.errors, {});
+  const old = {
+    ...wanSample, health_check: { enable: false, probe: { t: "icmp", targets: ["192.0.2.1"] } },
+  };
+  const withTarget = createWanLinkDraft(old, undefined);
+  const enabled = prepareWanLinkDraft({ ...withTarget, healthEnable: true }, withTarget, old);
+  assert.deepEqual(enabled.errors, {});
+  assert.deepEqual(enabled.payload.health_check.probe.targets, ["192.0.2.1"]);
+  for (const length of ["55", "65", "56invalid"]) {
+    assert.equal(prepareWanLinkDraft({ ...initial, pdExpectedLen: length }, initial, null).errors.pdExpectedLen, "pdLenRange");
+  }
+  for (const length of ["56", "64"]) {
+    assert.deepEqual(prepareWanLinkDraft({ ...initial, pdExpectedLen: length }, initial, null).errors, {});
+  }
+});
+
+test("WAN drafts isolate PPP credentials by link and untouched WAN options survive saves", () => {
+  const first = { ...wanSample, session: { ...wanSample.session, kind: { t: "pppd", peer_id: "first", password: "fixture-pass", ppp_iface_name: "ppp2" } } };
+  const second = { ...wanSample, id: "second", session: { ...wanSample.session, kind: { t: "pppoe_native", requested_mru: 1460 } } };
+  const firstDraft = createWanLinkDraft(first, undefined);
+  const secondDraft = createWanLinkDraft(second, undefined);
+  assert.equal(firstDraft.pppPass, "fixture-pass");
+  assert.equal(secondDraft.pppPass, "");
+  assert.equal(secondDraft.pppUser, "");
+  assert.equal(secondDraft.pppMru, "1460");
+
+  const same = createWanLinkDraft(wanSample, undefined);
+  const { payload, errors } = prepareWanLinkDraft({ ...same, name: "Renamed", vlanVid: "200", staticIp: "192.0.2.9" }, same, wanSample);
+  assert.deepEqual(errors, {});
+  const updated = prepareWanLinkUpdate(wanSample, payload);
+  assert.deepEqual(updated.vlan, { t: "single", vid: 200, pcp: 5 });
+  assert.equal(updated.session.v4.model.ipv6, "2001:db8::1");
+  assert.equal(updated.session.pd.expected_pd_len, null);
+  assert.equal(updated.mss.clamp_size, null);
+  assert.equal(updated.update_at, 9);
+
+  const ethernet = prepareWanLinkUpdate(first, { session: { kind: { t: "ethernet" } } });
+  assert.deepEqual(ethernet.session.kind, { t: "ethernet" });
+});
+
+test("PPP editors allow only IPCP and a stopped session keeps its PD setting", () => {
+  for (const kind of ["pppd", "pppoe_native"]) assert.deepEqual(wanIpv4Modes(kind), ["ipcp"]);
+  assert.ok(!wanIpv4Modes("ethernet").includes("ipcp"));
+  const initial = createWanLinkDraft(null, undefined);
+  const { payload } = prepareWanLinkDraft({
+    ...initial, sessionKind: "pppoe_native", v4Model: "dhcp_client", v4Enable: false, pdEnable: true,
+  }, initial, null);
+  assert.deepEqual(payload.session.v4, { enable: false, model: { t: "ipcp", default_router: true } });
+  assert.equal(payload.session.pd.enable, true);
 });

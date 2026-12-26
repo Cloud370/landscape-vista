@@ -176,8 +176,7 @@
       "editTitle": "Edit policy flow · Flow #{{id}}",
       "desc": "Configure flow ID, balance policy, inbound device matches, and weighted exits. Leave exits empty to block traffic explicitly.",
       "flowId": "Flow ID (1 - 255)",
-      "remark": "Name / remark",
-      "remarkPlaceholder": "e.g. Media Stream, Work & Dev, IoT Isolated",
+      "remark": "Remark",
       "enable": "Enable this policy flow",
       "balanceMode": "Exit balance mode",
       "inboundTitle": "Inbound match rules",
@@ -191,7 +190,7 @@
       "macPlaceholder": "e.g. 02:cc:30:00:00:20",
       "ipPlaceholder": "e.g. 192.0.2.192 or 2001:db8::30",
       "prefixPlaceholder": "Prefix",
-      "qosPlaceholder": "QoS (opt)",
+      "qosPlaceholder": "QoS",
       "targetsTitle": "Exit targets & weights",
       "targetsAdd": "Add exit",
       "targetsLimitHint": "Max 16 targets",
@@ -208,7 +207,10 @@
       "saving": "Saving...",
       "savedToast": "Saved flow \"{{name}}\".",
       "createdToast": "Created flow \"{{name}}\".",
-      "priority": "Priority"
+      "priority": "Priority",
+      "flowIdLocked": "DNS and destination IP rules reference this fixed flow ID.",
+      "name": "Flow name",
+      "namePlaceholder": "e.g. Media Stream, Work & Dev, IoT Isolated"
     },
     "dstModal": {
       "createTitle": "Add destination IP rule",
@@ -233,8 +235,6 @@
       "addPort": "Add port range",
       "geoNamePlaceholder": "File, e.g. geoip.dat",
       "geoKeyPlaceholder": "Key, e.g. cn",
-      "geoAttrPlaceholder": "Attr (opt)",
-      "inverse": "Inverse",
       "cidrIpPlaceholder": "IP, e.g. 203.0.113.0",
       "cidrPrefixPlaceholder": "Prefix",
       "portProto": "Proto",
@@ -312,7 +312,6 @@
       "title": "Filters",
       "clear": "Clear filters",
       "done": "Done",
-
       "searchPlaceholder": "Search flows",
       "search": "Search flows, devices, rules, or exits",
       "device": "Filter by device",

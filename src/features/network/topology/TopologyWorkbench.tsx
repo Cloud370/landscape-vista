@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageStateCard } from "@/components/ui/page-state";
+import { planVlanMembershipChange } from "@/lib/domain/lan";
 import { assessInterfaceActionRisk } from "@/lib/domain/iface-guard";
 import {
   CreateVlanModal,
@@ -285,14 +286,18 @@ export function TopologyWorkbench() {
   );
 
   const handleReplaceInterfaceMembers = useCallback(
-    async (ifaceName: string, desired: Record<string, boolean>) => {
+    (ifaceName: string, vlanDraft: Record<string, boolean>) => {
       if (!topology) return;
-      await runMutation(
-        () => replaceInterfaceLanMembers(ifaceName, topology.lan.members, desired),
-        "saved",
+      const { desired, changedLanIds } = planVlanMembershipChange(ifaceName, topology.lan, vlanDraft);
+      if (!changedLanIds.length) return;
+      handleExecuteGuarded(
+        { kind: "replace-lan-memberships", ifaceName, lanNetworkIds: changedLanIds },
+        "replace-lan-memberships",
+        ifaceName,
+        async () => { await runMutation(() => replaceInterfaceLanMembers(ifaceName, topology.lan.members, desired), "saved"); },
       );
     },
-    [topology, runMutation],
+    [topology, handleExecuteGuarded, runMutation],
   );
 
   const handleSaveWan = useCallback(

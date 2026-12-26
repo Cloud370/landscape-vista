@@ -41,7 +41,8 @@ test("flow validation covers low-byte IDs, duplicate entries, IPv6 prefixes, zer
   const { data } = prepare({ id: "other", update_at: 8, extra: { flags: [3] } });
   assert.deepEqual(data, { ...flow, extra: { limit: 5, flags: [3] } });
   assert.deepEqual(flow.extra.flags, [1, 2]);
-  assert.equal(prepare({ flow_id: 255, flow_targets: [] }).kind, "update");
+  assert.equal(prepareFlowRule(null, { ...flow, flow_id: 255, flow_targets: [] }).kind, "create");
+  assert.equal(prepare({ flow_id: 255 }).kind, "validation");
   for (const patch of [
     { flow_id: 0 }, { flow_id: 256 }, { flow_match_rules: [entry, { ...entry, qos: 2 }] },
     { flow_match_rules: [{ mode: { ...entry.mode, prefix_len: 129 } }] },

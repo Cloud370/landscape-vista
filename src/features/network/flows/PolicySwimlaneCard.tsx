@@ -45,7 +45,7 @@ interface PolicySwimlaneCardProps {
 
 function formatSource(source: DstIpRuleSource, any: string) {
   if (source.t === "geo_key") {
-    return `${source.inverse ? "!" : ""}GeoIP:${source.key}${source.attribute_key ? `@${source.attribute_key}` : ""}`;
+    return `GeoIP:${source.key}`;
   }
   if (source.t === "config") return `${source.ip}/${source.prefix}`;
   const protocol = source.protocol && source.protocol !== "any" ? source.protocol.toUpperCase() : any;

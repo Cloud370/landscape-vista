@@ -613,8 +613,7 @@ function dstRuleMatchesQuery(
       if (ipMatchesPrefix(dstIp, src.ip, src.prefix)) return true;
     } else if (src.t === "geo_key") {
       const key = src.key.trim().toLowerCase();
-      const hit = key === "cn" && ipMatchesPrefix(dstIp, "198.51.100.0", 24);
-      if (src.inverse ? !hit : hit) return true;
+      if (src.name === "geoip.dat" && key === "cn" && ipMatchesPrefix(dstIp, "198.51.100.0", 24)) return true;
     } else if (src.t === "port") {
       if (dstPort === undefined) continue;
       const protoOk =
@@ -755,7 +754,7 @@ export const networkFlowsMockHandlers = [
     const created: ApiFlowConfig = {
       ...payload,
       id: makeId("6000"),
-      name: payload.name?.trim() || payload.remark.trim() || `Flow ${payload.flow_id}`,
+      name: payload.name ?? "",
       update_at: nextUpdateAt(),
     };
     current.flows.push(created);
@@ -773,16 +772,12 @@ export const networkFlowsMockHandlers = [
     if (payload.update_at !== existing.update_at) {
       return HttpResponse.json({ error_id: "config.conflict" }, { status: 409 });
     }
-    if (
-      payload.flow_id !== existing.flow_id &&
-      current.flows.some((f) => f.id !== id && f.flow_id === payload.flow_id)
-    ) {
-      return HttpResponse.json({ error_id: "flow.duplicate_flow_id" }, { status: 409 });
+    if (payload.flow_id !== existing.flow_id) {
+      return HttpResponse.json({ error_id: "flow.cannot_change_id" }, { status: 400 });
     }
     const updated: ApiFlowConfig = {
       ...payload,
       id: existing.id,
-      name: payload.name?.trim() || payload.remark.trim() || existing.name,
       update_at: nextUpdateAt(existing.update_at),
     };
     current.flows[idx] = updated;

@@ -46,6 +46,7 @@ export interface FlowWanContext {
   ipv4?: string | null;
   ipv6Prefix?: string | null;
   defaultRoute?: boolean;
+  probeEnabled?: boolean;
 }
 
 export interface FlowDeviceContext {
@@ -127,7 +128,7 @@ export function resolveBalanceMode(flow: FlowRuleConfig | null): FlowBalanceMode
   return flow?.balance_mode?.t ?? "dst_ip";
 }
 
-export type CrossbarExitHealth = "online" | "degraded" | "offline" | "unknown";
+export type CrossbarExitHealth = LinkHealthState;
 
 export interface CrossbarExitItem {
   exitKey: string;
@@ -151,14 +152,14 @@ export interface CrossbarExitItem {
 }
 
 function mergeExitHealth(
-  routingHealth: "healthy" | "unhealthy" | "unknown" | null | undefined,
-  wanState: FlowWanContext["state"] | undefined,
+  healthy: boolean, failed: boolean, wanState?: LinkHealthState, probeEnabled?: boolean,
 ): CrossbarExitHealth {
-  if (routingHealth === "unhealthy") return "offline";
-  if (wanState === "offline" || wanState === "unconfigured") return "offline";
-  if (wanState === "degraded") return "degraded";
-  if (routingHealth === "healthy" || wanState === "online" || wanState === "running") return "online";
-  return "unknown";
+  if (wanState === "unconfigured") return wanState;
+  if (wanState === "running" && probeEnabled === false) return wanState;
+  if ((healthy && failed) || wanState === "degraded" || (failed && wanState === "online")) return "degraded";
+  if (failed || wanState === "offline") return "offline";
+  if (healthy || wanState === "online") return "online";
+  return wanState ?? "unknown";
 }
 
 function shortId(id: string): string {
@@ -186,7 +187,9 @@ export function buildExitCrossbar(
     label: string;
     ifaceName: string | null;
     media: LinkMediaKind | null;
-    routingHealth: "healthy" | "unhealthy" | "unknown" | null;
+    hasHealthyRoute: boolean;
+    hasFailedRoute: boolean;
+    probeEnabled: boolean | undefined;
     wanState: FlowWanContext["state"] | undefined;
     isDefaultRoute: boolean;
     customFlowIds: Set<number>;
@@ -207,7 +210,9 @@ export function buildExitCrossbar(
       label: wan?.name ?? (kind === "interface" ? shortId(id) : id),
       ifaceName: wan?.ifaceName ?? null,
       media: wan?.media ?? (kind === "interface" ? "ethernet" : null),
-      routingHealth: null,
+      hasHealthyRoute: false,
+      hasFailedRoute: false,
+      probeEnabled: wan?.probeEnabled,
       wanState: wan?.state,
       isDefaultRoute: Boolean(wan?.defaultRoute),
       customFlowIds: new Set<number>(),
@@ -240,13 +245,8 @@ export function buildExitCrossbar(
     if (entry.info.default_route) {
       item.isDefaultRoute = true;
     }
-    if (entry.health === "unhealthy") {
-      item.routingHealth = "unhealthy";
-    } else if (entry.health === "healthy" && item.routingHealth !== "unhealthy") {
-      item.routingHealth = "healthy";
-    } else if (entry.health === "unknown" && item.routingHealth === null) {
-      item.routingHealth = "unknown";
-    }
+    if (entry.health === "healthy") item.hasHealthyRoute = true;
+    if (entry.health === "unhealthy") item.hasFailedRoute = true;
   }
 
   // 3. Ensure every configured shaper's WAN link appears
@@ -283,9 +283,7 @@ export function buildExitCrossbar(
       label: item.label,
       ifaceName: item.ifaceName,
       media: item.media,
-      health: item.kind === "netns"
-        ? mergeExitHealth(item.routingHealth, undefined)
-        : mergeExitHealth(item.routingHealth, item.wanState),
+      health: mergeExitHealth(item.hasHealthyRoute, item.hasFailedRoute, item.wanState, item.probeEnabled),
       isDefaultRoute: item.isDefaultRoute,
       shaper,
       shaperConfigured: shaper !== null,
@@ -492,6 +490,7 @@ export function resolveVerdictHighlight(
       : entryFlowId;
     entryFlowIds.add(inputFlowId);
     highlightedFlowIds.add(inputFlowId);
+    if (verdict.lan_route) continue;
     const targetFlowId =
       verdict.egress?.target_flow_id ??
       (verdict.effective_mark.action.t === "redirect"

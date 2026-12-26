@@ -114,6 +114,16 @@ async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   const c = copy.networkTopology;
   await page.goto(`${baseUrl}/#/network/topology`);
   const canvas = page.locator('[data-slot="logical-topology-canvas"]');
+  if (viewport.width === 1024) {
+    const tabs = page.getByRole("tablist", { name: c.modes.ariaLabel, exact: true });
+    await tabs.waitFor();
+    const bounds = await tabs.evaluate((element) => ({
+      fits: element.scrollWidth <= element.clientWidth,
+      belowKpis: element.getBoundingClientRect().top >=
+        element.closest('[data-slot="topology-header"]').querySelector('[data-action="show-unmanaged"]').getBoundingClientRect().bottom,
+    }));
+    assert.deepEqual(bounds, { fits: true, belowKpis: true });
+  }
   const wan = canvas.locator('[data-node-kind="wan-link"]').first();
   await wan.click();
   if (viewport.width >= 1024) {
@@ -142,6 +152,26 @@ async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   }
   await page.locator('[data-action="show-unmanaged"]').click();
   await page.locator('[data-slot="unmanaged-tray"]:focus').waitFor();
+  if (viewport.width === 1920) {
+    const grid = page.locator('[data-slot="physical-port-grid"]');
+    const columns = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+    assert.equal(columns, 6);
+    assert.equal(await grid.locator('[data-slot="faceplate-port"]').count(), 6);
+    const tops = await grid.locator('[data-slot="faceplate-port"]').evaluateAll((ports) =>
+      ports.map((port) => port.getBoundingClientRect().top));
+    assert.ok(tops.every((top) => top === tops[0]), "The six physical ports share one row");
+
+    await grid.locator('button[data-port-name="eth4"]').click();
+    const inspector = page.locator('[data-slot="topology-docked-inspector"]');
+    const membership = inspector.getByRole("radiogroup", { name: "Office VLAN 20", exact: true });
+    await membership.getByRole("radio", { name: c.inspector.memberOff, exact: true }).click();
+    await inspector.getByRole("button", { name: c.actions.applyMembers, exact: true }).click();
+    const confirmation = page.getByRole("dialog");
+    await confirmation.getByRole("button", { name: c.confirm.confirmAction, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await confirmation.waitFor({ state: "hidden" });
+    await inspector.getByRole("button", { name: c.actions.close, exact: true }).click();
+  }
   await page.getByRole("tab", { name: new RegExp(c.modes.ipv6Pd) }).click();
   const matrices = page.locator('[data-slot="pd-prefix-matrix"]');
   await matrices.first().waitFor();
@@ -202,6 +232,19 @@ async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await checkDialogLayout(ruleDialog, viewport);
   await page.keyboard.press("Escape");
   await ruleDialog.waitFor({ state: "hidden" });
+
+  if (viewport.width === 1024) {
+    await flow(102).getByRole("button", { name: c.lanes.flowActions, exact: true }).click();
+    await page.getByRole("menuitem", { name: c.lanes.editFlow, exact: true }).click();
+    const editor = page.getByRole("dialog", { name: c.flowModal.editTitle.replace("{{id}}", "102"), exact: true });
+    const id = editor.getByRole("spinbutton", { name: c.flowModal.flowId, exact: true });
+    assert.equal(await id.getAttribute("readonly"), "");
+    assert.equal(await editor.getByRole("textbox", { name: c.flowModal.name, exact: true }).inputValue(), "Media Stream");
+    await editor.getByPlaceholder(c.flowModal.qosPlaceholder, { exact: true }).first().waitFor();
+    await checkDialogLayout(editor, viewport);
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "hidden" });
+  }
 
   const probeBar = page.locator('[data-slot="flow-verdict-probe-bar"]');
   await probeBar.locator("summary").click();

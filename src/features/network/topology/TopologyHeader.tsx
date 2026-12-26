@@ -197,9 +197,9 @@ export function TopologyHeader({
 
       {/* Row 2: Display-Scale Tabular-Nums Anchors + Triple Mode Switcher */}
       <div className="border-t border-hairline/75 bg-surface-subtle/45">
-        <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-3 px-4 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-7">
+        <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-3 px-4 py-2.5 sm:px-6 lg:px-7 xl:flex-row xl:items-center xl:justify-between">
           {/* 4 KPI Anchors */}
-          <div className="grid grid-cols-2 gap-x-5 gap-y-2 tabular-nums sm:grid-cols-4 lg:flex lg:items-center lg:gap-7">
+          <div className="grid grid-cols-2 items-start gap-x-5 gap-y-2 tabular-nums sm:grid-cols-4 xl:flex xl:gap-7">
             <button
               type="button"
               data-action="show-unmanaged"
@@ -221,24 +221,20 @@ export function TopologyHeader({
               className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 lg:border-l lg:border-hairline lg:pl-6"
             >
               <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
-                {t("networkTopology.kpi.wanLinks")}
+                {t("networkTopology.kpi.wanOnline")}
               </span>
               <span className="mt-0.5 flex items-baseline gap-1.5 text-lg leading-tight font-semibold text-ink">
                 <StatusDot
                   size="sm"
-                  tone={
-                    kpis.wanTotal === 0
-                      ? "hint"
-                      : kpis.wanOnline === kpis.wanTotal
-                        ? "healthy"
-                        : kpis.wanOnline > 0
-                          ? "warn"
-                          : "danger"
-                  }
+                  tone={kpis.wanDegraded > 0 ? "warn" : kpis.wanOnline > 0 ? "healthy"
+                    : kpis.wanTotal > 0 && kpis.wanOffline === kpis.wanTotal ? "danger" : "hint"}
                 />
                 <MetricValue value={String(kpis.wanOnline)} size="2xl" weight="semibold" />
                 <span className="text-xs font-normal text-hint">/ {kpis.wanTotal}</span>
               </span>
+              {kpis.wanRunning > 0 ? (
+                <span className="block text-[11px] text-muted">{t("networkTopology.kpi.wanRunning", { count: kpis.wanRunning })}</span>
+              ) : null}
             </button>
 
             <button
@@ -269,7 +265,7 @@ export function TopologyHeader({
             role="tablist"
             aria-label={t("networkTopology.modes.ariaLabel")}
             data-slot="topology-mode-switcher"
-            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-control border border-hairline bg-surface p-0.5 shadow-card"
+            className="inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-control border border-hairline bg-surface p-0.5 shadow-card"
           >
             {modeTabs.map(({ id, label, shortLabel, Icon, badge, hasWarning }) => {
               const active = mode === id;

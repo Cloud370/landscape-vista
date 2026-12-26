@@ -61,8 +61,9 @@ const flowSchema = z.object({
 });
 
 export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
-  return prepareConfig<ApiFlowConfig>(edit, flowSchema, ({ flow_targets, flow_match_rules }) => {
+  return prepareConfig<ApiFlowConfig>(edit, flowSchema, ({ flow_id, flow_targets, flow_match_rules }, original) => {
     const issues: string[] = [];
+    if (original && flow_id !== original.flow_id) issues.push("flow_id");
     if (flow_targets.length && flow_targets.every((exit) => exit.weight === 0)) issues.push("flow_targets.weight");
     const seen = new Set<string>();
     for (const { mode } of flow_match_rules) {
@@ -74,6 +75,12 @@ export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
     }
     return issues;
   });
+}
+
+export function makeDstGeoSource(
+  name: string, key: string, original?: Extract<WanIpRuleConfig["source"][number], { t: "geo_key" }>,
+) {
+  return { inverse: false, attribute_key: null, ...original, t: "geo_key" as const, name, key };
 }
 
 const destinationSchema = z.object({

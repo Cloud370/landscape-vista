@@ -7,6 +7,7 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { parsePrefixLength } from "@/lib/domain/policy";
 import { useToast } from "@/components/ui/toast";
 import {
   extractValidationIssues,
@@ -55,6 +56,7 @@ interface TargetRowDraft {
 
 interface FlowFormDraft {
   flowId: string;
+  name: string;
   remark: string;
   enable: boolean;
   balanceMode: FlowBalanceModeKind;
@@ -80,7 +82,8 @@ function buildInitialDraft(
   if (flow) {
     return {
       flowId: String(flow.flow_id),
-      remark: flow.remark || flow.name || "",
+      name: flow.name ?? "",
+      remark: flow.remark,
       enable: flow.enable,
       balanceMode: resolveBalanceMode(flow),
       matches: flow.flow_match_rules.map((rule) => ({
@@ -104,6 +107,7 @@ function buildInitialDraft(
 
   return {
     flowId: String(initialFlowId ?? suggestNextFlowId(lanes)),
+    name: "",
     remark: "",
     enable: true,
     balanceMode: "dst_ip",
@@ -260,7 +264,7 @@ export function FlowRuleModal({
     event.preventDefault();
     const errors: Partial<Record<string, string>> = {};
 
-    const parsedFlowId = Number(draft.flowId.trim());
+    const parsedFlowId = snapshot?.flow_id ?? Number(draft.flowId.trim());
     if (!Number.isInteger(parsedFlowId) || parsedFlowId < 1 || parsedFlowId > 255) {
       errors.flowId = t("networkFlows.errors.invalidFlowId");
     }
@@ -295,9 +299,8 @@ export function FlowRuleModal({
         parsedMatches.push({ mode: { t: "mac", mac_addr: mac }, qos });
       } else {
         const ip = row.ip.trim();
-        const prefixLen = Number(row.prefixLen.trim());
-        const maxPrefix = ip.includes(":") ? 128 : 32;
-        if (!ip || !Number.isInteger(prefixLen) || prefixLen < 0 || prefixLen > maxPrefix) {
+        const prefixLen = parsePrefixLength(ip, row.prefixLen);
+        if (!ip || prefixLen === null) {
           errors.matches = t("networkFlows.errors.invalidIpPrefix");
           continue;
         }
@@ -349,8 +352,8 @@ export function FlowRuleModal({
       ...(snapshot ?? {}),
       flow_id: parsedFlowId,
       enable: draft.enable,
-      name: draft.remark.trim() || `Flow ${parsedFlowId}`,
-      remark: draft.remark.trim(),
+      name: snapshot && draft.name === (snapshot.name ?? "") ? snapshot.name : draft.name.trim(),
+      remark: draft.remark === snapshot?.remark ? snapshot.remark : draft.remark.trim(),
       balance_mode: { t: draft.balanceMode },
       flow_match_rules: parsedMatches,
       flow_targets: parsedTargets,
@@ -363,7 +366,7 @@ export function FlowRuleModal({
     setSaving(false);
 
     if (result.kind === "success") {
-      const displayName = payload.remark || `Flow #${payload.flow_id}`;
+      const displayName = payload.name || payload.remark || `Flow #${payload.flow_id}`;
       notify(
         t(isEdit ? "networkFlows.flowModal.savedToast" : "networkFlows.flowModal.createdToast", {
           name: displayName,
@@ -449,7 +452,7 @@ export function FlowRuleModal({
           </div>
         ) : null}
 
-        {/* Row 1: Flow ID + Remark */}
+        {/* Flow identity and optional remark */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
           <FormField
             htmlFor={`${formId}-flow-id`}
@@ -462,20 +465,29 @@ export function FlowRuleModal({
               min={1}
               max={255}
               value={draft.flowId}
+              readOnly={isEdit}
+              aria-describedby={isEdit ? `${formId}-locked-flow` : undefined}
               aria-invalid={Boolean(fieldErrors.flowId)}
               onChange={(e) => setDraft((prev) => ({ ...prev, flowId: e.target.value }))}
             />
+            {isEdit ? <p id={`${formId}-locked-flow`} className="text-xs text-muted">{t("networkFlows.flowModal.flowIdLocked")}</p> : null}
           </FormField>
 
-          <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.flowModal.remark")}>
-            <Input
-              id={`${formId}-remark`}
-              type="text"
-              value={draft.remark}
-              placeholder={t("networkFlows.flowModal.remarkPlaceholder")}
-              onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
-            />
+          <FormField htmlFor={`${formId}-name`} label={t("networkFlows.flowModal.name")}>
+            <Input id={`${formId}-name`} value={draft.name}
+              placeholder={t("networkFlows.flowModal.namePlaceholder")}
+              onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} />
           </FormField>
+          <div className="sm:col-span-2">
+            <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.flowModal.remark")}>
+              <Input
+                id={`${formId}-remark`}
+                type="text"
+                value={draft.remark}
+                onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
+              />
+            </FormField>
+          </div>
         </div>
 
         {/* Row 2: Balance Mode + Enable Toggle */}

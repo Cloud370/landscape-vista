@@ -111,6 +111,9 @@ export interface TopologyHeaderKpis {
   managedUp: number;
   managedTotal: number;
   wanOnline: number;
+  wanRunning: number;
+  wanDegraded: number;
+  wanOffline: number;
   wanTotal: number;
   lanCount: number;
   unmanagedCount: number;
@@ -122,6 +125,9 @@ export function buildTopologyKpis(topology: TopologyModel): TopologyHeaderKpis {
   let managedUp = 0;
   let managedTotal = 0;
   let wanOnline = 0;
+  let wanRunning = 0;
+  let wanDegraded = 0;
+  let wanOffline = 0;
   let wanTotal = 0;
   let lanCount = 0;
 
@@ -133,7 +139,10 @@ export function buildTopologyKpis(topology: TopologyModel): TopologyHeaderKpis {
       }
     } else if (node.kind === "wan-link") {
       wanTotal++;
-      if (node.state === "online" || node.state === "running") wanOnline++;
+      if (node.state === "online") wanOnline++;
+      if (node.state === "running") wanRunning++;
+      if (node.state === "degraded") wanDegraded++;
+      if (node.state === "offline") wanOffline++;
     } else if (node.kind === "lan-network") {
       lanCount++;
     }
@@ -144,6 +153,9 @@ export function buildTopologyKpis(topology: TopologyModel): TopologyHeaderKpis {
     managedUp,
     managedTotal,
     wanOnline,
+    wanRunning,
+    wanDegraded,
+    wanOffline,
     wanTotal,
     lanCount,
     unmanagedCount: topology.unmanagedCandidates.length,
@@ -184,15 +196,18 @@ export function buildImpactOverlay(
   const impactedEdgeKeys = new Set<string>();
 
   if (targetNode) {
-    if (action.kind === "remove-from-lan") {
+    if (action.kind === "remove-from-lan" || action.kind === "replace-lan-memberships") {
       const sourceId = `iface:${action.ifaceName}`;
       if (graph.byId.has(sourceId)) impactedNodeIds.add(sourceId);
-      impactedNodeIds.add(targetNode.id);
-
-      const memberEdge = (graph.incoming.get(targetNode.id) ?? []).find(
-        (e) => e.from === sourceId && e.kind.startsWith("member-"),
-      );
-      if (memberEdge) impactedEdgeKeys.add(topologyEdgeKey(memberEdge));
+      const ids = action.kind === "remove-from-lan" ? [action.lanNetworkId] : action.lanNetworkIds;
+      for (const id of ids) {
+        const targetId = `lan:${id}`;
+        if (!graph.byId.has(targetId)) continue;
+        impactedNodeIds.add(targetId);
+        const memberEdge = graph.incoming.get(targetId)?.find((edge) =>
+          edge.from === sourceId && edge.kind.startsWith("member-"));
+        if (memberEdge) impactedEdgeKeys.add(topologyEdgeKey(memberEdge));
+      }
     } else {
       // `graph.dependents` strictly stops at `router-core` (never crosses to unrelated siblings).
       const dependents = graph.dependents(targetNode.id);

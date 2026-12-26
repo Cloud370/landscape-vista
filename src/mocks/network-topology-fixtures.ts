@@ -241,7 +241,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
           nat: { enable: true },
           firewall: { enable: true },
           mss: { enable: true, clamp_size: 1452 },
-          health_check: { enable: true, interval_secs: 15 },
+          health_check: { enable: true, probe: { t: "icmp", probe_gateway: true }, interval_secs: 15 },
           update_at: 1735100202.5,
         },
       ],
@@ -501,7 +501,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
         nat: { enable: true },
         firewall: { enable: true },
         mss: { enable: true, clamp_size: 1452 },
-        health_check: { enable: true, interval_secs: 10 },
+        health_check: { enable: true, probe: { t: "icmp", probe_gateway: true }, interval_secs: 10 },
         update_at: 1735100320.5,
       },
       {
@@ -519,7 +519,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
         nat: { enable: true },
         firewall: { enable: true },
         mss: { enable: false },
-        health_check: { enable: true, interval_secs: 15 },
+        health_check: { enable: true, probe: { t: "icmp", probe_gateway: true }, interval_secs: 15 },
         update_at: 1735100321.5,
       },
     ],
@@ -1020,16 +1020,23 @@ export const networkTopologyMockHandlers = [
     const ifaceName = decodeURIComponent(String(params.ifaceName));
     const body = (await request.json()) as ReplaceLanIfaceMemberships;
     const store = currentStore();
-    store.lan.members = store.lan.members.filter((m) => m.iface_name !== ifaceName);
-    for (const [lanId, tagged] of Object.entries(body.tagged_by_network)) {
-      store.lan.members.push({
-        iface_name: ifaceName,
-        lan_network_id: lanId,
-        tagged: Boolean(tagged),
-        update_at: nextRevision(),
-      });
+    const current = new Map(store.lan.members.filter((member) => member.iface_name === ifaceName)
+      .map((member) => [member.lan_network_id, member]));
+    const versions = Object.entries(body.versions);
+    if (versions.length !== current.size || versions.some(([id, version]) => current.get(id)?.update_at !== version)) {
+      return HttpResponse.json({ error_id: "config.conflict" }, { status: 409 });
     }
-    return HttpResponse.json({ data: null });
+    const updated = Object.entries(body.tagged_by_network).map(([id, tagged]) => {
+      const before = current.get(id);
+      return before && Boolean(before.tagged) === tagged ? before : {
+        iface_name: ifaceName,
+        lan_network_id: id,
+        tagged,
+        update_at: nextRevision(before?.update_at),
+      };
+    });
+    store.lan.members = [...store.lan.members.filter((member) => member.iface_name !== ifaceName), ...updated];
+    return HttpResponse.json({ data: structuredClone(updated) });
   }),
 
   http.put("/api/v1/services/lan-networks/:id/members/:ifaceName", async ({ params, request }) => {

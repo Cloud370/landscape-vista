@@ -176,8 +176,7 @@
       "editTitle": "编辑分流通道 · Flow #{{id}}",
       "desc": "配置通道编号、均衡模式、入站设备归属与出口权重；留空出口列表可显式阻断流量。",
       "flowId": "通道 ID (1 - 255)",
-      "remark": "名称与备注",
-      "remarkPlaceholder": "例如：影音流媒体、办公专线、IoT 隔离",
+      "remark": "备注",
       "enable": "启用此分流通道",
       "balanceMode": "多出口均衡模式",
       "inboundTitle": "入站设备归属规则",
@@ -191,7 +190,7 @@
       "macPlaceholder": "如 02:cc:30:00:00:20",
       "ipPlaceholder": "如 192.0.2.192 或 2001:db8::30",
       "prefixPlaceholder": "掩码",
-      "qosPlaceholder": "QoS (可选)",
+      "qosPlaceholder": "QoS",
       "targetsTitle": "出口目标与权重",
       "targetsAdd": "添加出口",
       "targetsLimitHint": "最多 16 个出口目标",
@@ -208,7 +207,10 @@
       "saving": "保存中...",
       "savedToast": "已保存通道「{{name}}」。",
       "createdToast": "已创建通道「{{name}}」。",
-      "priority": "优先级"
+      "priority": "优先级",
+      "flowIdLocked": "已有通道的 ID 固定，DNS 和目标 IP 规则按此 ID 引用。",
+      "name": "通道名称",
+      "namePlaceholder": "例如：影音流媒体、办公专线、IoT 隔离"
     },
     "dstModal": {
       "createTitle": "添加目标 IP 规则",
@@ -233,8 +235,6 @@
       "addPort": "加端口段",
       "geoNamePlaceholder": "清单名，如 geoip.dat",
       "geoKeyPlaceholder": "键值，如 cn",
-      "geoAttrPlaceholder": "属性 (可选)",
-      "inverse": "反选",
       "cidrIpPlaceholder": "目标 IP，如 203.0.113.0",
       "cidrPrefixPlaceholder": "前缀",
       "portProto": "协议",
@@ -312,7 +312,6 @@
       "title": "筛选",
       "clear": "清除筛选",
       "done": "完成",
-
       "searchPlaceholder": "搜索通道",
       "search": "搜索通道、设备、规则或出口",
       "device": "按设备筛选",
