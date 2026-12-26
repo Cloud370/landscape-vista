@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -8,15 +8,17 @@ import { createTag, removeTag, updateTag } from "@/lib/api/devices";
 import type { DeviceTag } from "@/lib/domain/devices";
 import { cn } from "@/lib/utils";
 
-const TAG_COLOR_SWATCHES = [
-  "#2f5be0",
-  "#0e98a6",
-  "#1e9455",
-  "#c47a0a",
-  "#5d6bc0",
-  "#d03a3f",
-  "#6b788d",
+// Colors are saved with the tag and need to remain legible across themes.
+const tagColors = [
+  { color: "#2f5be0", name: "blue" },
+  { color: "#0e98a6", name: "teal" },
+  { color: "#1e9455", name: "green" },
+  { color: "#c47a0a", name: "amber" },
+  { color: "#5d6bc0", name: "indigo" },
+  { color: "#d03a3f", name: "red" },
+  { color: "#6b788d", name: "gray" },
 ] as const;
+const defaultTagColor = tagColors[0].color;
 
 interface DeviceTagsFieldProps {
   sessionId: number;
@@ -39,12 +41,15 @@ export function DeviceTagsField({
 }: DeviceTagsFieldProps) {
   const { t } = useTranslation();
   const { notify } = useToast();
+  const editorId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
 
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(false);
   const [editingTag, setEditingTag] = useState<DeviceTag | null>(null);
   const [draftName, setDraftName] = useState("");
-  const [draftColor, setDraftColor] = useState<string>(TAG_COLOR_SWATCHES[0]);
+  const [draftColor, setDraftColor] = useState<string>(defaultTagColor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,23 +74,27 @@ export function DeviceTagsField({
     setBusy(false);
   }, [sessionId]);
 
-  const openCreator = () => {
+  const openCreator = (trigger: HTMLButtonElement) => {
+    editorTrigger.current = trigger;
     setEditingTag(null);
     setDraftName("");
-    setDraftColor(TAG_COLOR_SWATCHES[tags.length % TAG_COLOR_SWATCHES.length]!);
+    setDraftColor(tagColors[tags.length % tagColors.length]!.color);
     setError(null);
     setCreating(true);
   };
 
-  const openEditor = (tag: DeviceTag) => {
+  const openEditor = (tag: DeviceTag, trigger: HTMLButtonElement) => {
+    editorTrigger.current = trigger;
     setCreating(false);
     setEditingTag(tag);
     setDraftName(tag.name);
-    setDraftColor(tag.color || TAG_COLOR_SWATCHES[0]);
+    setDraftColor(tag.color || defaultTagColor);
     setError(null);
   };
 
   const closeEditor = () => {
+    const trigger = editorTrigger.current;
+    window.requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
     setCreating(false);
     setEditingTag(null);
     setDraftName("");
@@ -93,6 +102,7 @@ export function DeviceTagsField({
   };
 
   const handleSubmitTag = async () => {
+    if (busy || disabled) return;
     const cleanName = draftName.trim();
     if (!cleanName) {
       setError(t("devices.modal.errors.tagNameRequired"));
@@ -151,6 +161,13 @@ export function DeviceTagsField({
   };
 
   const showEditor = creating || editingTag !== null;
+  const customColor = editingTag?.color;
+  const availableColors = customColor && !tagColors.some(({ color }) => color.toLowerCase() === customColor.toLowerCase())
+    ? [...tagColors, { color: customColor, name: "custom" }]
+    : tagColors;
+  useEffect(() => {
+    if (showEditor) nameRef.current?.focus();
+  }, [showEditor, editingTag?.id]);
 
   return (
     <div data-slot="device-tags-field" className="space-y-2">
@@ -177,7 +194,7 @@ export function DeviceTagsField({
             size="xs"
             data-action="add-device-tag"
             disabled={disabled || busy}
-            onClick={openCreator}
+            onClick={(event) => openCreator(event.currentTarget)}
           >
             <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
             <span>{t("devices.modal.form.addTag")}</span>
@@ -216,16 +233,16 @@ export function DeviceTagsField({
                     style={{ backgroundColor: tag.color }}
                   />
                   <span className="truncate">{tag.name}</span>
-                  {selected ? <Check className="size-3 shrink-0" strokeWidth={2.2} aria-hidden="true" /> : null}
+                  <Check className={cn("size-3 shrink-0", !selected && "invisible")} strokeWidth={2.2} aria-hidden="true" />
                 </button>
 
                 {managing ? (
                   <span className="flex shrink-0 items-center border-l border-hairline/70 px-1">
                     <button
                       type="button"
-                      aria-label={t("devices.modal.form.tagSave")}
+                      aria-label={t("devices.modal.form.editTag", { name: tag.name })}
                       disabled={disabled || busy}
-                      onClick={() => openEditor(tag)}
+                      onClick={(event) => openEditor(tag, event.currentTarget)}
                       className="inline-flex size-5 cursor-pointer items-center justify-center rounded-badge text-hint transition-colors hover:bg-surface hover:text-ink"
                     >
                       <Pencil className="size-3" strokeWidth={1.7} aria-hidden="true" />
@@ -248,34 +265,35 @@ export function DeviceTagsField({
       ) : null}
 
       {showEditor ? (
-        <div className="space-y-2 rounded-control border border-hairline bg-surface-subtle/40 p-2.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2 border-t border-hairline pt-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Input
+              ref={nameRef}
               value={draftName}
               onChange={(event) => {
                 setDraftName(event.target.value);
                 if (error) setError(null);
               }}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter") {
                   event.preventDefault();
                   void handleSubmitTag();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  closeEditor();
                 }
               }}
               placeholder={t("devices.modal.form.tagNamePlaceholder")}
-              disabled={busy}
+              disabled={busy || disabled}
               aria-label={t("devices.modal.form.tagNamePlaceholder")}
-              className="min-w-[10rem] flex-1"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${editorId}-error` : undefined}
+              className="flex-1"
             />
             <Button
               type="button"
               variant="primary"
-              size="sm"
+              size="lg"
               data-action="submit-device-tag"
-              disabled={busy}
+              disabled={busy || disabled}
               onClick={() => void handleSubmitTag()}
             >
               {t(editingTag ? "devices.modal.form.tagSave" : "devices.modal.form.tagCreate")}
@@ -297,30 +315,27 @@ export function DeviceTagsField({
             aria-label={t("devices.modal.form.tagColorLabel")}
             className="flex flex-wrap items-center gap-1.5"
           >
-            {TAG_COLOR_SWATCHES.map((swatch) => {
-              const active = draftColor.toLowerCase() === swatch.toLowerCase();
+            {availableColors.map(({ color, name }) => {
+              const active = draftColor.toLowerCase() === color.toLowerCase();
               return (
-                <button
-                  key={swatch}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={swatch}
-                  disabled={busy}
-                  onClick={() => setDraftColor(swatch)}
-                  className={cn(
-                    "flex size-5 cursor-pointer items-center justify-center rounded-full border transition-transform focus-visible:outline-2 focus-visible:outline-accent",
-                    active ? "scale-110 border-ink" : "border-transparent opacity-80 hover:opacity-100",
-                  )}
-                  style={{ backgroundColor: swatch }}
-                >
-                  {active ? <Check className="size-3 text-on-accent" strokeWidth={2.5} aria-hidden="true" /> : null}
-                </button>
+                <label key={color} className="relative inline-flex cursor-pointer">
+                  <input type="radio" name={editorId} aria-label={t(`devices.modal.form.tagColors.${name}`)} value={color}
+                    checked={active} disabled={busy || disabled} onChange={() => setDraftColor(color)}
+                    className="peer sr-only" />
+                  <span aria-hidden="true"
+                    className={cn(
+                      "flex size-6 items-center justify-center rounded-full border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
+                      active ? "border-ink" : "border-transparent opacity-80 hover:opacity-100",
+                    )}
+                    style={{ backgroundColor: color }}>
+                    {active && <Check className="size-3 text-on-accent" strokeWidth={2.5} />}
+                  </span>
+                </label>
               );
             })}
           </div>
 
-          {error ? <FormError>{error}</FormError> : null}
+          {error ? <FormError id={`${editorId}-error`}>{error}</FormError> : null}
         </div>
       ) : error ? (
         <FormError>{error}</FormError>

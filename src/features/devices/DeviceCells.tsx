@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
@@ -382,32 +381,13 @@ function DeviceLastActiveReadout({
 /**
  * Reading Zone 4: Recent 24-Scan Presence & Last Active.
  */
-export function DeviceActivityTrailCell({
-  row,
-  nowMs,
-  onOpen,
-}: {
-  row: DeviceRowView;
-  nowMs: number;
-  onOpen: (row: DeviceRowView) => void;
-}) {
+export function DeviceActivityTrailCell({ row, nowMs }: { row: DeviceRowView; nowMs: number }) {
   return (
-    <div className="inline-flex items-center justify-end gap-2.5">
-      <PresenceRibbon presence={row.presence} variant="compact" className="hidden @min-[54rem]/dataview:inline-flex" />
-      <div className="inline-flex min-w-[4.5rem] items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-2.5">
+      <PresenceRibbon presence={row.presence} variant="compact" />
+      <span className="w-16 shrink-0 text-right">
         <DeviceLastActiveReadout row={row} nowMs={nowMs} />
-        <button
-          type="button"
-          aria-label={row.primaryName}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen(row);
-          }}
-          className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-hint transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-        </button>
-      </div>
+      </span>
     </div>
   );
 }

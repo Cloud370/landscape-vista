@@ -143,20 +143,24 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/devices`);
   const workbench = page.locator('[data-slot="devices-workbench"]');
   await workbench.waitFor();
-  await workbench.locator('[data-slot="view-presets"]').waitFor();
   await workbench.locator('[data-slot="query-search"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  // ViewPresets filter strip with group divider: click Static IP, Unnamed, Name mismatch, then back to All
-  const presets = workbench.locator('[data-slot="view-presets"]');
-  assert.equal(await presets.locator('[data-slot="view-preset-divider"]').count(), 1);
+  const liveLock = workbench.locator('[data-slot="live-lock"]');
+  await liveLock.hover();
+  await workbench.locator('[data-slot="live-lock"][data-state="live"]').waitFor();
+  await liveLock.click();
+  await workbench.locator('[data-slot="live-lock"][aria-pressed="true"]').waitFor();
+  await liveLock.click();
+
+  const views = workbench.locator('[data-slot="workbench-view-tabs"]');
   for (const label of [
-    copy.devices.presets.static,
-    copy.devices.presets.unnamed,
-    copy.devices.presets.mismatch,
+    copy.devices.presets.online,
+    copy.devices.presets.staticShort,
+    copy.devices.presets.guest,
     copy.devices.presets.all,
   ]) {
-    await presets.getByRole("tab", { name: new RegExp(`^${label}`) }).click();
+    await views.getByRole("button", { name: label, exact: true }).click();
     assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   }
 
@@ -184,39 +188,29 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await emptyFiltered.getByRole("button").first().click();
   await emptyFiltered.waitFor({ state: "hidden" });
 
-  // Desktop facets, sorting, LiveLock vs Mobile filter drawer
+  // The compact filters control houses facets, secondary views, and sorting at every viewport.
+  const filterTrigger = workbench.locator('[data-action="open-device-filters"]');
+  const filters = workbench.locator('[popover]:popover-open').filter({
+    has: page.getByRole("heading", { name: copy.collection.mobileSortTitle }),
+  });
+  await filterTrigger.click();
+  await filters.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  const facets = filters.locator('[data-slot="facet-popover"]');
+  assert.equal(await facets.count(), 3, "Expected Interface, IP Source, and Tags facets on power scenario");
+  await facets.first().click();
+  await page.getByRole("listbox", { name: copy.devices.facets.iface }).waitFor();
+  await page.keyboard.press("Escape");
+  await filters.getByRole("button", { name: copy.devices.presets.mismatch, exact: true }).click();
+  await activeBar.filter({ hasText: copy.devices.presets.mismatch }).waitFor();
+  await filters.getByRole("button", { name: copy.collection.mobileDone }).click();
+  await activeBar.getByRole("button", { name: copy.collection.clearAll, exact: true }).click();
+
   if (!isMobile) {
-    const facets = workbench.locator('[data-slot="facet-popover"]');
-    assert.equal(await facets.count(), 3, "Expected Interface, IP Source, and Tags facets on power scenario");
-    await facets.nth(0).click();
-    await page.keyboard.press("Escape");
-
-    // Verify onboarding scenario auto-hides Interface (<=1) and Tags (0) facets, leaving only IP Source
-    const previewBar = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
-    await previewBar.getByRole("button", { name: copy.preview.onboarding, exact: true }).click();
-    await workbench.locator('[data-slot="view-presets"]')
-      .getByRole("tab", { name: new RegExp(`^${copy.devices.presets.all}\\s*3$`) })
-      .waitFor();
-    assert.equal(await facets.count(), 1, "Expected Tags (0) and Interface (<=1) facets auto-hidden on onboarding");
-    await previewBar.getByRole("button", { name: copy.preview.power, exact: true }).click();
-    await workbench.locator('[data-slot="facet-popover"]').nth(2).waitFor();
-
     const sortBtn = workbench.locator('[data-slot="sort-header"] button').first();
     await sortBtn.click();
     const ariaSort = await workbench.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
     assert.ok(ariaSort === "ascending" || ariaSort === "descending");
-
-    const liveLock = workbench.locator('[data-slot="live-lock"]');
-    await liveLock.click();
-    assert.equal(await liveLock.getAttribute("data-state"), "frozen");
-    await liveLock.click();
-  } else {
-    await workbench.locator('[data-action="open-mobile-filters"]').click();
-    const drawer = page.locator('[data-slot="drawer"]');
-    await drawer.waitFor();
-    assert.deepEqual(await inspectPageInvariants(page, viewport), []);
-    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
-    await drawer.waitFor({ state: "hidden" });
   }
 
   // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
@@ -256,8 +250,14 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
 
   // Create a new tag inline inside the modal
   await dialog.locator('[data-action="add-device-tag"]').click();
-  await dialog.locator('[data-slot="device-tags-field"] input').fill("Gaming");
-  await dialog.locator('[data-action="submit-device-tag"]').click();
+  const tagEditor = dialog.locator('[data-slot="device-tags-field"]');
+  const tagText = tagEditor.getByRole("textbox");
+  await tagText.fill("Gaming");
+  const tagColor = tagEditor.locator('input[type="radio"]:checked');
+  const previousColor = await tagColor.inputValue();
+  await tagColor.press("ArrowRight");
+  assert.notEqual(await tagColor.inputValue(), previousColor);
+  await tagText.press("Enter");
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
 
   // Save device edits
