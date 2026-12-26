@@ -121,25 +121,27 @@ export function DnsProbeBar({
           />
         </div>
 
-        {/* Optional Flow Selector */}
-        <SelectMenu
-          label={t("networkDns.probe.flowLabel")}
-          value={String(probeFlowId)}
-          options={flowOptions}
-          onChange={(next) => onChangeFlowId(Number(next))}
-        />
+        {/* Optional Flow Selector + Submit kept paired on mobile */}
+        <div className="flex items-center gap-2">
+          <SelectMenu
+            label={t("networkDns.probe.flowLabel")}
+            value={String(probeFlowId)}
+            options={flowOptions}
+            onChange={(next) => onChangeFlowId(Number(next))}
+          />
 
-        <Button
-          type="submit"
-          variant="primary"
-          size="xs"
-          data-action="run-dns-probe"
-          disabled={probe.status === "loading"}
-        >
-          <span>
-            {t(probe.status === "loading" ? "networkDns.probe.running" : "networkDns.probe.run")}
-          </span>
-        </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="xs"
+            data-action="run-dns-probe"
+            disabled={probe.status === "loading"}
+          >
+            <span>
+              {t(probe.status === "loading" ? "networkDns.probe.running" : "networkDns.probe.run")}
+            </span>
+          </Button>
+        </div>
 
         {/* Quick Sample Pills when desktop has room */}
         {sampleDomains.length > 0 ? (

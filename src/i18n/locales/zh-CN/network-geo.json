@@ -24,6 +24,7 @@
       "activeTasks": "进行中同步",
       "cacheUnavailable": "索引不可用",
       "tasksUnavailable": "状态未知",
+      "tasksPartial": "部分状态未知",
       "refreshAllSite": "刷新全部 GeoSite",
       "refreshAllIp": "刷新全部 GeoIP",
       "refreshing": "刷新中..."

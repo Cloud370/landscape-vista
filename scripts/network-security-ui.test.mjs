@@ -296,14 +296,14 @@ test("filterSecurityBundle reverse-filters IPv4/IPv6 rules by internal target, t
   assert.equal(nasFiltered.blacklists.length, 0);
   assert.equal(nasFiltered.totalMatched, 2);
 
-  // Search by translated range / port + protocol
+  // Search by translated range / port + protocol (also retains UDP all-port IPv6 rules)
   const portSearch = filterSecurityBundle(bundle, ctx, {
     tab: "all",
     search: "25565 udp",
     targetKey: null,
   });
   assert.deepEqual(portSearch.nat4.map((r) => r.config.id), ["nat4-console"]);
-  assert.equal(portSearch.nat6.length, 0);
+  assert.deepEqual(portSearch.nat6.map((r) => r.config.id), ["nat6-disabled-all"]);
 
   // Search GeoIP reference in blacklist tab
   const geoSearch = filterSecurityBundle(bundle, ctx, {
@@ -330,4 +330,34 @@ test("CIDR, GeoIP, and unspecified IPv6 input parsers enforce strict boundaries"
   assert.equal(isUnspecifiedIpv6("::"), true);
   assert.equal(isUnspecifiedIpv6("0:0:0:0:0:0:0:0"), true);
   assert.equal(isUnspecifiedIpv6("2001:db8::1"), false);
+});
+
+test("regression: numeric port search includes IPv6 all-port exposures", () => {
+  const bundle = buildSecurityBundle({
+    blacklists: [],
+    nat4: [],
+    nat6: [
+      {
+        id: "v6-all",
+        enable: true,
+        remark: "Open Workstation",
+        l4_protocols: [6, 17],
+        wan_link_id: null,
+        lan_target: { t: "address", ipv6: "2001:db8:300::15" },
+        port_config: { mode: "all" },
+      },
+      {
+        id: "v6-443",
+        enable: true,
+        remark: "Web Only",
+        l4_protocols: [6],
+        wan_link_id: null,
+        lan_target: { t: "address", ipv6: "2001:db8:300::20" },
+        port_config: { mode: "ports", ports: [443] },
+      },
+    ],
+  });
+  const ctx = buildSecurityContextIndex([], []);
+  const res = filterSecurityBundle(bundle, ctx, { tab: "all", search: "22", targetKey: null });
+  assert.deepEqual(res.nat6.map((row) => row.config.id), ["v6-all"]);
 });

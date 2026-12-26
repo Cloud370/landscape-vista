@@ -356,8 +356,8 @@ export function SecurityWorkbench() {
               onChange={handleSelectTab}
             />
 
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
-              <div className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 sm:w-64 lg:w-72">
+            <div className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
+              <div className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 sm:w-72 lg:w-80">
                 <Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
                 <input
                   type="search"
@@ -461,7 +461,11 @@ export function SecurityWorkbench() {
 
                   {filtered.nat4.length === 0 ? (
                     <div className="rounded-card border border-dashed border-hairline bg-surface/65 px-4 py-6 text-center text-xs text-muted">
-                      {t("networkSecurity.sections.emptyNat4")}
+                      {t(
+                        hasActiveFilter
+                          ? "networkSecurity.sections.emptyNat4Filtered"
+                          : "networkSecurity.sections.emptyNat4",
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -518,7 +522,11 @@ export function SecurityWorkbench() {
 
                   {filtered.nat6.length === 0 ? (
                     <div className="rounded-card border border-dashed border-hairline bg-surface/65 px-4 py-6 text-center text-xs text-muted">
-                      {t("networkSecurity.sections.emptyNat6")}
+                      {t(
+                        hasActiveFilter
+                          ? "networkSecurity.sections.emptyNat6Filtered"
+                          : "networkSecurity.sections.emptyNat6",
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -575,7 +583,11 @@ export function SecurityWorkbench() {
 
                   {filtered.blacklists.length === 0 ? (
                     <div className="rounded-card border border-dashed border-hairline bg-surface/65 px-4 py-6 text-center text-xs text-muted">
-                      {t("networkSecurity.sections.emptyBlacklist")}
+                      {t(
+                        hasActiveFilter
+                          ? "networkSecurity.sections.emptyBlacklistFiltered"
+                          : "networkSecurity.sections.emptyBlacklist",
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">

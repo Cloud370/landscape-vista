@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -99,14 +99,22 @@ export function DnsRuleModal({
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
+  const openKey = open ? (rule?.id ?? "new") : null;
+  const lastInitKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!openKey) {
+      lastInitKeyRef.current = null;
+      return;
+    }
+    if (lastInitKeyRef.current === openKey) return;
+    lastInitKeyRef.current = openKey;
     setSnapshot(rule);
     setDraft(buildRuleDraft(rule, defaultFlowId, existingFlowRules, upstreams));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
-  }, [open, rule, defaultFlowId, existingFlowRules, upstreams]);
+  }, [openKey, rule, defaultFlowId, existingFlowRules, upstreams]);
 
   const filterOptions = useMemo<SegmentedOption<DnsFilterKind>[]>(
     () => [

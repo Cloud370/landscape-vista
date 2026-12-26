@@ -104,7 +104,9 @@ export function GeoStage({
         value:
           summary.activeTaskCount === null
             ? t("geo.stage.tasksUnavailable")
-            : formatNumber(summary.activeTaskCount),
+            : summary.tasksPartiallyUnavailable
+              ? `${formatNumber(summary.activeTaskCount)}+ (${t("geo.stage.tasksPartial")})`
+              : formatNumber(summary.activeTaskCount),
       },
     ],
     [summary, t],
@@ -209,12 +211,16 @@ export function GeoStage({
                       : "text-ink",
                 )}
               >
-                {summary.activeTaskCount === null ? "--" : formatNumber(summary.activeTaskCount)}
+                {summary.activeTaskCount === null
+                  ? "--"
+                  : `${formatNumber(summary.activeTaskCount)}${summary.tasksPartiallyUnavailable ? "+" : ""}`}
               </strong>
               <div className="flex flex-col text-[0.6875rem] leading-tight">
                 <span className="font-medium text-muted">{t("geo.stage.activeTasks")}</span>
                 {summary.activeTaskCount === null ? (
                   <span className="text-hint">{t("geo.stage.tasksUnavailable")}</span>
+                ) : summary.tasksPartiallyUnavailable ? (
+                  <span className="text-warn">{t("geo.stage.tasksPartial")}</span>
                 ) : null}
               </div>
             </div>

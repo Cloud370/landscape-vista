@@ -633,7 +633,15 @@ export function filterSecurityBundle(
           proto.udp ? "udp" : "",
           row.ports === "all" ? "all ports 全端口" : row.ports.map(String).join(" "),
         ].join(" ");
-        return matchesSearchTokens(haystack, tokens);
+        const lowerHaystack = haystack.toLowerCase();
+        return tokens.every((token) => {
+          if (lowerHaystack.includes(token)) return true;
+          if (row.ports === "all" && /^\d{1,5}$/.test(token)) {
+            const port = Number(token);
+            return port >= 1 && port <= 65535;
+          }
+          return false;
+        });
       })
     : [];
 

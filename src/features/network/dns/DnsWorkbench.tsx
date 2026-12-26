@@ -446,7 +446,11 @@ export function DnsWorkbench() {
           sampleDomains={sampleDomains}
           probe={{ ...probe, match: activeProbeMatch }}
           onChangeDomain={setProbeInput}
-          onChangeFlowId={setProbeFlowId}
+          onChangeFlowId={(nextFlowId) => {
+            probeAbortRef.current?.abort();
+            setProbeFlowId(nextFlowId);
+            setProbe((prev) => (prev.status === "loading" ? IDLE_PROBE : prev));
+          }}
           onSubmitProbe={(domain, fid) => void handleRunProbe(domain, fid)}
           onClearProbe={() => {
             probeAbortRef.current?.abort();
@@ -469,7 +473,7 @@ export function DnsWorkbench() {
               data-slot="dns-flow-switcher"
               role="group"
               aria-label={t("networkDns.flows.switcherLabel")}
-              className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto"
+              className="flex max-w-full flex-wrap items-center gap-1.5"
             >
               {flowLanes.map((lane) => {
                 const isActive = lane.flowId === resolvedFlowId;
@@ -487,8 +491,10 @@ export function DnsWorkbench() {
                     data-flow-id={lane.flowId}
                     aria-pressed={isActive}
                     onClick={() => {
+                      probeAbortRef.current?.abort();
                       setActiveFlowId(lane.flowId);
                       setProbeFlowId(lane.flowId);
+                      setProbe((prev) => (prev.status === "loading" ? IDLE_PROBE : prev));
                     }}
                     className={cn(
                       "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
@@ -530,8 +536,10 @@ export function DnsWorkbench() {
               togglingRuleId={togglingRuleId}
               onSelectUpstream={setSelectedUpstreamId}
               onJumpToFlow={(fid) => {
+                probeAbortRef.current?.abort();
                 setActiveFlowId(fid);
                 setProbeFlowId(fid);
+                setProbe((prev) => (prev.status === "loading" ? IDLE_PROBE : prev));
               }}
               onToggleRule={(rule) => void handleToggleRule(rule)}
               onAddRule={() => setRuleModal({ open: true, rule: null })}

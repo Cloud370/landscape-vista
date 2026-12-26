@@ -36,7 +36,7 @@ import { saveNatV4Rule } from "./useSecurityData";
 
 const ALL_WAN_VALUE = "__all_wan__";
 const MAX_RANGE_BATCH = 256;
-const MAX_PREFLIGHT_PORTS = 8;
+const MAX_PREFLIGHT_PORTS = 64;
 
 type TargetMode = "device" | "address" | "local";
 
@@ -136,9 +136,11 @@ export function NatV4EditorModal({
   const [reloading, setReloading] = useState(false);
 
   const [preflightState, setPreflightState] = useState<{
-    status: "idle" | "checking" | "clear" | "conflict";
+    status: "idle" | "checking" | "clear" | "conflict" | "incomplete";
     conflicts: PortConflictCheckResponse[];
-  }>({ status: "idle", conflicts: [] });
+    uncheckedCount: number;
+    failedCount: number;
+  }>({ status: "idle", conflicts: [], uncheckedCount: 0, failedCount: 0 });
 
   const prevOpenKeyRef = useRef<string | null>(null);
   const openKey = open ? (original?.id ? `${original.id}:${original.update_at ?? 0}` : "create") : null;
@@ -163,7 +165,7 @@ export function NatV4EditorModal({
       setFieldErrors({});
       setSubmitError(null);
       setSaving(false);
-      setPreflightState({ status: "idle", conflicts: [] });
+      setPreflightState({ status: "idle", conflicts: [], uncheckedCount: 0, failedCount: 0 });
     }
   }, [openKey, original, devices]);
 
@@ -176,8 +178,8 @@ export function NatV4EditorModal({
 
   const collapsedSpans = useMemo(() => collapseNatV4Pairs(form.pairs), [form.pairs]);
 
-  // Compute representative WAN ports to run advisory dynamic NAT conflict preflight on.
-  const preflightCandidatePorts = useMemo(() => {
+  // Collect every distinct WAN port (typed draft + all configured pairs) up to the cap; track truncation honestly.
+  const preflightSelection = useMemo(() => {
     const set = new Set<number>();
     const typedSingle = parsePort(singleWanPort);
     if (typedSingle) set.add(typedSingle);
@@ -185,26 +187,33 @@ export function NatV4EditorModal({
     const typedEnd = parsePort(rangeWanEnd);
     if (typedStart) set.add(typedStart);
     if (typedEnd) set.add(typedEnd);
-    for (const span of collapsedSpans) {
-      set.add(span.wanStart);
-      if (span.wanEnd !== span.wanStart) set.add(span.wanEnd);
-      if (set.size >= MAX_PREFLIGHT_PORTS) break;
+    for (const pair of form.pairs) {
+      set.add(pair.wan_port);
     }
-    return [...set].slice(0, MAX_PREFLIGHT_PORTS);
-  }, [singleWanPort, rangeWanStart, rangeWanEnd, collapsedSpans]);
+    const all = [...set];
+    return {
+      ports: all.slice(0, MAX_PREFLIGHT_PORTS),
+      uncheckedCount: Math.max(0, all.length - MAX_PREFLIGHT_PORTS),
+    };
+  }, [singleWanPort, rangeWanStart, rangeWanEnd, form.pairs]);
 
   useEffect(() => {
-    if (!open || activeProtocols.length === 0 || preflightCandidatePorts.length === 0) {
-      setPreflightState({ status: "idle", conflicts: [] });
+    if (!open || activeProtocols.length === 0 || preflightSelection.ports.length === 0) {
+      setPreflightState({ status: "idle", conflicts: [], uncheckedCount: 0, failedCount: 0 });
       return;
     }
 
     const controller = new AbortController();
-    setPreflightState((prev) => ({ status: "checking", conflicts: prev.conflicts }));
+    setPreflightState((prev) => ({
+      status: "checking",
+      conflicts: prev.conflicts,
+      uncheckedCount: preflightSelection.uncheckedCount,
+      failedCount: 0,
+    }));
 
     const timer = window.setTimeout(() => {
       void Promise.all(
-        preflightCandidatePorts.map((port) =>
+        preflightSelection.ports.map((port) =>
           checkNatV4PortConflict(port, activeProtocols, controller.signal).catch(() => null),
         ),
       ).then((results) => {
@@ -212,12 +221,14 @@ export function NatV4EditorModal({
         const conflicts = results.filter(
           (res): res is PortConflictCheckResponse => Boolean(res && res.conflict),
         );
+        const failedCount = results.filter((res) => res === null).length;
+        const { uncheckedCount } = preflightSelection;
         if (conflicts.length > 0) {
-          setPreflightState({ status: "conflict", conflicts });
-        } else if (results.some((res) => res !== null)) {
-          setPreflightState({ status: "clear", conflicts: [] });
+          setPreflightState({ status: "conflict", conflicts, uncheckedCount, failedCount });
+        } else if (uncheckedCount > 0 || failedCount > 0) {
+          setPreflightState({ status: "incomplete", conflicts: [], uncheckedCount, failedCount });
         } else {
-          setPreflightState({ status: "idle", conflicts: [] });
+          setPreflightState({ status: "clear", conflicts: [], uncheckedCount: 0, failedCount: 0 });
         }
       });
     }, 280);
@@ -226,7 +237,7 @@ export function NatV4EditorModal({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, activeProtocols, preflightCandidatePorts]);
+  }, [open, activeProtocols, preflightSelection]);
 
   const wanOptions = useMemo(() => {
     const opts = [
@@ -917,7 +928,20 @@ export function NatV4EditorModal({
                     </p>
                   </div>
                 ))}
+                {preflightState.uncheckedCount > 0 || preflightState.failedCount > 0 ? (
+                  <p className="text-warn">
+                    {t("networkSecurity.editor.preflight.incomplete", {
+                      count: preflightState.uncheckedCount + preflightState.failedCount,
+                    })}
+                  </p>
+                ) : null}
               </div>
+            ) : preflightState.status === "incomplete" ? (
+              <p className="mt-1 text-warn">
+                {t("networkSecurity.editor.preflight.incomplete", {
+                  count: preflightState.uncheckedCount + preflightState.failedCount,
+                })}
+              </p>
             ) : preflightState.status === "clear" ? (
               <p className="mt-1 text-muted">{t("networkSecurity.editor.preflight.clear")}</p>
             ) : (

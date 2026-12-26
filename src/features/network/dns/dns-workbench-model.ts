@@ -145,9 +145,11 @@ export function canonicalSourceSignature(source: DnsRuleSource): string {
     return `geo:${name}|${key}|${attr}|${inv}`;
   }
   const value =
-    source.match_type === "regex"
-      ? source.value.trim()
-      : source.value.trim().toLowerCase().replace(/\.+$/, "");
+    source.match_type === "full" || source.match_type === "domain"
+      ? source.value.trim().toLowerCase().replace(/\.+$/, "")
+      : source.match_type === "plain"
+        ? source.value.trim().toLowerCase()
+        : source.value.trim();
   return `cfg:${source.match_type}:${value}`;
 }
 
@@ -572,29 +574,35 @@ export function matchProbeOutcomeToBundle(args: {
   const lane = lanes.find((entry) => entry.flowId === args.flowId);
   const enabledRules = lane ? lane.rules.filter((r) => r.config.enable) : [];
 
-  const candidates = enabledRules.filter((rule) => {
-    const label = expectedTraceRuleLabel(rule);
-    if (label !== policy.rule && rule.config.id !== policy.rule) return false;
-    if (policy.upstream) {
-      const sig = rule.upstream ? formatUpstreamTraceSignature(rule.upstream) : null;
-      if (sig !== policy.upstream) return false;
-    }
-    if (policy.filter && rule.config.filter !== policy.filter) return false;
-    if (policy.action && rule.config.mark.action.t !== policy.action) return false;
-    if (policy.flowId !== undefined && rule.config.mark.flow_id !== policy.flowId) return false;
-    return true;
-  });
+  const authoritativeRule = policy.ruleId
+    ? enabledRules.find((rule) => rule.id === policy.ruleId || rule.config.id === policy.ruleId) ?? null
+    : null;
 
-  let matchedRule: DnsPipelineRule | null = null;
-  if (candidates.length === 1) {
-    matchedRule = candidates[0]!;
-  } else if (candidates.length > 1) {
-    matchedRule =
-      candidates.find((rule) =>
+  let matchedRule: DnsPipelineRule | null = authoritativeRule;
+  if (!matchedRule && !policy.ruleId) {
+    const candidates = enabledRules.filter((rule) => {
+      const label = expectedTraceRuleLabel(rule);
+      if (label !== policy.rule && rule.config.id !== policy.rule) return false;
+      if (policy.upstream) {
+        const sig = rule.upstream ? formatUpstreamTraceSignature(rule.upstream) : null;
+        if (sig !== policy.upstream) return false;
+      }
+      if (policy.filter && rule.config.filter !== policy.filter) return false;
+      if (policy.action && rule.config.mark.action.t !== policy.action) return false;
+      if (policy.flowId !== undefined && rule.config.mark.flow_id !== policy.flowId) return false;
+      return true;
+    });
+
+    if (candidates.length === 1) {
+      matchedRule = candidates[0]!;
+    } else if (candidates.length > 1) {
+      const configMatches = candidates.filter((rule) =>
         rule.config.source.some((source) => domainMatchesConfigSource(args.domain, source)),
-      ) ??
-      candidates.find((rule) => rule.shadowedBy === null) ??
-      candidates[0]!;
+      );
+      if (configMatches.length === 1) {
+        matchedRule = configMatches[0]!;
+      }
+    }
   }
 
   const matchedUpstreamId =

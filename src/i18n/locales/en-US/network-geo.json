@@ -24,6 +24,7 @@
       "activeTasks": "Active syncs",
       "cacheUnavailable": "Index unavailable",
       "tasksUnavailable": "Status unknown",
+      "tasksPartial": "Partial status",
       "refreshAllSite": "Refresh GeoSite",
       "refreshAllIp": "Refresh GeoIP",
       "refreshing": "Refreshing..."

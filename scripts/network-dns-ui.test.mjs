@@ -492,3 +492,79 @@ test("read-only probe matching lights up the exact matched rule + upstream or re
     "2001:db8::1",
   ]);
 });
+
+test("regression: plain trailing-dot source does not shadow plain substring, and probe uses authoritative ruleId", () => {
+  const sameNameFirst = makeRule({
+    id: "r-geo-1",
+    name: "SharedGeo",
+    index: 10,
+    upstream_id: UP_DOH.id,
+    source: [{ t: "geo_key", name: "geosite.dat", key: "cn", attribute_key: null, inverse: false }],
+  });
+  const sameNameSecond = makeRule({
+    id: "r-geo-2",
+    name: "SharedGeo",
+    index: 20,
+    upstream_id: UP_DOH.id,
+    source: [{ t: "geo_key", name: "geosite.dat", key: "streaming", attribute_key: null, inverse: false }],
+  });
+  const plainWithDot = makeRule({
+    id: "r-plain-dot",
+    name: "Plain Dot",
+    index: 30,
+    upstream_id: UP_DOH.id,
+    source: [{ t: "config", match_type: "plain", value: "ads." }],
+  });
+  const plainNoDot = makeRule({
+    id: "r-plain-nodot",
+    name: "Plain No Dot",
+    index: 40,
+    upstream_id: UP_DOH.id,
+    source: [{ t: "config", match_type: "plain", value: "ads" }],
+  });
+  const rules = [sameNameFirst, sameNameSecond, plainWithDot, plainNoDot];
+  const bundle = buildDnsConfigBundle({
+    upstreams: [UP_DOH],
+    rules,
+    redirects: [],
+    dynamic: [],
+    service: null,
+    flowStatuses: null,
+  });
+
+  // 1. plain:ads. must NOT shadow plain:ads
+  const [lane] = buildFlowLanes(bundle);
+  assert.equal(lane.rules.find((r) => r.id === "r-plain-nodot").shadowedBy, null);
+
+  // 2. Authoritative ruleId selects second same-named GeoSite rule cleanly
+  const secondTrace = mapLiveTrace({
+    domain: "media.example.org",
+    flowId: 0,
+    check: {
+      rule_id: "r-geo-2",
+      rule_filter: "unfilter",
+      records: [{ name: "media.example.org.", rr_type: "A", data: "198.51.100.20", ttl: 60 }],
+    },
+    rules,
+    upstreams: [UP_DOH],
+    flows: [],
+    wanLinks: [],
+  });
+  const exactMatch = matchProbeOutcomeToBundle({
+    domain: "media.example.org",
+    flowId: 0,
+    trace: secondTrace,
+    bundle,
+  });
+  assert.equal(exactMatch.matchedRuleId, "r-geo-2");
+
+  // 3. Without authoritative ruleId, ambiguous same-named GeoSite candidates remain unresolved (null)
+  const ambiguousMatch = matchProbeOutcomeToBundle({
+    domain: "media.example.org",
+    flowId: 0,
+    trace: { ...secondTrace, policy: { ...secondTrace.policy, ruleId: null } },
+    bundle,
+  });
+  assert.equal(ambiguousMatch.matchedRuleId, null);
+  assert.equal(ambiguousMatch.matchedUpstreamId, UP_DOH.id);
+});

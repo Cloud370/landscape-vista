@@ -582,8 +582,8 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
         update_at: RULE_BASE_TS + 2,
       },
     ],
-    dynamic: null,
-    dynamicError500: true,
+    dynamic: [],
+    dynamicError500: false,
     service: {
       phase: "running",
       running_flows: 3,

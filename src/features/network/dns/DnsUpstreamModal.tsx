@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -79,14 +79,22 @@ export function DnsUpstreamModal({
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
+  const openKey = open ? (upstream?.id ?? "new") : null;
+  const lastInitKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!openKey) {
+      lastInitKeyRef.current = null;
+      return;
+    }
+    if (lastInitKeyRef.current === openKey) return;
+    lastInitKeyRef.current = openKey;
     setSnapshot(upstream);
     setDraft(buildUpstreamDraft(upstream));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
-  }, [open, upstream]);
+  }, [openKey, upstream]);
 
   const modeOptions = useMemo<SegmentedOption<DnsUpstreamModeKind>[]>(
     () => [
@@ -141,12 +149,21 @@ export function DnsUpstreamModal({
           ? { t: "https", domain, http_endpoint: httpEndpoint || null }
           : { t: draft.modeKind, domain };
 
-    const bindConfig =
+    const createBindConfig =
       bindAddr4 || bindAddr6
         ? {
             ...(bindAddr4 ? { bind_addr4: bindAddr4 } : {}),
             ...(bindAddr6 ? { bind_addr6: bindAddr6 } : {}),
           }
+        : undefined;
+    // Landscape's Rust Option<IpAddr> accepts null to clear a previously saved bind address,
+    // while mergePreservingUnknown keeps the original string if a key is omitted (undefined).
+    const editBindConfig =
+      bindAddr4 || bindAddr6 || snapshot?.bind_config
+        ? ({
+            bind_addr4: bindAddr4 || null,
+            bind_addr6: bindAddr6 || null,
+          } as DnsUpstreamConfig["bind_config"])
         : undefined;
 
     setSaving(true);
@@ -157,7 +174,7 @@ export function DnsUpstreamModal({
           port,
           mode,
           enable_ip_validation: draft.enableIpValidation,
-          ...(bindConfig ? { bind_config: bindConfig } : {}),
+          ...(editBindConfig ? { bind_config: editBindConfig } : {}),
         })
       : await saveDnsUpstream(null, {
           remark: draft.remark.trim(),
@@ -165,7 +182,7 @@ export function DnsUpstreamModal({
           port,
           mode,
           enable_ip_validation: draft.enableIpValidation,
-          ...(bindConfig ? { bind_config: bindConfig } : {}),
+          ...(createBindConfig ? { bind_config: createBindConfig } : {}),
         });
     setSaving(false);
 

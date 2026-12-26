@@ -41,13 +41,13 @@
     },
     "tabs": {
       "ariaLabel": "Security rule views",
-      "all": "All Exposure",
-      "nat4": "IPv4 Port Forward",
-      "nat6": "IPv6 Inbound Allow",
-      "blacklist": "Firewall Blacklists"
+      "all": "All",
+      "nat4": "IPv4 NAT",
+      "nat6": "IPv6 Allow",
+      "blacklist": "Blacklists"
     },
     "search": {
-      "placeholder": "Search remarks, ports, hosts, IPs, CIDRs, or GeoIP...",
+      "placeholder": "Search remarks, ports, hosts, or CIDR...",
       "clear": "Clear search",
       "filteringTarget": "Filtered by target: {{target}}",
       "resultCount": "Showing {{count}} rules",
@@ -63,8 +63,11 @@
       "blacklistTitle": "Firewall Blacklists",
       "blacklistDesc": "Drop unwanted inbound sources by CIDR network or GeoIP list.",
       "emptyNat4": "No IPv4 port forwarding rules configured yet.",
+      "emptyNat4Filtered": "No IPv4 port forwarding rules match the current filter.",
       "emptyNat6": "No IPv6 inbound allow rules configured yet.",
-      "emptyBlacklist": "No firewall blacklist rules configured yet."
+      "emptyNat6Filtered": "No IPv6 inbound allow rules match the current filter.",
+      "emptyBlacklist": "No firewall blacklist rules configured yet.",
+      "emptyBlacklistFiltered": "No firewall blacklist rules match the current filter."
     },
     "common": {
       "allWan": "All WAN",
@@ -180,7 +183,8 @@
         "checking": "Checking dynamic NAT port range...",
         "clear": "No conflict with enabled WAN dynamic NAT ranges (save remains authoritative)",
         "conflictTitle": "Port {{port}} ({{protocol}}) overlaps dynamic NAT range",
-        "conflictDetail": "Interface {{iface}} reserves {{start}}-{{end}} for dynamic NAT. This check is advisory; saving performs authoritative router validation.",
+        "conflictDetail": "Interface {{iface}} reserves {{start}}-{{end}} for dynamic NAT (advisory; save is authoritative).",
+        "incomplete": "{{count}} port(s) could not be preflighted, so a conflict-free result cannot be confirmed (save remains authoritative).",
         "advisoryNote": "Preflight checks enabled links' dynamic NAT ranges only. Save is authoritative."
       },
       "v6PortModeLabel": "Allowed port scope",

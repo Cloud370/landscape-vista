@@ -41,13 +41,13 @@
     },
     "tabs": {
       "ariaLabel": "安全规则视图",
-      "all": "全部暴露面",
-      "nat4": "IPv4 端口映射",
-      "nat6": "IPv6 入站放行",
-      "blacklist": "防火墙黑名单"
+      "all": "全部",
+      "nat4": "IPv4 映射",
+      "nat6": "IPv6 放行",
+      "blacklist": "黑名单"
     },
     "search": {
-      "placeholder": "搜索备注、端口、主机、IP、CIDR 或 GeoIP...",
+      "placeholder": "搜索备注、端口、主机或 CIDR...",
       "clear": "清空搜索",
       "filteringTarget": "已按暴露目标筛选：{{target}}",
       "resultCount": "显示 {{count}} 条规则",
@@ -63,8 +63,11 @@
       "blacklistTitle": "防火墙黑名单",
       "blacklistDesc": "按 IP 网段与 GeoIP 名单在入站侧拦截恶意来源。",
       "emptyNat4": "尚未配置 IPv4 端口映射规则。",
+      "emptyNat4Filtered": "当前筛选条件下无匹配的 IPv4 端口映射。",
       "emptyNat6": "尚未配置 IPv6 入站放行规则。",
-      "emptyBlacklist": "尚未配置防火墙黑名单规则。"
+      "emptyNat6Filtered": "当前筛选条件下无匹配的 IPv6 入站放行。",
+      "emptyBlacklist": "尚未配置防火墙黑名单规则。",
+      "emptyBlacklistFiltered": "当前筛选条件下无匹配的防火墙黑名单。"
     },
     "common": {
       "allWan": "全部宽带",
@@ -180,7 +183,8 @@
         "checking": "正在预检端口冲突...",
         "clear": "未发现与已启用宽带动态 NAT 范围冲突（最终以保存校验为准）",
         "conflictTitle": "端口 {{port}}（{{protocol}}）与动态 NAT 范围冲突",
-        "conflictDetail": "接口 {{iface}} 的动态 NAT 范围为 {{start}}-{{end}}。预检仅供参考，最终结果以保存时路由器校验为准。",
+        "conflictDetail": "接口 {{iface}} 的动态 NAT 范围为 {{start}}-{{end}}（仅供参考，以保存校验为准）。",
+        "incomplete": "有 {{count}} 个端口未能完成预检，无法确认无冲突（最终以保存时路由器校验为准）。",
         "advisoryNote": "预检仅核对当前已启用宽带的动态 NAT 端口段，最终保存由路由器权威校验。"
       },
       "v6PortModeLabel": "放行端口范围",
