@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmente
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
+import { parseRulePriority, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
 import { saveDnsRule } from "@/lib/api/dns";
 import { ProtocolPill } from "./DnsBadges";
 import { DnsFlowSelect } from "./DnsFlowSelect";
@@ -161,7 +163,8 @@ export function DnsRuleModal({
   );
 
   const currentFlow = parseDnsInteger(draft.flowId, 255);
-  const currentIndex = parseDnsInteger(draft.index);
+  const currentIndex = parseRulePriority(draft.index);
+  const indexError = currentIndex === null ? t("networkDns.errors.invalidIndex") : fieldErrors.index;
   const earlierRule = draft.enable && currentIndex !== null
     ? findEarlierDnsRule(flowLanes.find((lane) => lane.flowId === currentFlow)?.rules ?? [], currentIndex, draft.source, rule?.id)
     : undefined;
@@ -360,16 +363,18 @@ export function DnsRuleModal({
           <FormField
             htmlFor={`${formId}-index`}
             label={t("networkDns.ruleModal.index")}
-            error={fieldErrors.index}
+            guideTopic="dnsRouting"
+            error={indexError}
           >
             <Input
               id={`${formId}-index`}
               type="number"
               min={0}
+              max={RULE_PRIORITY_MAX}
               step={1}
               disabled={saving}
-              aria-invalid={Boolean(fieldErrors.index)}
-              aria-describedby={fieldErrors.index ? `${formId}-index-error` : undefined}
+              aria-invalid={Boolean(indexError)}
+              aria-describedby={indexError ? `${formId}-index-error` : undefined}
               value={draft.index}
               onChange={(event) => setDraft((prev) => ({ ...prev, index: event.target.value }))}
             />
@@ -404,7 +409,7 @@ export function DnsRuleModal({
             ) : null}
           </FormField>
 
-          <FormField htmlFor={`${formId}-upstream`} label={t("networkDns.ruleModal.upstream")} error={fieldErrors.upstream_id}>
+          <FormField htmlFor={`${formId}-upstream`} label={t("networkDns.ruleModal.upstream")} guideTopic="dnsUpstreams" error={fieldErrors.upstream_id}>
             {upstreamOptions.length > 0 ? (
               <SelectMenu id={`${formId}-upstream`} variant="field"
                 aria-invalid={Boolean(fieldErrors.upstream_id)}
@@ -434,7 +439,18 @@ export function DnsRuleModal({
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
           />
           <div className="grid min-w-0 gap-1.5">
-            <span className="text-[13px] font-medium">{t("networkDns.ruleModal.filter")}</span>
+            <div className="text-[13px] font-medium">
+              <GuideHoverCard
+                topic="dnsIpFilter"
+                facts={[{
+                  label: t("networkDns.ruleModal.filter"),
+                  value: filterOptions.find((option) => option.value === draft.filter)?.label ?? draft.filter,
+                }]}
+                triggerSlot="field-hint"
+              >
+                {t("networkDns.ruleModal.filter")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               options={filterOptions}
@@ -464,9 +480,18 @@ export function DnsRuleModal({
         {/* Flow Mark / Routing Action */}
         <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-ink">
-              {t("networkDns.ruleModal.markSection")}
-            </span>
+            <div className="text-xs font-medium text-ink">
+              <GuideHoverCard
+                topic="dnsRuleAction"
+                facts={[{
+                  label: t("networkDns.ruleModal.markAction"),
+                  value: markActionOptions.find((option) => option.value === draft.markAction)?.label ?? draft.markAction,
+                }]}
+                triggerSlot="field-hint"
+              >
+                {t("networkDns.ruleModal.markSection")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               options={markActionOptions}
@@ -488,6 +513,7 @@ export function DnsRuleModal({
 
             <SwitchRow
               label={t("networkDns.ruleModal.markReusePort")}
+              guideTopic="dnsRuleAction"
               checked={draft.allowReusePort}
               disabled={saving}
               onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))}

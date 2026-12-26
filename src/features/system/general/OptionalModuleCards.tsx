@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, MemoryStick } from "lucide-react";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormField, Input } from "@/components/ui/input";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
@@ -39,7 +40,19 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
     <ConfigSectionCard
       slot="config-self-monitor"
       icon={MemoryStick}
-      title={t("general.selfMonitor.title")}
+      title={
+        <GuideHoverCard
+          topic="processMemory"
+          facts={[
+            {
+              label: t("general.selfMonitor.retentionDays"),
+              value: draft?.retentionDays || String(UPSTREAM_CONFIG_DEFAULTS.selfMonitor.retentionDays),
+            },
+          ]}
+        >
+          {t("general.selfMonitor.title")}
+        </GuideHoverCard>
+      }
       description={t("general.selfMonitor.enabledHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
@@ -122,7 +135,17 @@ export function GatewayConfigCard() {
     <ConfigSectionCard
       slot="config-gateway"
       icon={ArrowLeftRight}
-      title={t("general.gateway.title")}
+      title={
+        <GuideHoverCard
+          topic="gatewayReverseProxy"
+          facts={[
+            { label: t("general.gateway.httpPort"), value: `:${draft?.httpPort.trim() || UPSTREAM_CONFIG_DEFAULTS.gateway.httpPort}` },
+            { label: t("general.gateway.httpsPort"), value: `:${draft?.httpsPort.trim() || UPSTREAM_CONFIG_DEFAULTS.gateway.httpsPort}` },
+          ]}
+        >
+          {t("general.gateway.title")}
+        </GuideHoverCard>
+      }
       description={t("general.gateway.enableHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}

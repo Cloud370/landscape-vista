@@ -1,143 +1,125 @@
-# Web UI Design, Flat-Tech Micro-Icons & Responsive Rules
+# Web UI design system
 
-## Visual baseline
+## Primitives
 
-Elegance guides every layer of Vista — crisp proportions, restrained surfaces, clean component boundaries, and effortless readability. The overview should answer three questions at a glance: which link needs attention, who is using bandwidth, and how the router is coping. Compare the same scene across palettes before adding a new color.
+Use [shared UI](../src/components/ui/) for controls and data surfaces.
+Each primitive owns its height, spacing, typography, borders and overflow.
+Callers pick a size or variant and place the component in a parent layout.
+Add a shared variant for a recurring treatment.
 
-### Color roles
-
-[src/index.css](../src/index.css) defines the palette, semantic roles and utility aliases. Only the first layer contains colors. Components use utilities for layout and type, and semantic CSS variables for SVG. To change a theme, override `--palette-*`. To change one role across all themes, edit its `--vista-*` mapping.
-
-| Role | Where it appears |
+| Task | Where to start |
 | --- | --- |
-| Canvas, surface, sidebar, subtle surface | Near-white page, white cards, pale navigation and slightly darker control wells or meter tracks. Keep the same surfaces during faults. |
-| Primary text (`text-ink`) | Headings, names and measurements. |
-| Secondary text (`text-muted`) | Units, addresses, labels and explanatory copy. |
-| Tertiary text (`text-hint`) | Axis ticks, timestamps and probe age. |
-| Overlay surface (`glass-surface`) | Foreground material for drawers and menus. The separate `glass-veil` softens what sits behind a modal. |
-| Accent | Brand, selected controls, links and primary actions. |
-| Download and upload | Keep curves, legends and endpoint dots in sync. In device and route bars, length shows share and the two segments show the direction split. |
-| CPU, memory, latency, DNS results, TCP and UDP | Follow site-wide semantic color discipline: normal / uncached forwarding / idle uses neutral gray (`--palette-dns-miss`), positive acceleration / probe passed / cache hits uses green (`--palette-cache`), filtering / policy warnings use amber (`--palette-dns-filter`), intentional user-configured policy blocks use policy indigo/violet (`--palette-dns-block`), and **danger red is strictly reserved for genuine failures, lookup errors, or disconnected faults**. |
-| Healthy, warning and danger | Use text with a small marker for link states. Reserve warm tones for actual alerts and individual readings. Avoid coloring a whole history from the most recent sample. A failed probe is a missing latency measurement. Show the interruption and leave a gap in the plot. |
+| Workbench controls | [WorkbenchBar and WorkbenchViewTabs](../src/components/ui/workbench-bar.tsx), [ScopePicker](../src/components/ui/scope-picker.tsx), [WorkbenchPopover](../src/components/ui/workbench-popover.tsx) |
+| Forms | [FormField and Input](../src/components/ui/input.tsx), [SelectMenu](../src/components/ui/select-menu.tsx), [SegmentedControl](../src/components/ui/segmented-control.tsx), [Switch](../src/components/ui/switch.tsx) |
+| Inventories | [Table slots](../src/components/ui/table.tsx), [LedgerFrame](../src/components/ui/ledger-frame.tsx), [DataView](../src/components/ui/data-view/) |
+| Cell content | [IdentityCell, CopyChip, TruncateMiddle and CellOverflow](../src/components/ui/cells/) |
+| Details | [ModalDialog and ConfirmDialog](../src/components/ui/dialog.tsx), [ResponsiveDrawer](../src/components/ui/drawer.tsx), [Tooltip](../src/components/ui/tooltip.tsx) |
 
-Vista uses neutral whites and graphite in the working theme. Keep saturated colors on data and actions. Give permanent charts and device rows solid backgrounds. Use the shared glass surface for menus, sticky controls, tooltips and drawers. Start with 80% opacity over 12px of blur in light mode and 16px in dark mode. Fall back to solid surfaces when blur is unavailable or reduced transparency is requested.
+Keep Tailwind styles in the owning component. [index.css](../src/index.css) owns semantic
+theme roles, shared layout variables, browser integration and animation.
+Use runtime styles for runtime values and shared controls for palette, contrast and glass.
+Keep per-mode overrides when a palette changes. Let people reset one role or the full appearance.
+Give charts and ledgers solid surfaces, and use shared glass for overlays with a solid fallback.
+Use quiet flat icons so attention stays on the reading or action.
 
-### Appearance and guides
+## Operational continuity
 
-- [Theme engine](../src/lib/theme/index.ts) owns the palette, active mode, contrast, opacity and optional color overrides for each mode. Hydrate before mounting React. Store only validated preferences. Use [AppearancePanel](../src/features/appearance/AppearancePanel.tsx) from any page. The shell accepts an optional scenario control from the demo build. Production ships all theme controls.
-- Keep the six palettes available as starting points. Let people edit canvas, sidebar, surface, overlay, border, primary and secondary text, accent and the three data colors. A preset leaves custom colors saved. Reset one role to its inherited color or restore all appearance defaults.
-- [GuideHoverCard](../src/components/ui/guide-hover-card.tsx) explains a label on hover, focus or tap using a structured, breathable card (`description` 1-line lead, optional `\n`-separated `detail` rows with bold prefixes, recessed tabular `facts`, and a tinted `tip` callout). Use its `region` variant for a compact read-only chart. Pass readings from the feature and keep interactive controls separate.
-- **GuideHoverCard copy iron law (not a networking Wiki)**: Never spend Guide copy explaining generic networking concepts (such as "web traffic uses TCP and games use UDP", "DNS turns domains into addresses", or "download is incoming data from the internet"). Bridge users coming from OpenWrt, iKuai, Clash, or home routers while keeping beginners comfortable: open with a 1-line plain-spoken `description`, then use 2–3 short `detail` points to answer **(1) where Landscape collects this number or applies this rule, its window and exact scope (included vs excluded); (2) how it connects to other Landscape concepts; (3) where to troubleshoot when abnormal** (plus a concrete `tip`). Only genuinely opaque system metrics (Linux load average vs core count, RSS vs tracked live allocations, P50/P95 tail latency) warrant a single plain-spoken analogy. Never narrate the UI graphic itself.
-- **Site-wide semantic color discipline**: Keep neutral gray for normal/forwarded/idle states, green for positive acceleration or passed probes, amber for filtering or policy warnings, policy indigo/violet for intentional user-configured blocks, and reserve red strictly for genuine failures, lookup errors, or link faults.
-- Register each stable topic in [the guide registry](../src/lib/guide/registry.ts) with a route, category, bilingual keywords and an optional published documentation URL. Translate `guide.<topic>.title`, `description`, optional `\n`-separated `detail` lines, and `tip` in both locales. Search indexes `title`, `description`, `detail`, `tip`, and keywords across both languages even when the UI uses just one.
-- Use `buildGuideLink(topic)` for documentation and command results. Hash routes follow `#/<route>?guide=<topic>`, including `#/?guide=cores` for Overview. Copied links include the current deployment path and omit unrelated parameters, device identifiers and diagnostic input.
-- The shell resolves the route and opens the full diagnostic drawer for `rule` and `mark`. The first visible matching `data-guide` trigger scrolls into view when mounted. Wait for scrolling to settle before showing the spotlight and popover. Respect reduced motion. Closing the guide replaces the current history entry, removing only `guide`.
-- Domain diagnostics use the same wrapping rows in the quick result, search and full drawer. Preserve the rule filter, upstream, type, TTL, value, cache evidence, Mark action and selected target. Distinguish configured policy from observed traffic. A DNS check alone cannot prove a packet's final path.
+Open related details, editors and references in the current workspace. Preserve search,
+filters, selection, sort, expansion and scroll, and return focus to the originating control.
+Navigate when the operator explicitly chooses a destination. Keep the current context visible during loading.
 
-### Reading router data
+Lead with a plain-language state, a meaningful count or a quiet trend. Put exact readings
+in tooltips, diagnostics in details and definitions in guides. Keep repeated rows concise.
+Keep refresh, sync, common creation and cache actions visible on desktop. Use the overflow
+menu for rare or destructive actions and confirm disruptive writes. Use a named creation
+menu when the operator must choose among multiple kinds of rule.
 
-- WAN service state and probe availability are independent. A running session with probes disabled has no latency or loss sample. Use `health_check.enable` and the runtime sections. Show the underlying Ethernet port separately from a PPPoE virtual interface.
-- Group the LAN directory by `iface_name`. Use `online` for presence and retain unknown interfaces. Read DHCP status separately. Physical LAN ports cannot identify downstream Wi-Fi clients. Show per-port rates only when measured. The active device ranking is a subset.
-- Read `global_cpu_temp` as nullable, convert uptime seconds to days and hours, and treat zero swap capacity as disabled. DNS hit rate uses `cache_hit_count / total_effective_queries` with a missing result for a zero denominator. Plot query composition against all queries, separating cache hits, uncached effective queries (including local responses), filtered queries, blocks and errors. Mark P50 and P95 on the same latency scale and expose the average and P99 on demand.
-- Join DNS checks to rule, upstream and Flow data. A configured interface, a container namespace, an explicit empty target list and missing configuration are different outcomes. Use the rule ID returned by the router for live lookups. Offline scenarios supply their own sample policies.
+Pair toolbar `Input size="sm"` with compact pickers and toolbar-sized actions. Use default
+inputs and field variants in forms. Bind `/` to search, and use searchable pickers for devices
+and long lists. Top-align fields, place errors inline and name icon buttons and switches.
+Keep editable mobile text at 16px and disable automatic capitalization and correction for technical input.
 
-A local replay uses measured rates, observation times and sample intervals. Label the capture as a snapshot. Keep address and name mappings, credentials and raw responses off disk. De-identify before transferring any readings. Never add a home network capture to the public demo or router build. Missing observations stay missing. Map older versions at the data boundary and use the current API model for new work.
+Smart Routing cards make it possible to find a channel by device, rule or exit, adjust it
+and verify the path in place. Redirects retain the link back to the originating rule.
+Security puts rule search and quick filters above the ledger. Operators can scan the same
+rules by target device in collapsible groups. See the [router capability mapping](architecture.md).
 
-To replay a sanitized `OverviewSnapshot` locally, set `VISTA_CAPTURE_FILE` in the ignored `.env.mock.local` to the path of its private JSON file, then run `pnpm dev:mock` and select the snapshot. Keep the capture outside the repository. The mock development server accepts capture requests only over loopback. The standard four scenarios stay available. Neither build reads the capture.
+## Inventories
 
-After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when running `pnpm check:ui` to save the Chinese desktop views of Security, Backup and Memory and the mobile Backup view. Backup screenshots use the sample downloaded during that run. The demo checks the version marker only. Leave TOML parsing and configuration validation to the router.
+Build native tables from `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`
+and `TableCell`. For container-responsive grids, use the shared header and row styles
+from `LedgerFrame`. Both use the [same text roles](../src/components/ui/table.tsx).
+Match visible headings to row tracks and reserve action space before hover.
+Show names at medium weight, descriptions in muted regular text and technical values
+in regular tabular monospace. Use muted text for disabled rules. Cap dense chip lists
+and open the complete values in a popover. Keep row buttons accessible on touch and keyboard.
 
-`pnpm check:ui` checks both locales at five viewport sizes. The layout checks flag clipped input placeholders and ledger headers or controls clipped by a non-scrollable container. Shared controls are checked in Light and Dark across all six palettes. The DNS, Geo and Security interactions run at 390px, 1024px and 1366px. Browser setup and checks live in [`scripts/ui-checks/`](../scripts/ui-checks/). The runner schedules layout passes and interaction flows independently with isolated browser state. Layout passes and screenshots use the default rendering settings. Interaction tasks request reduced motion and transparency when screenshots are off. Set `VISTA_UI_CONCURRENCY` to override the CPU-based worker count or `VISTA_UI_PROFILE=1` to log individual timings.
+## Guides
 
-`pnpm test` runs the Node suites in [`tests/`](../tests/), grouped by API, domain, features and components. Shared fixtures and SDK helpers live in [`tests/helpers/`](../tests/helpers/).
+Use [GuideHoverCard](../src/components/ui/guide-hover-card.tsx) on unfamiliar labels or metrics.
+Wrap left-aligned text titles, card headings, chart titles, column headers, and form/switch labels directly with the dotted underline trigger (`<GuideHoverCard topic="..." facts={...}>Label</GuideHoverCard>`) so the interface stays calm and consistent without `?` icon clutter; never place orphan `?` icons on the right side of toolbars.
+Register a stable topic and bilingual keywords in the [guide registry](../src/lib/guide/registry.ts).
+The [copy rules](i18n.md) write for operators new to Landscape Router: explain Landscape's underlying mechanisms (eBPF hooks, per-flow DNS, accounting boundaries, and design rationale) rather than repeating what the frontend screen already displays. Open with one plain sentence.
+Use optional labeled details to explain how Landscape executes the feature, its scope and linkages, and what to check when behavior surprises you.
+End with one concrete troubleshooting step. Reserve analogies for genuinely opaque metrics.
 
-### Shape and type
-- **Restrained small-radius geometry**: `8px` cards (`--radius-card`), `6px` controls (`--radius-control`), `4px` compact rectangular badges (`--radius-badge`), `10px` drawers (`--radius-drawer`), and flat hairline shadows (`0 1px 2px rgb(0 0 0 / 2.5%)`).
-- **2K-readable high-density typography**: Use tabular figures for live values and monospace for addresses, timestamps and interfaces. Use 14px section headings, 13px list items, 12px metadata and 20px KPI numbers. Give current throughput the strongest weight and align smaller units on the value baseline.
-- **KPI strip uniformity**: Every peer headline numeral inside a header strip shares one type scale and baseline (`font-mono text-2xl leading-none font-semibold tracking-tight`); never mix larger and smaller KPI sizes in the same row.
-- **Scale ergonomics & zero hollow cards**: Never put operational inventories (devices, port mappings, Geo sources, containers, domains, gateway rules) into oversized multi-column boxes or wide empty-desert cards. Use compact hairline-divided full-width ledger rows (`48–60px`, aligned vertical columns so 8–12 entries sit above the fold), cap multi-target filter ribbons (`+N more` while keeping the active target visible), bind `/` to jump straight to search, and let operators click single ports or chips to edit in place. Keep docked tools (such as the Web PTY terminal) chrome-minimal: edge-to-edge workspace on the left plus a slim right utility rail (icons + sessions + quiet scope `GuideHoverCard`), never stacked header and warning banners.
-- **Golden Table Cell Law.** Allow up to two lines and one bordered element per cell. Keep mini-cards outside rows, align columns by container-query priority, and show up to two inline actions plus `RowActionMenu`.
-- **First-screen & contrast floors.** Bring the primary work surface into the first 300px on desktop and 360px on mobile. Require at least 4.5:1 for text and 3:1 for control boundaries and indicators.
-- **No fake health verdicts**: Show concrete per-WAN statuses, probe latencies, sparklines, and explicit states (`online`, `degraded`, `offline`, `unknown`, `unconfigured`, `stale`). Never display a green "All healthy" banner without probe evidence.
+Use metric facts for short readings, tags for sets and paths for directional relationships.
+Use the shared guide link builder for command results and docs. The shell scrolls to the
+visible trigger, respects reduced motion and removes the guide parameter on dismissal
+or when the destination cannot be opened. A guide can select a tab and leaves that tab
+selected when dismissed. The host terminal guide opens from the container workbench.
+Keep unrelated device IDs and diagnostic input out of copied links.
 
-## Quiet Flat-Tech SVG Micro-Icons (`src/components/icons/`)
+## Reading router data
 
-- Utility chrome icons (search, chevrons, close, refresh, settings) use crisp `1.5px`-stroke `lucide-react` icons.
-- Brand mark (`VistaLogo`), physical device icons (`DeviceArtwork`: TV, laptop, phone, desktop, NAS, console, router, IoT), and link media icons (`LinkArtwork`: fiber, cellular 5G, tunnel/VPN) use ultra-clean `16px–20px` flat linear/duotone SVGs (`1.4px–1.5px` strokes + subtle 10–14% accent fill, zero outer box containers or 3D shading).
-- All custom SVGs scale cleanly at 16–24px and adapt harmoniously to Light and Dark themes.
+- Keep WAN service state, probe availability and sample age independent. Show the physical link and PPPoE interface separately. A failed or disabled probe leaves a gap in the latency plot.
+- Group LAN devices by interface and keep unknown interfaces. Read presence and DHCP separately. The active device ranking covers a subset. Show port rates where measured and avoid inferring downstream Wi-Fi clients from the port.
+- Treat CPU temperature as nullable and zero swap capacity as disabled. Pair current CPU and RAM with reported core, load and swap readings. Accumulate samples during the signed-in session and leave the plot empty where there is no history.
+- Calculate DNS hit rate over effective queries, leaving it unavailable for a zero denominator. Count cache hits, uncached effective queries, filtering, policy blocks and failures against all queries. Use a common scale for P50 and P95 and expose average and P99 on demand.
+- Join DNS checks to the reported rule, upstream and route. Keep the query type, TTL, value, cache evidence, routing action and target together. Distinguish a configured WAN, a container exit, an explicit block and missing configuration. Show observed routes independently of DNS verdicts.
+- For traffic attribution, use current online device rates and report combined-WAN leaders in the combined view. Read LAN totals from the device directory and explain the scope of route shares. Keep WAN selection and sampling intervals visible where applicable.
+- Separate process RSS from tracked live allocations. Rank subsystems by live bytes and use tracked live bytes for their shares. Distinguish unavailable data from a measured zero.
 
-## Full-Viewport Desktop (2K) + Mobile Responsive Parity
+Site-wide colors follow the readings. Use neutral for normal, forwarded and idle states,
+green for passed checks and cache hits, amber for filtering and policy warnings,
+policy violet for deliberate blocks and red for failures. Mark individual faults and
+keep the rest of the time series tied to its measured values.
 
-- **Desktop workbench chrome (`md+`)** uses a draggable sidebar with hidden (0px), rail (56px) and expanded (216–280px) modes. The adaptive default is rail below 1280px and expanded (236px) from 1280px. The mode button and splitter save manual choices. An expanded sidebar falls back to rail as the viewport narrows below 1280px unless explicitly expanded at that width. Use the workspace header toggle to reopen a hidden sidebar. The expanded sidebar docks router identity on Overview and live pulse elsewhere. The 48px workspace header shows the page and WAN status.
-- **Desktop overview (`xl+`)** uses the browser’s usable width and height. Pair a flexible canvas (up to `102rem`) with a `22rem–26.25rem` dock. Let container width choose card columns. Size plots against `dvh` with readable limits. Short windows use one-line device rows and tighter spacing. The list and events scroll together above the trace form. Keep font sizes legible at different zoom levels.
-- **Overview sizing** keeps WAN links at the top. In a wide canvas, put traffic and hardware performance side by side. Let the plots absorb spare height so the LAN, routing and DNS panels finish together. Stack the hardware readings below traffic when the canvas narrows. Keep a readable minimum plot size and let the page scroll when necessary. Test everyday window sizes such as 1920×920, 1536×730 and 1366×650 alongside larger desktops and phones.
-- **Hardware readings** pair current utilization with per-core usage, load averages, RAM and swap sizes when available. Use compact, aligned rows and plot only supplied samples. Landscape’s interval endpoint returns a snapshot. Accumulate live readings within the signed-in session. The demo supplies explicit 15-minute CPU and RAM series for each scenario. Omit the plot if series are unavailable, and never infer a history from one reading.
-- **Core usage** omits the redundant single-core reading, labels two to four cores individually and packs larger counts into a fixed-height chart. Expose the busiest cores and reported frequencies on demand. Highlight utilization from 85% without inferring a cause.
-- **Traffic controls** use one line selector for multiple WANs. Keep a fixed sampling interval next to the chart title. Show a time switch only when multiple ranges are available.
-- **Traffic attribution** uses current, online device rates from the snapshot. Show the leading download and upload contributors only for the combined WAN view. LAN totals come from the directory. Route shares use the active list and the guide explains their scope.
-- **Mobile (`< md`)**: Compact `48px` top bar (`VistaLogo` + search trigger + WAN badge), single-column flowing overview + mobile direct links to Connections and DNS Logs, and fixed bottom 5-tab bar with safe-area padding (`env(safe-area-inset-bottom)`).
-- **Secondary sub-navigation (`SectionSubNav`)**: Every multi-page section caps its sub-routes at **3–5 items (hard max 5)** and renders a shared top underline bar (`border-b border-hairline`, no gray capsule container or active shadows). Desktop (`sm+`) uses `40px` height with `13px` labels, quiet `14px` icons (`hidden sm:inline-block`), and a `2px` accent bottom line. Mobile (`< sm`, `390px`) uses a `44px` single-line horizontal scroll row with icons hidden, crisp short labels (`mobileLabelKey`), and centers the active tab within its own horizontal scroll area. The shell keeps this bar mounted while switching routes in each section. When a route takes more than 150 ms to load, the current page stays visible while a thin progress line and a subtle highlight identify the pending destination. It sticks below the workspace header and the compatibility notice. Use `--workspace-content-top` for content anchors and docks, and `--workspace-height` for the remaining viewport. Never print raw backend capability identifiers on tabs or badges.
-- **Mock and demo controls**: Keep preview controls in the workspace header on telemetry pages and omit them on non-telemetry routes such as `/login`. On mobile (`< md`), place account/sign-out at the top of the `AppearancePanel` popover so the top bar stays uncluttered.
-- **Form validation & sign-in errors**: Render inline icon + danger text directly beneath the relevant fields rather than heavy red-filled alert boxes, keeping error states restrained and legible.
-- **Version compatibility notices**: Stay completely silent on supported `0.29.x` routers. On older (`< 0.29.0`) or newer-series (`0.30.x+`, including pre-releases) routers, show a restrained `34px` desktop (`xl+`) hairline strip (`data-slot="compatibility-banner"`) below `WorkspaceHeader` (wrapping cleanly on mobile) backed by a frosted-glass detail dialog. Once dismissed for a host + version + baseline, fold into a quiet version pill (`data-slot="version-pill"`) beside the desktop sidebar account row and at the top of the mobile `AppearancePanel` popover.
-- **Centered modals vs detail drawers**:
-  - Use `ModalDialog` (`size="wide"`, `src/components/ui/dialog.tsx`) for focused single-entity inspection and edit forms where the user does not need to keep watching the underlying canvas (e.g., `/devices` device profile & static IP binding, DNS/Geo/Security/Domain/Gateway rule forms). On desktop (`md+`) it renders as a centered `~608px` frosted-glass dialog (`w-[min(38rem,100vw-2rem)]`) with fixed header/footer and scrollable body; on mobile (`< md`) it docks cleanly as a bottom sheet with drag handle.
-  - Use anchored menus for sorting and scope, a popover for a few immediate desktop filters, and a bottom sheet for mobile filters that need room. Keep drawers for cross-page tools and complex inspections. The topology inspector docks in the workbench grid on `lg+` to keep the canvas interactive. Use the drawer’s sheet variant below that breakpoint. Destructive confirmations use a modal at every width.
+Replay local captures using their observed rates, times and intervals and label them as
+snapshots. Keep private captures and credentials outside the repository and builds. Use
+`VISTA_CAPTURE_FILE` with loopback-only `pnpm dev:mock` for a sanitized local replay.
 
-## Primitives & Styling Rules
+## Shell, terminal and analysis
 
-- Shared primitives in `src/components/ui/` own their appearance and expose stable `data-slot` attributes verified by `pnpm check:ui`. Pick `variant` and `size`. Layout classes (`w-*`, `flex-*`, `m*`, `shrink-0`, `self-*`) belong on call sites (`vista/no-ui-primitive-restyle`).
-- Operational pages use `WorkspaceFrame` on the canvas, with 12px mobile gutters and 20–24px on wider screens. An optional summary sits above the main work card. The card groups the toolbar, data and any docked inspector and ends with the content. Use `Card padding="none"` for other edge-to-edge work cards.
-- `WorkbenchBar` supports a heading with primary actions and a wrapping controls row with 12–16px vertical padding. Give search enough room to type. `WorkbenchViewTabs` keeps short fixed views together. `ScopePicker` handles a changing list of flows, interfaces or similar scopes.
-- `LedgerFrame` works with CSS grid and native tables. Use 36–40px headers and 56–60px two-line rows that can grow with content. Mark native headers, rows and actions with `data-ledger-header`, `data-ledger-row` and `data-ledger-actions`. Distinguish missing configuration, empty filters, unavailable features and read errors.
-- Put service state, inventory totals and measured risk beside the workbench title. Keep view tabs, scope and search in the controls row. Show text for diagnostics, cache controls, certificate expiry, analysis and restarting a service. Use an anchored creation menu when one button opens several editors.
-- Use structure-matched loading placeholders for work cards, canvases and settings. Keep the shell and section navigation visible during route loading. Background requests keep cached content in view. Query changes preserve scroll position, cross-page navigation starts at the top, and browser history restores the saved position.
-- **Primitive layout & anti-overflow contracts**:
-  - `Button` (`data-slot="button"`): Always `shrink-0 whitespace-nowrap [&_svg]:shrink-0` so flex siblings never crush or wrap button labels outside fixed heights.
-  - `CardHeader` / `CardFooter` (`data-slot="card-header"` / `"card-footer"`): Support structured `actions` slots (`min-w-0 flex-1` body + `shrink-0 flex flex-wrap items-center gap-2` controls) so narrow containers wrap cleanly without squeezing buttons.
-  - `SegmentedControl` (`data-slot="segmented-control"`): Use compact segments in toolbars. Use `variant="field"` for 40px, full-width controls with equal segments.
-  - `Badge` (`data-slot="badge"`): Strictly `shrink-0 whitespace-nowrap` for short statuses only.
-  - `ResponsiveDrawer` (`data-slot="drawer"`): Fixed `shrink-0` header/footer, `min-h-0 flex-1 overflow-y-auto` body, and wrap-safe footer action groups. Desktop inspectors use `size="compact"` (380px) or the default (400px). Use `variant="sheet"` for a bottom sheet at every width and `onCloseAutoFocus` to restore focus to a custom trigger.
-  - `Tooltip` (`data-slot="tooltip"`): Viewport-safe `max-w-[min(20rem,calc(100vw-1.5rem))]` with `[overflow-wrap:anywhere]` for long domains.
-  - `Input` / `PasswordInput` (`data-slot="input-group"`, `"input"`): Standard `40px` height (`text-base md:text-sm` to avoid mobile Safari zoom), focus ring via semantic `accent`, and focus-preserving password visibility toggle.
-  - `FormField` pairs a label with its control by ID using `content-start` so two-column form grids keep sibling controls top-aligned even when one column has helper text. Link invalid fields to the inline `FormError` with `aria-describedby` and the control ID followed by `-error`.
-  - `SelectMenu` (`data-slot="select-menu"`): Use `variant="compact"` in dense toolbars and `variant="field"` (`40px` full-width bordered) inside forms and modals so it matches adjacent `Input` controls. Built-in option search auto-enables when `options.length > 8` (or `searchable={true}`), filtering label, meta, description, and `searchText`.
-  - `RowActionMenu` (`data-slot="row-action-menu"`) provides a keyboard-accessible, top-layer overflow menu. It shares scroll tracking with cell overflow so both close when their trigger leaves the visible area. Apply danger styling to destructive items inside the menu.
-  - `ChipOverflow` (`data-slot="chip-overflow"`) caps a chip strip, keeps the selected key in the collapsed set, and expands the rest with a `+N` button.
-  - `Switch` (`data-slot="switch"`, `src/components/ui/switch.tsx`): Use `size="sm"` in dense rows and the default size in forms and settings. Pair it with a visible label or an accessible name. Use checkboxes for multi-select checklists.
-  - `SwitchRow` places the label and optional short hint or accessible `?` disclosure on the left, with a 36×20px switch on the right.
-  - Order modal footer actions as Cancel, Destructive, Primary.
-  - `ModalDialog` / `ConfirmDialog` (`data-slot="dialog"`): Radix modal rendered on `glass-surface` over `glass-veil` with wrap-safe footer actions. Supports uncontrolled `trigger` and controlled `open`/`onOpenChange`, optional header close button (`closeLabel`), and three sizes: `compact` (`23rem` confirmations), `default` (`29rem` notices), and `wide` (`38rem` desktop centered detail/form dialog that becomes a bottom sheet on `< md`).
-  - `ToastProvider` / `useToast` (`data-slot="toaster"`, `"toast"`): Single replaceable frosted-glass status pill with hover/focus pause and accessible live regions.
-  - `IconTile` (`data-slot="icon-tile"`), `MetricValue` / `TrafficPair` (`data-slot="metric-value"`, `"traffic-pair"`), `PageStateCard` (`data-slot="page-state-card"`), `Sparkline` (`data-slot="sparkline"`), and `StatusDot` (`data-slot="status-dot"`): Shared compact telemetry and page-state primitives. Use `MetricValue size="2xl" weight="semibold"` for 24px workbench KPIs.
-  - **Collection View primitives (`src/components/ui/data-view/`)**: Reusable container-query table & mobile list toolkit backed by pure domain functions in `src/lib/domain/collection/` (`query`, `match`, `facets`, `stable-sort`) and `src/lib/hooks/useCollectionView.ts`.
-    - `DataView` (`data-slot="data-view"`): `@container/dataview` shell supporting standalone `card` and divider-embedded `embedded` variants, with header, toolbar, active filters, edge-to-edge content, and footer slots.
-    - `DataToolbar` (`data-slot="data-toolbar"`): Desktop inline search + facets row; collapses facets and sort controls into a single `ResponsiveDrawer` bottom sheet on mobile (`< md`).
-    - `QuerySearch` (`data-slot="query-search"`): Free-text and `key:value` / quoted-value search with `/` shortcut, layered `Esc` dismiss, and frosted-glass counted autocomplete.
-    - `FacetPopover` (`data-slot="facet-popover"`): Multi/single-select top-layer popover with cross-faceted counts and internal search; auto-hides when `<= 1` option exists.
-    - `ViewPresets` (`data-slot="view-presets"`): Compact 32px clickable view pills with live counts.
-    - `ActiveFilterBar` (`data-slot="active-filter-bar"`): Unified removable chips for search terms, tokens, facets, and diagram/URL context; renders zero height when empty.
-    - Keep pointer and keyboard row-order protection quiet. Put automatic ordering and immediate reordering in the sort menu. Put pause and resume beside manual refresh for live feeds. Show refresh motion for an explicit refresh.
-    - `DataTable` / `SortHeader` / `RowGroup` (`data-slot="data-table"`, `"sort-header"`, `"row-group"`): Full-bleed subtle banded `<thead>` with hover sort cue and active accent indicator, container-query priority columns (`0..3`), collapsible row groups, expandable sub-rows, and pointer/keyboard-separated `j`/`k`/`↑`/`↓`/`Enter`/`Esc` navigation using an inset `2px` left accent bar on keyboard focus only.
-    - `DataList` (`data-slot="data-list"`): Mobile (`< md`) card-row list sharing groups and state with `DataTable` without horizontal squishing.
-    - DNS live logs pause while a detail dialog is open or a row has keyboard focus. Polling resumes when a pointer-opened detail dialog closes and focus returns to the row.
-    - `LoadMoreBar` (`data-slot="load-more-bar"`) & `EmptyResult` (`data-slot="empty-result"`): Incremental pagination bar and empty state distinguishing no data from over-filtered results with one-click recovery hints.
-  - **Reusable Cell primitives (`src/components/ui/cells/`)**: `CopyChip` (`data-slot="copy-chip"`, 600ms inline check without toast spam), `TruncateMiddle` (`data-slot="truncate-middle"`), `FlowChip` / `FlowDotCluster` (`data-slot="flow-chip"`, `"flow-dot-cluster"`), `RateStack` (`data-slot="rate-stack"`, distinguishes live 0-bps silent connections from unknown `--`), and `IdentityCell` (`data-slot="identity-cell"`).
-- Use `CardHeader` and `CardFooter` for edge-to-edge card sections, `SelectMenu` for single selection with rich option rows, `MeterBar` for normalized single or stacked measurements and `KeyValueRow` inside a definition list for wrapping drawer fields. Domain components supply labels, icons, statuses and meter roles.
-- Never write raw hex colors, built-in Tailwind color scales, arbitrary shadows, or static `style={{ ... }}` in feature/UI components (`vista/no-raw-design-values`). Runtime values (chart dimensions, progress bar percentages) are allowed.
-- Never use raw `title="..."` attributes on HTML elements (`vista/no-native-title-tooltip`); use `Tooltip`.
+Keep WAN links at the top of Overview. Put traffic and hardware panes side by side when
+space permits, use the remaining height for plots and stack content as the viewport narrows.
+Keep the adjustable desktop sidebar and independent live rail, and use a touch-accessible
+bottom bar on phones. Preserve sidebar preferences and adapt to the available workspace.
+Preserve section tabs during lazy navigation and indicate the pending destination.
+Keep compatible router versions quiet. A dismissed compatibility notice remains accessible
+from the version label.
+Use focused modals for form tasks, drawers for cross-page tools and a docked inspector to
+keep the underlying workbench in reach. Mobile drawers follow the visual viewport above the keyboard.
 
-The Playwright layout checks require every workbench view tab to fit its text, toolbar and viewport. Cards must stand out from the canvas and controls must wrap without clipping. Keep section navigation visible while scrolling and verify that core tasks have visible labels. Use `assertZeroHoverDisplacement` to sample control and layout rectangles through hover entry and exit.
+The authenticated shell owns the router terminal so diagnostics can start on any page.
+Connect on explicit open. Reopening, resizing, maximizing, splitting or changing route keeps active
+sessions and output. Retain edge sizes and offer touch keys without stealing focus.
+Mark new background output. Closing a tab, disconnecting or signing out releases the
+appropriate sessions. Shell preferences apply to new sessions and reconnects. Demo sessions are read-only.
+Keep touch keys and visual viewport tracking on compact-height and coarse-pointer screens.
+Smart Routing keeps editor drafts mounted while switching between the docked panel and
+the scroll-locked drawer, and while a maximized terminal covers the workbench. The drawer
+also takes over when the bottom terminal leaves too little height for a docked editor.
 
-The public `power` demo exercises more than 50 devices and 10 routing channels across dense ledgers. The `home` demo covers DNS redirection from the default channel without destination IP exceptions, a missing channel configuration, and different IPv4 and IPv6 route observations. These fixtures use independently generated names and documentation addresses.
+Open useful DNS trends, connection analyses, IP rankings, traffic diagrams and certificate
+timelines as soon as data is available. A visible collapse control lets operators focus on the
+ledger. Keep source, protocol and destination aligned and give expiry filters and markers
+their own space on phones. Place pause and manual refresh together for live feeds.
+Pause DNS log polling while inspecting or keyboard-scanning a row and resume when the interaction ends.
 
-## Benchmark Reference Pages
+## Verification
 
-1. **Overview (`src/features/overview/OverviewPage.tsx`)** — Adaptive WAN cards, synchronized traffic and latency plots, hardware details, an interface tree with DHCP state and device counts, Smart Route Distribution and DNS/Egress summary. The topology preview shows up to four WANs and four LANs side by side, or two of each on phones. Link faults and stopped DHCP services take priority, then traffic volume. The footer reports omitted interfaces and opens the full topology. Keep active devices, recent events and Quick Domain Trace in the right dock while scrolling on desktop. The page coordinates selection, layout and drawer transitions. Each card owns its local filters. The shell owns navigation, command search, guide routing and the sidebar summary.
-2. **Router Sign-in (`src/features/auth/LoginPage.tsx`)** — Architectural graticule canvas, floating hairline card, inline field/auth error text without heavy alert boxes, frosted-glass help popover, pre-auth `AppearancePanel`, and bottom-left sidebar / mobile popover `SignOutControl` backed by `ConfirmDialog` and `Toast`.
-3. **Devices (`/devices`)** — `Collection View` workbench with `ViewPresets` summary strip, tokenized search, dense hairline-divided device rows, and a centered wide `ModalDialog` on desktop (bottom sheet on mobile) for device details, presence ribbon, and static IP/DHCP editing.
-4. **System settings** use the canvas-backed `SectionPage` with a `61rem` reading width and one titled form card per task. General docks its section index outside the form when the workspace has room and uses an inline index at narrower widths. The forms use `2.5rem` field controls and put Reset on the left and Save on the right. Security keeps the current session above the password form. Backup validates the selected file, asks for confirmation, then stages it for the next router start.
-5. **Traffic attribution (`/insights/traffic`)** unifies the global window/direction controls, live and historical Watershed flow diagram, and embedded collection-powered device/flow/exit attribution table (`DataView variant="embedded"`, live scope echo badge, `ViewPresets`, tokenized `QuerySearch`, cross-counted Flow/Exit/Source facets, sortable columns, quiet row-order protection, collapsible live silent and historical long-tail groups, bidirectional diagram hover/keyboard focus sync, URL deep-link `?ip=`/`?flow=` support, and inline device/WAN/trace drawers) inside one workbench card.
-6. **Memory diagnostics (`/insights/memory`)** pairs the process RSS and tracked live allocations with the router sample time. Rank subsystems by live bytes. Their meters use tracked live bytes as the denominator. Keep an unavailable reading distinct from a measured zero.
-7. **Security, Geo and DNS ledgers** align columns at available container widths and stack fields on phones. Keep port translations in the port cell, sync progress beside the Geo source status, and DNS upstreams within reach in a rail or tab. Show two lines of cell content and reveal overflow on demand.
-8. **Web Gateway (`/services/gateway`)** uses the operational shell. The earlier service layout spread status and rule management across a bordered panel with seven columns. The everyday task is scanning which host is enabled, where it forwards, and whether it has a certificate. A ledger card puts those facts together with search and status scope in its toolbar. Protocol and policy details stay in their relevant cells and the inspector.
+Run `pnpm check`, `pnpm build && pnpm check:prod-guard` and
+`pnpm build:demo && pnpm check:ui`. The [UI suite](../scripts/ui-checks/)
+checks toolbar alignment and overflow across routes, viewports and both locales.
+Inspect desktop and phone surfaces, dialogs and guides in the affected scenarios and themes.

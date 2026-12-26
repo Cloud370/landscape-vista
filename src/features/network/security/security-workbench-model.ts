@@ -138,7 +138,6 @@ interface SecurityFilterInput {
   tab: SecurityTabId;
   search: string;
   targetKey: string | null;
-  activeAllPortsOnly?: boolean;
 }
 
 interface FilteredSecurityView {
@@ -624,6 +623,8 @@ export function filterSecurityBundle(
           row.config.name ?? "",
           wan?.name ?? "",
           wan?.ifaceName ?? "",
+          wan?.ipv4 ?? "",
+          wan?.ipv6Prefix ?? "",
           row.wanLinkId ?? "all wan",
           target.label ?? "",
           target.address ?? "",
@@ -639,7 +640,6 @@ export function filterSecurityBundle(
 
   const nat6 = includeV6
     ? bundle.nat6.filter((row) => {
-        if (filter.activeAllPortsOnly && (row.ports !== "all" || !row.config.enable)) return false;
         const targets = resolveNatV6Targets(row.config.lan_target, context);
         if (targetKey && !targets.some((t) => t.key === targetKey)) return false;
         if (tokens.length === 0) return true;
@@ -650,6 +650,8 @@ export function filterSecurityBundle(
           row.config.name ?? "",
           wan?.name ?? "",
           wan?.ifaceName ?? "",
+          wan?.ipv4 ?? "",
+          wan?.ipv6Prefix ?? "",
           row.wanLinkId ?? "all wan",
           ...targets.flatMap((t) => [
             t.label ?? "",
@@ -691,6 +693,118 @@ export function filterSecurityBundle(
     blacklists,
     totalMatched: nat4.length + nat6.length + blacklists.length,
   };
+}
+
+export type SecurityProtocolFilter = "all" | "tcp" | "udp" | "both";
+export type SecurityStatusFilter = "all" | "enabled" | "disabled";
+export type SecurityPortFilter = "all" | "web" | "remote" | "risk" | "custom";
+
+export const protocolFilters = ["all", "tcp", "udp", "both"] as const;
+export const statusFilters = ["all", "enabled", "disabled"] as const;
+export const portFilters = ["web", "remote", "risk", "custom"] as const;
+
+export type SecurityRule =
+  | { kind: "nat4"; entry: SecurityNatV4Row; targets: ResolvedTargetRef[] }
+  | { kind: "nat6"; entry: SecurityNatV6Row; targets: ResolvedTargetRef[] }
+  | { kind: "blacklist"; entry: SecurityBlacklistRow; targets: [] };
+
+export function securityRules(view: FilteredSecurityView, context: SecurityContextIndex): SecurityRule[] {
+  return [
+    ...view.nat4.map((entry) => ({ kind: "nat4" as const, entry, targets: [resolveNatV4Target(entry.config.lan_target, context)] })),
+    ...view.nat6.map((entry) => ({ kind: "nat6" as const, entry, targets: resolveNatV6Targets(entry.config.lan_target, context) })),
+    ...view.blacklists.map((entry) => ({ kind: "blacklist" as const, entry, targets: [] as [] })),
+  ];
+}
+
+const webPorts = new Set([80, 443]);
+const remotePorts = new Set([22, 3389]);
+
+export function facetSecurityRules(rules: readonly SecurityRule[], filter: {
+  protocol: SecurityProtocolFilter;
+  status: SecurityStatusFilter;
+  port: SecurityPortFilter;
+}) {
+  const protocols = { all: 0, tcp: 0, udp: 0, both: 0 };
+  const statuses = { all: 0, enabled: 0, disabled: 0 };
+  const ports = { web: 0, remote: 0, risk: 0, custom: 0 };
+  const rows: SecurityRule[] = [];
+
+  for (const rule of rules) {
+    const enabled = rule.entry.config.enable;
+    const status = enabled ? "enabled" : "disabled";
+    const protocol = rule.kind === "blacklist" ? "none" : summarizeProtocols(rule.entry.config.l4_protocols).kind;
+    const allPorts = rule.kind === "nat6" && rule.entry.ports === "all";
+    const portNumbers = rule.kind === "nat4" ? rule.entry.pairs.flatMap(({ wan_port, lan_port }) => [wan_port, lan_port])
+      : rule.kind === "nat6" && rule.entry.ports !== "all" ? rule.entry.ports : [];
+    const categories = {
+      web: portNumbers.some((port) => webPorts.has(port)),
+      remote: portNumbers.some((port) => remotePorts.has(port)),
+      risk: allPorts,
+      custom: portNumbers.some((port) => !webPorts.has(port) && !remotePorts.has(port)),
+    };
+    const matchesProtocol = filter.protocol === "all" || filter.protocol === protocol;
+    const matchesStatus = filter.status === "all" || filter.status === status;
+    const matchesPort = filter.port === "all" || categories[filter.port];
+
+    if (matchesStatus && matchesPort) {
+      protocols.all += 1;
+      if (protocol !== "none") protocols[protocol] += 1;
+    }
+    if (matchesProtocol && matchesPort) {
+      statuses.all += 1;
+      statuses[status] += 1;
+    }
+    if (matchesProtocol && matchesStatus) {
+      for (const key of portFilters) {
+        if (categories[key]) ports[key] += 1;
+      }
+    }
+    if (matchesProtocol && matchesStatus && matchesPort) rows.push(rule);
+  }
+  return { rows, protocols, statuses, ports };
+}
+
+export function groupSecurityRules(rules: readonly SecurityRule[], targetKey: string | null) {
+  const groups = new Map<string, { key: string; target: ResolvedTargetRef | null; rows: SecurityRule[] }>();
+
+  function add(key: string, target: ResolvedTargetRef | null, rule: SecurityRule) {
+    const group = groups.get(key);
+    if (!group) groups.set(key, { key, target, rows: [rule] });
+    else {
+      // The IPv4 rows arrive first. Fill in the address when only the IPv6 row has one.
+      if (!group.target?.address && target?.address) group.target = target;
+      group.rows.push(rule);
+    }
+  }
+
+  for (const rule of rules) {
+    if (rule.kind === "blacklist") {
+      add("blacklist", null, rule);
+      continue;
+    }
+    const uniqueTargets = new Map(rule.targets.map((target) => [target.key, target]));
+    for (const target of uniqueTargets.values()) {
+      if (!targetKey || target.key === targetKey) add(target.key, target, rule);
+    }
+  }
+
+  const order = { device: 0, local: 1, ipv4: 2, ipv6: 2, unbound: 3, blacklist: 4 };
+  return [...groups.values()].sort((a, b) =>
+    order[a.target?.kind ?? "blacklist"] - order[b.target?.kind ?? "blacklist"] ||
+    b.rows.length - a.rows.length ||
+    NATURAL_COLLATOR.compare(a.target?.label ?? a.target?.address ?? a.key, b.target?.label ?? b.target?.address ?? b.key),
+  );
+}
+
+/** Compact contiguous IPv6 ports into display ranges without changing the rule. */
+export function collapseIpv6Ports(ports: readonly number[]) {
+  const ranges: { first: number; last: number }[] = [];
+  for (const port of [...new Set(ports)].sort((a, b) => a - b)) {
+    const previous = ranges.at(-1);
+    if (previous && previous.last + 1 === port) previous.last = port;
+    else ranges.push({ first: port, last: port });
+  }
+  return ranges.map(({ first, last }) => first === last ? String(first) : `${first}-${last}`);
 }
 
 /**

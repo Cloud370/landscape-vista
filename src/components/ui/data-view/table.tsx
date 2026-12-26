@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../table";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import type { SortSpec } from "@/lib/domain/collection";
@@ -67,16 +68,11 @@ function SortHeader({
   const DirIcon = activeSort?.dir === "asc" ? ArrowUp : ArrowDown;
 
   return (
-    <th
+    <TableHead
       data-slot="sort-header"
       aria-sort={ariaSort}
       className={cn(
-        "py-2 text-[0.6875rem] font-semibold tracking-wide whitespace-nowrap text-muted",
-        isFirst
-          ? "pr-3 pl-4 sm:pl-5 lg:pl-6"
-          : isLast
-            ? "pr-4 pl-3 sm:pr-5 lg:pr-6"
-            : "px-3",
+        isFirst ? "pr-3" : isLast ? "pl-3" : "px-3",
         align === "right" ? "text-right" : "text-left",
         PRIORITY_CLASS[priority],
         widthClass,
@@ -87,9 +83,9 @@ function SortHeader({
           type="button"
           onClick={() => onToggleSort!(sortKey!)}
           className={cn(
-            "group/sort inline-flex cursor-pointer items-center gap-1 rounded-badge py-0.5 text-[0.6875rem] font-semibold tracking-wide whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+            "group/sort inline-flex cursor-pointer items-center gap-1 rounded-badge py-0.5 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
             align === "right" && "flex-row-reverse",
-            isActive ? "text-accent" : "text-muted hover:text-ink",
+            isActive ? "text-accent" : "hover:text-ink",
           )}
         >
           <span>{label}</span>
@@ -106,7 +102,7 @@ function SortHeader({
       ) : (
         <span>{label}</span>
       )}
-    </th>
+    </TableHead>
   );
 }
 
@@ -345,7 +341,7 @@ export function DataTable<T>({
     if (!col) return "";
     return cn(
       colIndex === 0
-        ? "pr-3 pl-4 sm:pl-5 lg:pl-6"
+        ? "pr-3 pl-4 sm:pl-5"
         : colIndex === columns.length - 1
           ? "pr-4 pl-3 sm:pr-5 lg:pr-6"
           : "px-3",
@@ -365,7 +361,7 @@ export function DataTable<T>({
     const isRovingTarget = id === rovingId;
     return (
       <Fragment key={id}>
-        <tr
+        <TableRow
           data-row-id={id}
           data-focused={isKeyboardFocused ? "true" : undefined}
           data-highlighted={isExternalHighlighted ? "true" : undefined}
@@ -405,13 +401,13 @@ export function DataTable<T>({
             }
           }}
           className={cn(
-            "group/row outline-none transition-colors hover:bg-surface-subtle/60",
+            "group/row outline-none transition-colors",
             onRowClick && "cursor-pointer",
             isRowEmphasized && "bg-accent-soft/45",
           )}
         >
           {columns.map((col, idx) => (
-            <td key={col.id} className={cn("py-2.5 align-middle", idx === 0 && "relative", getCellClass(idx))}>
+            <TableCell key={col.id} className={cn("py-2.5 align-middle", idx === 0 && "relative", getCellClass(idx))}>
               {idx === 0 && isRowEmphasized ? (
                 <span
                   aria-hidden="true"
@@ -419,9 +415,9 @@ export function DataTable<T>({
                 />
               ) : null}
               {col.renderCell(row, { isFocused: isKeyboardFocused })}
-            </td>
+            </TableCell>
           ))}
-        </tr>
+        </TableRow>
         {renderSubRows ? renderSubRows(row, { columns, colSpan: columns.length, getCellClass }) : null}
       </Fragment>
     );
@@ -454,9 +450,9 @@ export function DataTable<T>({
         setHoveredRowId(null);
       }}
     >
-      <table className="w-full border-collapse text-left tabular-nums">
-        <thead className="border-y border-hairline bg-surface-subtle/75">
-          <tr className="text-[0.6875rem] font-semibold tracking-wide text-muted">
+      <Table>
+        <TableHeader>
+          <tr data-ledger-header="">
             {columns.map((col, idx) => (
               <SortHeader
                 key={col.id}
@@ -472,8 +468,8 @@ export function DataTable<T>({
               />
             ))}
           </tr>
-        </thead>
-        <tbody className="divide-y divide-hairline">
+        </TableHeader>
+        <TableBody>
           {rows.map((row) => renderDataRow(row))}
           {groups.map((group) => (
             <Fragment key={group.id}>
@@ -487,8 +483,8 @@ export function DataTable<T>({
               {group.expanded ? group.rows.map((row) => renderDataRow(row)) : null}
             </Fragment>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

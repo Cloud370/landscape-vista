@@ -310,3 +310,33 @@ export async function checkSharedControls(browser) {
     await vite.close();
   }
 }
+
+export async function checkGuideDestinations(page, baseUrl) {
+  const links = [
+    ["/devices", "deviceIpSource"],
+    ["/network/dns", "dnsRuleAction"],
+    ["/network/dns", "dnsRedirects"],
+    ["/insights/connections", "connectionHistory", "history"],
+    ["/insights/connections", "ifaceIpStats", "iface"],
+  ];
+  for (const [route, guide, tab] of links) {
+    await page.goto(`${baseUrl}/#${route}?guide=${guide}`);
+    await page.locator(`[data-guide="${guide}"][aria-expanded="true"]`).waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForURL((url) => !url.hash.includes("guide="));
+    if (tab) assert.equal(new URL(page.url()).hash, `#${route}?tab=${tab}`);
+  }
+  await page.goto(`${baseUrl}/#/services/containers`);
+  await page.addStyleTag({ content: '[data-guide="routerHostPty"] { visibility: hidden !important; }' });
+  await page.goto(`${baseUrl}/#/services/containers?guide=routerHostPty`);
+  await page.locator('[data-guide="routerHostPty"]').waitFor({ state: "attached" });
+  const main = page.locator("main");
+  await main.evaluate((node) => node.setAttribute("aria-busy", "true"));
+  await page.evaluate(() => new Promise((resolve) => globalThis.setTimeout(resolve, 4_200)));
+  assert.match(new URL(page.url()).hash, /guide=routerHostPty/);
+  await main.evaluate((node) => node.removeAttribute("aria-busy"));
+  await page.waitForURL((url) => !url.hash.includes("guide="));
+  const guide = page.locator('[data-guide="containerRuntimes"]');
+  await guide.hover();
+  await guide.and(page.locator('[aria-expanded="true"]')).waitFor();
+}

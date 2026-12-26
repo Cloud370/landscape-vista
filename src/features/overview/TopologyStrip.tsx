@@ -24,7 +24,7 @@ interface TopologyStripProps {
   smoothed: SmoothedOverviewView;
   resetKey: string | null;
   onSelectWan: (link: WanLinkSummary) => void;
-  onOpenDevices: () => void;
+  onSelectLan: (ifaceName: string) => void;
   onConfigureNetwork: () => void;
 }
 
@@ -136,9 +136,11 @@ function WanNodeRow({
 function LanNodeRow({
   port,
   smoothed,
+  onSelect,
 }: {
   port: OverviewSnapshot["lan"]["ports"][number];
   smoothed: SmoothedOverviewView["lanByIface"];
+  onSelect: () => void;
 }) {
   const { t } = useTranslation();
   const rate = smoothed.get(port.ifaceName);
@@ -163,11 +165,13 @@ function LanNodeRow({
 
   return (
     <Tooltip content={dhcpTag ? `${trafficTip} · ${dhcpTag}` : trafficTip}>
-      <Link
+      <button
+        type="button"
+        aria-haspopup="dialog"
         style={{ height: ROW_HEIGHT }}
         data-slot="topology-lan-port"
         data-iface-name={port.ifaceName}
-        to={`/network/topology?${new URLSearchParams({ iface: port.ifaceName })}`}
+        onClick={onSelect}
         className={cn(
           "flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isIdle && "opacity-75 hover:opacity-100",
@@ -215,7 +219,7 @@ function LanNodeRow({
             )}
           </span>
         </span>
-      </Link>
+      </button>
     </Tooltip>
   );
 }
@@ -311,7 +315,7 @@ export function TopologyStrip({
   smoothed,
   resetKey,
   onSelectWan,
-  onOpenDevices,
+  onSelectLan,
   onConfigureNetwork,
 }: TopologyStripProps) {
   const { t } = useTranslation();
@@ -340,6 +344,28 @@ export function TopologyStrip({
   const wanCenters = rowCenters(visibleWans.length);
   const lanCenters = rowCenters(visibleLans.length);
 
+  const lanGuideFacts = [
+    { label: t("overview.lan.ports"), value: lanCount },
+    { label: t("overview.lan.active"), value: data.lan.online },
+    { label: t("overview.lan.discovered"), value: data.lan.discovered },
+    { label: t("overview.lan.boundLabel"), value: data.lan.bound },
+  ];
+  const wanGuideFacts = [
+    { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
+    ...(wans.length > 0 ? [{
+      label: t("overview.linkName"),
+      kind: "tags" as const,
+      chips: wans.slice(0, 4).map((link) => ({
+        text: link.name,
+        tone: (link.state === "offline" || link.state === "degraded"
+          ? "warn"
+          : link.state === "online" || link.state === "running"
+            ? "accent"
+            : "muted") as "accent" | "warn" | "muted",
+      })),
+    }] : []),
+  ];
+
   return (
     <section
       data-slot="topology-strip"
@@ -352,25 +378,12 @@ export function TopologyStrip({
         <div className="mx-auto w-full max-w-[1460px]">
           <div className="mb-2.5 flex items-center justify-between text-xs text-hint">
             <span className="w-[276px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[312px]">
-              <GuideHoverCard
-                topic="lan"
-                facts={[
-                  { label: t("overview.lan.ports"), value: lanCount },
-                  { label: t("overview.lan.active"), value: data.lan.online },
-                  { label: t("overview.lan.discovered"), value: data.lan.discovered },
-                  { label: t("overview.lan.boundLabel"), value: data.lan.bound },
-                ]}
-              >
+              <GuideHoverCard topic="lan" facts={lanGuideFacts}>
                 {t("overview.topology.lanColumn")}
               </GuideHoverCard>
             </span>
             <span className="w-[260px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[296px]">
-              <GuideHoverCard
-                topic="wan"
-                facts={[
-                  { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
-                ]}
-              >
+              <GuideHoverCard topic="wan" facts={wanGuideFacts}>
                 {t("overview.topology.wanColumn")}
               </GuideHoverCard>
             </span>
@@ -387,6 +400,7 @@ export function TopologyStrip({
                   key={port.ifaceName}
                   port={port}
                   smoothed={smoothed.lanByIface}
+                  onSelect={() => onSelectLan(port.ifaceName)}
                 />
               ))}
             </div>
@@ -582,13 +596,7 @@ export function TopologyStrip({
 
           {unassignedCount > 0 ? (
             <div className="mt-2 flex justify-start">
-              <button
-                type="button"
-                onClick={onOpenDevices}
-                className="cursor-pointer text-xs text-hint transition-colors hover:text-ink"
-              >
-                {t("overview.topology.unassigned", { count: unassignedCount })}
-              </button>
+              <span className="text-xs text-hint">{t("overview.topology.unassigned", { count: unassignedCount })}</span>
             </div>
           ) : null}
         </div>
@@ -607,27 +615,30 @@ export function TopologyStrip({
 
         <div className="ml-2 grid gap-2.5 border-l border-hairline pl-3 md:ml-0 md:grid-cols-2 md:gap-3 md:border-l-0 md:pl-0">
           <div className="min-w-0 space-y-2">
-            <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
+            <p className="text-xs font-medium text-hint">
+              <GuideHoverCard topic="lan" facts={lanGuideFacts}>
+                {t("overview.topology.lanColumn")}
+              </GuideHoverCard>
+            </p>
             {visibleLans.map((port) => (
               <LanNodeRow
                 key={port.ifaceName}
                 port={port}
                 smoothed={smoothed.lanByIface}
+                onSelect={() => onSelectLan(port.ifaceName)}
               />
             ))}
             {unassignedCount > 0 ? (
-              <button
-                type="button"
-                onClick={onOpenDevices}
-                className="cursor-pointer px-1 text-xs text-hint transition-colors hover:text-ink"
-              >
-                {t("overview.topology.unassigned", { count: unassignedCount })}
-              </button>
+              <span className="text-xs text-hint">{t("overview.topology.unassigned", { count: unassignedCount })}</span>
             ) : null}
           </div>
 
           <div className="min-w-0 space-y-2">
-            <p className="text-xs font-medium text-hint">{t("overview.topology.wanColumn")}</p>
+            <p className="text-xs font-medium text-hint">
+              <GuideHoverCard topic="wan" facts={wanGuideFacts}>
+                {t("overview.topology.wanColumn")}
+              </GuideHoverCard>
+            </p>
             {visibleWans.length > 0 ? (
               visibleWans.map((link) => (
                 <WanNodeRow

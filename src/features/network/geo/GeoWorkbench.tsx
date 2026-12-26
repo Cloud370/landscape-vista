@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Plus, Radar, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { Input } from "@/components/ui/input";
 import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
-import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -81,7 +81,12 @@ export function GeoWorkbench() {
   const catalogSearchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(catalogSearchRef);
 
-  const [probeOpen, setProbeOpen] = useState(false);
+  const [params] = useSearchParams();
+  const guide = params.get("guide");
+  const [probeOpen, setProbeOpen] = useState(guide === "geoKeyProbe");
+  useEffect(() => {
+    if (guide === "geoKeyProbe") setProbeOpen(true);
+  }, [guide]);
   const [probeInput, setProbeInput] = useState("");
   const [probeMode, setProbeMode] = useState<GeoProbeMode>("auto");
   const [probePending, setProbePending] = useState(false);
@@ -431,7 +436,7 @@ export function GeoWorkbench() {
           value={kindFilter} onChange={setKindFilter} />}
         scope={<ScopePicker label={t("geo.toolbar.scope.label")} value={scope} options={scopeOptions} onChange={setScope}
           all={{ value: "all", label: t("geo.toolbar.scope.all") }} />}
-        search={<Input ref={catalogSearchRef} id="geo-catalog-search" type="search" aria-label={searchLabel}
+        search={<Input size="sm" ref={catalogSearchRef} id="geo-catalog-search" type="search" aria-label={searchLabel}
           value={catalogQuery} placeholder={searchLabel} onChange={(event) => setCatalogQuery(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
@@ -439,7 +444,10 @@ export function GeoWorkbench() {
           <GuideHoverCard topic="geoRulesets" facts={[
             { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
             { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
-          ]}>{t("geo.title")}</GuideHoverCard>
+            { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+          ]}>
+            {t("geo.title")}
+          </GuideHoverCard>
         </h1>}
         headingMeta={data && <div className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("geo.stage.activeSources")} {stageSummary.enabledSources}/{stageSummary.totalSources}</span>
@@ -457,13 +465,11 @@ export function GeoWorkbench() {
           </Button>
         </>}
         actions={<>
-          <Tooltip content={t("geo.stage.refreshAll")}>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.stage.refreshAll")}
-              disabled={refreshingSites || refreshingIps}
-              onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          <Button type="button" variant="secondary" size="sm" data-action="sync-geo-libraries"
+            disabled={refreshingSites || refreshingIps}
+            onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />{t("geo.stage.refreshAll")}
+          </Button>
           <Button type="button" variant="primary" size="sm"
             onClick={() => setEditorModal({ open: true, kind: kindFilter, sourceId: null })}>
             <Plus className="size-3.5" aria-hidden="true" />{createLabel}
@@ -472,6 +478,24 @@ export function GeoWorkbench() {
       />
     }>
       <div data-slot="geo-workbench" className="@container/geo-ledger min-w-0">
+        {guide === "geoLibrarySync" && (
+          <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+            <GuideHoverCard
+              topic="geoLibrarySync"
+              facts={[
+                { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+                {
+                  label: t("geo.stage.activeTasks"),
+                  value: stageSummary.activeTaskCount === null
+                    ? t("geo.stage.tasksUnavailable")
+                    : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}`,
+                },
+              ]}
+            >
+              {t("guide.geoLibrarySync.title")}
+            </GuideHoverCard>
+          </div>
+        )}
         {probeOpen && (
           <GeoLookupPanel probeInput={probeInput} probeMode={probeMode} probePending={probePending}
             probeError={probeError} activeLookup={activeLookup}

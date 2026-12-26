@@ -1,6 +1,7 @@
 {
   "domains": {
     "ruler": "未来 90 天证书到期时标",
+    "rulerTitle": "证书到期分布",
     "rulerRenewOn": "已启用自动续签",
     "rulerRenewOff": "未启用自动续签",
     "clearExpiry": "清除到期筛选",
@@ -59,7 +60,8 @@
       "soon": "8–30 天",
       "later": "31–90 天",
       "beyond": ">90 天",
-      "unknown": "未知"
+      "unknown": "未知",
+      "within30Days": "30 天内"
     },
     "finding": {
       "coverageGap": "证书覆盖缺口",

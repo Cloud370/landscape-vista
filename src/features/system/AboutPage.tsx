@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -33,11 +34,25 @@ const resources = [
 
 function ModulesCard() {
   const { t } = useTranslation();
-  const { capabilities } = useRouterSystem();
+  const { capabilities, version } = useRouterSystem();
   return (
     <Card padding="none" data-slot="router-modules">
       <CardHeader>
-        <CardTitle icon={Layers}>{t("about.modules")}</CardTitle>
+        <CardTitle icon={Layers}>
+          <GuideHoverCard
+            topic="systemCapabilitiesCompat"
+            facts={[
+              { label: t("about.version"), value: version ?? t("about.notReported") },
+              ...(capabilities?.length ? [{
+                label: t("about.modules"),
+                kind: "tags" as const,
+                chips: capabilities.map((id) => ({ text: t(`about.module.${id}`), tone: "accent" as const })),
+              }] : []),
+            ]}
+          >
+            {t("about.modules")}
+          </GuideHoverCard>
+        </CardTitle>
       </CardHeader>
       {capabilities?.length ? (
         <dl className="divide-y divide-hairline px-4 py-1 text-[13px] sm:px-5">

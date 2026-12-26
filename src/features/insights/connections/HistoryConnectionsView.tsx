@@ -39,7 +39,7 @@ import {
 } from "./model";
 
 interface HistoryConnectionsViewProps {
-  renderBar: (controls?: ComponentProps<typeof WorkbenchBar>) => ReactNode;
+  renderBar: (controls?: ComponentProps<typeof WorkbenchBar> & { headingGuide?: ReactNode }) => ReactNode;
   warning: ReactNode;
   anchorMs: number;
   persistenceState: PersistenceProbeState;
@@ -88,7 +88,7 @@ export function HistoryConnectionsView({
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [draft, setDraft] = useState<HistoryFilterDraft>(filters);
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchRef, persistenceState === "available");
 
@@ -255,11 +255,22 @@ export function HistoryConnectionsView({
   return (
     <>
       {renderBar({
+        headingGuide: (
+          <GuideHoverCard topic="connectionHistory" facts={[
+            { label: t("connections.history.rangeLabel"), kind: "path", chips: [
+              { text: new Date(Math.max(0, anchorMs - HISTORY_RANGE_MS[filters.range])).toLocaleString(i18n.language) },
+              { text: new Date(anchorMs).toLocaleString(i18n.language) },
+            ] },
+            { label: t("connections.history.persistedCountLabel"), value: globalStats ? formatNumber(globalStats.total_connect_count) : "--" },
+          ]}>
+            {t("connections.title")}
+          </GuideHoverCard>
+        ),
         scope: <ScopePicker label={t("connections.history.rangeLabel")} value={filters.range}
           options={rangeOptions} onChange={(range) => onChangeFilters({ ...filters, range })} />,
         search: (
           <form onSubmit={handleApply}>
-            <Input ref={searchRef} value={draft.srcIp} placeholder={t("connections.history.srcIpPlaceholder")}
+            <Input size="sm" ref={searchRef} value={draft.srcIp} placeholder={t("connections.history.srcIpPlaceholder")}
               aria-label={t("connections.history.filterSrcIp")}
               leading={<Search className="size-3.5" aria-hidden="true" />}
               trailing={<kbd aria-hidden="true" className="font-mono text-xs">{"/"}</kbd>}
@@ -271,14 +282,8 @@ export function HistoryConnectionsView({
             onApply={() => handleApply()} onReset={handleReset} onDiscard={() => setDraft(filters)} />
           <SortMenu sort={sortSpec} options={sortOptions} onSort={handleToggleSort} />
         </>,
-        actions: <>
-          <GuideHoverCard topic="connectionHistory" facts={[
-            { label: t("connections.history.rangeLabel"), value: `${new Date(Math.max(0, anchorMs - HISTORY_RANGE_MS[filters.range])).toLocaleString(i18n.language)} → ${new Date(anchorMs).toLocaleString(i18n.language)}` },
-            { label: t("connections.history.persistedCountLabel"), value: globalStats ? formatNumber(globalStats.total_connect_count) : "--" },
-          ]} />
-          {globalStats && <InsightToolbarAction visibleLabel icon={Network} label={t("connections.scatter.analysis")}
-            aria-expanded={showAnalysis} aria-controls="history-volume-panel" onClick={() => setShowAnalysis(!showAnalysis)} />}
-        </>,
+        actions: globalStats && <InsightToolbarAction visibleLabel icon={Network} label={t("connections.scatter.analysis")}
+          aria-expanded={showAnalysis} aria-controls="history-volume-panel" onClick={() => setShowAnalysis(!showAnalysis)} />,
       })}
       {warning}
       <div id="history-volume-panel" hidden={!showAnalysis}>

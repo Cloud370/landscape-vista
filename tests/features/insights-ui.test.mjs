@@ -8,7 +8,7 @@ import {
 } from "../../src/features/insights/connections/guards.ts";
 import {
   buildDeviceNameByIp,
-  buildDeviceTargetByIp,
+  buildConnectionDevicesByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
   buildIfaceDirectory,
@@ -291,13 +291,13 @@ test("connections history deep link round-trips the selected IP direction and ex
   assert.equal(readHistoryAnchorFromParams(new URLSearchParams("end=123.5"), 1000), 1000);
   assert.equal(readHistoryAnchorFromParams(new URLSearchParams("end=Infinity"), 1000), 1000);
 
-  const targets = buildDeviceTargetByIp({ topDevices: [
+  const targets = buildConnectionDevicesByIp({ topDevices: [
     { entryId: "dev-alpha", deviceId: "alpha", ip: "192.0.2.20", ipv6: "2001:db8::1" },
     { entryId: "dev-beta", deviceId: null, ip: "192.0.2.20", ipv6: "2001:db8::2" },
   ] });
   assert.equal(targets.has("192.0.2.20"), false);
-  assert.equal(targets.get("2001:db8::1"), "alpha");
-  assert.equal(targets.get("2001:db8::2"), "dev-beta");
+  assert.equal(targets.get("2001:db8::1")?.deviceId, "alpha");
+  assert.equal(targets.get("2001:db8::2")?.entryId, "dev-beta");
 });
 
 test("DNS URL codec, filter parsing, server params, and honest composition metrics", () => {

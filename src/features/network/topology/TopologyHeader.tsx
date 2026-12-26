@@ -64,7 +64,7 @@ export function TopologyHeader({
               <span className="hidden lg:inline">{t("networkTopology.actions.newLan")}</span>
             </Button>
           </Tooltip>
-          <RowActionMenu label={t("networkTopology.actions.more")} items={[
+          <RowActionMenu toolbar label={t("networkTopology.actions.more")} items={[
             { id: "vlan", icon: Tags, label: t("networkTopology.actions.createVlan"), onSelect: onCreateVlan },
             { id: "unmanaged", icon: Cable, label: t("networkTopology.kpi.unmanagedCandidates"), onSelect: onShowUnmanaged },
           ]} />

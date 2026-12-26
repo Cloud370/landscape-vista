@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { GatewayPathGroup, GatewayRuleConfig } from "@/lib/domain/domains";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -241,7 +242,11 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
           <p className="text-xs text-muted">{t("servicesGateway.editor.domainsHint")}</p>
         </div>
         <section className="space-y-2 border-t border-hairline pt-3">
-          <h3 className="text-sm font-semibold">{t("servicesGateway.editor.defaultUpstream")}</h3>
+          <h3 className="text-sm font-semibold">
+            <GuideHoverCard topic="gatewayUpstreamHeaders" facts={[]}>
+              {t("servicesGateway.editor.defaultUpstream")}
+            </GuideHoverCard>
+          </h3>
           <GatewayUpstreamFields upstream={draft.upstream} http={mode === "host"} issues={upstreamIssues}
             onChange={(upstream) => setDraft((current) => ({ ...current, upstream }))} />
           {issues.includes("upstream") && <FormError>{t("servicesGateway.editor.validation.upstream")}</FormError>}
@@ -249,7 +254,14 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
         {mode === "host" && (
           <section className="space-y-3 border-t border-hairline pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">{t("servicesGateway.editor.pathGroups")}</h3>
+              <h3 className="text-sm font-semibold">
+                <GuideHoverCard
+                  topic="gatewayPathForks"
+                  facts={[{ label: t("servicesGateway.editor.pathGroups"), value: String(groups.length) }]}
+                >
+                  {t("servicesGateway.editor.pathGroups")}
+                </GuideHoverCard>
+              </h3>
               <Button type="button" size="xs" onClick={() => {
                 groupKeys.add();
                 updatePaths([...groups, { prefix: "", rewrite_mode: "preserve", upstream: { targets: [newGatewayTarget()] } }]);

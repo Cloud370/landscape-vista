@@ -39,7 +39,7 @@ export function DataView({
           {header}
         </div>
       ) : null}
-      {toolbar ? <div className="px-4 pb-2.5 sm:px-5 lg:px-6">{toolbar}</div> : null}
+      {toolbar ? <div data-slot="data-view-toolbar" className="px-4 pb-2.5 sm:px-5">{toolbar}</div> : null}
       {activeFilters ? <div className="px-4 pb-2.5 sm:px-5 lg:px-6">{activeFilters}</div> : null}
       <div className="min-w-0">{children}</div>
       {footer ? <div className="min-w-0">{footer}</div> : null}

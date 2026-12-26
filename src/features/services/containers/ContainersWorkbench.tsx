@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Plus, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
@@ -30,7 +31,6 @@ import {
   stopNativeContainer,
 } from "@/lib/api/containers";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { cn } from "@/lib/utils";
 import { ContainerWorkbenchActions, runtimeCount } from "./ContainerWorkbenchActions";
 import { DockerBerthsPanel } from "./DockerBerthsPanel";
 import { DockerRunModal } from "./DockerRunModal";
@@ -57,7 +57,6 @@ import {
   useLivePullTaskStreams,
 } from "./useContainersWorkbench";
 
-const RouterTerminalDock = lazy(() => import("./RouterTerminalDock").then(({ RouterTerminalDock }) => ({ default: RouterTerminalDock })));
 
 export function ContainersWorkbench() {
   const { t } = useTranslation();
@@ -75,7 +74,6 @@ export function ContainersWorkbench() {
   // Filters
   const [search, setSearch] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const terminalToggle = useRef<HTMLButtonElement>(null);
   const [dockerFilter, setDockerFilter] = useState<DockerStatusFilter>("all");
   const [nativeFilter, setNativeFilter] = useState<NativeStatusFilter>("all");
 
@@ -85,6 +83,8 @@ export function ContainersWorkbench() {
     if (guide === "dockerRegistryPorts") {
       setTab("images");
       setPullOpen(true);
+    } else if (guide === "containerNetnsExits") {
+      setTab("docker");
     }
   }, [guide]);
 
@@ -95,7 +95,7 @@ export function ContainersWorkbench() {
   const [busyAssets, setBusyAssets] = useState<Record<string, boolean>>({});
   const [pullSubmitting, setPullSubmitting] = useState(false);
 
-  // Modals & explicit opt-in Router Terminal Dock (NEVER auto-connects on load!)
+  // Editors and logs
   const [dockerRunOpen, setDockerRunOpen] = useState(false);
   const [runImage, setRunImage] = useState("");
   const [nativeEditor, setNativeEditor] = useState<{ open: boolean; id: string | null }>({
@@ -110,11 +110,6 @@ export function ContainersWorkbench() {
     open: false,
     id: null,
   });
-  const openTerminalGuide = guide === "routerHostPty";
-  const [terminalOpen, setTerminalOpen] = useState(openTerminalGuide);
-  useEffect(() => {
-    if (openTerminalGuide) setTerminalOpen(true);
-  }, [openTerminalGuide]);
 
   const anyEditorOpen = dockerRunOpen || nativeEditor.open || nativeNetModal.open;
 
@@ -176,11 +171,6 @@ export function ContainersWorkbench() {
   function openDockerRun(image = "") {
     setRunImage(image);
     setDockerRunOpen(true);
-  }
-
-  function closeTerminal() {
-    setTerminalOpen(false);
-    terminalToggle.current?.focus();
   }
 
   function selectSibling() {
@@ -441,12 +431,33 @@ export function ContainersWorkbench() {
   }[activeTab];
 
   return (
-    <div data-slot="containers-workbench" className={cn("min-w-0", terminalOpen && "md:flex md:h-[var(--workspace-height)] md:flex-col md:overflow-hidden")}>
-      <div className={cn("min-h-0 min-w-0", terminalOpen && "md:flex-1 md:overflow-y-auto")}>
+    <div data-slot="containers-workbench" className="min-w-0">
+      <div className="min-w-0">
         <WorkspaceFrame bar={
           <WorkbenchBar
-            heading={<h1 className="text-sm font-semibold text-ink">{t("containers.title")}</h1>}
+            heading={<h1 className="text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="containerRuntimes"
+                facts={[
+                  ...(stageSummary.dockerTotal !== null ? [{
+                    label: t("containers.tabs.docker"),
+                    value: `${stageSummary.dockerRunning ?? 0}/${stageSummary.dockerTotal}`,
+                  }] : []),
+                  ...(stageSummary.nativeTotal !== null ? [{
+                    label: t("containers.tabs.native"),
+                    value: `${stageSummary.nativeRunning ?? 0}/${stageSummary.nativeTotal}`,
+                  }] : []),
+                  ...((stageSummary.registeredExits ?? 0) > 0 ? [{
+                    label: t("containers.ledger.routingExit"),
+                    value: String(stageSummary.registeredExits),
+                  }] : []),
+                ]}
+              >
+                {t("containers.title")}
+              </GuideHoverCard>
+            </h1>}
             headingMeta={<div className="flex flex-wrap gap-x-3 gap-y-1">
+              <GuideHoverCard topic="routerHostPty" facts={[]}>{t("containers.terminal.title")}</GuideHoverCard>
               {stageSummary.dockerTotal !== null && <span>
                 {t("containers.stage.runningCount", { name: t("containers.tabs.docker"), running: stageSummary.dockerRunning, total: stageSummary.dockerTotal })}
               </span>}
@@ -477,16 +488,15 @@ export function ContainersWorkbench() {
                   value, label: t(`containers.assets.scope.${value}`),
                 }))} />
             )}
-            search={<Input ref={searchInput} id="containers-search" type="search"
+            search={<Input size="sm" ref={searchInput} id="containers-search" type="search"
               leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
               trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
               aria-label={searchLabel} placeholder={searchLabel}
               value={search} onChange={(event) => setSearch(event.currentTarget.value)} />}
             actions={<>
               <ContainerWorkbenchActions summary={stageSummary} isFetching={query.isFetching} dockerServiceBusy={dockerServiceBusy}
-                terminalOpen={terminalOpen} terminalToggle={terminalToggle} onRefresh={() => void query.refetch()}
-                onStartDocker={() => void handleStartDockerService()} onStopDocker={() => void handleStopDockerService()}
-                onToggleTerminal={() => terminalOpen ? closeTerminal() : setTerminalOpen(true)} />
+                onRefresh={() => query.refetch()}
+                onStartDocker={() => void handleStartDockerService()} onStopDocker={() => void handleStopDockerService()} />
               {showPrimary && <Tooltip content={primaryLabel}>
                 <Button type="button" variant="primary" size="sm" disabled={primaryDisabled} aria-label={primaryLabel}
                   aria-expanded={activeTab === "images" ? pullOpen : undefined}
@@ -504,6 +514,13 @@ export function ContainersWorkbench() {
             message: t(query.isError ? "containers.errorDesc" : "containers.loading"),
             action: query.isError ? <Button type="button" size="xs" onClick={() => void query.refetch()}>{t("common.retry")}</Button> : undefined,
           }} /> : <>
+            {guide === "containerNetnsExits" && activeTab === "docker" && dockerRows.length === 0 ? (
+              <div className="flex items-center gap-1 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+                <GuideHoverCard topic="containerNetnsExits" facts={[]}>
+                  {t("guide.containerNetnsExits.title")}
+                </GuideHoverCard>
+              </div>
+            ) : null}
             {activeTab === "docker" ? (
               <DockerBerthsPanel rows={dockerRows} dockerState={bundle.docker.state} available={bundle.docker.containers !== null} filtered={Boolean(search.trim() || dockerFilter !== "all")}
                 exitMap={dockerExitMap} busyNames={busyDockerNames}
@@ -578,7 +595,6 @@ export function ContainersWorkbench() {
         </>
       ) : null}
 
-      {terminalOpen ? <Suspense fallback={null}><RouterTerminalDock onClose={closeTerminal} /></Suspense> : null}
     </div>
   );
 }

@@ -8,7 +8,7 @@
     "openMemory": "Memory check",
     "deviceTrendTip": "1m speed trend · Peak {{peak}}",
     "unnamedDevice": "Unnamed",
-    "bindDeviceName": "Bind name",
+    "bindDeviceName": "Name in Devices",
     "sharedFlowAll": "All via {{flow}}",
     "sharedFlowSingle": "Via {{flow}}",
     "topDevicesIdle": "{{count}} other idle",
@@ -269,7 +269,8 @@
       "historyExitScopeNote": "Shows cumulative bytes of connections active in the selected window across currently configured and active flows (long-lived connections include lifetime totals); WAN exits show live link rates rather than synthetic per-WAN totals.",
       "flowMeta_one": "{{count}} device · {{pct}}%",
       "flowMeta_other": "{{count}} devices · {{pct}}%"
-    }
+    },
+    "trafficScopeWan": "Selected uplink"
   },
   "events": {
     "wanRestoredTitle": "{{link}} restored online",

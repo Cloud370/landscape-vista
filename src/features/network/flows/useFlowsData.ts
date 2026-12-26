@@ -98,6 +98,7 @@ export function useFlowsData() {
       ipv4: dev.ipv4,
       ipv6: dev.ipv6[0] ?? null,
       online: dev.online,
+      hasAssignedLan: Boolean(dev.binding?.lan_network_id),
       icon: dev.binding?.icon ?? null,
     }));
   }, [devicesQuery.data?.devices]);
@@ -114,7 +115,12 @@ export function useFlowsData() {
 
   return {
     bundle,
+    policyUpdatedAt: `${flowsQuery.dataUpdatedAt}:${dnsQuery.dataUpdatedAt}`,
+    isPolicyFetching: flowsQuery.fetchStatus !== "idle" || dnsQuery.fetchStatus !== "idle",
+    flowsStale: flowsQuery.isRefetchError,
+    dnsStale: dnsQuery.isRefetchError,
     dnsRead: dnsQuery.data?.rules ? "ready" as const : dnsQuery.isPending ? "loading" as const : "error" as const,
+    retryDns: dnsQuery.refetch,
     dnsStatusUnavailable: dnsQuery.data?.flowStatuses === null,
     isLoading: flowsQuery.isLoading,
     isError: flowsQuery.isError,

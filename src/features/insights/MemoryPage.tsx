@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ledgerText } from "@/components/ui/table";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { MeterBar } from "@/components/ui/meter-bar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar } from "@/components/ui/workbench-bar";
@@ -56,25 +57,32 @@ function Subsystems({ modules, totalLiveBytes }: { modules: Snapshot["modules"];
         headerClassName="flex justify-between gap-2 px-3"
         header={
           <>
-            <span className="truncate">{t("memory.modulesTitle")}</span>
+            <span className="truncate">
+              <GuideHoverCard
+                topic="processMemory"
+                facts={[{ label: t("memory.live"), value: formatSize(totalLiveBytes, i18n.language) }]}
+              >
+                {t("memory.modulesTitle")}
+              </GuideHoverCard>
+            </span>
             <span className="shrink-0">{t("memory.moduleCount", { count: modules.length })}</span>
           </>
         }>
         {modules.length ? (
           <ul className="text-sm tabular-nums" aria-label={t("memory.shareDenominator", { total: formatSize(totalLiveBytes, i18n.language) })}>
             {modules.map(({ subsystem, live_bytes, share }) => (
-              <li key={subsystem} data-ledger-row="" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[minmax(8rem,16rem)_minmax(0,1fr)_5rem_7rem] sm:gap-x-4">
-                <span className="min-w-0 [overflow-wrap:anywhere]">
+              <li key={subsystem} data-ledger-row="" className={`${ledgerGridRow} grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(8rem,16rem)_minmax(0,1fr)_5rem_7rem] sm:gap-x-4`}>
+                <span className={`${ledgerText.name} min-w-0 [overflow-wrap:anywhere]`}>
                   {t(`memory.modules.${subsystem}`, { defaultValue: t("memory.other") })}
                 </span>
                 <div className="col-span-full row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
                   {share != null && <MeterBar tone="memory" percent={share * 100} />}
                 </div>
-                <span className="text-right text-xs text-muted">
+                <span className={`${ledgerText.secondaryReading} text-right`}>
                   {share == null ? t("about.notReported") : percent.format(share)}
                 </span>
                 <Tooltip content={t("memory.bytes", { bytes: live_bytes.toLocaleString(i18n.language) })}>
-                  <span tabIndex={0} className="text-right font-medium outline-accent focus-visible:outline-2">
+                  <span tabIndex={0} className={`${ledgerText.reading} text-right outline-accent focus-visible:outline-2`}>
                     {formatSize(live_bytes, i18n.language)}
                   </span>
                 </Tooltip>

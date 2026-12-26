@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import type { ApiDdnsJob, ApiDdnsSource, DnsProviderProfile } from "@/lib/domain/domains";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { fetchDdnsSourceChoices } from "@/lib/api/domains";
@@ -19,7 +20,7 @@ export function ProviderFields(props: DraftFieldsProps<DnsProviderProfile>) {
     <>
       <FieldGrid>
         <DraftInput name="name" value={draft.name} invalid={invalid("name")} disabled={disabled} onChange={(name) => patch({ name })} />
-        <DraftSelect name="providerType" value={kind} disabled={disabled} options={(Object.keys(providerDefaults) as ProviderKind[])
+        <DraftSelect name="providerType" guideTopic="dnsProviders" value={kind} disabled={disabled} options={(Object.keys(providerDefaults) as ProviderKind[])
           .map((value) => ({ value, label: t(`domains.providerType.${value}`) }))}
           onChange={(value) => value !== "manual" && value !== kind && patch({ provider_config: providerDefaults[value] })} />
       </FieldGrid>
@@ -53,7 +54,7 @@ export function DdnsFields({ providers, ...props }: DraftFieldsProps<ApiDdnsJob>
       <FieldGrid>
         <DraftInput name="name" value={draft.name} onChange={(name) => patch({ name })} invalid={invalid("name")} disabled={disabled} />
         <DraftInput name="zone_name" value={draft.zone_name} onChange={(zone_name) => patch({ zone_name })} invalid={invalid("zone_name")} disabled={disabled} />
-        <DraftSelect name="provider_profile_id" searchable value={draft.provider_profile_id} options={providers} onChange={(provider_profile_id) => patch({ provider_profile_id })}
+        <DraftSelect name="provider_profile_id" searchable guideTopic="dnsProviders" value={draft.provider_profile_id} options={providers} onChange={(provider_profile_id) => patch({ provider_profile_id })}
           invalid={invalid("provider_profile_id")} disabled={disabled} />
         <DraftInput name="ttl" value={draft.ttl} onChange={(value) => patch({ ttl: value ? Number(value) : undefined })} numeric optional invalid={invalid("ttl")} disabled={disabled} />
         <DraftInput name="max_ips_per_record" value={draft.max_ips_per_record}
@@ -62,7 +63,11 @@ export function DdnsFields({ providers, ...props }: DraftFieldsProps<ApiDdnsJob>
           onChange={(enable) => patch({ enable })} disabled={disabled} />
       </FieldGrid>
       <fieldset className="grid min-w-0 gap-2 border-t border-hairline pt-2">
-        <legend className="pr-2 text-xs font-semibold">{t("domains.fields.sources")}</legend>
+        <legend className="pr-2 text-xs font-semibold">
+          <GuideHoverCard topic="dynamicDns" facts={[]}>
+            {t("domains.fields.sources")}
+          </GuideHoverCard>
+        </legend>
         {invalid("sources") && <FormError>{t("domains.validation.sources")}</FormError>}
         {choices.isError && <div className="flex flex-wrap items-center justify-between gap-2">
           <FormError>{t("domains.sourceLoadError")}</FormError>

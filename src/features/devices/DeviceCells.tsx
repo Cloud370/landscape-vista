@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
@@ -11,7 +12,6 @@ import { DeviceIcon } from "./DeviceIcon";
 import { IpSourceBadge } from "./IpSourceGlyph";
 import { PresenceRibbon } from "./PresenceRibbon";
 import { formatRelativeTime, type DeviceRowView } from "./devices-model";
-import { computeRateBarSegments } from "./devices-stage-model";
 
 export { IpSourceBadge };
 
@@ -75,7 +75,7 @@ export function DeviceIdentityCell({
               event.stopPropagation();
               onOpen(row);
             }}
-            className="flex min-w-0 cursor-pointer items-center text-left text-[0.8125rem] leading-tight transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            className={`${ledgerText.name} flex min-w-0 cursor-pointer items-center text-left leading-tight transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent`}
           >
             {row.identityKind === "unnamed" ? (
               <span className="truncate font-medium text-muted">
@@ -198,44 +198,19 @@ export function DeviceNetworkCell({
 }) {
   const { t } = useTranslation();
 
+  const ip = row.ipv4 ?? row.ipv6Addrs[0]?.ip;
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <div className="flex min-w-0 items-center gap-1.5">
-        {row.ipv4 ? (
-          row.identityKind === "unnamed" ? (
-            <span className="inline-flex min-w-0 items-center gap-0.5">
-              <span className="truncate font-mono text-xs font-semibold text-ink">{row.ipv4}</span>
-              <CopyChip
-                value={row.ipv4}
-                display=""
-                copyLabel={t("collection.copyValue", { value: row.ipv4 })}
-                copiedLabel={t("collection.copied")}
-                size="xs"
-                className="shrink-0"
-              />
-            </span>
-          ) : (
-            <CopyChip
-              value={row.ipv4}
-              copyLabel={t("collection.copyValue", { value: row.ipv4 })}
-              copiedLabel={t("collection.copied")}
-              size="sm"
-              className="-ml-1"
-            />
-          )
-        ) : row.ipv6Addrs[0] ? (
-          <CopyChip
-            value={row.ipv6Addrs[0].ip}
-            display={row.ipv6Addrs[0].ip}
-            copyLabel={t("collection.copyValue", { value: row.ipv6Addrs[0].ip })}
-            copiedLabel={t("collection.copied")}
-            size="sm"
-            className="-ml-1 max-w-[11rem]"
-          />
+      <div data-slot="device-network-tracks" className="grid min-w-0 grid-cols-[minmax(0,8.75rem)_minmax(0,1fr)] items-center gap-2">
+        {ip ? (
+          <CopyChip value={ip} copyLabel={t("collection.copyValue", { value: ip })}
+            copiedLabel={t("collection.copied")} layout="track" />
         ) : (
           <span className="font-mono text-xs text-hint">{t("devices.modal.facts.none")}</span>
         )}
-        <IpSourceBadge row={row} nowMs={nowMs} />
+        <div className="min-w-0 justify-self-start">
+          <IpSourceBadge row={row} nowMs={nowMs} />
+        </div>
       </div>
 
       <div className="flex min-w-0 items-center gap-1 text-[0.6875rem] leading-tight text-hint">
@@ -257,86 +232,23 @@ export function DeviceNetworkCell({
   );
 }
 
-/**
- * Reading Zone 3: Live Activity.
- * Combines a shared-scale Sapphire/Cyan dual-tone micro-bar with exact download/upload rates and active connections.
- */
-export function DeviceRateCell({
-  row,
-  maxDeviceRateBps,
-}: {
-  row: DeviceRowView;
-  maxDeviceRateBps: number;
-}) {
+export function DeviceRateCell({ row }: { row: DeviceRowView }) {
   const { t } = useTranslation();
-
-  if (row.rateState === "unavailable") {
-    return (
-      <Tooltip content={t("devices.rate.unavailableTooltip")}>
-        <span className="text-xs text-hint tabular-nums">{t("devices.modal.facts.none")}</span>
-      </Tooltip>
-    );
-  }
-
-  if (row.rateState === "silent") {
-    return (
-      <Tooltip content={t("devices.rate.silentTooltip")}>
-        <div className="inline-flex flex-col items-end gap-0.5">
-          <RateStack
-            download={0}
-            upload={0}
-            unitMode="bps"
-            silent
-            silentLabel={t("devices.rate.silent")}
-          />
-          {row.activeConnections !== null ? (
-            <span className="text-[0.6875rem] text-hint tabular-nums">
-              {t("devices.rate.connections", { count: formatNumber(row.activeConnections) })}
-            </span>
-          ) : null}
-        </div>
-      </Tooltip>
-    );
-  }
-
-  if (row.rateState === "idle") {
-    return <span className="text-xs text-hint">{t("devices.rate.idle")}</span>;
-  }
-
-  const segments = computeRateBarSegments(row.downloadBps, row.uploadBps, maxDeviceRateBps);
+  const label = row.rateState === "unavailable" ? t("devices.modal.facts.none")
+    : t(row.rateState === "silent" ? "devices.rate.silent" : "devices.rate.idle");
+  const explanation = row.rateState === "silent" ? t("devices.rate.silentTooltip")
+    : row.rateState === "unavailable" ? t("devices.rate.unavailableTooltip") : undefined;
 
   return (
-    <div className="inline-flex flex-col items-end gap-1">
-      <RateStack
-        download={row.downloadBps}
-        upload={row.uploadBps}
-        unitMode="bps"
-        layout="inline"
-      />
-      <div className="flex items-center justify-end gap-2">
-        <span
-          aria-hidden="true"
-          className="flex h-1.5 w-20 overflow-hidden rounded-full bg-surface-subtle @min-[68rem]/dataview:w-24"
-        >
-          {segments.downloadPct > 0 ? (
-            <span
-              className="vista-smooth-bar block h-full bg-download"
-              style={{ width: `${segments.downloadPct}%` }}
-            />
-          ) : null}
-          {segments.uploadPct > 0 ? (
-            <span
-              className="vista-smooth-bar block h-full bg-upload"
-              style={{ width: `${segments.uploadPct}%` }}
-            />
-          ) : null}
-        </span>
-        {row.activeConnections !== null && row.activeConnections > 0 ? (
-          <span className="min-w-[3.5rem] text-right text-[0.6875rem] whitespace-nowrap text-hint tabular-nums">
-            {t("devices.rate.connections", { count: formatNumber(row.activeConnections) })}
-          </span>
-        ) : null}
-      </div>
+    <div data-slot="device-live-rate" className="inline-flex flex-col items-end gap-0.5">
+      {row.rateState === "active" ? (
+        <RateStack download={row.downloadBps} upload={row.uploadBps} unitMode="bps" />
+      ) : explanation ? (
+        <Tooltip content={explanation}><span className="text-xs text-hint">{label}</span></Tooltip>
+      ) : <span className="text-xs text-hint">{label}</span>}
+      <span className="min-h-4 text-right text-[0.6875rem] whitespace-nowrap text-hint tabular-nums">
+        {row.activeConnections !== null && t("devices.rate.connections", { count: formatNumber(row.activeConnections) })}
+      </span>
     </div>
   );
 }
@@ -349,7 +261,12 @@ function DeviceLastActiveReadout({
   nowMs: number;
 }) {
   const { t, i18n } = useTranslation();
-  const label = formatDeviceLastActive(t, row.lastActive, row.online, nowMs);
+  const { activeCount, totalCount } = row.presence;
+  const responseRate = totalCount > 0 ? activeCount / totalCount : 0;
+  const label = row.online
+    ? t(totalCount >= 12 && responseRate >= 22 / 24 ? "devices.presence.stable"
+      : totalCount >= 12 && responseRate >= 0.5 ? "devices.presence.intermittent" : "devices.lastActive.onlineNow")
+    : formatDeviceLastActive(t, row.lastActive, false, nowMs);
 
   if (!row.lastActive) {
     return <span className="text-xs text-hint">{label}</span>;
@@ -383,11 +300,9 @@ function DeviceLastActiveReadout({
  */
 export function DeviceActivityTrailCell({ row, nowMs }: { row: DeviceRowView; nowMs: number }) {
   return (
-    <div className="flex items-center justify-end gap-2.5">
-      <PresenceRibbon presence={row.presence} variant="compact" />
-      <span className="w-16 shrink-0 text-right">
-        <DeviceLastActiveReadout row={row} nowMs={nowMs} />
-      </span>
+    <div data-slot="device-activity-trail" className="flex items-center justify-end gap-2.5">
+      <DeviceLastActiveReadout row={row} nowMs={nowMs} />
+      <PresenceRibbon presence={row.presence} />
     </div>
   );
 }

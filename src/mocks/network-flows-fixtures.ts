@@ -672,7 +672,7 @@ function evaluateMockVerdict(current: ScenarioFlowsStore, req: FlowVerdictReques
     const total = resolved.reduce((sum, { weight }) => sum + weight, 0);
     const source = ipv6 ? req.src_ipv6 : req.src_ipv4;
     const key = balanceMode.t === "five_tuple"
-      ? (source && req.l4_proto !== undefined ? `${source}/${dstIp}/${req.l4_proto}/${req.dst_port ?? 0}` : null)
+      ? (source && req.l4_proto !== undefined ? `${source}/${dstIp}/${req.l4_proto}/${req.dst_port ?? 0}${req.src_port ? `/${req.src_port}` : ""}` : null)
       : dstIp;
     let bucket = key === null ? null
       : [...key].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) % total;

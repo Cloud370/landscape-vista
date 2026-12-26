@@ -232,7 +232,7 @@
     },
     "sourceBuilder": {
       "title": "Match sources",
-      "emptyRuleHint": "Matches all domains in this Flow.",
+      "emptyRuleHint": "Matches all domains in this Smart Route.",
       "emptyRedirectHint": "An enabled redirect requires at least one match source.",
       "kindDomain": "Domain pattern",
       "kindGeo": "GeoSite list",
@@ -346,7 +346,7 @@
       "validationFailed": "Validation failed. Review the highlighted fields.",
       "saveFailed": "Could not save changes. Check router connectivity and try again.",
       "cannotChangeFlow": "Cannot change the Flow ID of an existing rule.",
-      "invalidIndex": "Enter a non-negative integer index.",
+      "invalidIndex": "Enter a whole number from 0 to 65535.",
       "invalidFlowId": "Enter a Flow ID between 0 and 255.",
       "invalidUpstream": "Select a valid DNS upstream.",
       "invalidIps": "Enter at least one valid IPv4 or IPv6 address.",
@@ -384,16 +384,16 @@
   },
   "guide": {
     "dnsRouting": {
-      "title": "Flow rule order & shared upstreams",
-      "description": "Matches domains in index order per flow to pick an upstream and optional routing mark.",
-      "detail": "Evaluation: Runs ascending by index within each flow; first match wins, and an empty source list is a catch-all.\nComing from other routers: Like per-policy MosDNS or SmartDNS rules scoped to each Landscape Flow, sharing reusable upstreams.",
-      "tip": "Run the read-only domain probe to verify hits; check earlier catch-all rules if a Shadowed badge appears."
+      "title": "Per-route DNS and eBPF marking",
+      "description": "Landscape runs an isolated DNS resolver and cache per Smart Route and writes resolved IPs with routing marks directly into kernel eBPF maps.",
+      "detail": "Zero cache pollution: A kernel dispatcher steers each device's DNS query straight to its own Smart Route's resolver so routes never cross-contaminate caches.\nDomain steering in kernel: Once an upstream returns real IPs, Landscape tags them in the route's eBPF map so packets steer at line rate without Fake-IP or HTTPS inspection.\nPrecedence: Rules evaluate in ascending index order (first match wins); place catch-all rules last or they shadow later entries.",
+      "tip": "If a new DNS rule never triggers, check whether an earlier catch-all rule at a smaller index is shadowing it."
     },
     "dnsRedirects": {
-      "title": "Static & dynamic redirects",
-      "description": "Answers or blocks specific domains locally before upstream DNS rules run.",
-      "detail": "Priority: Runs ahead of DNS routing rules, returning static IPs, all router IPs, or NXDOMAIN when empty.\nDynamic entries: Modules like Gateway register dynamic redirects separately from your static entries.",
-      "tip": "Turn off metadata blocking on a redirect if LAN hosts need upstream NS/TXT checks for ACME dns-01."
+      "title": "Local-first DNS redirects",
+      "description": "DNS redirects run at Stage 1 ahead of LAN hostnames and upstream rules, answering or blocking domains locally on the router.",
+      "detail": "Highest priority: Matched queries never leave the router, returning fixed IPs for split-horizon access, router addresses, or NXDOMAIN when left empty.\nStatic and dynamic: Built-in modules such as Reverse Proxy also register dynamic entries automatically so LAN clients resolve hosted domains locally.\nMetadata queries: Blocking metadata also intercepts NS and TXT lookups; disable it if local ACME DNS-01 checks need TXT records.",
+      "tip": "After editing a redirect, refresh that domain in the matching route's DNS cache if clients still get the previous answer."
     }
   }
 }

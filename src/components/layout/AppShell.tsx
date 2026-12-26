@@ -8,6 +8,7 @@ import {
 } from "@/features/overview/useOverviewQuery";
 import { CompatibilityBanner, VersionPill } from "@/features/system/RouterCompatibility";
 import { useRouterSystemQuery } from "@/features/system/useRouterSystemQuery";
+import { GlobalTerminalProvider } from "@/features/terminal/GlobalTerminalProvider";
 import { guides } from "@/lib/guide/registry";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,7 @@ import { defaultSectionPath, findRouteMatch, TOP_ROUTES } from "@/router/routes"
 import { SectionSubNav } from "./SectionSubNav";
 import { Sidebar } from "./Sidebar";
 import {
-  clampSidebarWidth, parseSidebarPreference, resolveSidebarMode, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_STORAGE_KEY,
+  clampSidebarWidth, parseSidebarPreference, resolveSidebarMode, sidebarWidth, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_STORAGE_KEY,
   type SidebarMode,
 } from "./sidebar-size";
 import { WorkspaceHeader } from "./WorkspaceHeader";
@@ -158,16 +159,16 @@ export function AppShell() {
   const showBanner = Boolean(notice && !notice.dismissed);
   const bannerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const main = mainRef.current;
+    const root = document.documentElement;
     const banner = bannerRef.current;
-    if (!main || !banner) return;
-    const measure = () => main.style.setProperty("--notice-height", `${banner.offsetHeight}px`);
+    if (!banner) return;
+    const measure = () => root.style.setProperty("--notice-height", `${banner.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(measure);
     measure();
     observer.observe(banner);
     return () => {
       observer.disconnect();
-      main.style.removeProperty("--notice-height");
+      root.style.removeProperty("--notice-height");
     };
   }, [showBanner]);
   const versionPill = notice?.dismissed ? <VersionPill notice={notice} /> : null;
@@ -225,7 +226,7 @@ export function AppShell() {
     setDrawer(shellSummary ? "trace" : "command");
   }
 
-  return (
+  const workspace = (
     <GuideNavigation.Provider value={target}>
       <div className="flex min-h-dvh bg-canvas text-ink">
         <Sidebar
@@ -253,11 +254,7 @@ export function AppShell() {
               onExpand: () => updateSidebar("expanded", undefined, true),
             } : undefined}
           />
-          <main ref={mainRef} data-slot="workspace-main" className={cn(
-            "min-w-0 flex-1 bg-canvas pb-[calc(4rem+env(safe-area-inset-bottom))] [overflow-anchor:none] md:pb-0",
-            "[--workspace-top:calc(3rem+var(--notice-height,0px))] [--workspace-content-top:calc(var(--workspace-top)+var(--workspace-subnav-height,0px))] [--workspace-height:calc(100dvh-var(--workspace-content-top))]",
-            section.subRoutes?.length && "[--workspace-subnav-height:calc(2.75rem+1px)] sm:[--workspace-subnav-height:calc(2.5rem+1px)]",
-          )}>
+          <main ref={mainRef} data-slot="workspace-main" className="min-w-0 flex-1 bg-canvas pb-[calc(4rem+env(safe-area-inset-bottom))] [overflow-anchor:none] md:pb-0">
             {showBanner && notice && <CompatibilityBanner ref={bannerRef} notice={notice} />}
             {section.subRoutes?.length ? <SectionSubNav key={section.id} section={section} pendingPath={pendingPath} /> : null}
             <Outlet context={system} />
@@ -311,4 +308,6 @@ export function AppShell() {
       </div>
     </GuideNavigation.Provider>
   );
+
+  return <GlobalTerminalProvider sidebarWidth={sidebarWidth(sidebarMode, expandedWidth)}>{workspace}</GlobalTerminalProvider>;
 }

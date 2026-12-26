@@ -111,9 +111,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
     <ConfigSectionCard
       slot="config-connect-metric"
       icon={Activity}
-      title={t("general.metrics.connectTitle")}
-      description={t("general.metrics.connectHint")}
-      titleAddon={
+      title={
         <GuideHoverCard
           topic="metricStorage"
           facts={[
@@ -132,8 +130,11 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
               value: draft?.summaryRetentionDays || String(defaults.summaryRetentionDays),
             },
           ]}
-        />
+        >
+          {t("general.metrics.connectTitle")}
+        </GuideHoverCard>
       }
+      description={t("general.metrics.connectHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -458,7 +459,29 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
     <ConfigSectionCard
       slot="config-dns-metric"
       icon={BarChart3}
-      title={t("general.metrics.dnsTitle")}
+      title={
+        <GuideHoverCard
+          topic="metricStorage"
+          facts={[
+            {
+              label: t("general.metrics.backend"),
+              value: draft
+                ? t(
+                    displayedBackend === "sqlite"
+                      ? "general.metrics.backendSqlite"
+                      : "general.metrics.backendMemory",
+                  )
+                : t("about.notReported"),
+            },
+            {
+              label: t("general.metrics.retentionDays"),
+              value: draft?.retentionDays || String(defaults.retentionDays),
+            },
+          ]}
+        >
+          {t("general.metrics.dnsTitle")}
+        </GuideHoverCard>
+      }
       description={t("general.metrics.dnsHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}

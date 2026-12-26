@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { FormField, Input, PasswordInput } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { GuideTopic } from "@/lib/guide/registry";
 
 export type Choice<T extends string = string> = { value: T; label: string };
 export type DraftFieldsProps<T> = { draft: T; setDraft: (value: T) => void; errors: readonly string[]; disabled: boolean };
@@ -46,8 +47,8 @@ export function DraftInput({ name, invalid, disabled, value, onChange, multiline
   );
 }
 
-export function DraftSelect<T extends string>({ name, invalid, disabled, value, options, searchable, onChange }: FieldProps & {
-  value: T; options: readonly Choice<T>[]; searchable?: boolean; onChange: (value: T) => void;
+export function DraftSelect<T extends string>({ name, invalid, disabled, value, options, searchable, guideTopic, onChange }: FieldProps & {
+  value: T; options: readonly Choice<T>[]; searchable?: boolean; guideTopic?: GuideTopic; onChange: (value: T) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -56,7 +57,7 @@ export function DraftSelect<T extends string>({ name, invalid, disabled, value, 
     ? [...options, { value, label: t("domains.unavailableOption", { value }) }]
     : options;
   return (
-    <FormField htmlFor={id} label={label} error={invalid ? t(`domains.validation.${name}`, { defaultValue: t("domains.validation.generic") }) : undefined}>
+    <FormField htmlFor={id} label={label} guideTopic={guideTopic} error={invalid ? t(`domains.validation.${name}`, { defaultValue: t("domains.validation.generic") }) : undefined}>
       <SelectMenu id={id} variant="field" label={label} value={value} disabled={disabled}
         options={available} searchable={searchable} onChange={onChange} aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-error` : undefined} />
     </FormField>

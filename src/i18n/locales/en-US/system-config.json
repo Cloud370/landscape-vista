@@ -276,16 +276,16 @@
   },
   "guide": {
     "timeSync": {
-      "title": "Time & NTP sync",
-      "description": "Keeps router system time accurate for logs, metric buckets, and TLS renewals.",
-      "detail": "How it works: Landscape's built-in NTP client polls configured servers and updates the host clock.\nHonest readout: Offset and phase come strictly from the router, never inferred from browser time.",
-      "tip": "If sync stays in fallback or error, verify NTP host reachability and outbound UDP port 123."
+      "title": "NTP slew and step clock sync",
+      "description": "Landscape's built-in NTP client periodically synchronizes the router clock so TLS validation, logs, and metric buckets stay accurate.",
+      "detail": "Slew vs step: Small offsets slew smoothly without jumping timestamps; cold boots or offsets exceeding the step threshold step immediately.\nWhy it matters: ACME/TLS validation, DNS logs, and time-bucketed metrics all stamp from the router clock, so drift causes cert errors or gaps.\nHonest readout: Offset and clock source always come from the router itself, never inferred from the browser.",
+      "tip": "If sync stays in fallback or error, check DNS resolution for your NTP servers and outbound UDP port 123."
     },
     "metricStorage": {
-      "title": "Metric storage & retention",
-      "description": "Chooses whether connection and DNS stats stay in RAM or persist on disk.",
-      "detail": "Memory mode: Minimal disk I/O, cleared whenever the router restarts.\nPersistent mode: Retains 1m, 1h, and 1d buckets and prunes oldest records by age and disk cap.",
-      "tip": "If disk space runs low, shorten 1-minute retention or lower the storage cap first."
+      "title": "Metric bucketing and retention",
+      "description": "Landscape streams eBPF connection events and DNS logs into a metrics engine backed either by RAM or local persistent SQLite storage.",
+      "detail": "Memory vs persistent: Memory mode avoids disk writes and resets on reboot; persistent mode compacts data into 1m, 1h, 1d, and summary buckets for historical queries.\nAutomatic pruning: Connection and DNS stores prune the oldest slices automatically once retention days or disk size caps are hit.\nFlash wear tradeoff: Shortening fine-grained 1-minute retention cuts storage and write load while keeping long-term summaries.",
+      "tip": "On small flash or eMMC routers, shorten 1-minute detail retention and cap disk usage first."
     }
   }
 }

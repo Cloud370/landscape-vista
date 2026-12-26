@@ -55,6 +55,14 @@ test("DNS edits preserve unknown transport fields, reject malformed endpoints an
   assert.equal(prepareDnsRedirect(redirect, { result_info: ["bad"] }).kind, "validation");
 });
 
+test("DNS rule priorities stay within u16 on create and edit", () => {
+  for (const index of [-1, 0.5, 65536]) {
+    assert.deepEqual(prepareDnsRule(null, { ...rule, index }).error.issues, ["index"]);
+    assert.deepEqual(prepareDnsRule({ ...rule, index }, { name: "Existing" }).error.issues, ["index"]);
+  }
+  assert.equal(prepareDnsRule(rule, { index: 65535 }).kind, "update");
+});
+
 const { apiHttp, api } = await loadApi(() => import("../../src/lib/api/dns.ts"));
 const { api: diagnostics } = await loadApi(() => import("../../src/lib/api/trace.ts"));
 test("reading DNS config and running a live diagnostic never modifies service state or the cache", async (t) => {

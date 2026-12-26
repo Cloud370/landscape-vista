@@ -4,7 +4,7 @@ import { RateStack } from "@/components/ui/cells/rate-stack";
 import { IconTile } from "@/components/ui/icon-tile";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
-import { formatDeviceLastActive, IpSourceBadge } from "./DeviceCells";
+import { DeviceActivityTrailCell, IpSourceBadge } from "./DeviceCells";
 import { DeviceIcon } from "./DeviceIcon";
 import type { DeviceRowView } from "./devices-model";
 
@@ -18,14 +18,13 @@ export function DeviceMobileRow({
   onOpen: (row: DeviceRowView) => void;
 }) {
   const { t } = useTranslation();
-  const lastActive = formatDeviceLastActive(t, row.lastActive, row.online, nowMs);
 
   return (
     <button
       type="button"
       data-row-id={row.id}
       onClick={() => onOpen(row)}
-      className="flex min-h-[2.75rem] w-full cursor-pointer items-center gap-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex min-h-14 w-full cursor-pointer items-center gap-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent"
     >
       <div className="relative shrink-0">
         <IconTile size="sm" tone={row.bound ? "subtle" : "dashed"}>
@@ -63,7 +62,7 @@ export function DeviceMobileRow({
             ) : row.rateState === "silent" ? (
               <span className="text-xs text-hint">{t("devices.rate.silent")}</span>
             ) : (
-              <span className="text-xs text-hint tabular-nums">{lastActive}</span>
+              <span className="text-xs text-hint tabular-nums">{t(row.rateState === "idle" ? "devices.rate.idle" : "devices.modal.facts.none")}</span>
             )}
           </div>
         </div>
@@ -91,12 +90,9 @@ export function DeviceMobileRow({
               </span>
             ) : null}
           </div>
-          {row.interfaceLabel ? (
-            <span className="max-w-[5.5rem] shrink-0 truncate font-sans text-hint">
-              {row.interfaceLabel}
-            </span>
-          ) : null}
+          <DeviceActivityTrailCell row={row} nowMs={nowMs} />
         </div>
+        {row.interfaceLabel && <span className="block truncate text-[0.6875rem] leading-tight text-hint">{row.interfaceLabel}</span>}
       </div>
 
       <ChevronRight className="size-4 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />

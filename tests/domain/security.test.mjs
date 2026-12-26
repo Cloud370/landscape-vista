@@ -36,6 +36,20 @@ test("security projections retain raw snapshots, distinguish v4 translations fro
   assert.equal(prepareBlacklist(blacklist, { source: [{ t: "config", ip: "192.0.2.1", prefix: 33 }] }).kind, "validation");
 });
 
+test("GeoIP blacklist writes can preserve or clear legacy inversion and reject new inverse entries", () => {
+  const positive = { ...geo, inverse: false };
+  assert.deepEqual(prepareBlacklist(null, blacklist).error.issues, ["source.0.inverse"]);
+  assert.equal(prepareBlacklist(null, { ...blacklist, source: [positive] }).kind, "create");
+  assert.equal(prepareBlacklist(blacklist, { remark: "Legacy" }).data.source[0].inverse, true);
+  assert.equal(prepareBlacklist(blacklist, { source: [positive] }).data.source[0].inverse, false);
+  assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, { ...geo, key: "US" }] }).error.issues, ["source.1.inverse"]);
+  assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, geo] }).error.issues, ["source.1.inverse"]);
+  const disabled = { ...blacklist, enable: false };
+  assert.deepEqual(prepareBlacklist(disabled, { enable: true }).error.issues, ["enable"]);
+  assert.equal(prepareBlacklist(disabled, { enable: true, source: [positive] }).kind, "update");
+  assert.equal(prepareBlacklist(blacklist, { enable: false }).kind, "update");
+});
+
 test("IPv4 validates inclusive ranges, translated end ports, duplicate WAN ports, protocol and LAN targets", () => {
   assert.deepEqual(natV4PortRange(1000, 1001, 65534), [{ wan_port: 1000, lan_port: 65534 }, { wan_port: 1001, lan_port: 65535 }]);
   for (const args of [[0, 2], [8, 7], [1, 2, 65535], [1, 65536], [1.5, 4]]) {
@@ -105,7 +119,8 @@ test("firewall and NAT write paths preserve versions, reject invalid batches and
     ["nat/static_mappings/v6", nat6, api.saveNatV6Mapping, api.deleteNatV6Mapping, api.importNatV6Mappings],
   ]) {
     const url = "/api/v1/" + path;
-    await save(null, row);
+    const draft = row === blacklist ? { ...row, source: [{ ...geo, inverse: false }, row.source[1]] } : row;
+    assert.equal((await save(null, draft)).kind, "success");
     await save(row, { remark: "edited", update_at: 1, id: "other" });
     await remove(row.id);
     const [created, updated, deleted] = requests.slice(-3);

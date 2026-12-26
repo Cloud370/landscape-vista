@@ -1,10 +1,11 @@
 import { useState, type RefObject } from "react";
-import { Database, Play, Plus, Radar, RefreshCw, Search, Square } from "lucide-react";
+import { Database, Play, Plus, Radar, Search, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -34,10 +35,11 @@ export function DnsWorkbenchBar({
   onStart: () => void;
   onStop: () => void;
   onCache: () => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const narrowPhone = useMediaQuery("(max-width: 374px)");
   const desktopBar = useMediaQuery("(min-width: 768px)");
   const [confirmStop, setConfirmStop] = useState(false);
   const { service } = summary;
@@ -65,7 +67,7 @@ export function DnsWorkbenchBar({
     </div>
   );
   const ruleSearch = (
-    <Input ref={searchRef} type="search" aria-label={t("networkDns.pipeline.search")}
+    <Input size="sm" ref={searchRef} type="search" aria-label={t("networkDns.pipeline.search")}
       placeholder={t("networkDns.pipeline.search")} value={search} onChange={(event) => onSearch(event.target.value)}
       leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
   );
@@ -81,7 +83,16 @@ export function DnsWorkbenchBar({
               : t(`networkDns.tabs.${value}`),
           }))} />}
         heading={<h1 className="text-sm font-semibold text-ink">
-          <GuideHoverCard topic="dnsRouting" facts={[]}>{t("networkDns.title")}</GuideHoverCard>
+          <GuideHoverCard
+            topic="dnsRouting"
+            facts={[
+              { label: t("networkDns.kpi.activeRules"), value: ratio },
+              { label: t("networkDns.kpi.upstreams"), value: summary.upstreamsCount },
+              { label: t("networkDns.kpi.staticRedirects"), value: summary.totalRedirects },
+            ]}
+          >
+            {t("networkDns.title")}
+          </GuideHoverCard>
         </h1>}
         headingMeta={<div data-slot="dns-service-status" data-service-state={service.state} className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
@@ -97,19 +108,20 @@ export function DnsWorkbenchBar({
           <Button type="button" variant={probeOpen ? "subtle" : "secondary"} size="sm" aria-expanded={probeOpen} onClick={onProbe}>
             <Radar className="size-3.5" aria-hidden="true" />{t("networkDns.probe.label")}
           </Button>
-          <Button type="button" variant="ghost" size="sm" data-action="open-dns-cache" onClick={onCache}>
+          {!narrowPhone && <Button type="button" variant="secondary" size="sm" data-action="open-dns-cache" onClick={onCache}>
             <Database className="size-3.5" aria-hidden="true" />{t("networkDns.cache.title")}
-          </Button>
+          </Button>}
         </>}
         actions={<>
+          <RefreshButton label={t("networkDns.refresh")} disabled={fetching} onRefresh={onRefresh} />
           <Button type="button" variant="primary" size="sm" onClick={onCreate}>
             <Plus className="size-3.5" aria-hidden="true" />{createLabel}
           </Button>
-          <RowActionMenu label={t("networkDns.workbench.more")} items={[
+          <RowActionMenu toolbar label={t("networkDns.workbench.more")} items={[
+            ...(narrowPhone ? [{ id: "cache", icon: Database, label: t("networkDns.cache.title"), onSelect: onCache }] : []),
             { id: "start", icon: Play, label: t("networkDns.service.start"), disabled: serviceBusy || !service.canStart, onSelect: onStart },
             { id: "stop", icon: Square, label: t("networkDns.service.stop"), disabled: serviceBusy || !service.canStop,
               onSelect: () => setConfirmStop(true) },
-            { id: "refresh", icon: RefreshCw, label: t("networkDns.refresh"), disabled: fetching, onSelect: onRefresh },
           ]} />
         </>}
       />

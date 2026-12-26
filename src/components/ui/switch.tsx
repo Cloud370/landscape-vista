@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode
 import { CircleHelp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GuideTopic } from "@/lib/guide/registry";
-import { GuideHoverCard } from "./guide-hover-card";
+import { GuideHoverCard, type GuideFactData } from "./guide-hover-card";
 import { positionControlPopover } from "./control-popover";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +56,7 @@ export function SwitchRow({
   hint,
   info,
   guideTopic,
+  guideFacts,
   checked,
   disabled,
   onChange,
@@ -66,6 +67,7 @@ export function SwitchRow({
   hint?: string;
   info?: ReactNode;
   guideTopic?: GuideTopic;
+  guideFacts?: readonly GuideFactData[];
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -79,14 +81,21 @@ export function SwitchRow({
   return (
     <div data-slot="switch-row" className="flex min-h-10 items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
-        <label id={labelId} htmlFor={id} className="cursor-pointer text-[13px] font-medium text-ink">
-          {label}
-        </label>
         {guideTopic ? (
-          <GuideHoverCard topic={guideTopic} facts={[]} triggerSlot="field-hint" tip={info} />
-        ) : infoId ? (
-          <FieldHint id={infoId} label={label}>{info}</FieldHint>
-        ) : null}
+          <>
+            <GuideHoverCard topic={guideTopic} facts={guideFacts ?? []} triggerSlot="field-hint" tip={info}>
+              <span id={labelId} className="text-[13px] font-medium text-ink">{label}</span>
+            </GuideHoverCard>
+            <label className="sr-only" htmlFor={id}>{label}</label>
+          </>
+        ) : (
+          <>
+            <label id={labelId} htmlFor={id} className="cursor-pointer text-[13px] font-medium text-ink">
+              {label}
+            </label>
+            {infoId ? <FieldHint id={infoId} label={label}>{info}</FieldHint> : null}
+          </>
+        )}
         {hint ? <span id={hintId} className="text-xs text-muted">{hint}</span> : null}
       </div>
       <Switch

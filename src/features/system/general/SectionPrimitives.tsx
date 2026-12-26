@@ -260,7 +260,6 @@ export function ConfigSectionCard({
   icon,
   title,
   description,
-  titleAddon,
   headerActions,
   topSlot,
   isPending,
@@ -281,9 +280,8 @@ export function ConfigSectionCard({
 }: {
   slot: string;
   icon: LucideIcon;
-  title: string;
+  title: ReactNode;
   description: string;
-  titleAddon?: ReactNode;
   headerActions?: ReactNode;
   topSlot?: ReactNode;
   isPending: boolean;
@@ -321,10 +319,7 @@ export function ConfigSectionCard({
       ) : null}
       <CardHeader actions={headerActions}>
         <div className="grid min-w-0 gap-1">
-          <CardTitle icon={icon}>
-            <span>{title}</span>
-            {titleAddon}
-          </CardTitle>
+          <CardTitle icon={icon}>{title}</CardTitle>
           <p className="text-xs leading-5 text-muted">{description}</p>
         </div>
       </CardHeader>

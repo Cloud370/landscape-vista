@@ -1,22 +1,22 @@
 {
   "guide": {
     "connectionsLive": {
-      "title": "Live connections",
-      "description": "Inspect active WAN sessions and live throughput in real time.",
-      "detail": "Data source: WAN-side eBPF conntrack snapshot refreshed every 5s, excluding pure LAN traffic.\nCalm scanning: Row order starts locked so rates update in place; scatter quadrants cross-filter the ledger.",
-      "tip": "Click the top-right High-rate Long-lived quadrant to isolate heavy downloads or streams instantly."
+      "title": "eBPF live conntrack accounting",
+      "description": "Landscape tracks every active internet 5-tuple directly inside its WAN-side eBPF conntrack table in kernel space.",
+      "detail": "How it works: Kernel eBPF hooks accumulate byte and packet counters per session and stream live snapshots to memory every 5 seconds.\nScope boundary: Hooks sit on WAN interfaces, covering LAN outbound and router sessions while excluding pure LAN-to-LAN transfers (such as PC to NAS).\nSession lifecycle: Closed short-lived connections leave the live table right away and move to persisted history if enabled.",
+      "tip": "When bandwidth spikes or session counts surge, sort by throughput or filter by source device to catch heavy downloads or P2P."
     },
     "connectionHistory": {
-      "title": "Connection history",
-      "description": "Search persisted past sessions by time window, client IP, port, or flow.",
-      "detail": "Accounting: Sums lifetime ingress and egress bytes and packets per session on the router.\nStable paging: Anchors the selected window so pagination never drifts while new rows arrive.",
-      "tip": "Combine time range, source IP, and flow filters to trace overnight spikes or closed transfers."
+      "title": "Persisted connection archiving",
+      "description": "When an eBPF-tracked session closes or flushes a rollup, Landscape writes its lifetime byte and packet totals to local storage.",
+      "detail": "How it works: Unlike in-memory live snapshots that only measure active rates, history stores full-lifetime ingress/egress volume and Smart Route tags.\nStorage requirement: Requires persistent SQLite metric storage; memory-only mode never writes to disk and clears on reboot.\nTime anchor: Queries anchor to a fixed end timestamp so arriving sessions never shift results while browsing past traffic.",
+      "tip": "Enable persistent connection storage under System · General if you need to audit overnight or multi-day traffic spikes."
     },
     "dnsLogStatus": {
-      "title": "DNS query logs and outcomes",
-      "description": "Trace individual domain lookups, latency, and resolution outcomes.",
-      "detail": "Outcomes: Cache hits answer locally; Filtered and Blocked follow your rules; only Errors mean lookup faults.\nServer-side search: Queries run directly on the router across client IP, record type, and latency.",
-      "tip": "Use Slow ≥200ms to catch lagging upstreams, then launch Domain Route Trace directly from a log modal."
+      "title": "DNS pipeline and query outcomes",
+      "description": "Landscape's built-in DNS processes every query through Redirect, Local Hostnames, and per-flow Cache/Rules, recording the final outcome.",
+      "detail": "Cache vs upstream: Cache hits return from that Smart Route's isolated RAM cache; Forwarded queries ran through your configured upstream normally.\nPolicy actions: Filtered (such as dropping AAAA) and Blocked (NXDOMAIN) are intentional rule outcomes, not errors.\nReal faults: Only Error signals an upstream timeout, refused connection, or resolution failure.",
+      "tip": "Check queries taking 200ms or longer to spot a lagging upstream, and check Blocked or Error first when a site refuses to open."
     }
   },
   "connections": {
@@ -215,7 +215,7 @@
       "ppsUnit": "{{count}} pps",
       "pktsUnit": "{{count}} pkts",
       "filterConnections": "Connections",
-      "openTraffic": "Device traffic",
+      "openTraffic": "View in Traffic",
       "empty": "No IP statistics available for this window.",
       "totalSummary": "{{count}} IPs · {{conns}} connections"
     },
@@ -266,8 +266,9 @@
       "traceId": "Trace ID",
       "copyEndpoint": "Copy {{value}}",
       "filterBySrc": "Filter by source IP",
-      "deviceLink": "Open device",
-      "openDeviceTraffic": "Inspect device traffic"
+      "deviceLink": "Device details",
+      "backToConnection": "Back to connection details",
+      "openDeviceTraffic": "View in Traffic"
     },
     "duration": {
       "subSecond": "<1s",
@@ -349,9 +350,8 @@
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
       "quickScopeNote": "Window summary · separate from log filters",
-      "chartsAndTopHits": "Trends & top hits",
-      "showCharts": "Show charts",
-      "hideCharts": "Hide charts"
+      "showCharts": "Show trends",
+      "hideCharts": "Hide trends"
     },
     "presetsLabel": "Quick filters",
     "presets": {

@@ -212,6 +212,7 @@
     }
   },
   "common": {
+    "undo": "Undo",
     "retry": "Retry",
     "loading": "Loading network snapshot...",
     "errorTitle": "Unable to load router status",

@@ -1,16 +1,16 @@
 {
   "guide": {
     "deviceIpSource": {
-      "title": "IPv4 地址来源",
-      "description": "区分设备当前的局域网 IP 是固定分配、动态租约还是外部自配。",
-      "detail": "固定：已在 Landscape 登记 MAC 与静态 IP 绑定。\n租约：由本机 DHCPv4 分配，并实时显示剩余租期。\n仅 ARP：仅在邻居表观察到设备，无本机 DHCP 租约（常见于手动设静态 IP 或旁路由 DHCP）。",
-      "tip": "刚固定 IP 后若仍显示「租约」，待终端下次续约即会自动切换为「固定」。"
+      "title": "地址发现与固定 IP 机制",
+      "description": "Landscape 结合内置 DHCPv4 租约表、静态登记表与内核 ARP 邻居表来识别内网设备的 IPv4 来源。",
+      "detail": "固定绑定：在内置 DHCPv4 服务中登记 MAC 与 IPv4 映射，设备每次续约或重连都稳定拿到同一地址。\n动态租约：由路由器 DHCPv4 地址池动态下发，租期到期前可自动续租。\n仅 ARP：路由器仅在二层邻居表里听到该设备的通信包，没有本机 DHCPv4 租约（通常是终端手动设了静态 IP 或局域网另有 DHCP 服务器）。",
+      "tip": "刚设完固定 IP 时，终端需等下次 DHCP 续约或重连 Wi-Fi 才会从旧租约切换到新固定地址。"
     },
     "devicePresence": {
-      "title": "最近 24 次扫描轨迹",
-      "description": "用 24 格微条展示设备在最近 24 次局域网 ARP 扫描中的在线响应。",
-      "detail": "方向与口径：从左到右由早到近，每格代表一次周期扫描是否应答。\n诚实边界：它反映局域网可达性，不代表固定 24 小时时长或外网流量。",
-      "tip": "手机息屏省电或开启随机 MAC 可能出现短间隔空白；持续在线却无轨迹请查对应 LAN 口发现状态。"
+      "title": "24 次 ARP 扫描在线机制",
+      "description": "Landscape 在每个受管 LAN 网段定期发起二层 ARP 探测，将最近 24 次的应答结果存入滑动位图。",
+      "detail": "工作原理：按时间从左到右记录每轮探测是否收到设备回包，用来判断终端在局域网里的近期二层可达性。\n统计边界：24 格代表 24 轮周期扫描，不等于固定 24 小时，也不反映设备是否产生外网流量；纯 IPv6 邻居不会触发 ARP 应答。\n常见空档：手机息屏休眠或 Wi-Fi 开启随机 MAC 时，可能出现短暂未应答或分裂为新条目。",
+      "tip": "设备明明在联网却长期无 ARP 轨迹时，先检查对应 LAN 接口的二层连接与设备是否开启了随机 MAC。"
     }
   },
   "devices": {
@@ -60,7 +60,6 @@
     },
     "stage": {
       "viewDetails": "查看详情",
-      "recentScans": "最近 24 次扫描",
       "subnetCount": "{{count}} 个网段",
       "subnetCount_one": "{{count}} 个网段",
       "scanTitle": "网段与扫描",
@@ -69,11 +68,12 @@
       "subnetRateCoverage": "该网段已统计 {{measured}} / {{online}} 台在线设备的实时速率",
       "subnetRateNoSamples": "该网段暂无可归因的实时速率读数",
       "colSubnetPulse": "网段与最近 24 次扫描",
-      "pulseSlotReadout": "第 {{slot}}/{{total}} 次扫描：{{active}} / {{tracked}} 台设备有响应",
-      "pulseSlotNoSample": "第 {{slot}}/{{total}} 次扫描：该槽位无观测记录",
       "pulseSummaryTooltip": "最近 {{slots}} 次 ARP 扫描：峰值 {{peak}} / {{tracked}} 台响应，最近一次 {{latest}} / {{tracked}} 台",
       "pulseUnknownTooltip": "该网段暂无 ARP 扫描轨迹记录",
-      "noRateSamples": "暂无可归属的实时速率"
+      "noRateSamples": "暂无可归属的实时速率",
+      "onlineShare": "{{online}}/{{total}} 在线",
+      "onlinePercent": "{{percent}} 在线",
+      "pulseExplanation": "每格显示两次扫描中有应答的比例，最右侧是最近两次。"
     },
     "columns": {
       "liveRate": "实时速率",
@@ -84,7 +84,7 @@
       "rate": "总速率",
       "activity": "实时活动",
       "presence": "最近 24 次扫描",
-      "trail": "活跃轨迹与最近活跃",
+      "trail": "在线与活跃度",
       "lastActive": "最近活跃"
     },
     "identity": {
@@ -130,7 +130,9 @@
     "presence": {
       "unknown": "暂无轨迹",
       "unknownTooltip": "该设备尚未记录 ARP 扫描轨迹。",
-      "summaryTooltip": "最近 {{total}} 次 ARP 扫描中响应 {{active}} 次（从左到右：早 → 近）。",
+      "summaryTooltip": "最近 {{total}} 次扫描应答 {{active}} 次（{{percent}}）",
+      "stable": "稳定在线",
+      "intermittent": "偶有离线",
       "activeRatio": "近 {{total}} 次扫描响应 {{active}} 次",
       "oldest": "较早",
       "latest": "现在",

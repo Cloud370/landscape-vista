@@ -249,7 +249,7 @@ export function DockerRunModal({ open, initialImage, networks, containers, onOpe
             />
           </FormField>
 
-          <FormField htmlFor="docker-run-image" label={t("containers.docker.runModal.image")} error={fieldErrors.image}>
+          <FormField htmlFor="docker-run-image" label={t("containers.docker.runModal.image")} guideTopic="dockerRegistryPorts" error={fieldErrors.image}>
             <Input
               id="docker-run-image" aria-invalid={Boolean(fieldErrors.image)}
               aria-describedby={fieldErrors.image ? "docker-run-image-error" : undefined}
@@ -347,7 +347,7 @@ export function DockerRunModal({ open, initialImage, networks, containers, onOpe
         ) : (
           <div className="space-y-3.5">
             <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-              <FormField htmlFor="docker-run-netmode" label={t("containers.docker.runModal.networkMode")}>
+              <FormField htmlFor="docker-run-netmode" label={t("containers.docker.runModal.networkMode")} guideTopic="containerNetnsExits">
                 <SelectMenu id="docker-run-netmode" variant="field" label={t("containers.docker.runModal.networkMode")}
                   value={customNetwork ? "$custom" : networkMode} options={networkChoices} searchable onChange={(value) => {
                     setCustomNetwork(value === "$custom");

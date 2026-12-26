@@ -3,13 +3,14 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { routeOptions } from "./flow-directory-model";
+import { FlowPage } from "./FlowStack";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { flowColorForId } from "@/lib/domain/flow-colors";
 import { GeoSourceFields } from "../dns/PolicyCatalogField";
-import { parsePrefixLength } from "@/lib/domain/policy";
+import { parsePrefixLength, parseRulePriority, PORT_RULE_PRIORITY_MAX, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
@@ -22,9 +23,15 @@ import {
   type FlowMarkActionKind,
   type QosClassKind,
 } from "./flows-workbench-model";
-import { saveDstIpRuleConfig } from "./useFlowsData";
+import type { saveDstIpRuleConfig } from "./useFlowsData";
 
 interface DstIpRuleModalProps {
+  references: ReadonlyMap<number, string>;
+  target?: number;
+  onExit: (id: number) => void;
+  onSaved: () => void;
+  isSaving: (id?: string) => boolean;
+  save: (...args: Parameters<typeof saveDstIpRuleConfig>) => Promise<Awaited<ReturnType<typeof saveDstIpRuleConfig>> | undefined>;
   open: boolean;
   rule: DstIpRuleConfig | null;
   defaultFlowId: number;
@@ -114,6 +121,7 @@ function buildInitialDraft(
   rule: DstIpRuleConfig | null,
   defaultFlowId: number,
   lanes: readonly FlowLane[],
+  target?: number,
 ): DstFormDraft {
   if (rule) {
     return {
@@ -136,33 +144,33 @@ function buildInitialDraft(
     remark: "",
     enable: true,
     qos: "none",
-    markAction: "direct",
-    markFlowId: String(firstRedirectTarget),
+    markAction: target !== undefined ? "redirect" : "direct",
+    markFlowId: String(target ?? firstRedirectTarget),
     allowReusePort: false,
     sources: [],
   };
 }
 
 export function DstIpRuleModal({
-  open,
+  open, target, onExit, onSaved, references,
   rule,
   defaultFlowId,
   lanes,
-  onOpenChange,
+  onOpenChange, isSaving, save,
   onReload,
 }: DstIpRuleModalProps) {
   const { t } = useTranslation();
   const { notify } = useToast();
   const formId = useId();
-  const isEdit = Boolean(rule?.id);
 
   const [snapshot, setSnapshot] = useState<DstIpRuleConfig | null>(rule);
+  const isEdit = Boolean(snapshot?.id);
+  const saving = isSaving(snapshot?.id);
   const [draft, setDraft] = useState<DstFormDraft>(() =>
-    buildInitialDraft(rule, defaultFlowId, lanes),
+    buildInitialDraft(rule, defaultFlowId, lanes, target),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? rule?.id ?? "new" : null;
@@ -174,25 +182,13 @@ export function DstIpRuleModal({
     initialized.current = openKey;
     if (!openKey) return;
     setSnapshot(rule);
-    setDraft(buildInitialDraft(rule, defaultFlowId, lanes));
+    setDraft(buildInitialDraft(rule, defaultFlowId, lanes, target));
     setFieldErrors({});
     setSubmitError(null);
-    setSaving(false);
     setReloading(false);
-  }, [openKey, rule, defaultFlowId, lanes]);
+  }, [openKey, rule, defaultFlowId, lanes, target]);
 
-  const flowMenuOptions = useMemo(
-    () =>
-      lanes.map((lane) => ({
-        value: String(lane.flowId),
-        label:
-          lane.flowId === 0
-            ? `#0 ${t("networkFlows.lanes.defaultFlowName")}`
-            : `#${lane.flowId} · ${lane.flow?.name?.trim() || lane.flow?.remark.trim() || t("networkFlows.workbench.unnamedFlow")}`,
-        icon: <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: flowColorForId(lane.flowId) }} aria-hidden="true" />,
-      })),
-    [lanes, t],
-  );
+  const flowMenuOptions = routeOptions(references);
 
   const markActionOptions = useMemo<SegmentedOption<FlowMarkActionKind>[]>(
     () => [
@@ -225,6 +221,9 @@ export function DstIpRuleModal({
   );
 
   const hasPortSource = draft.sources.some((row) => row.kind === "port");
+  const maxPriority = hasPortSource ? PORT_RULE_PRIORITY_MAX : RULE_PRIORITY_MAX;
+  const priorityErrorKey = hasPortSource ? "networkFlows.errors.portIndexLimit" : "networkFlows.errors.invalidIndex";
+  const indexError = parseRulePriority(draft.index, maxPriority) === null ? t(priorityErrorKey) : fieldErrors.index;
   const otherRules = (lanes.find((lane) => lane.flowId === Number(draft.flowId))?.destinations ?? [])
     .filter((item) => item.id !== snapshot?.id);
   const portSources = draft.sources.flatMap((row): DstIpRuleSource[] => {
@@ -277,10 +276,8 @@ export function DstIpRuleModal({
       errors.flowId = t("networkFlows.errors.invalidDstFlowId");
     }
 
-    const parsedIndex = draft.index.trim() === "" ? NaN : Number(draft.index.trim());
-    if (!Number.isInteger(parsedIndex) || parsedIndex < 0) {
-      errors.index = t("networkFlows.errors.invalidIndex");
-    }
+    const parsedIndex = parseRulePriority(draft.index, maxPriority);
+    if (parsedIndex === null) errors.index = t(priorityErrorKey);
 
     const parsedTargetFlowId =
       draft.markAction === "redirect" ? Number(draft.markFlowId.trim()) : 0;
@@ -335,11 +332,7 @@ export function DstIpRuleModal({
     if (draft.enable && hasPorts && distinctPortCount > FLOW_PORT_LIMIT) {
       errors.sources = t("networkFlows.errors.portTupleLimit");
     }
-    if (hasPorts && parsedIndex >= 65535) {
-      errors.index = t("networkFlows.errors.portIndexLimit");
-    }
-
-    if (Object.keys(errors).length > 0) {
+    if (parsedIndex === null || Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setSubmitError(null);
       return;
@@ -362,23 +355,23 @@ export function DstIpRuleModal({
     };
 
     const session = sessionRef.current;
-    setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
-    const result = await saveDstIpRuleConfig(snapshot, payload);
-    if (sessionRef.current !== session) return;
-    setSaving(false);
+    const result = await save(snapshot, payload);
+    if (!result) return;
 
     if (result.kind === "success") {
+      if (sessionRef.current === session) setSnapshot(result.data);
       notify(
         t(isEdit ? "networkFlows.dstModal.savedToast" : "networkFlows.dstModal.createdToast", {
           index: payload.index,
         }),
         "success",
       );
-      onOpenChange(false);
+      onSaved();
       return;
     }
+    if (sessionRef.current !== session) return;
 
     if (result.kind === "validation") {
       const nextErrors: Partial<Record<string, string>> = {};
@@ -412,11 +405,7 @@ export function DstIpRuleModal({
   };
 
   return (
-    <ModalDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      size="wide"
-      closeLabel={t("forms.cancel")}
+    <FlowPage
       title={t(isEdit ? "networkFlows.dstModal.editTitle" : "networkFlows.dstModal.createTitle")}
       description={t("networkFlows.dstModal.desc")}
       footer={
@@ -476,15 +465,18 @@ export function DstIpRuleModal({
           <FormField
             htmlFor={`${formId}-index`}
             label={t("networkFlows.dstModal.index")}
-            error={fieldErrors.index}
+            guideTopic="dstIpRouteRules"
+            error={indexError}
           >
-            <Input
+            <Input autoCapitalize="none" autoCorrect="off"
               id={`${formId}-index`}
               type="number"
               min={0}
-              max={hasPortSource ? 65534 : 65535}
+              max={maxPriority}
               value={draft.index}
-              aria-invalid={Boolean(fieldErrors.index)}
+              disabled={saving}
+              aria-invalid={Boolean(indexError)}
+              aria-describedby={indexError ? `${formId}-index-error` : undefined}
               onChange={(e) => setDraft((prev) => ({ ...prev, index: e.target.value }))}
             />
             {hasPortSource ? (
@@ -494,10 +486,11 @@ export function DstIpRuleModal({
         </div>
 
         <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.dstModal.remark")}>
-          <Input
+          <Input autoCapitalize="none" autoCorrect="off"
             id={`${formId}-remark`}
             type="text"
             value={draft.remark}
+            disabled={saving}
             placeholder={t("networkFlows.dstModal.remarkPlaceholder")}
             onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
           />
@@ -506,14 +499,17 @@ export function DstIpRuleModal({
         {/* Row 2: Mark Action + Redirect Target + QoS */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-ink">
-              {t("networkFlows.dstModal.markAction")}
-            </span>
+            <div className="text-xs font-medium text-ink">
+              <GuideHoverCard topic="dnsRuleAction" facts={[]} triggerSlot="field-hint">
+                {t("networkFlows.dstModal.markAction")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               ariaLabel={t("networkFlows.dstModal.markAction")}
               options={markActionOptions}
               value={draft.markAction}
+              disabled={saving}
               onChange={(markAction) => setDraft((prev) => ({ ...prev, markAction }))}
             />
           </div>
@@ -528,6 +524,7 @@ export function DstIpRuleModal({
                   aria-invalid={Boolean(fieldErrors.markFlowId)} aria-describedby={fieldErrors.markFlowId ? `${formId}-mark-flow-error` : undefined}
                   onChange={(markFlowId) => setDraft((prev) => ({ ...prev, markFlowId }))} />
               </FormField>
+              <Button type="button" size="sm" onClick={() => onExit(Number(draft.markFlowId))}>{t("networkFlows.ui.viewExit")}</Button>
             </div>
           ) : null}
 
@@ -540,14 +537,15 @@ export function DstIpRuleModal({
               ariaLabel={t("networkFlows.dstModal.qos")}
               options={qosOptions}
               value={draft.qos}
+              disabled={saving}
               onChange={(qos) => setDraft((prev) => ({ ...prev, qos }))}
             />
             <p className="text-xs text-muted">{t("networkFlows.dstModal.qosHint")}</p>
           </div>
 
-          <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable}
+          <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable} disabled={saving}
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))} />
-          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} checked={draft.allowReusePort}
+          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} guideTopic="dnsRuleAction" checked={draft.allowReusePort} disabled={saving}
             onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))} />
         </div>
 
@@ -556,22 +554,30 @@ export function DstIpRuleModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink">
-                {t("networkFlows.dstModal.sourcesTitle")}
+                <GuideHoverCard
+                  topic="dstIpRouteRules"
+                  facts={[
+                    { label: t("networkFlows.dstModal.sourcesTitle"), value: draft.sources.length },
+                  ]}
+                  triggerSlot="field-hint"
+                >
+                  {t("networkFlows.dstModal.sourcesTitle")}
+                </GuideHoverCard>
               </span>
               <span data-slot="flow-port-count" className="font-mono text-[0.6875rem] text-muted tabular-nums">
                 {t("networkFlows.dstModal.portCountMeta", { used: distinctPortCount, max: FLOW_PORT_LIMIT })}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("geo_key")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("geo_key")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addGeo")}</span>
               </Button>
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("config")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("config")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addCidr")}</span>
               </Button>
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("port")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("port")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addPort")}</span>
               </Button>
@@ -602,7 +608,7 @@ export function DstIpRuleModal({
                         </div>
                       ) : row.kind === "config" ? (
                         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-2">
-                          <Input type="text" value={row.ip} placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
+                          <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.ip} placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
                             aria-label={t("networkFlows.dstModal.cidrIpPlaceholder")} aria-invalid={invalid}
                             aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
                           <Input type="number" min={0} max={128} value={row.prefix}
@@ -642,6 +648,6 @@ export function DstIpRuleModal({
           {fieldErrors.sources ? <FormError>{fieldErrors.sources}</FormError> : null}
         </div>
       </form>
-    </ModalDialog>
+    </FlowPage>
   );
 }

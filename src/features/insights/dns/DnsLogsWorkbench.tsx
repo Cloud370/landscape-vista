@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { RefreshButton } from "@/components/ui/refresh-button";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
@@ -64,7 +65,7 @@ export function DnsLogsWorkbench() {
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
   const [autoLocks, setAutoLocks] = useState({ focus: false, hover: false });
   const [manualPaused, setManualPaused] = useState(false);
-  const [showCharts, setShowCharts] = useState(false);
+  const [showCharts, setShowCharts] = useState(true);
   const [traceTarget, setTraceTarget] = useState<{ query: LoggedDnsQuery; device: TopDeviceSummary | null } | null>(null);
 
   const searchParamsRef = useRef(searchParams);
@@ -323,7 +324,23 @@ export function DnsLogsWorkbench() {
     <section data-slot="dns-logs-workbench" aria-busy={vm.isFetching}>
       <WorkspaceFrame bar={
         <WorkbenchBar
-          heading={<h1 className="text-sm font-semibold text-ink">{t("dnsLogs.title")}</h1>}
+          heading={
+            <h1 className="text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="dnsLogStatus"
+                facts={
+                  vm.summary
+                    ? [
+                        { label: t("dnsLogs.summary.totalQueries"), value: formatNumber(vm.summary.queries) },
+                        { label: t("dnsLogs.summary.failures"), value: formatNumber(vm.summary.errors) },
+                      ]
+                    : []
+                }
+              >
+                {t("dnsLogs.title")}
+              </GuideHoverCard>
+            </h1>
+          }
           views={
             <ScopePicker label={t("dnsLogs.windowLabel")} value={vm.effectiveWindow}
               options={windows} onChange={handleWindowChange} />
@@ -345,10 +362,10 @@ export function DnsLogsWorkbench() {
           )}
           actions={
             <>
-              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
+              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t(showCharts ? "dnsLogs.stage.hideCharts" : "dnsLogs.stage.showCharts")}
                 data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
                 onClick={() => setShowCharts(!showCharts)} />}
-              {hasLiveFeed && <Button type="button" size="xs" variant={manualPaused ? "subtle" : "ghost"}
+              {hasLiveFeed && <Button type="button" size="sm" variant={manualPaused ? "subtle" : "ghost"}
                 data-action="pause-dns-live" onClick={() => {
                   if (!manualPaused) vm.cancelLiveRefresh();
                   setManualPaused(!manualPaused);

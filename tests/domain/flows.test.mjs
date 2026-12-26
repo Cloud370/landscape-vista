@@ -62,6 +62,14 @@ test("destination port ranges count distinct tuples, reserve index 65535 and can
   assert.equal(prepare({ index: 65535, source: [{ t: "config", ip: "192.0.2.0", prefix: 24 }] }).kind, "update");
 });
 
+test("destination priorities stay within u16 even without port matches", () => {
+  const source = [{ t: "config", ip: "192.0.2.0", prefix: 24 }];
+  for (const index of [-1, 0.5, 65536]) {
+    assert.deepEqual(prepareDstIpRule(null, { ...destination, source, index }).error.issues, ["index"]);
+    assert.deepEqual(prepareDstIpRule({ ...destination, source, index }, { remark: "Existing" }).error.issues, ["index"]);
+  }
+});
+
 test("shaper respects CAKE limits, disabled zero and the absence of an ingress setting", () => {
   const prepare = (patch) => prepareWanShaper(shaper, patch);
   for (const patch of [{ egress_kbps: 0 }, { egress_kbps: 10000001 }, { ingress_kbps: 1000 }, { mpu: 257 },

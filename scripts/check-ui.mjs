@@ -8,7 +8,7 @@ import {
   DIST_DEMO_DIR, LOCALES, VIEWPORTS, discoverReachableRoutes,
   launchBrowser, loadLocaleCopy, startStaticServer,
 } from "./ui-checks/browser.mjs";
-import { checkSharedControls } from "./ui-checks/controls.mjs";
+import { checkGuideDestinations, checkSharedControls } from "./ui-checks/controls.mjs";
 import {
   checkConnectionsFlow, checkDevicesFlow, checkDnsLivePolling, checkDnsLogsFlow,
   checkMemoryFlow, checkMetricAvailability, checkTrafficAttributionFlow,
@@ -151,6 +151,8 @@ function createTasks(browser, baseUrl, routes, failures) {
   schedule("layout", (page, { viewport, locale }, errors) =>
     checkLayout(page, errors, baseUrl, routes, viewport, locale, failures));
   schedule("config-writes", (page) => checkConfigWrites(page, baseUrl), perLocale);
+  schedule("guides", (page) => checkGuideDestinations(page, baseUrl),
+    ({ viewport }) => viewport.width === 390 || viewport.width === 1366);
   schedule("network", (page, { viewport, copy }) => checkNetworkFlows(page, baseUrl, viewport, copy), compact);
   schedule("dns-logs", (page, { viewport, copy }) => checkDnsLogsFlow(page, baseUrl, viewport, copy));
   schedule("connections", (page, { viewport, copy }) => checkConnectionsFlow(page, baseUrl, viewport, copy));

@@ -3,7 +3,11 @@ import { test } from "node:test";
 import {
   buildExposureStageSummary,
   buildSecurityContextIndex,
+  collapseIpv6Ports,
   collapseNatV4Pairs,
+  facetSecurityRules,
+  groupSecurityRules,
+  securityRules,
   filterNatV4Spans,
   filterSecurityBundle,
   isUnspecifiedIpv6,
@@ -384,4 +388,31 @@ test("IPv4 editor finds ports inside both sides of a translated range", () => {
   assert.deepEqual(filterNatV4Spans(spans, "18083"), []);
   assert.deepEqual(filterNatV4Spans(spans, "808"), []);
   assert.deepEqual(filterNatV4Spans(spans, "18080-18082"), spans);
+});
+
+test("quick filters cross-count matching protocols and states without treating an all-port rule as a named service", () => {
+  const context = sampleContext();
+  const view = filterSecurityBundle(sampleBundle(), context, { tab: "all", search: "", targetKey: null });
+  const rules = securityRules(view, context);
+  const result = facetSecurityRules(rules, { protocol: "tcp", status: "enabled", port: "web" });
+  assert.deepEqual(result.rows.map(({ entry }) => entry.config.id), ["nat4-nas"]);
+  assert.deepEqual(result.protocols, { all: 2, tcp: 1, udp: 0, both: 1 });
+  assert.deepEqual(result.statuses, { all: 1, enabled: 1, disabled: 0 });
+  assert.equal(result.ports.risk, 1);
+
+  const risk = facetSecurityRules(rules, { protocol: "all", status: "disabled", port: "risk" });
+  assert.deepEqual(risk.rows.map(({ entry }) => entry.config.id), ["nat6-disabled-all"]);
+  assert.deepEqual(risk.statuses, { all: 2, enabled: 1, disabled: 1 });
+  assert.deepEqual(collapseIpv6Ports([10002, 443, 10000, 10001, 10002]), ["443", "10000-10002"]);
+});
+
+test("device groups join address-based IPv4 mappings and device-based IPv6 rules", () => {
+  const context = sampleContext();
+  const view = filterSecurityBundle(sampleBundle(), context, { tab: "all", search: "", targetKey: null });
+  const rules = securityRules(view, context);
+  const groups = groupSecurityRules(rules, null);
+  const nas = groups.find(({ key }) => key === `device:${DEV_NAS}`);
+  assert.equal(nas.target.address, "192.0.2.20");
+  assert.deepEqual(nas.rows.map(({ entry }) => entry.config.id), ["nat4-nas", "nat6-nas"]);
+  assert.equal(groups.at(-1).key, "blacklist");
 });

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ledgerText } from "../table";
 import { cn } from "@/lib/utils";
 import { followControlPopover, positionControlPopover } from "../control-popover";
 
@@ -84,7 +85,7 @@ export function CellTextList({
   if (!values.length) return <span className="text-muted">{empty}</span>;
   return (
     <div className="flex min-w-0 items-end gap-1 leading-tight">
-      <span ref={text} className={cn("min-w-0 font-mono [overflow-wrap:anywhere]", lines === 1 ? "truncate" : "line-clamp-2")}>{preview}</span>
+      <span ref={text} className={cn(ledgerText.reading, "min-w-0 [overflow-wrap:anywhere]", lines === 1 ? "truncate" : "line-clamp-2")}>{preview}</span>
       <CellOverflow count={hidden} clipped={clipped || detailValues !== values}>
         <ul className="space-y-1 font-mono">
           {detailValues.map((value, index) => <li key={index}>{value}</li>)}

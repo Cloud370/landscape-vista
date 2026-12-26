@@ -49,10 +49,6 @@ export interface ActiveGraph {
 
 export type WatershedGeometry = ReturnType<typeof computeWatershedGeometry>;
 
-export interface GuideFactItem {
-  label: string;
-  value: string | number;
-}
 
 export const FLOW_COLOR_KEYS: readonly WatershedFlowColorKey[] = ["0", "1", "2", "3", "4", "slate"];
 

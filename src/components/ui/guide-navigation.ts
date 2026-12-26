@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { guides, listGuideTopics, type GuideTopic } from "@/lib/guide/registry";
 
@@ -15,13 +15,16 @@ export function useGuideNavigation(): Destination | null {
   const param = new URLSearchParams(location.search).get("guide");
   const topic = param && listGuideTopics().find((id) => id === param);
   const route = topic && guides[topic].route;
+  const latest = useRef(location);
+  useLayoutEffect(() => { latest.current = location; }, [location]);
 
   const dismiss = useCallback(() => {
-    const params = new URLSearchParams(location.search);
+    const { pathname, search, hash, state } = latest.current;
+    const params = new URLSearchParams(search);
+    if (pathname !== location.pathname || params.get("guide") !== param) return;
     params.delete("guide");
-    void navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash },
-      { replace: true, preventScrollReset: true, state: location.state });
-  }, [location, navigate]);
+    void navigate({ pathname, search: params.toString(), hash }, { replace: true, preventScrollReset: true, state });
+  }, [location.pathname, param, navigate]);
 
   useEffect(() => {
     if (param === null) return;
@@ -31,8 +34,35 @@ export function useGuideNavigation(): Destination | null {
     }
   }, [param, route, location, dismiss, navigate]);
 
-  return useMemo(() => topic && location.pathname === route ? { topic, dismiss } : null,
+  const destination = useMemo(() => topic && location.pathname === route ? { topic, dismiss } : null,
     [topic, route, location.pathname, dismiss]);
+  useEffect(() => {
+    if (!destination) return;
+    const { topic, dismiss } = destination;
+    function check() {
+      const anchor = visibleGuideAnchor(topic);
+      const panelId = anchor?.getAttribute("popovertarget");
+      if (panelId && document.getElementById(panelId)?.matches(":popover-open")) return;
+      if (anchor?.hasAttribute("data-guide-settling")) {
+        timer = window.setTimeout(check, 500);
+        return;
+      }
+      const main = document.querySelector("main");
+      const loading = '[data-slot="workspace-loading"], [data-slot="ledger-skeleton"], [data-slot="canvas-skeleton"], [aria-busy="true"]';
+      if (main?.matches(loading) || main?.querySelector(loading)) timer = window.setTimeout(check, 4_000);
+      else dismiss();
+    }
+    let timer = window.setTimeout(check, 4_000);
+    return () => window.clearTimeout(timer);
+  }, [destination]);
+  return destination;
+}
+
+function visibleGuideAnchor(topic: GuideTopic) {
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${topic}"]`)).find((node) =>
+    node.getClientRects().length && getComputedStyle(node).visibility === "visible"
+      && !node.closest('[hidden], [inert], [aria-hidden="true"]'),
+  );
 }
 
 export function showGuide(trigger: HTMLElement, card: HTMLElement) {
@@ -68,6 +98,7 @@ export function useGuideSpotlight(
     let timer: number | undefined;
     let previous = Number.NaN;
     let stable = 0;
+    let shown = false;
 
     function onToggle() {
       if (card?.matches(":popover-open")) return;
@@ -77,7 +108,10 @@ export function useGuideSpotlight(
 
     // Wait for both nested scrolling regions and the viewport to stop moving.
     function settle() {
-      if (!trigger || !card) return;
+      if (!trigger || !card || trigger !== visibleGuideAnchor(topic)) {
+        trigger?.removeAttribute("data-guide-settling");
+        return;
+      }
       const top = trigger.getBoundingClientRect().top;
       stable = top === previous ? stable + 1 : 0;
       previous = top;
@@ -85,20 +119,22 @@ export function useGuideSpotlight(
         frame = requestAnimationFrame(settle);
         return;
       }
+      trigger.removeAttribute("data-guide-settling");
       trigger.focus({ preventScroll: true });
       trigger.setAttribute("data-guide-spotlight", "");
       timer = window.setTimeout(() => trigger.removeAttribute("data-guide-spotlight"), 2400);
       card.addEventListener("toggle", onToggle);
       showGuide(trigger, card);
+      shown = true;
     }
 
+    trigger.setAttribute("data-guide-settling", "");
     frame = requestAnimationFrame(() => {
       // Repeated WAN cards share one topic. Only the first visible anchor owns this link.
-      const anchors = document.querySelectorAll<HTMLElement>(`[data-guide="${topic}"]`);
-      const first = Array.from(anchors).find((node) =>
-        node.getClientRects().length && !node.closest('[inert], [aria-hidden="true"]'),
-      );
-      if (trigger !== first) return;
+      if (trigger !== visibleGuideAnchor(topic)) {
+        trigger.removeAttribute("data-guide-settling");
+        return;
+      }
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       trigger.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "center", inline: "nearest" });
       frame = requestAnimationFrame(settle);
@@ -107,9 +143,15 @@ export function useGuideSpotlight(
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
+      trigger.removeAttribute("data-guide-settling");
       trigger.removeAttribute("data-guide-spotlight");
       card.removeEventListener("toggle", onToggle);
       if (card.matches(":popover-open")) card.hidePopover();
+      if (shown) {
+        requestAnimationFrame(() => {
+          if (!visibleGuideAnchor(topic)) target.dismiss();
+        });
+      }
     };
   }, [anchor, panel, target, topic]);
 

@@ -2,12 +2,13 @@ import { useState } from "react";
 import { FileText, Pencil, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ModalDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
+import { containerLedgerRow, ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
 import type { NativeContainerItem, NativeNetworkItem } from "./containers-workbench-model";
 
 export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyIds, onEditContainer, onInspectLogs, onStartContainer, onRestartContainer, onStopContainer, onDeleteContainer }: {
@@ -47,7 +48,10 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
     <>
       <ContainerLedger kind="native" label={t("containers.tabs.native")} columns={[
         t("containers.ledger.identity"), t("containers.ledger.runningStatus"), t("containers.ledger.networkAddress"),
-        t("containers.ledger.routingExit"), t("containers.ledger.actions"),
+        <GuideHoverCard key="exit" topic="containerNetnsExits" facts={[]}>
+          {t("containers.ledger.routingExit")}
+        </GuideHoverCard>,
+        t("containers.ledger.actions"),
       ]}>
         {rows.map((item) => {
           const { id, name, state } = item;
@@ -57,7 +61,7 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
           const Icon = canStop ? Square : Play;
           const actionLabel = t(canStop ? "containers.native.actions.stop" : "containers.native.actions.start");
           return (
-            <div key={id ?? name} role="row" data-ledger-row="" data-slot="native-ledger-row" className="container-ledger-row text-[13px] hover:bg-surface-subtle">
+            <div key={id ?? name} role="row" data-ledger-row="" data-slot="native-ledger-row" className={containerLedgerRow}>
               <LedgerIdentity name={name} detail={item.image} />
               <LedgerState label={t(`containers.native.states.${state}`)} running={state === "running"}
                 detail={t(item.enabled ? "containers.ledger.autostartOn" : "containers.ledger.autostartOff")} />

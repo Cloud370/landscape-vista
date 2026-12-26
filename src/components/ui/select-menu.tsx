@@ -76,10 +76,15 @@ export function SelectMenu<T extends string>({
     );
   }, [open, variant]);
 
+  useEffect(() => {
+    if (disabled && popover.current?.matches(":popover-open")) popover.current.hidePopover();
+  }, [disabled]);
+
   const selected = options.find((option) => option.value === value);
   const caption = triggerLabel ?? selected?.label ?? label;
 
   function select(option: SelectOption<T>) {
+    if (disabled) return;
     if (popover.current) closeControlPopover(popover.current);
     onChange(option.value);
   }
@@ -100,9 +105,9 @@ export function SelectMenu<T extends string>({
         aria-describedby={describedBy}
         className={
           variant === "scope"
-            ? "inline-flex h-8 min-w-0 max-w-[16rem] cursor-pointer items-center gap-1.5 rounded-control bg-surface-subtle px-2 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+            ? "inline-flex h-8 min-w-0 max-w-[16rem] cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
             : variant === "field"
-            ? "flex h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control border border-hairline bg-surface px-3 text-sm font-normal text-ink shadow-card outline-none transition-[border-color,box-shadow,color] hover:border-muted/40 focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger/60"
+            ? "flex h-9 w-full max-md:h-10 max-md:text-base min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control border border-hairline bg-surface px-3 text-sm font-normal text-ink shadow-card outline-none transition-[border-color,box-shadow,color] hover:border-muted/40 focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger/60"
             : "inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2.5 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-48"
         }
         onKeyDown={(event) => {
@@ -199,7 +204,7 @@ export function SelectMenu<T extends string>({
       >
         {showSearch ? (
           <div data-option-search className="sticky top-0 z-10 mb-1 border-b border-hairline/80 bg-surface/95 px-1 pb-1.5 pt-0.5">
-            <div className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-surface-subtle/60 px-2 focus-within:border-accent">
+            <div className="flex h-8 items-center gap-2 rounded-control border border-hairline bg-surface-subtle/60 px-2 focus-within:border-accent">
               <Search className="size-3 shrink-0 text-hint" strokeWidth={1.8} aria-hidden="true" />
               <input
                 ref={searchInput}
@@ -212,7 +217,7 @@ export function SelectMenu<T extends string>({
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={searchPlaceholder ?? t("forms.searchOptions")}
                 aria-label={searchPlaceholder ?? t("forms.searchOptions")}
-                className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-hint"
+                className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-hint max-md:text-base"
               />
             </div>
           </div>

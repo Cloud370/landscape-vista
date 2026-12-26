@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { CalendarRange } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -394,7 +395,15 @@ export function RetentionTimeRuler({
         }
       >
         <CardTitle icon={CalendarRange}>
-          <span className="truncate">{t("general.ruler.title")}</span>
+          <GuideHoverCard
+            topic="metricStorage"
+            facts={[
+              { label: t("general.metrics.connectTitle"), value: connectSummaryText },
+              { label: t("general.metrics.dnsTitle"), value: dnsSummaryText },
+            ]}
+          >
+            <span className="truncate">{t("general.ruler.title")}</span>
+          </GuideHoverCard>
         </CardTitle>
       </CardHeader>
 

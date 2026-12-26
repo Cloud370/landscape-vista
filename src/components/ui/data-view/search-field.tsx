@@ -166,8 +166,9 @@ export function QuerySearch({
       }}
     >
       <div
+        data-slot="query-search-control"
         className={cn(
-          "flex h-8 min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface-subtle/60 px-2.5 text-muted transition-[border-color,background-color,box-shadow]",
+          "flex h-8 min-w-0 items-center gap-2 rounded-control border border-hairline bg-surface-subtle/60 px-2.5 text-muted transition-[border-color,background-color,box-shadow]",
           "hover:border-muted/35 focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15",
         )}
       >
@@ -265,7 +266,7 @@ export function QuerySearch({
                   active ? "bg-accent-soft text-accent" : "text-ink hover:bg-surface-subtle",
                 )}
               >
-                <span className="flex min-w-0 items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-2">
                   {row.color ? (
                     <span
                       aria-hidden="true"

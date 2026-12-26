@@ -27,6 +27,7 @@ function FileDetails({ filename, version }: FileInfo) {
 
 function ExportCard() {
   const { t } = useTranslation();
+  const { version } = useRouterSystem();
   const [last, setLast] = useState<FileInfo | null>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -67,7 +68,16 @@ function ExportCard() {
           <Download className="size-3.5" strokeWidth={1.7} />{t(pending ? "backup.exporting" : "backup.download")}
         </Button>
       }>
-        <CardTitle icon={FileDown}>{t("backup.export")}</CardTitle>
+        <CardTitle icon={FileDown}>
+          <GuideHoverCard
+            topic="backupExportSnapshot"
+            facts={[
+              { label: t("about.version"), value: version ?? t("about.notReported") },
+            ]}
+          >
+            {t("backup.export")}
+          </GuideHoverCard>
+        </CardTitle>
       </CardHeader>
       <div className="grid min-w-0 gap-2 p-4 text-[13px] leading-5 sm:px-5 sm:py-5">
         <p className="text-muted">{t(__VISTA_MOCK__ ? "backup.demoHint" : "backup.exportHint")}</p>
@@ -138,11 +148,12 @@ function RestoreCard() {
     <Card padding="none" data-slot="config-restore" data-stage={restore?.stage ?? (staged ? "staged" : "idle")} aria-busy={busy}>
       <CardHeader>
         <CardTitle icon={ArchiveRestore}>
-          {t("backup.restore")}
           <GuideHoverCard topic="initConfig" facts={[
             { label: t("about.version"), value: version ?? t("about.notReported") },
             { label: t("backup.applies"), value: t("backup.nextStart") },
-          ]} />
+          ]}>
+            {t("backup.restore")}
+          </GuideHoverCard>
         </CardTitle>
       </CardHeader>
       <div className="divide-y divide-hairline px-4 text-[13px] leading-5 sm:px-5">

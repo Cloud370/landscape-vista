@@ -43,10 +43,14 @@ export function TrafficHeadline({
   const guideFacts = [
     { label: t("overview.download"), value: `${dlFormatted.value}${dlFormatted.unit ? ` ${dlFormatted.unit}` : ""}` },
     { label: t("overview.upload"), value: `${ulFormatted.value}${ulFormatted.unit ? ` ${ulFormatted.unit}` : ""}` },
-    ...(!isLiveMode ? [{ label: t("insights.traffic.windowLabel"), value: t("insights.traffic.historyScopeNote") }] : []),
     ...(!isLiveMode && totalConnectCount !== null
       ? [{ label: t("insights.traffic.table.colConnections"), value: formatNumber(totalConnectCount) }]
       : []),
+    {
+      label: t("insights.traffic.windowLabel"),
+      kind: "tags" as const,
+      chips: [{ text: pageTitle, tone: isLiveMode ? "accent" as const : "default" as const }],
+    },
   ];
 
   return (

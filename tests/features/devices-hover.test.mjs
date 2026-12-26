@@ -201,14 +201,18 @@ test("devices workbench has zero hover shift across viewports, locales and theme
         const targetId = largeInventory ? await addDeepLinkDevices(page) : null;
         let max = await verifyHover(page, first, track);
         max = Math.max(max, await verifyHover(page, page.locator(sort), track));
+        if (width >= 768) {
+          const copyIp = first.locator('[data-slot="device-network-tracks"] [data-slot="copy-chip"]');
+          max = Math.max(max, await verifyHover(page, copyIp, [...track, '[data-slot="ip-source-badge"]']));
+        }
         await page.locator('[data-action="toggle-subnet-pulse"]').click();
         const panel = page.locator(stage);
         await panel.waitFor();
         const subnet = panel.locator('[data-slot="subnet-pulse-row"]').first();
         max = Math.max(max, await verifyHover(page, subnet.locator('[data-action="filter-subnet"]'), track));
-        for (const slot of [1, 12, 24]) {
-          max = Math.max(max, await verifyHover(page, subnet.locator(`[data-scan-slot="${slot}"]`), track));
-        }
+        const trend = subnet.locator('[data-slot="subnet-scan-trend"]');
+        assert.equal(await trend.locator("rect").count(), 12);
+        max = Math.max(max, await verifyHover(page, trend, track));
         assert.deepEqual(await inspectPageInvariants(page, viewport), []);
         await shot("pulse");
         const subnetFilter = subnet.locator('[data-action="filter-subnet"]');

@@ -27,6 +27,8 @@
   --palette-dns-miss: #cbd5e1;
   --palette-dns-filter: #9a5c04;
   --palette-dns-block: #5d6bc0;
+  --palette-tcp: #245f91;
+  --palette-udp: #74469c;
   --palette-flow-0: #3463e8;
   --palette-flow-1: #0f9eae;
   --palette-flow-2: #3fa2e6;
@@ -44,6 +46,7 @@
   --vista-card-shadow: 0 1px 2px rgb(16 24 40 / 4%);
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 6%);
   --vista-graticule-alpha: 42%;
+  --vista-glass-edge: color-mix(in srgb, var(--palette-paper) 70%, transparent);
   --vista-glass-filter: blur(12px) saturate(1.15);
 }
 
@@ -69,6 +72,8 @@
   --palette-dns-miss: #3e4d66;
   --palette-dns-filter: #e3a23a;
   --palette-dns-block: #8795e6;
+  --palette-tcp: #87c2ed;
+  --palette-udp: #c4a0e8;
   --palette-flow-0: #6691ff;
   --palette-flow-1: #33c2cf;
   --palette-flow-2: #64bcfa;
@@ -86,6 +91,7 @@
   --vista-card-shadow: none;
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 24%);
   --vista-graticule-alpha: 32%;
+  --vista-glass-edge: color-mix(in srgb, var(--palette-contrast) 6%, transparent);
   --vista-glass-filter: blur(16px) saturate(1.1);
 }
 
@@ -130,8 +136,8 @@
   --vista-dns-miss: var(--palette-dns-miss);
   --vista-dns-filter: var(--palette-dns-filter);
   --vista-dns-block: var(--palette-dns-block);
-  --vista-tcp: var(--vista-accent);
-  --vista-udp: var(--vista-upload);
+  --vista-tcp: var(--palette-tcp);
+  --vista-udp: var(--palette-udp);
   --vista-download-text: color-mix(in srgb, var(--vista-download), var(--palette-contrast) var(--palette-data-ink));
   --vista-upload-text: color-mix(in srgb, var(--vista-upload), var(--palette-contrast) var(--palette-data-ink));
   --vista-latency-text: color-mix(in srgb, var(--vista-latency), var(--palette-contrast) var(--palette-data-ink));
@@ -155,6 +161,151 @@
 }
 
 /* Utility aliases keep component markup independent of the palette. */
+/* Terminal colors remain distinct from telemetry and status colors. */
+:root {
+  --vista-term-background: var(--vista-surface);
+  --vista-term-foreground: var(--vista-text-primary);
+  --vista-term-selection: #c9d8ff;
+  --vista-term-black: #283548;
+  --vista-term-red: #a72f3c;
+  --vista-term-green: #206c44;
+  --vista-term-yellow: #875408;
+  --vista-term-blue: #2e55b6;
+  --vista-term-magenta: #764697;
+  --vista-term-cyan: #146a75;
+  --vista-term-white: #48566c;
+  --vista-term-bright-black: #627089;
+  --vista-term-bright-red: #bd3749;
+  --vista-term-bright-green: #187948;
+  --vista-term-bright-yellow: #91600d;
+  --vista-term-bright-blue: #2d5fd5;
+  --vista-term-bright-magenta: #884db0;
+  --vista-term-bright-cyan: #117782;
+  --vista-term-bright-white: #27354d;
+}
+
+.dark {
+  --vista-term-selection: #30497d;
+  --vista-term-black: #8896aa;
+  --vista-term-red: #ef929a;
+  --vista-term-green: #79d7a5;
+  --vista-term-yellow: #e4ba78;
+  --vista-term-blue: #8eafff;
+  --vista-term-magenta: #cc9bec;
+  --vista-term-cyan: #80d0db;
+  --vista-term-white: #c9d2e0;
+  --vista-term-bright-black: #a1aec3;
+  --vista-term-bright-red: #ffb1b7;
+  --vista-term-bright-green: #9ce5bc;
+  --vista-term-bright-yellow: #f7d5a0;
+  --vista-term-bright-blue: #b3c9ff;
+  --vista-term-bright-magenta: #e3b8fa;
+  --vista-term-bright-cyan: #a6e9ed;
+  --vista-term-bright-white: #f0f4fa;
+}
+
+:root {
+  --notice-height: 0px;
+  --workspace-top: calc(3rem + var(--notice-height));
+  --workspace-subnav-height: 0px;
+  --workspace-content-top: calc(var(--workspace-top) + var(--workspace-subnav-height));
+  --workspace-height: calc(100dvh - var(--workspace-content-top) - var(--terminal-bottom));
+  --terminal-bottom: 0px;
+  --terminal-right: 0px;
+}
+
+:root:has([data-slot="section-subnav-sticky"]) {
+  --workspace-subnav-height: calc(2.75rem + 1px);
+  @media (min-width: 40rem) {
+    --workspace-subnav-height: calc(2.5rem + 1px);
+  }
+}
+
+:root:has([data-terminal-edge="bottom"]) {
+  --terminal-bottom: clamp(176px, var(--terminal-size), 72dvh);
+}
+
+[data-terminal-edge="bottom"] {
+  padding-bottom: var(--terminal-bottom);
+}
+
+:root:has([data-terminal-edge="bottom"][data-terminal-maximized="true"]) {
+  --terminal-bottom: max(176px, calc(100dvh - 3rem));
+}
+
+:root:has([data-terminal-edge="right"]) {
+  --terminal-right: clamp(320px, var(--terminal-size), 52vw);
+}
+
+[data-terminal-edge="right"] {
+  padding-right: var(--terminal-right);
+}
+
+.router-terminal-dock:not([hidden]) {
+  display: flex;
+}
+
+.router-terminal-dock .xterm-viewport {
+  overscroll-behavior: contain;
+}
+
+.router-terminal-dock[data-edge="bottom"] {
+  inset: auto 0 0;
+  height: var(--terminal-bottom);
+  border-top: 1px solid var(--vista-hairline);
+}
+
+@media (width < 48rem) {
+  :root:has([data-terminal-edge="bottom"][data-terminal-maximized="true"]) {
+    --terminal-bottom: max(176px, calc(100dvh - 6.5rem - env(safe-area-inset-bottom)));
+  }
+
+  .router-terminal-dock[data-edge="bottom"] {
+    --terminal-nav-inset: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+.router-terminal-dock[data-touch="true"][data-edge="bottom"] {
+  --terminal-available: max(0px, calc(var(--terminal-viewport-height, 100dvh) - var(--terminal-nav-inset, 0px) - 3rem - env(safe-area-inset-top)));
+  bottom: calc(var(--terminal-viewport-inset, 0px) + var(--terminal-nav-inset, 0px));
+  height: min(var(--terminal-bottom), var(--terminal-available));
+}
+
+.router-terminal-dock[data-touch="true"][data-edge="bottom"][data-keyboard-open] {
+  --terminal-nav-inset: 0px;
+}
+
+.router-terminal-dock[data-touch="true"] .xterm .xterm-helper-textarea {
+  font-size: 16px;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+}
+
+.router-terminal-dock[data-touch="true"] .xterm-viewport {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (width >= 48rem) {
+  .router-terminal-dock[data-edge="bottom"] {
+    left: var(--terminal-sidebar);
+  }
+}
+
+.router-terminal-dock[data-edge="right"] {
+  inset: 0 0 0 auto;
+  width: var(--terminal-right);
+  border-left: 1px solid var(--vista-hairline);
+}
+
+.router-terminal-dock[data-touch="true"][data-edge="right"] {
+  top: var(--terminal-viewport-top, 0px);
+  bottom: var(--terminal-viewport-inset, 0px);
+}
+
+.router-terminal-dock[data-edge="right"][data-maximized="true"] {
+  width: calc(100vw - var(--terminal-sidebar));
+}
+
 @theme {
   --color-canvas: var(--vista-canvas);
   --color-sidebar: var(--vista-sidebar);
@@ -163,6 +314,7 @@
   --color-ink: var(--vista-text-primary);
   --color-muted: var(--vista-text-secondary);
   --color-hint: var(--vista-text-tertiary);
+  --color-glass-edge: var(--vista-glass-edge);
   --color-hairline: var(--vista-hairline);
   --color-accent: var(--vista-accent);
   --color-switch-off: var(--vista-switch-off);
@@ -208,7 +360,6 @@
   .text-cache { color: var(--vista-cache-text); }
   .text-dns-filter { color: var(--vista-dns-filter-text); }
   .text-dns-block { color: var(--vista-dns-block-text); }
-  .text-udp { color: var(--vista-upload-text); }
 }
 
 /* Keep the fallback opaque on devices that cannot blur a moving background. */

@@ -642,9 +642,10 @@ export function NatV6EditorModal({
         {/* Port Scope Mode (Specific Ports vs All Ports with Safety Warning) */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-              {t("networkSecurity.editor.v6PortModeLabel")}
-              <GuideHoverCard topic="ipv6InboundAllow" facts={[]} />
+            <div className="text-[13px] font-medium text-ink">
+              <GuideHoverCard topic="ipv6InboundAllow" facts={[]} triggerSlot="field-hint">
+                {t("networkSecurity.editor.v6PortModeLabel")}
+              </GuideHoverCard>
             </div>
             <SegmentedControl
               variant="field"
@@ -665,7 +666,9 @@ export function NatV6EditorModal({
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} aria-hidden="true" />
                   <div className="min-w-0 space-y-0.5">
                     <p className="font-semibold text-ink">
-                      {t("networkSecurity.editor.v6AllWarningTitle")}
+                      <GuideHoverCard topic="ipv6AllPorts" facts={[]} triggerSlot="field-hint">
+                        {t("networkSecurity.editor.v6AllWarningTitle")}
+                      </GuideHoverCard>
                     </p>
                     <p className="leading-relaxed text-muted">
                       {t("networkSecurity.editor.v6AllWarningBody")}
@@ -706,7 +709,7 @@ export function NatV6EditorModal({
                 <Button
                   type="button"
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-action="add-v6-ports"
                   className="sm:mt-6"
                   onClick={handleAddPorts}

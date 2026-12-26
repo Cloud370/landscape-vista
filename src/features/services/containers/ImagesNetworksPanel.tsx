@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatCompactBytes } from "@/lib/utils";
-import { ContainerLedger, LedgerCell, LedgerIdentity } from "./ContainerLedger";
+import { containerLedgerRow, ContainerLedger, LedgerCell, LedgerIdentity } from "./ContainerLedger";
 import {
   formatCreatedTimestamp,
   splitNativePullReference,
@@ -134,9 +134,9 @@ export function ImagesNetworksPanel({
       {view === "images" ? (
         <>
           {pullOpen && <form id="containers-pull-form" onSubmit={(event) => void pull(event)} data-slot="containers-pull-bar"
-            className="flex min-h-10 min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+            className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 max-md:min-h-10 sm:flex-nowrap">
             {bothRuntimes ? (
-              <div className="w-32 shrink-0">
+              <div className="w-40 shrink-0">
                 <SegmentedControl variant="field" value={effectiveRuntime} onChange={setRuntime}
                   ariaLabel={t("containers.assets.pull.runtimeLabel")} options={[
                     { value: "docker", label: t("containers.assets.pull.runtimeDocker") },
@@ -144,10 +144,14 @@ export function ImagesNetworksPanel({
                   ]} />
               </div>
             ) : null}
+            {pullingDocker ? (
+              <GuideHoverCard topic="dockerRegistryPorts" facts={[]} triggerSlot="field-hint">
+                <span className="shrink-0 text-xs font-medium text-muted">{t("containers.ledger.reference")}</span>
+              </GuideHoverCard>
+            ) : null}
             <Input autoFocus id="container-image-reference" aria-label={t("containers.ledger.reference")} placeholder={t("containers.ledger.pullReference")}
               className="min-w-32 flex-1 [&_input]:font-mono" value={value} spellCheck={false}
-              onChange={(event) => (pullingDocker ? setDockerRef : setNativeRef)(event.currentTarget.value)}
-              trailing={pullingDocker ? <GuideHoverCard topic="dockerRegistryPorts" facts={[]} triggerSlot="field-hint" /> : undefined} />
+              onChange={(event) => (pullingDocker ? setDockerRef : setNativeRef)(event.currentTarget.value)} />
             <Button type="submit" variant="primary" size="sm" data-action="submit-image-pull" disabled={!canPull}>
               <Download className="size-3.5" aria-hidden="true" />
               {t(pullSubmitting ? "containers.assets.pull.submitting" : "containers.ledger.pull")}
@@ -158,13 +162,16 @@ export function ImagesNetworksPanel({
               "containers.assets.images.empty", "containers.assets.images.dockerUnavailable")
             : (
               <ContainerLedger kind="docker-images" label={t("containers.assets.images.dockerTitle")} columns={[
-                t("containers.assets.images.dockerTitle"), t("containers.assets.images.digest"), t("containers.assets.images.size"),
+                <GuideHoverCard key="title" topic="dockerRegistryPorts" facts={[]}>
+                  {t("containers.assets.images.dockerTitle")}
+                </GuideHoverCard>,
+                t("containers.assets.images.digest"), t("containers.assets.images.size"),
                 t("containers.assets.images.created"), t("containers.ledger.usedBy"), actions,
               ]}>
                 {dockerImages.map((image) => {
                   const reference = image.tags[0] ?? t("containers.assets.images.untagged");
                   const size = formatCompactBytes(image.bytes);
-                  return <div key={image.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                  return <div key={image.id} role="row" data-ledger-row="" className={containerLedgerRow}>
                     <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.tags.slice(1).join(", ")} />
                     <LedgerCell className="text-xs"><TruncateMiddle value={image.digests[0] ?? image.id} maxLen={24} mono tone="muted" className="block" /></LedgerCell>
                     <LedgerCell className="truncate font-mono text-xs">{image.bytes === null ? missing : `${size.value} ${size.unit}`}</LedgerCell>
@@ -188,11 +195,14 @@ export function ImagesNetworksPanel({
               "containers.assets.images.empty", "containers.assets.images.nativeUnavailable")
             : (
               <ContainerLedger kind="native-images" label={t("containers.assets.images.nativeTitle")} columns={[
-                t("containers.assets.images.nativeTitle"), t("containers.ledger.id"), actions,
+                <GuideHoverCard key="title" topic="dockerRegistryPorts" facts={[]}>
+                  {t("containers.assets.images.nativeTitle")}
+                </GuideHoverCard>,
+                t("containers.ledger.id"), actions,
               ]}>
                 {nativeImages.map((image) => {
                   const reference = image.references[0] ?? t("containers.assets.images.untagged");
-                  return <div key={image.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                  return <div key={image.id} role="row" data-ledger-row="" className={containerLedgerRow}>
                     <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.references.slice(1).join(", ")} />
                     <LedgerCell className="text-xs"><TruncateMiddle value={image.id} maxLen={25} mono tone="muted" className="block" /></LedgerCell>
                     <LedgerCell actions>{imageMenu(image.id, reference, true)}</LedgerCell>
@@ -213,7 +223,7 @@ export function ImagesNetworksPanel({
                 t("containers.assets.networks.subnet"), t("containers.assets.networks.members"), actions,
               ]}>
                 {dockerNetworks.map((network) => (
-                  <div key={network.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                  <div key={network.id} role="row" data-ledger-row="" className={containerLedgerRow}>
                     <LedgerIdentity name={network.name} />
                     <LedgerCell className="truncate text-muted">{network.driver ?? missing}</LedgerCell>
                     <LedgerCell className="truncate font-mono text-xs text-muted">{network.iface ?? missing}</LedgerCell>
@@ -246,7 +256,7 @@ export function ImagesNetworksPanel({
                   const { id, name } = network;
                   const busy = !id || busyAssets[`native-net:${id}`];
                   return (
-                    <div key={id ?? name} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                    <div key={id ?? name} role="row" data-ledger-row="" className={containerLedgerRow}>
                       <LedgerIdentity name={network.name} />
                       <LedgerCell className="truncate font-mono text-xs text-muted">{network.bridge}</LedgerCell>
                       <LedgerCell className="truncate font-mono text-xs text-muted">{`${network.gateway}/${network.prefix}`}</LedgerCell>

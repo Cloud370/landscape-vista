@@ -1,9 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { useCallback, useRef, type ReactElement, type ReactNode } from "react";
+import { useVisualViewportBounds } from "@/lib/hooks/useVisualViewportBounds";
 import { cn } from "@/lib/utils";
-import { closeControlPopover } from "./control-popover";
+import { consumeControlEscape } from "./control-popover";
 import { Button } from "./button";
 import { Tooltip } from "./tooltip";
 
@@ -40,6 +41,15 @@ export function ModalDialog({
   size?: ModalSize;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useVisualViewportBounds<HTMLDivElement>();
+  const setContent = useCallback((element: HTMLDivElement | null) => {
+    contentRef.current = element;
+    const stop = viewportRef(element);
+    return () => {
+      stop?.();
+      contentRef.current = null;
+    };
+  }, [viewportRef]);
   const previousFocus = useRef<HTMLElement | null>(null);
   const resolvedSize: ModalSize = size ?? (compact ? "compact" : "default");
   const isWide = resolvedSize === "wide";
@@ -53,7 +63,7 @@ export function ModalDialog({
       <Dialog.Portal>
         <Dialog.Overlay data-slot="dialog-overlay" className="fixed inset-0 z-40 glass-veil" />
         <Dialog.Content
-          ref={contentRef}
+          ref={setContent}
           onOpenAutoFocus={() => {
             const focused = document.activeElement;
             previousFocus.current = !trigger && focused instanceof HTMLElement ? focused : null;
@@ -66,23 +76,13 @@ export function ModalDialog({
               focused.focus({ preventScroll: true });
             }
           }}
-          onEscapeKeyDown={(event) => {
-            if (event.isComposing || event.keyCode === 229) {
-              event.preventDefault();
-              return;
-            }
-            const popover = contentRef.current?.querySelector<HTMLElement>("[data-control-popover]:popover-open");
-            if (popover) {
-              event.preventDefault();
-              closeControlPopover(popover);
-            }
-          }}
+          onEscapeKeyDown={(event) => consumeControlEscape(contentRef.current, event)}
           data-slot="dialog"
           data-size={resolvedSize}
           className={cn(
             "fixed z-50 border border-hairline glass-surface text-ink shadow-overlay outline-none",
             isWide
-              ? "inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[var(--radius-drawer)] border-x-0 border-b-0 md:inset-0 md:m-auto md:h-fit md:max-h-[min(86dvh,46rem)] md:w-[min(38rem,100vw-2rem)] md:rounded-[var(--radius-drawer)] md:border"
+              ? "inset-x-0 bottom-[var(--panel-viewport-bottom,0px)] flex max-h-[calc(var(--panel-viewport-height,100dvh)*.88)] flex-col rounded-t-[var(--radius-drawer)] border-x-0 border-b-0 md:inset-0 md:m-auto md:h-fit md:max-h-[min(86dvh,46rem)] md:w-[min(38rem,100vw-2rem)] md:rounded-[var(--radius-drawer)] md:border"
               : cn(
                   "inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-drawer",
                   resolvedSize === "compact" ? "w-[min(23rem,100vw-2rem)]" : "w-[min(29rem,100vw-2rem)]",

@@ -82,7 +82,7 @@ export function ViewPresets({
                 disabled={disabled}
                 onClick={() => onChange(item.id)}
                 className={cn(
-                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                   active
                     ? "border-accent/25 bg-accent-soft text-accent"
                     : "border-transparent bg-surface-subtle/75 text-muted hover:bg-surface-subtle hover:text-ink",

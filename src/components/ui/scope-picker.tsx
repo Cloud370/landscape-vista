@@ -13,13 +13,14 @@ export interface ScopePickerOption<T extends string = string> {
 
 const tones = { healthy: "healthy", degraded: "warn", offline: "danger", muted: "hint" } as const;
 
-export function ScopePicker<T extends string>({ label, value, onChange, options, all, disabled }: {
+export function ScopePicker<T extends string>({ label, value, onChange, options, all, disabled, searchable }: {
   label: string;
   value: T;
   onChange: (value: T) => void;
   options: readonly ScopePickerOption<T>[];
   all?: ScopePickerOption<T>;
   disabled?: boolean;
+  searchable?: boolean;
 }) {
   const scopes = all ? [all, ...options] : options;
   return (
@@ -30,6 +31,7 @@ export function ScopePicker<T extends string>({ label, value, onChange, options,
         value={value}
         onChange={onChange}
         disabled={disabled}
+        searchable={searchable}
         options={scopes.map(({ code, count, statusTone, badge, searchText, ...option }) => ({
           ...option,
           icon: code || statusTone ? (

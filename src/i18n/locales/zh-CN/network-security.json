@@ -1,16 +1,16 @@
 {
   "guide": {
     "staticNatExposure": {
-      "title": "公网暴露面与静态映射",
-      "description": "从外网视角盘点当前开放的入站端口与黑名单拦截防线。",
-      "detail": "IPv4 端口映射：把宽带外网端口转换并转发给内网设备（类似传统路由器的端口转发 / DNAT）。\nIPv6 入站放行：终端直持公网地址，不做端口转换，只控制防火墙是否放行入站。\n冲突预检：编辑时预检仅对照已启用宽带的动态 NAT 范围，保存时以路由器校验为准。",
-      "tip": "用「暴露的内网目标」筛选器查看单个目标的 IPv4 与 IPv6 规则。"
+      "title": "eBPF IPv4 静态端口映射原理",
+      "description": "Landscape 在 WAN 口 eBPF NAT 引擎中直接改写入站报文的目标 IP 与端口，把公网端口转发到内网主机，无需 iptables。",
+      "detail": "端口段冲突原因：动态出站 NAT 与静态端口映射共用同一张 WAN eBPF NAT 表，因此外部映射端口必须避开该宽带的动态 NAT 端口池。\n地址与端口转换：支持单端口或连续端口段，内外网端口号可以不同；绑定「已登记设备」后设备固定 IP 变更时映射同步跟进。\n线路作用范围：可限定单条宽带出口或作用于全部 WAN，并按需分别放行 TCP 与 UDP。",
+      "tip": "映射后外网仍连不通时，先确认宽带确实拿到了公网 IPv4（非运营商 CGNAT 内网地址），且映射端口未落入动态 NAT 范围。"
     },
     "ipv6InboundAllow": {
-      "title": "IPv6 入站放行",
-      "description": "控制外网能否直连内网设备的指定 IPv6 端口，不涉及 NAT 转换。",
-      "detail": "对照传统路由：相当于 OpenWrt / 防火墙里的入站转发放行规则，端口号保持不变。\n风险提示：开启「全端口放行」会暴露 1-65535 全部端口；Landscape 禁止对路由器本机开启全端口。",
-      "tip": "宽带 IPv6 前缀会变化时，优先按「已登记设备」绑定而非写死裸 IPv6 地址。"
+      "title": "IPv6 默认拦截与后缀放行原理",
+      "description": "IPv6 设备自带公网地址且不经过 NAT，Landscape 防火墙默认拒绝所有外网主动入站，仅对显式放行的端口开闸。",
+      "detail": "无端口转换：IPv6 是端到端直连，外部访问端口就是设备实际监听端口，不会做端口改写。\n抗前缀轮换机制：绑定「已登记设备」时，eBPF 规则按设备的 64 位接口后缀配合当前实时 LAN 前缀匹配，运营商重新拨号换前缀后规则依然有效。\n安全边界：仅放行必需业务端口；开启「全端口放行」会把设备全部监听端口暴露公网，且系统禁止用于路由器本机。",
+      "tip": "公网 IPv6 连不通时，依次核对协议（TCP/UDP）是否勾选、目标设备是否有公网 IPv6 以及设备自身系统防火墙是否放行。"
     }
   },
   "networkSecurity": {
@@ -18,7 +18,7 @@
       "wan": "WAN",
       "protocol": "协议",
       "ports": "端口",
-      "allPorts": "全部端口",
+      "allPorts": "全端口放行",
       "enabled": "启用",
       "rule": "规则",
       "nat4": "WAN 入口 · 端口映射",
@@ -33,7 +33,7 @@
     "errorTitle": "无法读取安全与端口配置",
     "errorDesc": "请检查与 Landscape 路由器的连接后重试。",
     "refresh": "刷新",
-    "addRule": "新增规则",
+    "addRule": "新建规则",
     "addNatV4": "新增 IPv4 映射",
     "addNatV6": "新增 IPv6 放行",
     "addBlacklist": "新增黑名单",
@@ -51,10 +51,10 @@
       "natV6AllAlertTooltip": "存在 {{count}} 条已启用的 IPv6 规则放行了全部端口，点击查看并核对暴露范围",
       "blacklistLabel": "防火墙黑名单",
       "blacklistSub": "{{active}}/{{total}} 条启用 · {{cidr}} 网段 · {{geo}} 地区名单",
-      "targetsTitle": "暴露的内网目标",
+      "targetsTitle": "目标设备",
       "targetsHint": "点击目标主机可联动筛选所有暴露它的 IPv4 与 IPv6 规则",
       "targetsEmpty": "当前未向外网暴露任何内网主机或路由器端口。",
-      "clearTargetFilter": "全部目标",
+      "clearTargetFilter": "全部设备",
       "moreTargets": "+{{count}} 更多目标",
       "collapseTargets": "收起目标",
       "targetPausedAllPortsTip": "该主机的 IPv6 全端口放行规则已停用",
@@ -75,7 +75,8 @@
       "resultCount": "显示 {{count}} 条规则",
       "emptyFilteredTitle": "没有符合条件的规则",
       "emptyFilteredDesc": "尝试调整搜索关键词，或清除目标筛选查看全部规则。",
-      "clearFilters": "清空筛选"
+      "clearFilters": "清空筛选",
+      "label": "搜索备注、内外端口、设备名、IP 或 WAN 口"
     },
     "sections": {
       "nat4Title": "IPv4 静态端口映射",
@@ -131,7 +132,9 @@
       "filterByTarget": "点击按「{{target}}」联动筛选",
       "shieldSummary": "{{cidr}} 个网段 · {{geo}} 个 GeoIP",
       "emptySources": "未配置拦截来源",
-      "inversePrefix": "反选"
+      "inversePrefix": "反选",
+      "sharedTargets": "共 {{count}} 个目标",
+      "unsupportedInverse": "含未生效反选"
     },
     "confirmDelete": {
       "nat4Title": "删除 IPv4 端口映射？",
@@ -140,7 +143,8 @@
       "nat6Desc": "删除「{{name}}」后，外网将无法再经此规则访问目标 IPv6 端口。",
       "blacklistTitle": "删除防火墙黑名单？",
       "blacklistDesc": "删除「{{name}}」后，其中包含的网段与 GeoIP 名单将不再被拦截。",
-      "confirm": "确认删除"
+      "confirm": "确认删除",
+      "affectedTargets": "删除将影响以下全部目标"
     },
     "toast": {
       "saved": "规则已保存",
@@ -149,7 +153,8 @@
       "disabled": "已停用规则",
       "stale": "路由器上的配置已变更，请刷新后重试",
       "conflict": "保存冲突：端口或目标与现有规则冲突",
-      "error": "操作失败，请检查路由器连接后重试"
+      "error": "操作失败，请检查路由器连接后重试",
+      "clearGeoInverse": "启用前请先清除 GeoIP 反选。"
     },
     "editor": {
       "updatePair": "更新",
@@ -262,7 +267,39 @@
         "geoInvalid": "请输入名单库名称与分组键（或使用 name:key 格式）。",
         "geoDuplicate": "该 GeoIP 条目已在列表中。",
         "generic": "部分配置未通过校验，请核对高亮字段。"
+      },
+      "geoInverseUnsupported": "当前路由器版本尚不支持 GeoIP 黑名单反选。",
+      "geoInverseRisk": "现有配置包含 GeoIP 反选，但路由器实际仍按正选网段拦截。建议关闭反选。"
+    },
+    "layout": {
+      "label": "台账布局",
+      "list": "列表",
+      "grouped": "按设备分组",
+      "ruleCount_one": "{{count}} 条规则",
+      "ruleCount_other": "{{count}} 条规则"
+    },
+    "quick": {
+      "protocolLabel": "协议",
+      "statusLabel": "状态",
+      "portLabel": "服务与端口分类",
+      "protocol": {
+        "all": "全部协议",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "both": "TCP+UDP"
+      },
+      "status": {
+        "all": "全部",
+        "enabled": "已启用",
+        "disabled": "已停用"
+      },
+      "port": {
+        "web": "Web (80/443)",
+        "remote": "远程管理 (22/3389)",
+        "risk": "全端口风险",
+        "custom": "自定义端口"
       }
-    }
+    },
+    "refreshStale": "刷新失败，当前显示缓存数据。"
   }
 }

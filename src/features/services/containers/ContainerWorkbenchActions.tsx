@@ -1,38 +1,28 @@
-import { useState, type RefObject } from "react";
-import { Power, RefreshCw, Square, Terminal } from "lucide-react";
+import { useState } from "react";
+import { Power, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
-import { Tooltip } from "@/components/ui/tooltip";
+import { TerminalEntry } from "@/features/terminal/TerminalEntry";
 import type { ShipyardStageSummary } from "./containers-workbench-model";
 
-export function ContainerWorkbenchActions({ summary, isFetching, dockerServiceBusy, terminalOpen, terminalToggle, onRefresh, onStartDocker, onStopDocker, onToggleTerminal }: {
+export function ContainerWorkbenchActions({ summary, isFetching, dockerServiceBusy, onRefresh, onStartDocker, onStopDocker }: {
   summary: ShipyardStageSummary;
   isFetching: boolean;
   dockerServiceBusy: boolean;
-  terminalOpen: boolean;
-  terminalToggle: RefObject<HTMLButtonElement | null>;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   onStartDocker: () => void;
   onStopDocker: () => void;
-  onToggleTerminal: () => void;
 }) {
   const { t } = useTranslation();
   const [confirmStop, setConfirmStop] = useState(false);
   const running = summary.dockerState === "running";
   return (
     <>
-      <Tooltip content={t("containers.stage.openTerminal")}>
-        <Button ref={terminalToggle} type="button" variant={terminalOpen ? "secondary" : "ghost"} size="sm"
-          data-action="toggle-router-terminal" aria-label={t("containers.stage.openTerminal")}
-          aria-pressed={terminalOpen} onClick={onToggleTerminal}>
-          <Terminal aria-hidden="true" className="size-3.5" />
-          {t("containers.stage.openTerminal")}
-        </Button>
-      </Tooltip>
-      <RowActionMenu label={t("containers.stage.actions")} items={[
-        { id: "refresh", label: t("containers.stage.refresh"), icon: RefreshCw, disabled: isFetching, onSelect: onRefresh },
+      <TerminalEntry location="containers" />
+      <RefreshButton label={t("containers.stage.refresh")} disabled={isFetching} onRefresh={onRefresh} />
+      <RowActionMenu toolbar label={t("containers.stage.actions")} items={[
         ...(summary.dockerState === "unknown" ? [] : [{
           id: running ? "stop" : "start",
           label: t(running ? "containers.stage.stopDocker" : "containers.stage.startDocker"),

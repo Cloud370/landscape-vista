@@ -3,6 +3,7 @@ import { ChevronDown, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -441,6 +442,7 @@ export function NativeContainerModal({
             <FormField
               htmlFor="native-image"
               label={t("containers.native.editor.image")}
+              guideTopic="dockerRegistryPorts"
               error={fieldErrors.image}
             >
               <Input
@@ -463,9 +465,11 @@ export function NativeContainerModal({
 
           <div className="space-y-3 border-t border-hairline pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-ink">
-                {t("containers.native.editor.networkMode")}
-              </span>
+              <div className="text-[13px] font-medium text-ink">
+                <GuideHoverCard topic="containerRuntimes" facts={[]} triggerSlot="field-hint">
+                  {t("containers.native.editor.networkMode")}
+                </GuideHoverCard>
+              </div>
               <SegmentedControl
                 options={networkModeOptions}
                 value={draft.networkMode}

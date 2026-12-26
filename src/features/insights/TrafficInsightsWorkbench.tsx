@@ -8,6 +8,7 @@ import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { EmptyResult } from "@/components/ui/data-view/empty";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
@@ -16,7 +17,6 @@ import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
 import type { WatershedModel } from "@/lib/domain/watershed";
-import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { InsightToolbarAction } from "./InsightToolbarAction";
 import { TrafficAttributionTable } from "./TrafficAttributionTable";
 import { TrafficHeadline } from "./TrafficHeadline";
@@ -52,9 +52,7 @@ export function TrafficInsightsWorkbench() {
   const [expandIdleExits, setExpandIdleExits] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<WatershedFilter | null>(null);
   const [drawer, setDrawer] = useState<TrafficDrawer | null>(null);
-  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
-  const [diagramExpanded, setDiagramExpanded] = useState<boolean | null>(null);
-  const showDiagram = diagramExpanded ?? !constrained;
+  const [showDiagram, setShowDiagram] = useState(true);
 
   const vm = useTrafficInsightsData({
     expandIdleExits,
@@ -93,14 +91,23 @@ export function TrafficInsightsWorkbench() {
     setDrawer({ kind: "trace", domain, device, flowId });
   const closeDrawer = () => setDrawer(null);
 
-  const inspectDevice = (device: TopDeviceSummary) => {
-    const target = device.deviceId ?? device.entryId;
-    navigate(`/devices?device=${encodeURIComponent(target)}`);
-  };
-
   const renderBar = (controls?: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => (
     <WorkbenchBar
-      heading={<h1 className="text-sm font-semibold text-ink">{t("nav.sub.insightsTraffic")}</h1>}
+      heading={
+        <h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard
+            topic="trafficAttribution"
+            facts={[
+              {
+                label: t("insights.traffic.windowLabel"),
+                value: vm.windowOptions.find((option) => option.value === vm.effectiveWindow)?.label ?? vm.effectiveWindow,
+              },
+            ]}
+          >
+            {t("nav.sub.insightsTraffic")}
+          </GuideHoverCard>
+        </h1>
+      }
       views={
         <div className="flex min-w-0 items-center gap-1.5">
           {!vm.isCaptureReplay && <ScopePicker label={t("insights.traffic.windowLabel")} value={vm.effectiveWindow}
@@ -115,8 +122,8 @@ export function TrafficInsightsWorkbench() {
           {activeView && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined}
             label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
             data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
-            onClick={() => setDiagramExpanded(!showDiagram)} />}
-          {vm.isLiveMode && <Button type="button" size="xs" variant={vm.livePaused ? "subtle" : "ghost"}
+            onClick={() => setShowDiagram(!showDiagram)} />}
+          {vm.isLiveMode && <Button type="button" size="sm" variant={vm.livePaused ? "subtle" : "ghost"}
             data-action="pause-traffic-live" onClick={vm.handleTogglePause}>
             {t(vm.livePaused ? "collection.resumeLive" : "collection.pauseLive")}
           </Button>}
@@ -230,7 +237,7 @@ export function TrafficInsightsWorkbench() {
             onClearFilter={() => setSelectedFilter(null)}
             onChangeFilter={setSelectedFilter}
             livePaused={vm.livePaused}
-            onSelectDevice={inspectDevice}
+            onSelectDevice={openDevice}
             onSelectWan={(link) => openWan(link.id)}
             onTraceRoute={openTrace}
           />

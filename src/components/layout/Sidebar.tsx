@@ -6,6 +6,7 @@ import { VistaLogo } from "@/components/icons/VistaLogo";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
+import { TerminalEntry } from "@/features/terminal/TerminalEntry";
 import { SignOutControl } from "@/features/auth/SignOutControl";
 import {
   useOverviewSidebarIdentity,
@@ -163,6 +164,7 @@ export function Sidebar({
                 <span className="truncate">{traceLabel}</span>
               </button>
             )}
+            <TerminalEntry location={rail ? "rail" : "sidebar"} />
           </nav>
           <div className={cn("mt-auto", rail && "flex flex-col items-center gap-1 px-2 pt-3 pb-2")}>
             {rail ? (

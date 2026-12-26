@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, RotateCw, Search } from "lucide-react";
@@ -7,6 +7,7 @@ import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -59,14 +60,27 @@ export function DomainsPage() {
       || state.state.data?.accounts.some(({ status }) => status === "registering" || status === "deactivating")
       ? 2500 : 30_000,
   });
-  const [view, setView] = useState<View>("coverage");
-  const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
+  const linkedGuide = params.get("guide");
+  const initialGuideView: View =
+    linkedGuide === "dynamicDns" ? "ddns"
+    : linkedGuide === "acmeAccounts" ? "accounts"
+    : linkedGuide === "dnsProviders" ? "providers"
+    : "coverage";
+  const [view, setView] = useState<View>(initialGuideView);
+  const [search, setSearch] = useState("");
   const linkedDomain = params.get("domain")?.trim().toLowerCase().replace(/\.+$/, "") || null;
   const linkedCertificate = params.get("cert")?.trim() || null;
   const currentView = linkedCertificate ? "certificates" : linkedDomain ? "coverage" : view;
   const [scope, setScope] = useState<DomainScope>("all");
-  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
+  useEffect(() => {
+    if (linkedGuide === "dynamicDns") setView("ddns");
+    else if (linkedGuide === "acmeAccounts") setView("accounts");
+    else if (linkedGuide === "dnsProviders") setView("providers");
+    else if (linkedGuide === "domainCoverageChain") setView("coverage");
+    else if (linkedGuide === "certExpiryRuler") setTimelineOpen(true);
+  }, [linkedGuide]);
   const timelineId = useId();
   const [expiry, setExpiry] = useState<ExpiryFilter | null>(null);
   const [editor, setEditor] = useState<EditorRequest | null>(null);
@@ -131,6 +145,7 @@ export function DomainsPage() {
 
   const now = Date.now();
   const bundle = query.data;
+  const hasCertificates = (bundle?.certificates.length ?? 0) > 0;
   const allCoverage = bundle ? coverageRows(bundle.chains, bundle.gateway, now) : [];
   const scopeOptions = domainScopes.map((value) => ({
     value,
@@ -181,10 +196,42 @@ export function DomainsPage() {
   const unknownExpiry = certificateReadings?.filter((days) => days === null).length ?? 0;
   const expiringSoon = certificateReadings?.filter((days) => days !== null && days > 0 && days <= 30).length ?? 0;
 
+  const headingTopic =
+    linkedGuide === "certExpiryRuler" && !hasCertificates ? "certExpiryRuler"
+    : currentView === "ddns" ? "dynamicDns"
+    : currentView === "accounts" ? "acmeAccounts"
+    : currentView === "providers" ? "dnsProviders"
+    : "domainCoverageChain";
+  const headingFacts = !bundle || query.isError ? []
+    : headingTopic === "dynamicDns"
+      ? [
+          { label: t("domains.views.ddns"), value: String(bundle.ddns.length) },
+          { label: t("domains.views.providers"), value: String(bundle.providers.length) },
+        ]
+      : headingTopic === "acmeAccounts"
+        ? [
+            { label: t("domains.views.accounts"), value: String(bundle.accounts.length) },
+            { label: t("domains.views.certificates"), value: String(bundle.certificates.length) },
+          ]
+        : headingTopic === "dnsProviders"
+          ? [
+              { label: t("domains.views.providers"), value: String(bundle.providers.length) },
+              { label: t("domains.views.ddns"), value: String(bundle.ddns.length) },
+            ]
+          : [
+              { label: t("domains.views.coverage"), value: String(allCoverage.length) },
+              { label: t("domains.views.certificates"), value: String(bundle.certificates.length) },
+              ...(expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(expired) }] : []),
+            ];
+
   return (
     <WorkspaceFrame bar={
       <WorkbenchBar
-        heading={<h1 className="text-sm font-semibold text-ink">{label}</h1>}
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic={headingTopic} facts={headingFacts}>
+            {label}
+          </GuideHoverCard>
+        </h1>}
         headingMeta={certificateReadings && <div data-slot="certificate-expiry-summary" className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("domains.expirySoon", { count: expiringSoon })}</span>
           {expired > 0 && <span className="font-medium text-warn">{t("domains.expiryExpired", { count: expired })}</span>}
@@ -197,7 +244,7 @@ export function DomainsPage() {
         scope={<ScopePicker<DomainScope> label={t("domains.scope.label")} value={linked ? "all" : scope}
           onChange={(value) => { clearLink(); setExpiry(null); setScope(value); }}
           options={scopeOptions.map(({ readings, ...option }) => ({ ...option, count: readings?.[currentView].length }))} />}
-        search={<Input ref={searchControl} type="search" value={linkedDomain ?? linkedCertificate ?? search}
+        search={<Input size="sm" ref={searchControl} type="search" value={linkedDomain ?? linkedCertificate ?? search}
           onChange={(event) => { clearLink(); setSearch(event.target.value); }}
           aria-label={t("domains.search")} placeholder={t("domains.search")}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
@@ -205,13 +252,13 @@ export function DomainsPage() {
         actions={<>
           <Tooltip content={t("domains.ruler")}>
             <Button type="button" variant={timelineOpen ? "subtle" : "secondary"} size="sm"
-              aria-label={t("domains.timeline")} aria-expanded={timelineOpen} aria-controls={timelineOpen ? timelineId : undefined}
-              disabled={!bundle} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
+              aria-label={t("domains.timeline")} aria-expanded={timelineOpen && hasCertificates} aria-controls={hasCertificates && timelineOpen ? timelineId : undefined}
+              disabled={!hasCertificates} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
               <CalendarDays className="size-3.5" aria-hidden="true" />{t("domains.timeline")}
             </Button>
           </Tooltip>
           <Tooltip content={t("domains.action.refresh")}>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label={t("domains.action.refresh")}
+            <Button type="button" size="icon" variant="ghost" aria-label={t("domains.action.refresh")}
               disabled={query.isFetching} onClick={() => void query.refetch()}>
               <RotateCw className="size-3.5" aria-hidden="true" />
             </Button>
@@ -221,7 +268,7 @@ export function DomainsPage() {
       />
     }>
       <section data-slot="domains-workbench" aria-label={label} className="@container min-w-0">
-        {bundle && timelineOpen && <div id={timelineId}>
+        {bundle && hasCertificates && timelineOpen && <div id={timelineId}>
           <ExpiryRuler certificates={bundle.certificates} now={now} filter={expiry} onChange={(next) => { clearLink(); setScope("all"); setExpiry(next); }} />
         </div>}
         {query.isError && <LedgerFrame label={label} state={{ kind: "error", message: t("domains.loadError"),

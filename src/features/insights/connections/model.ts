@@ -11,7 +11,7 @@ import type { SortComparator } from "../../../lib/domain/collection/stable-sort.
 import { flowColorForId } from "../../../lib/domain/flow-colors.ts";
 import { isDefaultFlow, normalizeIp } from "../../../lib/domain/flow-identity.ts";
 import { connectionQuery } from "../../../lib/domain/insights.ts";
-import type { OverviewSnapshot } from "../../../lib/domain/overview.ts";
+import type { OverviewSnapshot, TopDeviceSummary } from "../../../lib/domain/overview.ts";
 
 export type ConnectionsTabId = "live" | "history" | "ip" | "iface";
 export type HistoryRangeKey = "15m" | "1h" | "6h" | "24h" | "7d";
@@ -497,8 +497,8 @@ export function readHistoryAnchorFromParams(params: URLSearchParams, fallback = 
   return Number.isSafeInteger(end) && end > 0 && end <= 8.64e15 ? end : fallback;
 }
 
-export function buildDeviceTargetByIp(overview?: OverviewSnapshot): ReadonlyMap<string, string> {
-  const owners = new Map<string, string | null>();
+export function buildConnectionDevicesByIp(overview?: OverviewSnapshot): ReadonlyMap<string, TopDeviceSummary> {
+  const owners = new Map<string, TopDeviceSummary | null>();
   const devices = [...(overview?.topDevices ?? []), ...(overview?.liveSilentDevices ?? [])];
   for (const device of devices) {
     const target = device.deviceId ?? device.entryId;
@@ -507,7 +507,9 @@ export function buildDeviceTargetByIp(overview?: OverviewSnapshot): ReadonlyMap<
       if (!address) continue;
       const ip = normalizeIp(address);
       const previous = owners.get(ip);
-      owners.set(ip, previous === undefined || previous === target ? target : null);
+      owners.set(ip, previous === undefined || (previous && (previous.deviceId ?? previous.entryId) === target)
+        ? device
+        : null);
     }
   }
   return new Map([...owners].flatMap(([ip, target]) => target ? [[ip, target] as const] : []));

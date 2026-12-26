@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
@@ -325,9 +326,18 @@ export function DnsUpstreamModal({
           </FormField>
 
           <div className="grid min-w-0 gap-1.5">
-            <span className="text-[13px] font-medium text-ink">
-              {t("networkDns.upstreamModal.mode")}
-            </span>
+            <div className="text-[13px] font-medium text-ink">
+              <GuideHoverCard
+                topic="dnsUpstreams"
+                facts={[
+                  { label: t("networkDns.upstreamModal.mode"), value: modeOptions.find((o) => o.value === draft.modeKind)?.label ?? draft.modeKind },
+                  { label: t("networkDns.upstreamModal.port"), value: draft.port.trim() || String(defaultPort) },
+                ]}
+                triggerSlot="field-hint"
+              >
+                {t("networkDns.upstreamModal.mode")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               options={modeOptions}

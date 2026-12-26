@@ -94,6 +94,8 @@
       "expired": "Expired",
       "revoked": "Revoked",
       "unknown": "Unknown",
+      "openDomain": "View in Domains",
+      "openCertificate": "Open certificate in Domains",
       "openDomains": "View certificates in Domains"
     },
     "editor": {

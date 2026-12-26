@@ -82,7 +82,7 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
           />
         }
         search={
-          <Input ref={searchRef} type="search" aria-label={t("servicesGateway.search")} placeholder={t("servicesGateway.search")}
+          <Input size="sm" ref={searchRef} type="search" aria-label={t("servicesGateway.search")} placeholder={t("servicesGateway.search")}
             leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
             trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
             value={search} onChange={(event) => onSearch(event.target.value)} />
@@ -92,7 +92,9 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
             { label: t("servicesGateway.http"), value: summary.httpPort > 0 ? `:${summary.httpPort}` : "--" },
             { label: t("servicesGateway.https"), value: summary.httpsPort > 0 ? `:${summary.httpsPort}` : "--" },
             { label: t("servicesGateway.columns.cert"), value: t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady") },
-          ]}>{t("servicesGateway.title")}</GuideHoverCard>
+          ]}>
+            {t("servicesGateway.title")}
+          </GuideHoverCard>
         </h1>}
         headingMeta={
           <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -107,7 +109,7 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
             </span>
             {summary.hasError && (
               <Tooltip content={t("servicesGateway.lastError")}>
-                <Button variant={exposeError ? "subtle" : "ghost"} size="xs" type="button"
+                <Button variant={exposeError ? "subtle" : "ghost"} size="sm" type="button"
                   aria-label={t("servicesGateway.lastError")} aria-expanded={exposeError}
                   aria-controls={exposeError ? errorId : undefined} onClick={() => setErrorOpen((open) => !open)}>
                   <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" />
@@ -223,6 +225,15 @@ function GatewayWorkbench({ summary, chains, onReload }: {
   }
 
   const filtered = hasLinkScope || search.trim() !== "" || scope !== "all";
+  const rawGuide = params.get("guide");
+  const linkedGuide =
+    rawGuide === "gatewayPathForks"
+      ? "gatewayPathForks"
+      : rawGuide === "gatewayUpstreamHeaders" && visibleRules.length === 0
+        ? "gatewayUpstreamHeaders"
+        : rawGuide === "gatewayLegacyPrefix" && !visibleRules.some((rule) => !isGatewayRuleEditable(rule))
+          ? "gatewayLegacyPrefix"
+          : null;
 
   return (
     <WorkspaceFrame bar={
@@ -230,6 +241,13 @@ function GatewayWorkbench({ summary, chains, onReload }: {
         scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
     }>
+      {linkedGuide && (
+        <div className="flex items-center gap-1 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+          <GuideHoverCard topic={linkedGuide} facts={[]}>
+            {t(`guide.${linkedGuide}.title`)}
+          </GuideHoverCard>
+        </div>
+      )}
       {hasLinkScope && (
         <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline px-4 py-2 sm:px-5 text-xs text-muted">
           <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
@@ -285,9 +303,10 @@ export function GatewayPage() {
 
   return (
     <WorkspaceFrame>
-      <div data-slot="proxy-unavailable" className="flex items-center gap-2 border-b border-hairline py-3 text-sm font-semibold">
-        {t("servicesGateway.title")}
-        <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
+      <div data-slot="proxy-unavailable" className="border-b border-hairline py-3 text-sm font-semibold">
+        <GuideHoverCard topic="gatewayReverseProxy" facts={[]}>
+          {t("servicesGateway.title")}
+        </GuideHoverCard>
       </div>
       <LedgerFrame label={t("servicesGateway.ledger")} state={{
         kind: failed ? "error" : pending ? "loading" : "unavailable",

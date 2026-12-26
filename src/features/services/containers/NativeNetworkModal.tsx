@@ -283,6 +283,7 @@ export function NativeNetworkModal({
             <FormField
               htmlFor="native-net-bridge"
               label={t("containers.assets.networks.modal.bridgeName")}
+              guideTopic="containerRuntimes"
               error={fieldErrors.bridge_name}
             >
               <Input

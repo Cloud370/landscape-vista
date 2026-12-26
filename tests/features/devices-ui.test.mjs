@@ -23,7 +23,7 @@ import {
 import {
   buildSubnetSwimlanes,
   computeLeaseRemainingRatio,
-  computeRateBarSegments,
+  pairScanRates,
   computeSubnetPresencePulse,
   summarizeDevicesStage,
 } from "../../src/features/devices/devices-stage-model.ts";
@@ -442,7 +442,7 @@ test("24-scan subnet pulse aggregates per-slot counts, right-aligns shorter trai
   assert.deepEqual(unknownPulse.counts, []);
 });
 
-test("DHCP lease remaining ratio and dual-tone rate bar scaling cover all boundary conditions", () => {
+test("DHCP lease remaining ratio covers missing, expired and skewed observations", () => {
   // Missing / invalid timestamps or non-positive lease duration -> null (triggers Clock fallback)
   assert.equal(computeLeaseRemainingRatio(null, NOW + 1000, NOW), null);
   assert.equal(computeLeaseRemainingRatio(NOW - 1000, null, NOW), null);
@@ -456,17 +456,12 @@ test("DHCP lease remaining ratio and dual-tone rate bar scaling cover all bounda
   assert.equal(computeLeaseRemainingRatio(NOW - 5_000, NOW + 5_000, NOW), 0.5);
   assert.equal(computeLeaseRemainingRatio(NOW + 1_000, NOW + 11_000, NOW), 1);
 
-  // Dual-tone rate bar: zero or invalid stays strictly silent (0%), positive rates scale monotonically
-  assert.deepEqual(computeRateBarSegments(0, 0, 100_000_000), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
-  assert.deepEqual(computeRateBarSegments(null, null, 100_000_000), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
-  assert.deepEqual(computeRateBarSegments(10_000, 5_000, 0), { totalPct: 0, downloadPct: 0, uploadPct: 0 });
+});
 
-  const full = computeRateBarSegments(75_000_000, 25_000_000, 100_000_000);
-  assert.equal(Math.round(full.totalPct), 100);
-  assert.equal(Math.round(full.downloadPct), 75);
-  assert.equal(Math.round(full.uploadPct), 25);
-
-  const trickle = computeRateBarSegments(100, 0, 100_000_000);
-  assert.ok(trickle.totalPct >= 6 && trickle.totalPct < full.totalPct);
-  assert.equal(trickle.uploadPct, 0);
+test("scan trends group the last 24 readings into 12 pairs and exclude missing observations", () => {
+  assert.deepEqual(pairScanRates(Array.from({ length: 24 }, (_, i) => Number(i % 2 === 0))), Array(12).fill(0.5));
+  assert.deepEqual(pairScanRates([1, 0, 1]), [1, 0.5]);
+  assert.deepEqual(pairScanRates([0, 0, 0, 1, 2, 1], [0, 0, 0, 1, 2, 2]), [1, 0.75]);
+  assert.deepEqual(pairScanRates([0, 0], [1, 1]), [0]);
+  assert.deepEqual(pairScanRates([], []), []);
 });

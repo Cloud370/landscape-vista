@@ -7,6 +7,7 @@ import {
   Compass,
   Filter,
   Globe,
+  PanelRight,
 } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -390,7 +391,7 @@ export function TrafficDeviceIdentity({
                 }}
                 className="inline-flex size-6 cursor-pointer items-center justify-center rounded-control text-hint transition-colors hover:bg-surface-subtle hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <ArrowUpRight className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <PanelRight className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </Tooltip>
           ) : null}

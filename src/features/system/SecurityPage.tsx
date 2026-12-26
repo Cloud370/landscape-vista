@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, PasswordInput } from "@/components/ui/input";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { useToast } from "@/components/ui/toast";
@@ -22,7 +23,17 @@ function SessionCard() {
   return (
     <Card padding="none" data-slot="current-session">
       <CardHeader actions={<SignOutControl variant="button" />}>
-        <CardTitle icon={UserRound}>{t("security.session")}</CardTitle>
+        <CardTitle icon={UserRound}>
+          <GuideHoverCard
+            topic="systemSessionSecurity"
+            facts={[
+              ...(username ? [{ label: t("security.admin"), value: username }] : []),
+              { label: t("about.hostname"), value: info?.hostname ?? t("about.notReported") },
+            ]}
+          >
+            {t("security.session")}
+          </GuideHoverCard>
+        </CardTitle>
       </CardHeader>
       <div className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <dl className="min-w-0 divide-y divide-hairline px-4 py-1 text-[13px] sm:px-5 sm:py-2">
@@ -97,7 +108,13 @@ function PasswordCard() {
 
   return (
     <Card padding="none" data-slot="password-change">
-      <CardHeader><CardTitle icon={KeyRound}>{t("security.change")}</CardTitle></CardHeader>
+      <CardHeader>
+        <CardTitle icon={KeyRound}>
+          <GuideHoverCard topic="systemSessionSecurity" facts={[]}>
+            {t("security.change")}
+          </GuideHoverCard>
+        </CardTitle>
+      </CardHeader>
       <form method="post" noValidate onSubmit={submit} aria-busy={pending} className="min-w-0">
         <div className="grid min-w-0 gap-4 p-4 sm:p-5">
           <div key={revision} className="grid min-w-0 items-start gap-4 sm:grid-cols-2">

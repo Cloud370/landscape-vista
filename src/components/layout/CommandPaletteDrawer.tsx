@@ -1,9 +1,12 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowUpRight, BookOpen, ChevronRight, Compass, Monitor, Search } from "lucide-react";
+import { TerminalIcon } from "@/components/icons/TerminalIcon";
+import { useGlobalTerminal } from "@/features/terminal/GlobalTerminalProvider";
 import { useTranslation } from "react-i18next";
+import { buildDeviceRows } from "@/features/devices/devices-model";
 import { useDevicesQuery } from "@/features/devices/useDevicesQuery";
-import { filterDevices, sortDevices, type DeviceRecord } from "@/lib/domain/devices";
+import { filterDevices, sortDevices } from "@/lib/domain/devices";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { useDomainTrace } from "@/features/diagnostics/useDomainTrace";
 import { Button } from "@/components/ui/button";
@@ -12,6 +15,8 @@ import { looksLikeDomain, normalizeDomainInput, type OverviewSnapshot } from "@/
 import { buildGuideLink, guides, searchGuideTopics, type GuideTopic } from "@/lib/guide/registry";
 import { formatBitRateInline } from "@/lib/utils";
 import { ALL_SECTIONS, flattenSearchableRoutes, type SearchableRouteItem } from "@/router/routes";
+
+const DeviceModal = lazy(() => import("@/features/devices/DeviceModal").then(({ DeviceModal }) => ({ default: DeviceModal })));
 
 const QUICK_TRACE_SAMPLES = ["netflix.com", "github.com", "bilibili.com"] as const;
 const ALL_SEARCHABLE_ROUTES = flattenSearchableRoutes();
@@ -22,9 +27,13 @@ export function CommandPaletteDrawer({ data, onClose }: {
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { show: showTerminal } = useGlobalTerminal();
   const [query, setQuery] = useState("");
   const trace = useDomainTrace(data);
-  const { data: directory, isPending: devicesPending } = useDevicesQuery({ paused: true });
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>();
+  const devicesQuery = useDevicesQuery({ paused: true });
+  const { data: directory, isPending: devicesPending } = devicesQuery;
+  const selectedDevice = directory?.devices.find(({ id }) => id === selectedDeviceId);
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
   const queryIsDomain = looksLikeDomain(trimmedQuery);
@@ -63,6 +72,16 @@ export function CommandPaletteDrawer({ data, onClose }: {
       ? filterDevices(directory.devices, { keyword: normalizedQuery })
       : sortDevices(directory.devices, "traffic").slice(0, 4);
   }, [directory, normalizedQuery]);
+  const terminalMatch = [t("containers.terminal.title", { lng: "zh-CN" }),
+    t("containers.terminal.title", { lng: "en-US" }), ...guides.routerHostPty.keywords]
+    .join(" ").toLowerCase();
+  const showTerminalResult = normalizedQuery.split(/\s+/).every((term) => terminalMatch.includes(term));
+
+  function openTerminal() {
+    onClose();
+    showTerminal();
+  }
+
   const matches = useMemo(() => searchGuideTopics(query, t), [query, t]);
 
   function go(path: string) {
@@ -70,13 +89,22 @@ export function CommandPaletteDrawer({ data, onClose }: {
     void navigate(path);
   }
 
-  function openDevice(device: DeviceRecord) {
-    go(`/devices?${new URLSearchParams({ device: device.id })}`);
-  }
-
   function openGuide(topic: GuideTopic) {
     // HashRouter adds the leading hash itself.
     go(buildGuideLink(topic).slice(1));
+  }
+
+  if (selectedDevice && directory) {
+    const nowMs = devicesQuery.dataUpdatedAt;
+    const [row] = buildDeviceRows([selectedDevice], directory.trafficAvailable, nowMs);
+    return (
+      <Suspense fallback={null}>
+        <DeviceModal key={selectedDevice.id} open mode="inspect" row={row!} nowMs={nowMs}
+          networks={directory.networks ?? []} tags={directory.tags ?? []}
+          onOpenChange={(open) => { if (!open) setSelectedDeviceId(undefined); }}
+          onReload={async () => { await devicesQuery.refetch({ throwOnError: true }); }} />
+      </Suspense>
+    );
   }
 
   const guideResults = matches.length > 0 ? (
@@ -130,12 +158,14 @@ export function CommandPaletteDrawer({ data, onClose }: {
               if (event.key === "Enter" && !event.nativeEvent.isComposing && normalizedQuery) {
                 if (activeTraceDomain) {
                   trace.run(activeTraceDomain);
+                } else if (showTerminalResult) {
+                  openTerminal();
                 } else if (matches[0]) {
                   openGuide(matches[0]);
                 } else if (filteredRoutes[0]) {
                   go(filteredRoutes[0].path);
                 } else if (filteredDevices[0]) {
-                  openDevice(filteredDevices[0]);
+                  setSelectedDeviceId(filteredDevices[0].id);
                 }
               }
             }}
@@ -147,6 +177,13 @@ export function CommandPaletteDrawer({ data, onClose }: {
             className="h-9 w-full rounded-[var(--radius-control)] border border-hairline bg-surface pr-3 pl-8 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
           />
         </div>
+
+        {showTerminalResult && (
+          <Button type="button" variant="secondary" size="sm" data-action="open-terminal-command" onClick={openTerminal}>
+            <TerminalIcon className="size-4 text-accent" />
+            {t("containers.terminal.title")}
+          </Button>
+        )}
 
         {data && activeTraceDomain ? (
           <div className="space-y-1.5">
@@ -220,7 +257,8 @@ export function CommandPaletteDrawer({ data, onClose }: {
                 <button
                   key={device.id}
                   type="button"
-                  onClick={() => openDevice(device)}
+                  aria-haspopup="dialog"
+                  onClick={() => setSelectedDeviceId(device.id)}
                   className="flex w-full cursor-pointer items-center justify-between gap-2 bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-subtle/70"
                 >
                   <div className="flex min-w-0 items-center gap-2">
@@ -244,7 +282,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
         ) : null}
         {!normalizedQuery ? guideResults : null}
 
-        {!devicesPending && !activeTraceDomain && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
+        {!devicesPending && !activeTraceDomain && !showTerminalResult && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted">{t("command.noResults")}</p>
         ) : null}
       </div>

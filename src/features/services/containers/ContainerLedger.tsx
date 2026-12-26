@@ -1,9 +1,12 @@
+import { ledgerText } from "@/components/ui/table";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { LedgerFrame, ledgerGridHeader, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { StatusDot } from "@/components/ui/status-dot";
 import "./container-ledgers.css";
+
+export const containerLedgerRow = cn("container-ledger-row text-xs", ledgerGridRow);
 
 type LedgerKind = "docker" | "native" | "docker-images" | "native-images" | "docker-networks" | "native-networks";
 
@@ -17,7 +20,7 @@ export function ContainerLedger({ kind, label, columns, children }: {
     <div className="container-ledger">
       <LedgerFrame label={label}>
         <div role="table" aria-label={label} data-slot="container-ledger" data-ledger={kind} className="min-w-0">
-          <div role="row" data-ledger-header="" className="container-ledger-row">
+          <div role="row" data-ledger-header="" className={cn("container-ledger-row", ledgerGridHeader)}>
             {columns.map((column, index) => (
               <div key={index} role="columnheader" data-ledger-actions={index === columns.length - 1 ? "" : undefined}
                 className="min-w-0 truncate">{column}</div>
@@ -37,7 +40,7 @@ export function LedgerCell({ children, className, actions }: { children: ReactNo
 export function LedgerIdentity({ name, detail }: { name: ReactNode; detail?: string | null }) {
   return (
     <LedgerCell>
-      <div className="truncate font-medium leading-5 text-ink">{name}</div>
+      <div className={cn("truncate leading-5", ledgerText.name)}>{name}</div>
       {detail ? <div className="text-xs"><TruncateMiddle value={detail} maxLen={39} mono tone="muted" className="block" /></div> : null}
     </LedgerCell>
   );

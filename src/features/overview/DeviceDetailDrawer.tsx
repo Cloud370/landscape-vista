@@ -11,11 +11,12 @@ import { formatBitRateInline } from "@/lib/utils";
 import { overviewDevicePath } from "./device-link";
 import { formatFlowLabel } from "./useOverviewMotion";
 
-export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
+export function DeviceDetailDrawer({ device, capture, onClose, onTrace, backLabel }: {
   device: TopDeviceSummary;
   capture: boolean;
   onClose: () => void;
-  onTrace: () => void;
+  onTrace?: () => void;
+  backLabel?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -38,15 +39,12 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
       footer={
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => onClose()}>
-            {t("overview.deviceDrawer.close")}
+            {backLabel ?? t("overview.deviceDrawer.close")}
           </Button>
           <Button
             variant="primary"
             size="sm"
-            onClick={() => {
-              onClose();
-              navigate(overviewDevicePath(device));
-            }}
+            onClick={() => navigate(overviewDevicePath(device))}
           >
             {t("overview.deviceDrawer.openInDevices")}
           </Button>
@@ -62,7 +60,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
               <Badge variant="neutral">{primaryFlowName}</Badge>
             </div>
           </div>
-          {!capture ? (
+          {!capture && onTrace ? (
             <Button variant="secondary" size="xs" onClick={onTrace}>
               <Compass className="h-3.5 w-3.5 text-ink" />
               {t("overview.deviceDrawer.traceRoute")}

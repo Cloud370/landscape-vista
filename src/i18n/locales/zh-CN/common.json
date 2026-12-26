@@ -212,6 +212,7 @@
     }
   },
   "common": {
+    "undo": "撤销",
     "retry": "重试",
     "loading": "正在加载网络快照...",
     "errorTitle": "无法读取路由器状态",

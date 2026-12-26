@@ -6,6 +6,7 @@
  */
 
 import type { traceFlowEntryMatch, traceFlowVerdict } from "../../../lib/api/flows.ts";
+import { PORT_RULE_PRIORITY_MAX, RULE_PRIORITY_MAX } from "../../../lib/domain/policy.ts";
 import type { DeviceRecord } from "../../../lib/domain/devices.ts";
 export { flowColorForId as colorForFlowLane } from "../../../lib/domain/flow-colors.ts";
 import { normalizeIp, normalizeMac } from "../../../lib/domain/flow-identity.ts";
@@ -29,7 +30,7 @@ export type WanShaperConfig = NonNullable<FlowsBundle["shapers"]>[number];
 export type DiffservModeKind = NonNullable<WanShaperConfig["diffserv"]>;
 
 export type FlowMatchRequestInput = Parameters<typeof traceFlowEntryMatch>[0];
-export type FlowMatchResponse = Awaited<ReturnType<typeof traceFlowEntryMatch>>;
+type FlowMatchResponse = Awaited<ReturnType<typeof traceFlowEntryMatch>>;
 export type FlowVerdictResponse = Awaited<ReturnType<typeof traceFlowVerdict>>;
 export type SingleVerdict = FlowVerdictResponse["verdicts"][number];
 
@@ -53,6 +54,7 @@ export interface FlowDeviceContext {
   ipv4: string | null;
   ipv6: string | null;
   online: boolean;
+  hasAssignedLan: boolean;
   icon?: NonNullable<DeviceRecord["binding"]>["icon"] | null;
 }
 
@@ -96,6 +98,12 @@ export function buildFlowsContextIndex(
     devices,
     wanLinks,
   };
+}
+
+export function defaultFlowMatchDeviceId(
+  enrolledDevices: readonly (Pick<FlowDeviceContext, "hasAssignedLan"> & { deviceId: string })[],
+): string {
+  return enrolledDevices.find((device) => device.hasAssignedLan)?.deviceId ?? "";
 }
 
 export function flowMatchLabel(mode: FlowEntryMatchRule["mode"], context: FlowsContextIndex) {
@@ -241,9 +249,10 @@ export function buildExitCrossbar(
         item.label = entry.info.iface_name;
       }
       const isDefault = entry.info.default_route === true;
-      item[family] = { state: "observed", health: entry.health, isDefault };
+      const health = entry.health === "healthy" && item.probeEnabled === false ? null : entry.health;
+      item[family] = { state: "observed", health, isDefault };
       item.isDefaultRoute ||= isDefault;
-      item.hasHealthyRoute ||= entry.health === "healthy";
+      item.hasHealthyRoute ||= health === "healthy";
       item.hasFailedRoute ||= entry.health === "unhealthy";
     }
   }
@@ -629,10 +638,6 @@ export function resolveFlowExitScope(raw: string | null, exits: readonly Crossba
     ?? exits.find((exit) => exit.label === name))?.exitKey ?? name;
 }
 
-export function revealVerdictFlows(expanded: ReadonlySet<number>, highlight: Pick<VerdictHighlightResult, "highlightedFlowIds">) {
-  return new Set([...expanded, ...highlight.highlightedFlowIds]);
-}
-
 export function formatKbpsRate(kbps: number | null | undefined): string {
   if (kbps === null || kbps === undefined || !Number.isFinite(kbps) || kbps <= 0) return "--";
   if (kbps >= 1_000_000) {
@@ -671,7 +676,7 @@ export function suggestNextDstRuleIndex(
   destinations: readonly Pick<DstIpRuleConfig, "index">[],
   hasPortSource = false,
 ): number {
-  const maxAllowed = hasPortSource ? 65534 : 65535;
+  const maxAllowed = hasPortSource ? PORT_RULE_PRIORITY_MAX : RULE_PRIORITY_MAX;
   if (destinations.length === 0) return 10;
   const maxIndex = Math.max(...destinations.map((rule) => rule.index));
   const next = maxIndex + 10;

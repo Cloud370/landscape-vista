@@ -185,6 +185,7 @@ export function DnsCacheModal({
         <FormField
           htmlFor={`${baseId}-domain`}
           label={t("networkDns.cache.domain")}
+          guideTopic="dnsRecordCache"
           error={error?.field === "domain" ? error.message : undefined}
         >
           <Input

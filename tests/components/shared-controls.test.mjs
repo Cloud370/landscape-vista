@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
@@ -7,6 +8,7 @@ test("shared controls expose accessible trigger and option markup; capped chips 
   const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
   try {
     const { renderFixtureControls } = await server.ssrLoadModule("/tests/helpers/shared-controls-fixture.mjs");
+    const { PageStateCard } = await server.ssrLoadModule("/src/components/ui/page-state.tsx");
     const html = renderToStaticMarkup(renderFixtureControls());
     assert.match(html, /data-slot="select-menu"/);
     const listbox = html.match(/role="combobox".*?aria-controls="([^"]+)"/)?.[1];
@@ -17,6 +19,8 @@ test("shared controls expose accessible trigger and option markup; capped chips 
     assert.match(html, /<li[^>]*>First<\/li><li[^>]*>Selected<\/li>/);
     assert.doesNotMatch(html, /<li[^>]*>(Second|Third)<\/li>/);
     assert.match(html, />\+2<\/button>/);
+    const loadingHtml = renderToStaticMarkup(createElement(PageStateCard, { kind: "loading", description: "Loading" }));
+    assert.match(loadingHtml, /role="status"[^>]*aria-busy="true"/);
   } finally {
     await server.close();
   }

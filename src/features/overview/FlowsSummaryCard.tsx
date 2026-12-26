@@ -102,6 +102,9 @@ export function FlowsSummaryCard({
     };
   };
 
+  const topActiveFlow = visibleFlows.find((item) => !item.isIdle) ?? visibleFlows[0] ?? null;
+  const topFlowExit = topActiveFlow ? resolveExitLabel(topActiveFlow) : null;
+
   return (
     <section
       className={cn(
@@ -117,6 +120,16 @@ export function FlowsSummaryCard({
               { label: t("overview.routeDist.routes"), value: flows.length },
               ...(data.kpis.matchedRulesCount !== null
                 ? [{ label: t("overview.routeDist.rules"), value: data.kpis.matchedRulesCount }]
+                : []),
+              ...(topActiveFlow && topFlowExit
+                ? [{
+                    label: t("overview.routeDist.topRoute"),
+                    kind: "path" as const,
+                    chips: [
+                      { text: formatFlowLabel(t, topActiveFlow.route) },
+                      { text: topFlowExit.short, tone: topFlowExit.blocked ? "warn" as const : "accent" as const },
+                    ] as const,
+                  }]
                 : []),
             ]}
           >

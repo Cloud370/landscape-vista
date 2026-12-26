@@ -198,8 +198,13 @@ export function useCollectionView<T>(options: UseCollectionViewOptions<T>): Coll
 
   // Keep latest state + URL params in refs so user action handlers commit URL writes synchronously
   // without a bidirectional URL<->state effect mirror loop.
+  // Preserve an optimistic URL write across local renders until the router publishes new params.
+  const routerParamsRef = useRef(searchParams);
   const searchParamsRef = useRef(searchParams);
-  searchParamsRef.current = searchParams;
+  if (routerParamsRef.current !== searchParams) {
+    routerParamsRef.current = searchParams;
+    searchParamsRef.current = searchParams;
+  }
   const stateRef = useRef({ rawQuery, selectedFacets, userPreset, sort });
   stateRef.current = { rawQuery, selectedFacets, userPreset, sort };
 

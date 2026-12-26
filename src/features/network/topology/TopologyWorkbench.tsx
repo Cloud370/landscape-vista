@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { PageStateCard } from "@/components/ui/page-state";
 import { planVlanMembershipChange } from "@/lib/domain/lan";
 import { assessInterfaceActionRisk } from "@/lib/domain/iface-guard";
@@ -82,8 +83,20 @@ export function TopologyWorkbench() {
   const [params, setParams] = useSearchParams();
   const wanParam = params.get("wan");
   const ifaceParam = params.get("iface");
+  const guide = params.get("guide");
+  const linkedGuide =
+    guide === "bridgeAndVlan" || guide === "wanHealthDefaultRoute" || guide === "lanDhcpIpv6Service"
+      ? guide
+      : null;
   const hasTopologyLink = Boolean(wanParam || ifaceParam);
-  const [mode, setMode] = useState<TopologyViewMode>("logical");
+  const [mode, setMode] = useState<TopologyViewMode>(
+    guide === "ipv6PdMatrix" ? "ipv6-pd" : guide === "nicQueueOffload" ? "physical" : "logical",
+  );
+  useEffect(() => {
+    if (guide === "ipv6PdMatrix") setMode("ipv6-pd");
+    else if (guide === "nicQueueOffload") setMode("physical");
+    else if (guide === "topologyGuard") setMode("logical");
+  }, [guide]);
   const [localSelection, setLocalSelection] = useState<string | null>(null);
   const [previewAction, setPreviewAction] = useState<InterfaceAction | null>(null);
   const [modal, setModal] = useState<ActiveModal>({ kind: "closed" });
@@ -370,31 +383,40 @@ export function TopologyWorkbench() {
 
   return (
     <WorkspaceFrame bar={
-      <TopologyHeader
-        mode={currentMode}
-        nodes={topology.logical.nodes}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={(id) => {
-          setMode(topology.physicalPorts.some((port) => port.id === id) ? "physical" : "logical");
-          setSelectedNodeId(id);
-        }}
-        onModeChange={(nextMode) => {
-          if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
-          setMode(nextMode);
-        }}
-        onShowUnmanaged={() => {
-          if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
-          setMode("physical");
-          requestAnimationFrame(() => {
-            unmanagedTray.current?.scrollIntoView({ block: "nearest" });
-            unmanagedTray.current?.focus({ preventScroll: true });
-          });
-        }}
-        onRefresh={() => query.refetch()}
-        onNewLan={() => setModal({ kind: "lan", original: null })}
-        onNewWan={() => setModal({ kind: "wan", editWanId: null })}
-        onCreateVlan={() => setModal({ kind: "vlan" })}
-      />
+      <>
+        <TopologyHeader
+          mode={currentMode}
+          nodes={topology.logical.nodes}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={(id) => {
+            setMode(topology.physicalPorts.some((port) => port.id === id) ? "physical" : "logical");
+            setSelectedNodeId(id);
+          }}
+          onModeChange={(nextMode) => {
+            if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
+            setMode(nextMode);
+          }}
+          onShowUnmanaged={() => {
+            if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
+            setMode("physical");
+            requestAnimationFrame(() => {
+              unmanagedTray.current?.scrollIntoView({ block: "nearest" });
+              unmanagedTray.current?.focus({ preventScroll: true });
+            });
+          }}
+          onRefresh={() => query.refetch()}
+          onNewLan={() => setModal({ kind: "lan", original: null })}
+          onNewWan={() => setModal({ kind: "wan", editWanId: null })}
+          onCreateVlan={() => setModal({ kind: "vlan" })}
+        />
+        {linkedGuide ? (
+          <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+            <GuideHoverCard topic={linkedGuide} facts={[]}>
+              {t(`guide.${linkedGuide}.title`)}
+            </GuideHoverCard>
+          </div>
+        ) : null}
+      </>
     }>
       {query.isRefetchError && (
         <p role="status" className="border-b border-hairline py-2 text-xs text-danger">{t("networkTopology.errorTitle")}</p>

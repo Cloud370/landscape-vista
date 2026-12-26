@@ -1,6 +1,7 @@
 {
   "domains": {
     "ruler": "Certificate expiry, next 90 days",
+    "rulerTitle": "Certificate expiry distribution",
     "rulerRenewOn": "Auto-renew on",
     "rulerRenewOff": "Auto-renew off",
     "clearExpiry": "Clear expiry filter",
@@ -59,7 +60,8 @@
       "soon": "8–30d",
       "later": "31–90d",
       "beyond": ">90d",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "within30Days": "Within 30 days"
     },
     "finding": {
       "coverageGap": "Coverage gap",

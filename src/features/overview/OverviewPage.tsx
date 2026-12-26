@@ -21,6 +21,7 @@ import {
   type TopDeviceSummary,
 } from "@/lib/domain/overview";
 import { cn, formatBitRateInline, formatLatency } from "@/lib/utils";
+import { LanDetailDrawer } from "./LanDetailDrawer";
 import { FlowsSummaryCard } from "./FlowsSummaryCard";
 import { DnsCard, RouterStatusCard } from "./OverviewGroundGrid";
 import { TopDevicesCard } from "./TopDevicesCard";
@@ -42,6 +43,7 @@ const DomainTraceDrawer = lazy(() =>
 
 type OverviewDrawer =
   | { kind: "wan"; id: string }
+  | { kind: "lan"; ifaceName: string }
   | { kind: "device"; device: TopDeviceSummary }
   | { kind: "trace"; domain: string; device: TopDeviceSummary | null; flowId?: number };
 
@@ -134,6 +136,7 @@ export function OverviewPage() {
   const chartResetKey = `${smoothingKey ?? "default"}:${trafficView.activeWanId}:${timeRange}`;
 
   const selectedWan = drawer?.kind === "wan" && data.wanLinks.find((link) => link.id === drawer.id);
+  const selectedLan = drawer?.kind === "lan" ? data.lan.ports.find((port) => port.ifaceName === drawer.ifaceName) : undefined;
   const selectedDevice = drawer?.kind === "device" ? drawer.device : null;
   const openDevice = (device: TopDeviceSummary) => setDrawer({ kind: "device", device });
   const openWan = (id: string) => setDrawer({ kind: "wan", id });
@@ -170,7 +173,7 @@ export function OverviewPage() {
           smoothed={smoothed}
           resetKey={smoothingKey}
           onSelectWan={(link) => openWan(link.id)}
-          onOpenDevices={() => navigate("/devices")}
+          onSelectLan={(ifaceName) => setDrawer({ kind: "lan", ifaceName })}
           onConfigureNetwork={() => navigate("/network/topology")}
         />
 
@@ -180,7 +183,17 @@ export function OverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-[0.875rem] font-semibold text-ink">
-                  {t(chartTitleKey)}
+                  <GuideHoverCard
+                    topic="traffic"
+                    tip={data.capture ? t("overview.capture.scope") : undefined}
+                    facts={[
+                      ...(activeWanLink ? [{ label: t("overview.trafficScopeWan"), value: activeWanLink.name }] : []),
+                      { label: t("overview.download"), value: formatBitRateInline(trafficView.downloadBps) },
+                      { label: t("overview.upload"), value: formatBitRateInline(trafficView.uploadBps) },
+                    ]}
+                  >
+                    {t(chartTitleKey)}
+                  </GuideHoverCard>
                 </h2>
                 <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
@@ -312,6 +325,7 @@ export function OverviewPage() {
         </div>
       </div>
 
+      {selectedLan && <LanDetailDrawer port={selectedLan} onClose={closeDrawer} />}
       {selectedWan ? (
         <Suspense fallback={null}>
           <WanDetailDrawer

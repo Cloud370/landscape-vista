@@ -93,8 +93,10 @@ export function DomainInspector({ coverage, certificate, now, onClose }: {
           )}
         </section>
         {coverage && <section className="grid gap-1.5">
-          <h3 className="flex items-center gap-1 text-sm font-semibold">
-            <GuideHoverCard topic="domainCoverageChain" facts={[]}>{t("domains.webGateway")}</GuideHoverCard>
+          <h3 className="text-sm font-semibold">
+            <GuideHoverCard topic="domainCoverageChain" facts={[]}>
+              {t("domains.webGateway")}
+            </GuideHoverCard>
           </h3>
           {coverage.rules?.length ? <>
             <ul className="divide-y divide-hairline">

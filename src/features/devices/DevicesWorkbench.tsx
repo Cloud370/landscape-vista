@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { SortMenu } from "@/components/ui/data-view/sort-menu";
@@ -115,7 +116,6 @@ export function DevicesWorkbench() {
     ...scopes,
     ...unknownScopes.map((key) => ({ value: key, label: key })),
   ];
-  const maxRate = collection.allMatchedItems.reduce((max, row) => Math.max(max, row.totalBps ?? 0), 0);
   const isFiltered = collection.activeConditions.length > 0;
   if (!data && query.isPending) return <WorkspaceLoading />;
 
@@ -136,16 +136,29 @@ export function DevicesWorkbench() {
   return (
     <section data-slot="devices-workbench" className="min-w-0">
       <WorkspaceFrame summary={
-        <DevicesScanSummary rows={rows} lanes={lanes} selectedKeys={selectedKeys} trafficAvailable={trafficAvailable}
+        <DevicesScanSummary lanes={lanes} selectedKeys={selectedKeys} trafficAvailable={trafficAvailable}
           onToggleSubnet={(key) => setScope(scope === key ? allSubnets : key)} />
       } bar={
         <WorkbenchBar
-          heading={<h1 className="text-sm font-semibold text-ink">{t("devices.title")}</h1>}
+          heading={
+            <h1 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="deviceFlowAssignment"
+                facts={[
+                  { label: t("devices.presets.all"), value: `${summary.onlineCount}/${rows.length}` },
+                  { label: t("devices.presets.staticShort"), value: rows.filter((row) => row.ipSource === "static").length },
+                ]}
+              >
+                {t("devices.title")}
+              </GuideHoverCard>
+            </h1>
+          }
           headingMeta={
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span data-slot="device-online-summary" className="text-xs tabular-nums text-muted">
                 {t("devices.onlineCountBadge", { online: summary.onlineCount, total: rows.length })}
               </span>
+              <GuideHoverCard topic="deviceIpSource" facts={[]}>{t("devices.facets.source")}</GuideHoverCard>
               <Tooltip content={t(summary.measuredOnlineCount ? "devices.stage.rateCoverageTooltip"
                 : trafficAvailable ? "devices.stage.noRateSamples" : "devices.stage.rateUnavailableTooltip",
                 { measured: summary.measuredOnlineCount, online: summary.onlineCount })}>
@@ -200,7 +213,7 @@ export function DevicesWorkbench() {
         />
         {collection.visibleItems.length > 0 ? (
           <>
-            <DevicesLedger rows={collection.visibleItems} nowMs={nowMs} maxRateBps={maxRate}
+            <DevicesLedger rows={collection.visibleItems} nowMs={nowMs}
               desktop={desktop} sort={collection.sort} onSort={collection.toggleSort}
               onOpen={openDevice} onRename={renameDevice} onLock={setAutoLock} />
             <LoadMoreBar summary={t("collection.showingSummary", {

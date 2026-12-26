@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Compass, CornerDownRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -760,7 +761,7 @@ export function TrafficAttributionTable({
         sortKey: "connections",
         priority: 2,
         renderCell: (group) => (
-          <span className="text-xs font-medium text-ink">{formatNumber(group.connectCount)}</span>
+          <span className={ledgerText.reading}>{formatNumber(group.connectCount)}</span>
         ),
       });
     } else {

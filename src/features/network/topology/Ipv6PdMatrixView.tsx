@@ -195,7 +195,7 @@ export function Ipv6PdMatrixView({
       {/* Header & Honest Legend */}
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3 shadow-card sm:px-5">
         <div className="min-w-0 space-y-0.5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
             <Grid2x2 className="size-4 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
             <GuideHoverCard
               topic="ipv6PdMatrix"

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { DnsOutcome, DnsSummaryData } from "@/lib/api/insights-meta";
 import { cn, formatNumber } from "@/lib/utils";
@@ -104,7 +105,18 @@ export function DnsResolutionRiver({
       className="flex min-w-0 flex-col justify-between rounded-control border border-hairline bg-surface-subtle/25 p-3 tabular-nums"
     >
       <div className="mb-2 flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-medium text-ink">{t("dnsLogs.stage.riverTitle")}</span>
+        <span className="font-medium text-ink">
+          <GuideHoverCard
+            topic="filters"
+            facts={[
+              { label: t("overview.dnsSummary.filtered"), value: formatNumber(summary.filtered) },
+              { label: t("overview.dnsSummary.blocked"), value: formatNumber(summary.blocked) },
+              { label: t("overview.dnsSummary.failures"), value: formatNumber(summary.errors) },
+            ]}
+          >
+            {t("dnsLogs.stage.riverTitle")}
+          </GuideHoverCard>
+        </span>
         <span className="text-[0.6875rem] text-hint">{t("dnsLogs.stage.riverHint")}</span>
       </div>
 

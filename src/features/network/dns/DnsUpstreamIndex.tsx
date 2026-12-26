@@ -1,9 +1,11 @@
+import { ledgerText } from "@/components/ui/table";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -26,13 +28,37 @@ export function DnsUpstreamIndex({
   const { t } = useTranslation();
   const [deleteTarget, setDeleteTarget] = useState<DnsUpstreamIndexItem | null>(null);
 
+  const protocolTags = [...new Set(upstreams.map((item) => item.modeKind))];
+  const protocolLabel = (mode: DnsUpstreamIndexItem["modeKind"]) =>
+    mode === "https" ? t("networkDns.upstreams.protocolDoh")
+    : mode === "tls" ? t("networkDns.upstreams.protocolDot")
+    : mode === "quic" ? t("networkDns.upstreams.protocolDoq")
+    : t("networkDns.upstreams.protocolPlain");
+
   return (
     <div data-slot="dns-upstream-index">
       <LedgerFrame label={t("networkDns.upstreams.title")}
-        headerClassName="grid grid-cols-[minmax(0,1fr)_auto] px-3"
-        header={<><span>{t("networkDns.upstreams.title")}</span><span data-ledger-actions="">{t("networkDns.columns.actions")}</span></>}
+        headerClassName="grid grid-cols-[minmax(0,1fr)_3.5rem] gap-2"
+        header={<>
+          <span>
+            <GuideHoverCard
+              topic="dnsUpstreams"
+              facts={[
+                { label: t("networkDns.kpi.upstreams"), value: upstreams.length },
+                ...(protocolTags.length > 0 ? [{
+                  label: t("networkDns.upstreamModal.mode"),
+                  kind: "tags" as const,
+                  chips: protocolTags.map((mode) => ({ text: protocolLabel(mode), tone: mode === "plaintext" ? "muted" as const : "accent" as const })),
+                }] : []),
+              ]}
+            >
+              {t("networkDns.upstreams.title")}
+            </GuideHoverCard>
+          </span>
+          <span data-ledger-actions="">{t("networkDns.columns.actions")}</span>
+        </>}
         state={upstreams.length ? undefined : { kind: "unconfigured", message: t("networkDns.upstreams.emptyTitle") }}>
-        <ul className="divide-y divide-hairline">
+        <ul>
           {upstreams.map((item) => {
             const selected = selectedUpstreamId === item.id;
             const probed = probedUpstreamId === item.id;
@@ -48,18 +74,18 @@ export function DnsUpstreamIndex({
             return (
               <li key={item.id} data-ledger-row="" data-slot="dns-upstream-item" data-upstream-id={item.id}
                 data-selected={selected ? "true" : undefined} data-probed={probed ? "true" : undefined}
-                className={cn("grid min-h-13 min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2 px-3 py-1.5",
-                  selected || probed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
+                className={cn(ledgerGridRow, "grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2 py-1.5",
+                  (selected || probed) && "bg-accent-soft/55")}>
                 <Tooltip content={details}>
                   <button type="button" data-action="filter-by-upstream"
                     aria-pressed={selected} onClick={() => onSelectUpstream(selected ? null : item.id)}
                     className="min-w-0 cursor-pointer rounded-sm text-left text-xs leading-tight outline-accent hover:text-accent focus-visible:outline-2">
                     <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="min-w-0 truncate text-[13px] font-semibold">{item.displayName}</span>
+                      <span className={cn("min-w-0 truncate", ledgerText.name)}>{item.displayName}</span>
                       <span className="shrink-0"><ProtocolPill mode={item.modeKind} /></span>
                     </span>
                     <span className="flex min-w-0 items-baseline gap-1.5 text-muted">
-                      <span className="min-w-0 truncate font-mono">{item.endpointSummary}</span>
+                      <span className={cn("min-w-0 truncate", ledgerText.secondaryReading)}>{item.endpointSummary}</span>
                       <span className="ml-auto shrink-0">{references}</span>
                     </span>
                   </button>

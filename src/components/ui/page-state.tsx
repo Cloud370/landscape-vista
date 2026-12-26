@@ -31,7 +31,7 @@ export function PageStateCard({
     >
       <Card>
         {kind === "loading" ? (
-          <div role="status" aria-label={description} className="grid gap-4 py-3">
+          <div role="status" aria-busy="true" aria-label={description} className="grid gap-4 py-3">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-3/4" />
