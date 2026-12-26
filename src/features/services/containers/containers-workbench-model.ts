@@ -472,10 +472,10 @@ export function parseNativeEnvLines(text: string): {
   env: Record<string, string>;
   invalidLines: string[];
 } {
-  const env: Record<string, string> = {};
+  const entries: [string, string][] = [];
   const invalidLines: string[] = [];
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    const line = rawLine.trimStart();
     if (!line || line.startsWith("#")) continue;
     const eq = line.indexOf("=");
     if (eq <= 0) {
@@ -488,9 +488,9 @@ export function parseNativeEnvLines(text: string): {
       invalidLines.push(line);
       continue;
     }
-    env[key] = val;
+    entries.push([key, val]);
   }
-  return { env, invalidLines };
+  return { env: Object.fromEntries(entries), invalidLines };
 }
 
 export function formatNativeEnvLines(env: Record<string, string> | undefined): string {
@@ -500,12 +500,18 @@ export function formatNativeEnvLines(env: Record<string, string> | undefined): s
     .join("\n");
 }
 
-export function parseCommandTokens(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .flatMap((line) => line.trim().split(/\s+/))
-    .map((token) => token.trim())
-    .filter(Boolean);
+export function formatNativeArgv(argv: readonly string[] | null | undefined): string {
+  return argv == null ? "" : JSON.stringify(argv);
+}
+
+export function parseNativeArgv(text: string): string[] | null {
+  if (!text.trim()) return [];
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 export function buildDockerRawSpec(input: {

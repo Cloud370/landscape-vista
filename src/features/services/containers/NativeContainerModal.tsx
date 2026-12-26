@@ -11,8 +11,9 @@ import { useToast } from "@/components/ui/toast";
 import { fetchNativeContainer, saveNativeContainer } from "@/lib/api/containers";
 import { cn } from "@/lib/utils";
 import {
+  formatNativeArgv,
   formatNativeEnvLines,
-  parseCommandTokens,
+  parseNativeArgv,
   parseNativeEnvLines,
   type NativeContainerSpec,
   type NativeNetworkItem,
@@ -78,8 +79,8 @@ function draftFromSpec(spec: NativeContainerSpec): NativeContainerDraft {
     ipv4: spec.ipv4 ?? "",
     hostIpv4: spec.host_ipv4 ?? "",
     mac: spec.mac ?? "",
-    entrypointText: spec.config.entrypoint?.join(" ") ?? "",
-    argsText: spec.config.args?.join(" ") ?? "",
+    entrypointText: formatNativeArgv(spec.config.entrypoint),
+    argsText: formatNativeArgv(spec.config.args),
     restart,
     envText: formatNativeEnvLines(spec.config.env),
     remark: spec.remark ?? "",
@@ -251,15 +252,21 @@ export function NativeContainerModal({
     setFormError(null);
     setStaleConflict(false);
 
-    const parsedEnv = parseNativeEnvLines(draft.envText);
-    if (parsedEnv.invalidLines.length > 0) {
+    const parsedEnv = !original || draft.envText !== formatNativeEnvLines(original.config.env)
+      ? parseNativeEnvLines(draft.envText)
+      : null;
+    const entrypoint = parseNativeArgv(draft.entrypointText);
+    const args = parseNativeArgv(draft.argsText);
+    const advancedErrors: Record<string, string> = {};
+    if (parsedEnv?.invalidLines.length) advancedErrors.env = t("containers.native.editor.validation.env");
+    if (!entrypoint || entrypoint.includes("")) advancedErrors.entrypoint = t("containers.native.editor.validation.entrypoint");
+    if (!args) advancedErrors.args = t("containers.native.editor.validation.args");
+    if (!entrypoint || !args || Object.keys(advancedErrors).length) {
       setAdvancedOpen(true);
-      setFieldErrors({ env: t("containers.native.editor.validation.env") });
+      setFieldErrors(advancedErrors);
       return;
     }
 
-    const entrypointTokens = parseCommandTokens(draft.entrypointText);
-    const argsTokens = parseCommandTokens(draft.argsText);
     const trimmedIpv4 = draft.ipv4.trim();
     const trimmedHostIpv4 = draft.hostIpv4.trim();
     const trimmedMac = draft.mac.trim();
@@ -275,9 +282,10 @@ export function NativeContainerModal({
       config: {
         name: draft.name.trim(),
         image: draft.image.trim(),
-        entrypoint: entrypointTokens.length > 0 ? entrypointTokens : null,
-        args: argsTokens,
-        env: parsedEnv.env,
+        ...(original && draft.entrypointText === formatNativeArgv(original.config.entrypoint)
+          ? {} : { entrypoint: entrypoint.length ? entrypoint : null }),
+        ...(original && draft.argsText === formatNativeArgv(original.config.args) ? {} : { args }),
+        ...(parsedEnv ? { env: parsedEnv.env } : {}),
         restart: draft.restart,
         security: {
           ...(original?.config.security ?? {}),
@@ -563,18 +571,25 @@ export function NativeContainerModal({
                   <FormField
                     htmlFor="native-entrypoint"
                     label={t("containers.native.editor.entrypoint")}
+                    error={fieldErrors.entrypoint}
                   >
                     <Input
                       id="native-entrypoint"
+                      aria-invalid={Boolean(fieldErrors.entrypoint)}
+                      aria-describedby={fieldErrors.entrypoint ? "native-entrypoint-error" : undefined}
+                      spellCheck={false}
                       value={draft.entrypointText}
                       placeholder={t("containers.native.editor.entrypointPlaceholder")}
                       onChange={(event) => patchDraft("entrypointText", event.currentTarget.value)}
                     />
                   </FormField>
 
-                  <FormField htmlFor="native-args" label={t("containers.native.editor.args")}>
+                  <FormField htmlFor="native-args" label={t("containers.native.editor.args")} error={fieldErrors.args}>
                     <Input
                       id="native-args"
+                      aria-invalid={Boolean(fieldErrors.args)}
+                      aria-describedby={fieldErrors.args ? "native-args-error" : undefined}
+                      spellCheck={false}
                       value={draft.argsText}
                       placeholder={t("containers.native.editor.argsPlaceholder")}
                       onChange={(event) => patchDraft("argsText", event.currentTarget.value)}
@@ -606,20 +621,19 @@ export function NativeContainerModal({
                   </FormField>
                 </div>
 
-                <div className="grid gap-1.5">
-                  <label htmlFor="native-env" className="text-[13px] font-medium">
-                    {t("containers.native.editor.env")}
-                  </label>
+                <FormField htmlFor="native-env" label={t("containers.native.editor.env")} error={fieldErrors.env}>
                   <textarea
                     id="native-env"
+                    aria-invalid={Boolean(fieldErrors.env)}
+                    aria-describedby={fieldErrors.env ? "native-env-error" : undefined}
+                    spellCheck={false}
                     rows={3}
                     value={draft.envText}
                     placeholder={t("containers.native.editor.envPlaceholder")}
                     onChange={(event) => patchDraft("envText", event.currentTarget.value)}
                     className="w-full rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink outline-none placeholder:text-hint focus:border-accent focus:ring-3 focus:ring-accent/10"
                   />
-                  {fieldErrors.env ? <FormError>{fieldErrors.env}</FormError> : null}
-                </div>
+                </FormField>
 
                 <div className="space-y-2 rounded-control bg-surface-subtle/35 p-3">
                   <span className="block text-xs font-medium text-ink">

@@ -83,14 +83,23 @@ const containerSchema = z.object({
   ipv4: z.ipv4().nullish(), host_ipv4: z.ipv4().nullish(),
 });
 
-export const prepareNativeContainer = (...edit: ConfigEdit<Container>) =>
-  prepareConfig(edit, containerSchema, ({ network_mode: mode, network_id, ipv4, host_ipv4, mac }) => {
+export function prepareNativeContainer(...edit: ConfigEdit<Container>) {
+  const prepared = prepareConfig(edit, containerSchema, ({ network_mode: mode, network_id, ipv4, host_ipv4, mac }) => {
     if ((mode === "bridge") !== !!network_id) return ["network_id"];
     if (mode === "bridge" && host_ipv4) return ["host_ipv4"];
     if (mode === "veth" && ipv4 && ipv4 === host_ipv4) return ["host_ipv4"];
     if ((!mode || mode === "none") && (ipv4 || host_ipv4 || mac)) return ["network_mode"];
     return [];
   });
+  // The editor submits a complete environment. Merging maps would restore deleted variables.
+  const env = edit[1].config?.env ?? edit[0]?.config.env;
+  if (prepared.kind !== "validation" && env !== undefined) {
+    prepared.data.config.env = Object.fromEntries(
+      Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    );
+  }
+  return prepared;
+}
 
 export const prepareContainerNetwork = (...edit: ConfigEdit<ContainerNetwork>) => prepareConfig(edit, z.object({
   name: z.string().trim().min(1), bridge_name: z.string().regex(/^br-ld[a-zA-Z0-9_.-]{1,10}$/),

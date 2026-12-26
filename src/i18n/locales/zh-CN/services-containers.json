@@ -232,10 +232,10 @@
         "mac": "MAC 地址（可选）",
         "macPlaceholder": "例如 02:42:c0:00:02:2a",
         "advancedToggle": "高级运行时选项",
-        "entrypoint": "入口命令 Entrypoint（空格或换行分隔，可选）",
-        "entrypointPlaceholder": "留空使用镜像默认入口",
-        "args": "启动参数 Args（空格或换行分隔，可选）",
-        "argsPlaceholder": "例如 --port 8053",
+        "entrypoint": "入口命令（JSON 数组，可选）",
+        "entrypointPlaceholder": "[\"/bin/sh\", \"-c\"]",
+        "args": "启动参数（JSON 数组，可选）",
+        "argsPlaceholder": "[\"--port\", \"8053\"]",
         "restart": "重启策略",
         "restartOptions": {
           "no": "不自动重启 (no)",
@@ -263,6 +263,8 @@
           "hostIpv4Same": "veth 模式下容器 IPv4 与宿主侧 IPv4 不能相同。",
           "networkNone": "无网络模式下不能填写 IPv4、宿主侧 IPv4 或 MAC 地址。",
           "ipv4": "请输入合法的 IPv4 地址。",
+          "entrypoint": "请输入由非空字符串组成的 JSON 数组，留空则使用镜像默认入口。",
+          "args": "请输入由字符串组成的 JSON 数组，或留空。",
           "env": "环境变量格式需为每行 KEY=VALUE。",
           "generic": "请检查并修正标红字段。"
         }

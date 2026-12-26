@@ -49,8 +49,22 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   await page.keyboard.press("Escape");
   await logs.waitFor({ state: "hidden" });
 
+  if (viewport.width === 1920) await checkNativeArguments(page, native, containers.native);
+
   await workbench.getByRole("tab", { name: containers.tabs.images, exact: true }).click();
-  await page.locator(slot("containers-pull-bar")).waitFor();
+  const pullBar = page.locator(slot("containers-pull-bar"));
+  await pullBar.waitFor();
+  const geometry = await pullBar.evaluate((bar) => {
+    const rootFont = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const radios = [...bar.querySelectorAll('[role="radio"]')].map((radio) => {
+      const range = document.createRange();
+      range.selectNodeContents(radio);
+      return { lines: range.getClientRects().length, fits: radio.scrollWidth <= radio.clientWidth };
+    });
+    return { height: bar.getBoundingClientRect().height, expectedHeight: rootFont * 2.5, radios };
+  });
+  assert.equal(geometry.height, geometry.expectedHeight, "Pull controls fit a single field-height row");
+  assert.deepEqual(geometry.radios, [{ lines: 1, fits: true }, { lines: 1, fits: true }]);
   await page.locator('[data-ledger="native-images"]').waitFor();
   assert.equal(await page.locator('[data-ledger="native-images"]').getByRole("columnheader").count(), 3);
   await workbench.getByRole("tab", { name: containers.tabs.networks, exact: true }).click();
@@ -67,15 +81,10 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   assert.equal(await pane.getAttribute("data-state"), "idle");
   assert.equal(await dock.locator("form, input").count(), 0);
   const dockBox = await dock.boundingBox();
-  const canvasBox = await canvas.boundingBox();
   assert.equal(Math.round(dockBox.height), 300);
   assert.ok(Math.abs(dockBox.y + dockBox.height - viewport.height) <= 1, "Dock reaches the viewport bottom");
   assert.equal(await dock.evaluate((node) => getComputedStyle(node).boxShadow), "none");
-  if (viewport.width >= 1400) {
-    const area = canvasBox.width * canvasBox.height / (dockBox.width * dockBox.height) * 100;
-    assert.ok(area >= 88, `Terminal canvas occupies only ${area.toFixed(2)}%`);
-    console.log(`  Terminal canvas · ${viewport.width}px · ${locale} · ${area.toFixed(2)}%`);
-  }
+  if (viewport.width >= 1400) await checkDesktopCanvas(page, dock, canvas, viewport, locale);
 
   await canvas.locator(action("connect-host-shell")).focus();
   await page.keyboard.press("/");
@@ -103,6 +112,79 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   await dock.locator(action("close-terminal")).click();
   await dock.waitFor({ state: "hidden" });
   page.off("websocket", countPty);
+}
+
+async function checkDesktopCanvas(page, dock, canvas, viewport, locale) {
+  const rail = dock.locator(slot("terminal-rail"));
+  const test = async (width) => {
+    const sidebar = page.locator(`${slot("sidebar")}[data-mode="expanded"]`);
+    await sidebar.waitFor();
+    assert.equal(Math.round((await sidebar.boundingBox()).width), 236);
+    const dockBox = await dock.boundingBox();
+    const canvasBox = await canvas.boundingBox();
+    const railBox = await rail.boundingBox();
+    assert.equal(Math.round(dockBox.width), width - 236);
+    if (dockBox.width >= 1340) {
+      assert.equal(Math.round(railBox.width), 156);
+      assert.ok(Math.abs(railBox.y - canvasBox.y) < 1);
+    } else {
+      assert.equal(Math.round(railBox.width), Math.round(dockBox.width));
+      assert.ok(Math.abs(railBox.y - canvasBox.y - canvasBox.height) < 1);
+    }
+    const area = canvasBox.width * canvasBox.height / (dockBox.width * dockBox.height) * 100;
+    assert.ok(area >= 88, `Terminal canvas at ${width}px occupies only ${area.toFixed(2)}%`);
+    console.log(`  Terminal canvas · ${width}px · ${locale} · ${area.toFixed(2)}%`);
+  };
+  await test(viewport.width);
+  if (viewport.width !== 1920) return;
+  try {
+    for (const width of [1400, 1440]) {
+      await page.setViewportSize({ width, height: viewport.height });
+      await test(width);
+    }
+  } finally {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+  }
+}
+
+async function checkNativeArguments(page, nativeRow, copy) {
+  const argv = ["echo hello world", "", "  literal  ", "line\nbreak"];
+  const entrypoint = ["/bin/sh", "-c"];
+  const editor = page.getByRole("dialog", { name: copy.editor.editTitle, exact: true });
+  async function openEditor() {
+    await nativeRow.locator(slot("row-action-menu")).getByRole("button").click();
+    await page.getByRole("menuitem", { name: copy.actions.edit, exact: true }).click();
+    await editor.locator("#native-container-form").waitFor();
+    const advanced = editor.getByRole("button", { name: copy.editor.advancedToggle });
+    if (await advanced.getAttribute("aria-expanded") !== "true") await advanced.click();
+  }
+  async function save() {
+    const [response] = await Promise.all([
+      page.waitForResponse((item) => item.request().method() === "PUT"
+        && new URL(item.url()).pathname === "/api/v1/container/containers/nc-edge-namesake"),
+      editor.locator(action("save-native-container")).click(),
+    ]);
+    assert.ok(response.ok(), "Native container config update succeeded");
+    await editor.waitFor({ state: "hidden" });
+    return response.request().postDataJSON();
+  }
+
+  await openEditor();
+  await editor.locator("#native-entrypoint").fill(JSON.stringify(entrypoint));
+  await editor.locator("#native-args").fill(JSON.stringify(argv));
+  await editor.locator("#native-env").fill("KEEP=a=b  \nREMOVE_ME=fixture-only");
+  const seeded = await save();
+  assert.deepEqual(seeded.config.args, argv);
+  assert.deepEqual(seeded.config.env, { KEEP: "a=b  ", REMOVE_ME: "fixture-only" });
+
+  await openEditor();
+  assert.deepEqual(JSON.parse(await editor.locator("#native-args").inputValue()), argv);
+  await editor.locator("#native-remark").fill("Edited in the regression check");
+  await editor.locator("#native-env").fill("KEEP=a=b  ");
+  const edited = await save();
+  assert.deepEqual(edited.config.entrypoint, entrypoint);
+  assert.deepEqual(edited.config.args, argv);
+  assert.deepEqual(edited.config.env, { KEEP: "a=b  " });
 }
 
 async function captureContainers(page, viewport, locale, name) {

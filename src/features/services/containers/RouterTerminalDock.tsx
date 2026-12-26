@@ -69,7 +69,7 @@ export function RouterTerminalDock({ onClose }: { onClose: () => void }) {
   const order = split ?? [active];
   return (
     <section ref={dock} data-slot="router-terminal-dock" aria-label={t("containers.terminal.title")}
-      className="fixed inset-x-0 bottom-0 z-40 flex min-h-[160px] max-h-[72dvh] shrink-0 flex-col border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] md:relative md:pb-0 min-[1400px]:flex-row"
+      className="@container/terminal-dock fixed inset-x-0 bottom-0 z-40 flex min-h-[160px] max-h-[72dvh] shrink-0 flex-col border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] md:relative md:pb-0"
       style={{ height: maximized ? "72dvh" : height }}>
       <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("containers.terminal.resize")}
         className="absolute inset-x-0 -top-[3px] z-10 h-1.5 touch-none cursor-row-resize outline-accent focus-visible:outline-2"
@@ -81,62 +81,64 @@ export function RouterTerminalDock({ onClose }: { onClose: () => void }) {
           event.preventDefault();
           changeHeight((dock.current?.getBoundingClientRect().height ?? height) + (event.key === "ArrowUp" ? 24 : -24));
         }} />
-      <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div data-slot="terminal-canvas" className="flex min-h-0 min-w-0 flex-1">
-          {sessions.map((id) => (
-            <div key={id} className={cn("flex min-h-0 min-w-0 flex-1", !order.includes(id) && "hidden", order[1] === id && "border-l border-hairline")}
-              style={{ order: order.indexOf(id) }}>
-              <RouterTerminalPane label={label(id)} active={id === active} visible={order.includes(id)}
-                onFocus={() => select(id)} onCloseDock={onClose} />
-            </div>
-          ))}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col @min-[1340px]/terminal-dock:flex-row">
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          <div data-slot="terminal-canvas" className="flex min-h-0 min-w-0 flex-1">
+            {sessions.map((id) => (
+              <div key={id} className={cn("flex min-h-0 min-w-0 flex-1", !order.includes(id) && "hidden", order[1] === id && "border-l border-hairline")}
+                style={{ order: order.indexOf(id) }}>
+                <RouterTerminalPane label={label(id)} active={id === active} visible={order.includes(id)}
+                  onFocus={() => select(id)} onCloseDock={onClose} />
+              </div>
+            ))}
+          </div>
         </div>
+
+        <aside data-slot="terminal-rail" aria-label={t("containers.terminal.tools")}
+          className="flex min-w-0 shrink-0 items-center gap-1 border-t border-hairline bg-surface @min-[1340px]/terminal-dock:w-[156px] @min-[1340px]/terminal-dock:flex-col @min-[1340px]/terminal-dock:items-stretch @min-[1340px]/terminal-dock:gap-0 @min-[1340px]/terminal-dock:border-t-0 @min-[1340px]/terminal-dock:border-l">
+          <div className="order-2 flex h-7 shrink-0 items-center justify-end @min-[1340px]/terminal-dock:order-0 @min-[1340px]/terminal-dock:border-b @min-[1340px]/terminal-dock:border-hairline">
+            <DockTool icon={Columns2} label={t("containers.terminal.split")} pressed={Boolean(split)} action="split-terminal" onClick={toggleSplit} />
+            <DockTool icon={maximized ? Minimize2 : Maximize2} label={t(maximized ? "containers.terminal.compact" : "containers.terminal.expand")}
+              pressed={maximized} action="maximize-terminal" onClick={() => setMaximized((current) => !current)} />
+            <DockTool icon={Plus} label={t("containers.terminal.newSession")} action="new-terminal-session" onClick={() => select(addSession())} />
+            <DockTool icon={Trash2} label={t("containers.terminal.endSession")} action="end-terminal-session" onClick={removeActive} />
+            <DockTool icon={X} label={t("containers.terminal.close")} action="close-terminal" onClick={onClose} />
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-1 items-center gap-0.5 overflow-auto ps-1 @min-[1340px]/terminal-dock:flex-col @min-[1340px]/terminal-dock:items-stretch @min-[1340px]/terminal-dock:px-1 @min-[1340px]/terminal-dock:py-1">
+            {split ? (
+              <button type="button" className="hidden h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs text-muted outline-accent hover:bg-surface-subtle @min-[1340px]/terminal-dock:flex"
+                onClick={toggleSplit}>
+                <Columns2 className="size-3 shrink-0" aria-hidden="true" />
+                {t("containers.terminal.splitCount", { count: split.length })}
+              </button>
+            ) : null}
+            {sessions.map((id) => (
+              <button key={id} type="button" data-slot="terminal-session" aria-pressed={id === active}
+                className={cn("flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs whitespace-nowrap outline-accent hover:bg-surface-subtle",
+                  id === active ? "bg-surface-subtle font-medium text-ink" : "text-muted")}
+                onClick={() => {
+                  select(id);
+                  const pane = dock.current?.querySelectorAll('[data-slot="terminal-pane"]')[sessions.indexOf(id)];
+                  requestAnimationFrame(() => {
+                    const target = pane?.querySelector<HTMLElement>("[data-action=connect-host-shell]") ?? pane?.querySelector("textarea");
+                    target?.focus({ preventScroll: true });
+                  });
+                }}>
+                <House className="size-3 shrink-0" aria-hidden="true" />
+                <span className="flex-1">{label(id)}</span>
+                <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full border border-current", id === active && "bg-current")} />
+              </button>
+            ))}
+          </div>
+
+          <div className="flex h-7 shrink-0 items-center gap-0.5 text-xs whitespace-nowrap text-muted @min-[1340px]/terminal-dock:border-t @min-[1340px]/terminal-dock:border-hairline @min-[1340px]/terminal-dock:px-1.5">
+            <House className="hidden size-3 shrink-0 @min-[1340px]/terminal-dock:inline" aria-hidden="true" />
+            <span className="max-w-14 truncate sm:max-w-none">{t(__VISTA_MOCK__ ? "containers.terminal.readOnly" : "containers.terminal.hostScope")}</span>
+            <GuideHoverCard topic="routerHostPty" facts={[]} triggerSlot="field-hint" />
+          </div>
+        </aside>
       </div>
-
-      <aside data-slot="terminal-rail" aria-label={t("containers.terminal.tools")}
-        className="flex min-w-0 shrink-0 items-center gap-1 border-t border-hairline bg-surface min-[1400px]:w-[156px] min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:gap-0 min-[1400px]:border-t-0 min-[1400px]:border-l">
-        <div className="order-2 flex h-7 shrink-0 items-center justify-end min-[1400px]:order-0 min-[1400px]:border-b min-[1400px]:border-hairline">
-          <DockTool icon={Columns2} label={t("containers.terminal.split")} pressed={Boolean(split)} action="split-terminal" onClick={toggleSplit} />
-          <DockTool icon={maximized ? Minimize2 : Maximize2} label={t(maximized ? "containers.terminal.compact" : "containers.terminal.expand")}
-            pressed={maximized} action="maximize-terminal" onClick={() => setMaximized((current) => !current)} />
-          <DockTool icon={Plus} label={t("containers.terminal.newSession")} action="new-terminal-session" onClick={() => select(addSession())} />
-          <DockTool icon={Trash2} label={t("containers.terminal.endSession")} action="end-terminal-session" onClick={removeActive} />
-          <DockTool icon={X} label={t("containers.terminal.close")} action="close-terminal" onClick={onClose} />
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-1 items-center gap-0.5 overflow-auto ps-1 min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:px-1 min-[1400px]:py-1">
-          {split ? (
-            <button type="button" className="hidden h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs text-muted outline-accent hover:bg-surface-subtle min-[1400px]:flex"
-              onClick={toggleSplit}>
-              <Columns2 className="size-3 shrink-0" aria-hidden="true" />
-              {t("containers.terminal.splitCount", { count: split.length })}
-            </button>
-          ) : null}
-          {sessions.map((id) => (
-            <button key={id} type="button" data-slot="terminal-session" aria-pressed={id === active}
-              className={cn("flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs whitespace-nowrap outline-accent hover:bg-surface-subtle",
-                id === active ? "bg-surface-subtle font-medium text-ink" : "text-muted")}
-              onClick={() => {
-                select(id);
-                const pane = dock.current?.querySelectorAll('[data-slot="terminal-pane"]')[sessions.indexOf(id)];
-                requestAnimationFrame(() => {
-                  const target = pane?.querySelector<HTMLElement>("[data-action=connect-host-shell]") ?? pane?.querySelector("textarea");
-                  target?.focus({ preventScroll: true });
-                });
-              }}>
-              <House className="size-3 shrink-0" aria-hidden="true" />
-              <span className="flex-1">{label(id)}</span>
-              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full border border-current", id === active && "bg-current")} />
-            </button>
-          ))}
-        </div>
-
-        <div className="flex h-7 shrink-0 items-center gap-0.5 text-xs whitespace-nowrap text-muted min-[1400px]:border-t min-[1400px]:border-hairline min-[1400px]:px-1.5">
-          <House className="hidden size-3 shrink-0 min-[1400px]:inline" aria-hidden="true" />
-          <span className="max-w-14 truncate sm:max-w-none">{t(__VISTA_MOCK__ ? "containers.terminal.readOnly" : "containers.terminal.hostScope")}</span>
-          <GuideHoverCard topic="routerHostPty" facts={[]} triggerSlot="field-hint" />
-        </div>
-      </aside>
     </section>
   );
 }

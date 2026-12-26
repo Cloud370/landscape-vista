@@ -5,6 +5,7 @@ import {
   mapDocker,
   mapNative,
   pageContainerLogs,
+  prepareNativeContainer,
 } from "../src/lib/domain/containers.ts";
 import {
   appendTerminalOutput,
@@ -13,11 +14,12 @@ import {
   compactImageDigest,
   filterDockerContainers,
   filterNativeContainers,
+  formatNativeArgv,
   formatNativeEnvLines,
   indexDockerExits,
   lookupDockerExit,
   mergePullTasks,
-  parseCommandTokens,
+  parseNativeArgv,
   parseContainerTasksWsMessage,
   parseDockerTasksWsMessage,
   parseKeyValueRows,
@@ -357,7 +359,6 @@ test("filtering, ANSI stripping, bounded terminal scrollback, and form parsers b
   assert.equal(appendTerminalOutput("a\nb\n", "c\nd\ne", 3), "c\nd\ne");
 
   assert.equal(compactImageDigest("sha256:9f2c8b01a4e570118b73f9e0"), "sha256:9f2c8b01a4e5");
-  assert.deepEqual(parseCommandTokens("  --port 8053\n--verbose "), ["--port", "8053", "--verbose"]);
   assert.deepEqual(
     parseKeyValueRows([
       { uid: "1", key: " 8080 ", value: " 80/tcp " },
@@ -400,4 +401,39 @@ test("the inline native pull field keeps registry ports and digest references in
     image: "registry.example/project/image@sha256:aabb", tag: null,
   });
   assert.deepEqual(splitNativePullReference("alpine"), { image: "alpine", tag: null });
+});
+
+test("native container edits preserve argv boundaries and replace the environment in a versioned save", () => {
+  const original = {
+    id: "native-id",
+    update_at: 42,
+    network_mode: "none",
+    config: {
+      name: "sample",
+      image: "registry.example/sample:1",
+      entrypoint: ["/bin/sh", "-c"],
+      args: ["echo hello world", "", "  trailing  ", "line\nbreak"],
+      env: { KEEP: "a=b  ", REMOVE_ME: "test-value" },
+      labels: { retained: "true" },
+    },
+  };
+  const args = parseNativeArgv(formatNativeArgv(original.config.args));
+  const entrypoint = parseNativeArgv(formatNativeArgv(original.config.entrypoint));
+  assert.deepEqual(args, original.config.args);
+  assert.deepEqual(entrypoint, original.config.entrypoint);
+  assert.equal(parseNativeArgv('["valid", 12]'), null);
+  assert.equal(parseNativeArgv("echo hello world"), null);
+
+  const { env, invalidLines } = parseNativeEnvLines("KEEP=a=b  ");
+  assert.deepEqual(invalidLines, []);
+  const prepared = prepareNativeContainer(original, { remark: "edited", config: { args, entrypoint, env } });
+  assert.equal(prepared.kind, "update");
+  assert.equal(prepared.data.update_at, 42);
+  assert.deepEqual(prepared.data.config, { ...original.config, env: { KEEP: "a=b  " } });
+  assert.equal(original.config.env.REMOVE_ME, "test-value");
+
+  const cleared = prepareNativeContainer(original, { config: { env: {} } });
+  assert.deepEqual(cleared.data.config.env, {});
+  const untouched = prepareNativeContainer(original, { remark: "another edit" });
+  assert.deepEqual(untouched.data.config.env, original.config.env);
 });

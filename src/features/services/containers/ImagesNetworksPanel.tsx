@@ -110,13 +110,13 @@ export function ImagesNetworksPanel({
       {view === "images" ? (
         <>
           <form onSubmit={(event) => void pull(event)} data-slot="containers-pull-bar"
-            className="flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-1 sm:flex-nowrap sm:px-4">
+            className="flex min-h-10 min-w-0 flex-wrap items-center gap-2 px-3 sm:flex-nowrap sm:px-4">
             {hasNative ? (
               <div className="w-32 shrink-0">
-                <SegmentedControl variant="field" value={effectiveRuntime} onChange={setRuntime}
+                <SegmentedControl variant="field" className="[&>button]:whitespace-nowrap" value={effectiveRuntime} onChange={setRuntime}
                   ariaLabel={t("containers.assets.pull.runtimeLabel")} options={[
-                    { value: "docker", label: t("containers.tabs.docker") },
-                    { value: "native", label: t("containers.tabs.native") },
+                    { value: "docker", label: t("containers.assets.pull.runtimeDocker") },
+                    { value: "native", label: t("containers.assets.pull.runtimeNative") },
                   ]} />
               </div>
             ) : null}
