@@ -2,6 +2,7 @@ import { http, HttpResponse, delay } from "msw";
 import { deviceMockHandlers } from "./devices-fixtures";
 import { insightsMockHandlers } from "./insights-fixtures";
 import { networkDnsMockHandlers } from "./network-dns-fixtures";
+import { networkFlowsMockHandlers } from "./network-flows-fixtures";
 import { networkGeoMockHandlers } from "./network-geo-fixtures";
 import { networkSecurityMockHandlers } from "./network-security-fixtures";
 import { networkTopologyMockHandlers } from "./network-topology-fixtures";
@@ -177,6 +178,7 @@ export const handlers = [
 
   ...deviceMockHandlers,
   ...insightsMockHandlers,
+  ...networkFlowsMockHandlers,
   ...networkDnsMockHandlers,
   ...networkGeoMockHandlers,
   ...networkSecurityMockHandlers,

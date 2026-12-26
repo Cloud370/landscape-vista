@@ -42,7 +42,7 @@ interface ScenarioTopologyStore {
   prefixes: Record<string, LDIAPrefix | null>;
   dhcp: Record<string, ServiceStatus>;
   lanIpv6: Record<string, ServiceStatus>;
-  routing: RouteStatusView;
+  routing: Pick<RouteStatusView, "ipv4_lan" | "ipv6_lan">;
   caller: CallerIdentityResponse | null;
   cpuBalance: Record<string, IfaceCpuSoftBalance | null>;
   nextIfindex: number;
@@ -161,8 +161,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
       dhcp: { "lan-default": RUNNING },
       lanIpv6: { "lan-default": DISABLED },
       routing: {
-        ipv4_wan: [],
-        ipv6_wan: [],
+
         ipv4_lan: [
           {
             owner: "eth1",
@@ -318,22 +317,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
       dhcp: { "lan-home": RUNNING },
       lanIpv6: { "lan-home": RUNNING },
       routing: {
-        ipv4_wan: [
-          {
-            owner: { Link: "wan-fiber-1" },
-            health: "healthy",
-            info: {
-              iface_name: "ppp0",
-              iface_ip: "192.0.2.42",
-              gateway_ip: "192.0.2.1",
-              ifindex: 7,
-              default_route: true,
-              is_docker: false,
-              weight: 1,
-            },
-          },
-        ],
-        ipv6_wan: [],
+
         ipv4_lan: [
           {
             owner: "br0",
@@ -683,39 +667,7 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioTopologyStore {
       "lan-iot": DISABLED,
     },
     routing: {
-      ipv4_wan: [
-        {
-          owner: { Link: "wan-fiber-1" },
-          health: isIncident ? "unhealthy" : "healthy",
-          info: {
-            iface_name: "ppp0",
-            iface_ip: "192.0.2.10",
-            gateway_ip: "192.0.2.1",
-            ifindex: 9,
-            default_route: true,
-            is_docker: false,
-            weight: 1,
-          },
-        },
-        ...(!isIncident
-          ? [
-              {
-                owner: { Link: "wan-5g-2" } as const,
-                health: "healthy" as const,
-                info: {
-                  iface_name: "eth1",
-                  iface_ip: "203.0.113.18",
-                  gateway_ip: "203.0.113.1",
-                  ifindex: 3,
-                  default_route: false,
-                  is_docker: false,
-                  weight: 1,
-                },
-              },
-            ]
-          : []),
-      ],
-      ipv6_wan: [],
+
       ipv4_lan: [
         {
           owner: "br0",
@@ -816,6 +768,10 @@ function currentStore(): ScenarioTopologyStore {
 subscribeMockScenario(() => {
   void queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
 });
+
+export function getMockLanRoutes() {
+  return currentStore().routing;
+}
 
 function nextRevision(prev?: number) {
   const nowSec = Date.now() / 1000;
@@ -1257,10 +1213,6 @@ export const networkTopologyMockHandlers = [
     return HttpResponse.json({ data: structuredClone(currentStore().lanIpv6) });
   }),
 
-  http.get("/api/v1/services/routing/status", async () => {
-    await delay(45);
-    return HttpResponse.json({ data: structuredClone(currentStore().routing) });
-  }),
 
   http.get("/api/v1/services/client/caller", async () => {
     await delay(40);

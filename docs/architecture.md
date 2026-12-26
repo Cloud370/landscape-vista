@@ -29,6 +29,8 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **System** | `/system/backup` | Export a TOML backup, validate a same-version file and confirm staging for the next router start | — |
 | **System** | `/system/about` | `About` (`/about` — router version, capabilities, OpenAPI `/scalar` docs link) | — |
 
+All five Network routes are shipped.
+
 > Parent paths (`/network`, `/services`, `/insights`, `/system`) redirect immediately to their default sub-route so deep links and breadcrumbs remain canonical. Every multi-page section caps its secondary navigation (`SectionSubNav`) at **3–5 items (hard max 5)** using a unified top hairline-underline bar (desktop `40px` with `14px` icons; mobile `44px` single-line horizontal scroll with short labels). Raw backend capability flags (`gateway`, `mem_track`, `metric_persistent`, `container`) stay strictly in route metadata and `⌘K` search keywords, never rendered on tabs or badges.
 
 ## Advanced Router Capability Design Principles
@@ -38,7 +40,7 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 ### 1. Interactive Network Topology & Quick Interface Tuning (`/network/topology`)
 
 - **Dual-mode switch**:
-  - **Logical Topology Canvas**: Interactive graph connecting `WAN Uplinks <-> Router Core <-> LAN Bridges / Ports <-> VLAN / PPPoE` sessions. Clicking any node opens a right frosted-glass detail drawer to adjust Zone assignment, bridge membership, PPPoE/DHCPv4/IPv6-PD, MSS clamping, health checks, bandwidth shaping (`HTB/Cake`), and CPU `RPS/XPS` softirq queue affinity without hunting across separate menus.
+  - **Logical Topology Canvas**: Interactive graph connecting `WAN Uplinks <-> Router Core <-> LAN Bridges / Ports <-> VLAN / PPPoE` sessions. Clicking any node opens a docked desktop inspector or mobile bottom sheet to adjust Zone assignment, bridge membership, PPPoE/DHCPv4/IPv6-PD, MSS clamping, health checks, bandwidth shaping (`HTB/Cake`), and CPU `RPS/XPS` softirq queue affinity without hunting across separate menus.
   - **Physical NIC Port Matrix**: Hardware-oriented port layout showing physical link speed, duplex, carrier state, and offload settings, collapsing cleanly to a scannable vertical list on mobile (`390px`).
 - **Topology and lockout prevention** use the same graph of physical ports, VLAN parents, bridge controllers, LAN memberships and WAN carriers. Evaluate disruptive actions with `assessInterfaceActionRisk` before submitting them. A known management path, possible paths through several live members and an unknown caller have distinct risk levels. Missing caller data requires confirmation for active network changes. Link speed and duplex stay unknown until the router supplies them.
 - **LAN edits** use the topology endpoint’s consistent snapshot of networks and members. Replacing one port’s memberships echoes every original version, including removed memberships, alongside the complete desired set.
