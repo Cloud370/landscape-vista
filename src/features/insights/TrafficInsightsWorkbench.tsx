@@ -8,6 +8,7 @@ import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { EmptyResult } from "@/components/ui/data-view/empty";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
@@ -92,7 +93,21 @@ export function TrafficInsightsWorkbench() {
 
   const renderBar = (controls?: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => (
     <WorkbenchBar
-      heading={<h1 className="text-sm font-semibold text-ink">{t("nav.sub.insightsTraffic")}</h1>}
+      heading={
+        <h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard
+            topic="trafficAttribution"
+            facts={[
+              {
+                label: t("insights.traffic.windowLabel"),
+                value: vm.windowOptions.find((option) => option.value === vm.effectiveWindow)?.label ?? vm.effectiveWindow,
+              },
+            ]}
+          >
+            {t("nav.sub.insightsTraffic")}
+          </GuideHoverCard>
+        </h1>
+      }
       views={
         <div className="flex min-w-0 items-center gap-1.5">
           {!vm.isCaptureReplay && <ScopePicker label={t("insights.traffic.windowLabel")} value={vm.effectiveWindow}

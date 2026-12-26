@@ -715,8 +715,7 @@ export function NatV4EditorModal({
         {/* Port Pairs & Port Range Builder */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
-              <span>{t("networkSecurity.editor.portsSectionLabel")}</span>
+            <div className="text-[13px] font-medium text-ink">
               <GuideHoverCard
                 topic="staticNatExposure"
                 facts={[
@@ -726,8 +725,10 @@ export function NatV4EditorModal({
                     : []),
                 ]}
                 triggerSlot="field-hint"
-              />
-            </span>
+              >
+                {t("networkSecurity.editor.portsSectionLabel")}
+              </GuideHoverCard>
+            </div>
             <button
               type="button"
               data-action="toggle-range-builder"

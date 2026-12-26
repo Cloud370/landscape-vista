@@ -91,13 +91,16 @@ export function DnsRedirectsStage({
         <LedgerFrame label={t("networkDns.redirects.staticTitle")}
           headerClassName={cn(redirectGrid, "hidden @min-[38rem]/redirects:grid")}
           header={["enabled", "rule", "answer", "scope", "actions"].map((key) => (
-            <span key={key} data-ledger-actions={key === "actions" || undefined} className="flex items-center gap-1">
-              {t(`networkDns.columns.${key}`)}
-              {key === "rule" && <GuideHoverCard topic="dnsRedirects" facts={[
-                { label: t("networkDns.kpi.staticRedirects"), value: staticRedirects.length },
-                { label: t("networkDns.redirects.dynamicTitle"), value: dynamicState.status === "unavailable"
-                  ? t("networkDns.redirects.dynamicUnavailableBadge") : dynamicState.totalRecords },
-              ]} />}
+            <span key={key} data-ledger-actions={key === "actions" || undefined}>
+              {key === "rule" ? (
+                <GuideHoverCard topic="dnsRedirects" facts={[
+                  { label: t("networkDns.kpi.staticRedirects"), value: staticRedirects.length },
+                  { label: t("networkDns.redirects.dynamicTitle"), value: dynamicState.status === "unavailable"
+                    ? t("networkDns.redirects.dynamicUnavailableBadge") : dynamicState.totalRecords },
+                ]}>
+                  {t(`networkDns.columns.${key}`)}
+                </GuideHoverCard>
+              ) : t(`networkDns.columns.${key}`)}
             </span>
           ))}
           state={staticRedirects.length ? undefined : { kind: "unconfigured", message: t("networkDns.redirects.emptyTitle") }}>

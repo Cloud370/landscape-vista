@@ -1,22 +1,22 @@
 {
   "guide": {
     "connectionsLive": {
-      "title": "Live connection tracking",
-      "description": "Inspects active WAN sessions and live throughput straight from Landscape's eBPF conntrack table.",
-      "detail": "Scope: Refreshes WAN conntrack snapshots every 5s covering LAN outbound and router sessions, excluding pure LAN traffic.\nCalm scanning: Row order locks by default so rates update in place without jumping; quadrants cross-filter the ledger.\nLive vs history: Shows active sessions only; switch to History for closed or completed transfers.",
-      "tip": "Click the top-right High-rate Long-lived quadrant to isolate heavy downloads or streams right away."
+      "title": "eBPF live conntrack accounting",
+      "description": "Landscape tracks every active internet 5-tuple directly inside its WAN-side eBPF conntrack table in kernel space.",
+      "detail": "How it works: Kernel eBPF hooks accumulate byte and packet counters per session and stream live snapshots to memory every 5 seconds.\nScope boundary: Hooks sit on WAN interfaces, covering LAN outbound and router sessions while excluding pure LAN-to-LAN transfers (such as PC to NAS).\nSession lifecycle: Closed short-lived connections leave the live table right away and move to persisted history if enabled.",
+      "tip": "When bandwidth spikes or session counts surge, sort by throughput or filter by source device to catch heavy downloads or P2P."
     },
     "connectionHistory": {
-      "title": "Persisted connection history",
-      "description": "Queries past and completed sessions stored on disk by time window, client IP, port, or Smart Route.",
-      "detail": "Accounting: Sums lifetime ingress and egress bytes and packets per session with router-side filtering and paging.\nWindow anchor: Locks the query end timestamp when entering or changing windows so paging never drifts.\nPrerequisite: Requires persistent connection storage enabled in System · General; memory-only mode keeps no archive.",
-      "tip": "Combine time window, source IP, and Smart Route filters to track down overnight traffic spikes."
+      "title": "Persisted connection archiving",
+      "description": "When an eBPF-tracked session closes or flushes a rollup, Landscape writes its lifetime byte and packet totals to local storage.",
+      "detail": "How it works: Unlike in-memory live snapshots that only measure active rates, history stores full-lifetime ingress/egress volume and Smart Route tags.\nStorage requirement: Requires persistent SQLite metric storage; memory-only mode never writes to disk and clears on reboot.\nTime anchor: Queries anchor to a fixed end timestamp so arriving sessions never shift results while browsing past traffic.",
+      "tip": "Enable persistent connection storage under System · General if you need to audit overnight or multi-day traffic spikes."
     },
     "dnsLogStatus": {
-      "title": "DNS log status categories",
-      "description": "Traces individual LAN domain queries, response durations, and final resolution outcomes.",
-      "detail": "Five outcomes: Green Cache hit answers locally; neutral Forwarded is normal; amber Filtered and violet Blocked reflect your rules; only red Error means lookup failure.\nSlow queries & pause: Filter Slow ≥200ms in one click; live 5m polling pauses automatically while inspecting rows.\nTrace link: Open any log entry to launch a read-only Domain Route Trace using its exact Flow ID and query type.",
-      "tip": "Filter Slow ≥200ms for intermittent lag, or filter Errors and Blocked first when a domain fails to open."
+      "title": "DNS pipeline and query outcomes",
+      "description": "Landscape's built-in DNS processes every query through Redirect, Local Hostnames, and per-flow Cache/Rules, recording the final outcome.",
+      "detail": "Cache vs upstream: Cache hits return from that Smart Route's isolated RAM cache; Forwarded queries ran through your configured upstream normally.\nPolicy actions: Filtered (such as dropping AAAA) and Blocked (NXDOMAIN) are intentional rule outcomes, not errors.\nReal faults: Only Error signals an upstream timeout, refused connection, or resolution failure.",
+      "tip": "Check queries taking 200ms or longer to spot a lagging upstream, and check Blocked or Error first when a site refuses to open."
     }
   },
   "connections": {

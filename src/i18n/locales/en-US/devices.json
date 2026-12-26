@@ -1,16 +1,16 @@
 {
   "guide": {
     "deviceIpSource": {
-      "title": "Static IP and address source",
-      "description": "Distinguishes a DHCP static reservation, a dynamic DHCP lease, and an ARP-only neighbor.",
-      "detail": "Static: Enrolled with a MAC-to-IPv4 binding in Landscape so renewals always keep the same IP.\nLease: Assigned from Landscape's DHCPv4 pool with a live remaining lease countdown.\nARP only: Observed in neighbor tables without a local DHCPv4 lease (manual client IP or external DHCP).",
-      "tip": "After pinning a static IP, the badge switches from Lease to Static on the client's next DHCP renewal."
+      "title": "IP discovery and static binding",
+      "description": "Landscape identifies each client's IPv4 origin by combining its DHCPv4 lease table, static MAC bindings, and kernel ARP neighbors.",
+      "detail": "Static binding: Registers a MAC-to-IPv4 reservation in Landscape's DHCPv4 server so the host gets the same IP on every renewal.\nDynamic lease: Assigned automatically from the LAN DHCPv4 pool and renewed before lease expiry.\nARP only: Observed through Layer-2 traffic without a local DHCPv4 lease, typical of manual client IPs or an external DHCP server.",
+      "tip": "After pinning a static IP, the client moves to the new address on its next DHCP renewal or Wi-Fi reconnect."
     },
     "devicePresence": {
-      "title": "Recent 24-scan presence",
-      "description": "Records whether this client answered each of the last 24 periodic LAN ARP scans.",
-      "detail": "Reading order: Oldest on the left to newest on the right, one slot per periodic ARP scan.\nHonest scope: Measures local Layer-2 reachability, not a 24-hour clock or active WAN traffic.",
-      "tip": "Sleeping phones or rotating MACs can leave short gaps; if an active host shows empty, inspect its LAN port."
+      "title": "24-scan ARP liveness tracking",
+      "description": "Landscape periodically sends Layer-2 ARP probes across managed LANs and shifts the last 24 replies into a rolling bitmap.",
+      "detail": "How it works: Each slot from oldest to newest marks whether the device replied to that scan round, measuring Layer-2 reachability.\nScope boundary: Tracks 24 scan rounds rather than a fixed 24-hour clock or WAN traffic, and IPv6-only neighbors do not answer ARP.\nNormal gaps: Sleeping phones or randomized Wi-Fi MACs can cause short misses or split entries.",
+      "tip": "If an active host shows no ARP replies, check its LAN segment link state and disable randomized MAC on that Wi-Fi."
     }
   },
   "devices": {

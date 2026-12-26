@@ -64,10 +64,9 @@ export function DdnsFields({ providers, ...props }: DraftFieldsProps<ApiDdnsJob>
       </FieldGrid>
       <fieldset className="grid min-w-0 gap-2 border-t border-hairline pt-2">
         <legend className="pr-2 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1">
+          <GuideHoverCard topic="dynamicDns" facts={[]}>
             {t("domains.fields.sources")}
-            <GuideHoverCard topic="dynamicDns" facts={[]} />
-          </span>
+          </GuideHoverCard>
         </legend>
         {invalid("sources") && <FormError>{t("domains.validation.sources")}</FormError>}
         {choices.isError && <div className="flex flex-wrap items-center justify-between gap-2">

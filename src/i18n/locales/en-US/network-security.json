@@ -1,16 +1,16 @@
 {
   "guide": {
     "staticNatExposure": {
-      "title": "IPv4 static port forwarding",
-      "description": "Forwards inbound WAN ports to an internal host or router service with optional port translation.",
-      "detail": "Translation & ranges: Supports single ports or ranges with different WAN and LAN ports; binding an enrolled device stays cleaner than raw IPs.\nConflict preflight: Checks typed ports against enabled WAN dynamic NAT ranges live, while the router enforces all constraints on save.\nLink scope: Target one WAN uplink or All WANs independently across TCP and UDP.",
-      "tip": "Switch to Grouped view or filter by device to audit a host's IPv4 forwards alongside its IPv6 allow rules."
+      "title": "eBPF IPv4 static NAT forwarding",
+      "description": "Landscape's WAN eBPF NAT engine rewrites incoming destination IPs and ports directly in kernel space without iptables.",
+      "detail": "Dynamic pool boundary: Outbound dynamic NAT and static port forwards share one WAN eBPF NAT table, so external ports must avoid the WAN's dynamic NAT port range.\nPort translation: Supports single ports or ranges with distinct WAN and LAN ports; binding an enrolled device tracks its static IPv4.\nLink scope: Applies to a chosen WAN uplink or All WANs independently across TCP and UDP.",
+      "tip": "If an external client still cannot connect, verify your WAN holds a real public IPv4 (not carrier CGNAT) and the port stays outside the dynamic NAT pool."
     },
     "ipv6InboundAllow": {
-      "title": "IPv6 inbound allow",
-      "description": "Permits direct public IPv6 traffic to chosen ports on target hosts with no NAT or port rewriting.",
-      "detail": "Coming from other routers: Equivalent to an OpenWrt inbound firewall allow rule where external and internal ports match.\nSurvives prefix rotation: Bind enrolled devices (multi-select supported) instead of raw IPv6 addresses so rules survive ISP prefix changes.\nExposure guard: All Ports opens 1–65535 for chosen protocols and is strictly blocked on Router Local.",
-      "tip": "If an IPv6 service stays unreachable, verify TCP/UDP selection, the host's public IPv6 address, and its own OS firewall."
+      "title": "IPv6 default-deny and suffix allow",
+      "description": "IPv6 hosts hold public addresses without NAT; Landscape's eBPF firewall drops all unsolicited WAN inbound traffic unless explicitly allowed.",
+      "detail": "No port translation: IPv6 connects end-to-end, so the allowed port matches the port listening on the host.\nSurvives prefix rotation: Rules bound to enrolled devices match the host's 64-bit interface suffix against the live LAN prefix, surviving ISP IPv6-PD changes.\nExposure guard: Open only required ports; All Ports exposes 1–65535 directly and is blocked on Router Local.",
+      "tip": "If public IPv6 remains unreachable, verify TCP/UDP selection, the host's global IPv6 address, and the host's own OS firewall."
     }
   },
   "networkSecurity": {

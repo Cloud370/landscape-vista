@@ -39,7 +39,6 @@ function ModulesCard() {
     <Card padding="none" data-slot="router-modules">
       <CardHeader>
         <CardTitle icon={Layers}>
-          <span>{t("about.modules")}</span>
           <GuideHoverCard
             topic="systemCapabilitiesCompat"
             facts={[
@@ -50,7 +49,9 @@ function ModulesCard() {
                 chips: capabilities.map((id) => ({ text: t(`about.module.${id}`), tone: "accent" as const })),
               }] : []),
             ]}
-          />
+          >
+            {t("about.modules")}
+          </GuideHoverCard>
         </CardTitle>
       </CardHeader>
       {capabilities?.length ? (

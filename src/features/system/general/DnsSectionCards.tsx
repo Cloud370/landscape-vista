@@ -38,9 +38,7 @@ export function DnsCacheCard() {
     <ConfigSectionCard
       slot="config-dns-cache"
       icon={Database}
-      title={t("general.dnsCache.title")}
-      description={t("general.dnsCache.description")}
-      titleAddon={
+      title={
         <GuideHoverCard
           topic="systemDnsCacheDoh"
           facts={[
@@ -53,8 +51,11 @@ export function DnsCacheCard() {
               value: `${draft?.ttl.trim() || UPSTREAM_CONFIG_DEFAULTS.dnsCache.ttl}s`,
             },
           ]}
-        />
+        >
+          {t("general.dnsCache.title")}
+        </GuideHoverCard>
       }
+      description={t("general.dnsCache.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -170,16 +171,17 @@ export function DohConfigCard() {
     <ConfigSectionCard
       slot="config-doh"
       icon={ShieldCheck}
-      title={t("general.doh.title")}
-      description={t("general.doh.description")}
-      titleAddon={
+      title={
         <GuideHoverCard
           topic="systemDnsCacheDoh"
           facts={[
             { label: t("general.doh.endpointPreview"), value: endpointPreview },
           ]}
-        />
+        >
+          {t("general.doh.title")}
+        </GuideHoverCard>
       }
+      description={t("general.doh.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}

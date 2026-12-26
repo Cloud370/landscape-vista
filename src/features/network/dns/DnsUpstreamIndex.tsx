@@ -40,7 +40,7 @@ export function DnsUpstreamIndex({
       <LedgerFrame label={t("networkDns.upstreams.title")}
         headerClassName="grid grid-cols-[minmax(0,1fr)_3.5rem] gap-2"
         header={<>
-          <span className="flex items-center gap-1">
+          <span>
             <GuideHoverCard
               topic="dnsUpstreams"
               facts={[

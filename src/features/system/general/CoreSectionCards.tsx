@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Globe, Palette, SlidersHorizontal } from "lucide-react";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -54,7 +55,17 @@ export function UiDefaultsCard() {
     <ConfigSectionCard
       slot="config-ui"
       icon={SlidersHorizontal}
-      title={t("general.ui.title")}
+      title={
+        <GuideHoverCard
+          topic="systemUiDefaults"
+          facts={[
+            { label: t("general.ui.theme"), value: t(`general.ui.theme${themeValue === "auto" ? "Auto" : themeValue === "light" ? "Light" : "Dark"}`) },
+            ...(draft?.timezone.trim() ? [{ label: t("general.ui.timezone"), value: draft.timezone.trim() }] : []),
+          ]}
+        >
+          {t("general.ui.title")}
+        </GuideHoverCard>
+      }
       description={t("general.ui.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
@@ -162,7 +173,17 @@ export function LanHostnameCard() {
     <ConfigSectionCard
       slot="config-lan-hostname"
       icon={Globe}
-      title={t("general.lanHostname.title")}
+      title={
+        <GuideHoverCard
+          topic="lanHostnameDns"
+          facts={[
+            { label: t("general.lanHostname.suffix"), value: `.${normalizedSampleSuffix}` },
+            { label: t("general.lanHostname.exampleLabel"), value: exampleHost },
+          ]}
+        >
+          {t("general.lanHostname.title")}
+        </GuideHoverCard>
+      }
       description={t("general.lanHostname.enableHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}

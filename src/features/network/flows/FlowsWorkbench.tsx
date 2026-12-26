@@ -389,11 +389,18 @@ export function FlowsWorkbench() {
       }
     }}>
     <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
-      {(guide === "flowSwimlanes" || guide === "cakeEgressShaper" || guide === "flowRedirect" || guide === "routeCache"
-        || guide === "defaultFlowZero" || guide === "flowExitBalance" || guide === "flowEntryMatch" || guide === "flowVerdictTest") &&
-        <div className="px-4 pt-2 text-xs text-muted"><GuideHoverCard topic={guide} facts={[]}>{t(`guide.${guide}.title`)}</GuideHoverCard></div>}
-      <WorkbenchBar compact heading={<WorkbenchViewTabs label={t("networkFlows.title")} value={view} onChange={setView}
-        items={[{ value: "routes", label: t("networkFlows.lanes.sectionTitle") }, { value: "redirects", label: t("networkFlows.ui.redirects") }]} />}
+      {(guide === "flowSwimlanes" || guide === "flowRedirect" || guide === "cakeEgressShaper" || guide === "routeCache"
+        || guide === "defaultFlowZero" || guide === "flowExitBalance" || guide === "flowEntryMatch"
+        || guide === "flowVerdictTest" || guide === "dstIpRouteRules") &&
+        <div className="flex items-center gap-1 px-4 pt-2 text-xs text-muted">
+          <GuideHoverCard topic={guide} facts={[]}>
+            {t(`guide.${guide}.title`)}
+          </GuideHoverCard>
+        </div>}
+      <WorkbenchBar compact heading={
+        <WorkbenchViewTabs label={t("networkFlows.title")} value={view} onChange={setView}
+          items={[{ value: "routes", label: t("networkFlows.lanes.sectionTitle") }, { value: "redirects", label: t("networkFlows.ui.redirects") }]} />
+      }
         search={flowSearch}
         tools={<>
           <WorkbenchPopover label={t("networkFlows.filters.title")} trigger={{

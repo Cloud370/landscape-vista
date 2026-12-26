@@ -410,8 +410,10 @@ export function TopologyWorkbench() {
           onCreateVlan={() => setModal({ kind: "vlan" })}
         />
         {linkedGuide ? (
-          <div className="border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
-            <GuideHoverCard topic={linkedGuide} facts={[]}>{t(`guide.${linkedGuide}.title`)}</GuideHoverCard>
+          <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+            <GuideHoverCard topic={linkedGuide} facts={[]}>
+              {t(`guide.${linkedGuide}.title`)}
+            </GuideHoverCard>
           </div>
         ) : null}
       </>

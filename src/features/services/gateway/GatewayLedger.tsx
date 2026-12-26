@@ -186,7 +186,15 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
             <div className="flex w-full min-w-0 items-center gap-1.5 text-xs text-muted">
               <span className="min-w-0 truncate font-mono">{rule.domains[0] ? firstHost : rule.legacyPrefix ?? firstHost}</span>
               {rule.domains.length > 1 && <span className="shrink-0">{t("servicesGateway.more", { count: rule.domains.length - 1 })}</span>}
-              {rule.type !== "host" && <span className="min-w-0 truncate">{t(`servicesGateway.mode.${rule.type}`)}</span>}
+              {rule.type !== "host" && (
+                !editable ? (
+                  <GuideHoverCard topic="gatewayLegacyPrefix" facts={[]}>
+                    <span className="min-w-0 truncate">{t(`servicesGateway.mode.${rule.type}`)}</span>
+                  </GuideHoverCard>
+                ) : (
+                  <span className="min-w-0 truncate">{t(`servicesGateway.mode.${rule.type}`)}</span>
+                )
+              )}
             </div>
           </div>
         </div>
@@ -196,10 +204,7 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
             aria-describedby={editable ? undefined : `${id}-legacy`}
             onCheckedChange={(enabled) => onToggle(rule, enabled)} />
           {!editable && (
-            <>
-              <span id={`${id}-legacy`} className="sr-only">{t("guide.gatewayLegacyPrefix.description")}</span>
-              <GuideHoverCard topic="gatewayLegacyPrefix" facts={[]} />
-            </>
+            <span id={`${id}-legacy`} className="sr-only">{t("guide.gatewayLegacyPrefix.description")}</span>
           )}
         </div>
         <div className="col-start-1 row-start-2 min-w-0 @min-[44rem]/proxy:col-start-3 @min-[44rem]/proxy:row-start-1">
@@ -248,7 +253,11 @@ export function GatewayLedger({ rules, busy, ...rowProps }: RowProps & {
                 {t("servicesGateway.columns.upstream")}
               </GuideHoverCard>
             </span>
-            <span>{t("servicesGateway.columns.cert")}</span>
+            <span>
+              <GuideHoverCard topic="domainCoverageChain" facts={[]}>
+                {t("servicesGateway.columns.cert")}
+              </GuideHoverCard>
+            </span>
             <span data-ledger-actions="">{t("servicesGateway.columns.actions")}</span>
           </>
         }
@@ -305,13 +314,18 @@ export function GatewayInspector({ rule, certificates, onClose }: {
         <div data-slot="proxy-inspector" className="space-y-4 text-ink">
           <section className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold">{t("servicesGateway.columns.host")}</h3>
+              <h3 className="text-sm font-semibold">
+                <GuideHoverCard topic="gatewayReverseProxy" facts={[]}>
+                  {t("servicesGateway.columns.host")}
+                </GuideHoverCard>
+              </h3>
               <Badge>{t(rule.enabled ? "servicesGateway.editor.enabled" : "servicesGateway.paused")}</Badge>
             </div>
             {rule.legacyPrefix !== null && (
-              <div className="flex items-start gap-1 text-xs text-muted">
-                <code className="[overflow-wrap:anywhere] text-ink">{rule.legacyPrefix}</code>
-                <GuideHoverCard topic="gatewayLegacyPrefix" facts={[]} />
+              <div className="flex flex-wrap items-baseline gap-1.5 text-xs text-muted">
+                <GuideHoverCard topic="gatewayLegacyPrefix" facts={[]}>
+                  <code className="[overflow-wrap:anywhere] text-ink">{rule.legacyPrefix}</code>
+                </GuideHoverCard>
                 <span>{t("guide.gatewayLegacyPrefix.description")}</span>
               </div>
             )}
@@ -338,14 +352,15 @@ export function GatewayInspector({ rule, certificates, onClose }: {
               </ul>
             ) : <p className="text-xs text-muted">{t("servicesGateway.anyHost")}</p>}
             {rule.type === "host" && (
-              <div className="flex flex-wrap items-center gap-1">
-                <Button asChild size="xs" variant="link"><Link to="/services/domains">{t("servicesGateway.cert.openDomains")}</Link></Button>
-                <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
-              </div>
+              <Button asChild size="xs" variant="link"><Link to="/services/domains">{t("servicesGateway.cert.openDomains")}</Link></Button>
             )}
           </section>
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">{t("servicesGateway.editor.defaultUpstream")}</h3>
+            <h3 className="text-sm font-semibold">
+              <GuideHoverCard topic="gatewayUpstreamHeaders" facts={[]}>
+                {t("servicesGateway.editor.defaultUpstream")}
+              </GuideHoverCard>
+            </h3>
             <UpstreamDetails policy={rule} />
           </section>
           {rule.pathGroups.length > 0 && (

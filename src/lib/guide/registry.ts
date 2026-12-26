@@ -300,6 +300,22 @@ const topics = {
     route: "/system/about", category: "concept", docsUrl: docs,
     keywords: ["内置模块", "能力位", "版本兼容", "OpenAPI", "Scalar", "gateway", "mem_track", "metric_persistent", "container", "capabilities", "compatibility", "api docs"],
   },
+  systemUiDefaults: {
+    route: "/system/general", category: "concept",
+    keywords: ["默认语言", "默认主题", "时区", "路由器时区", "统计分桶", "ui defaults", "timezone", "default theme", "default language"],
+  },
+  lanHostnameDns: {
+    route: "/system/general", category: "routing", docsUrl: docs,
+    keywords: ["内网域名", "局域网后缀", ".lan", "主机名解析", "设备域名", "DHCP 主机名", "lan hostname", "lan suffix", "local domain"],
+  },
+  dnsRuleSources: {
+    route: "/network/dns", category: "routing", docsUrl: docs,
+    keywords: ["匹配来源", "域名规则", "GeoSite", "正则", "精确域名", "后缀域名", "取反", "属性标签", "match sources", "domain match", "regex", "inverse", "attribute"],
+  },
+  dstIpRouteRules: {
+    route: "/network/flows", category: "routing", docsUrl: docs,
+    keywords: ["目标 IP 规则", "目标端口", "端口优先级", "端口上限", "CIDR", "GeoIP", "destination ip", "port rule", "port limit", "dst ip", "flow rule"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

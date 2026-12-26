@@ -54,11 +54,21 @@ export function SecurityLedgerColumns({
     <>
       <span>{t("networkSecurity.columns.enabled")}</span>
       <span>{t("networkSecurity.columns.rule")}</span>
-      {tab === "blacklist" ? <span className="@min-[42rem]/security:col-span-4"><GuideHoverCard topic="firewallBlacklist" facts={blacklistFacts}>{t("networkSecurity.columns.blacklist")}</GuideHoverCard></span> : (
+      {tab === "blacklist" ? (
+        <span className="@min-[42rem]/security:col-span-4">
+          <GuideHoverCard topic="firewallBlacklist" facts={blacklistFacts}>
+            {t("networkSecurity.columns.blacklist")}
+          </GuideHoverCard>
+        </span>
+      ) : (
         <>
           <span>{t("networkSecurity.columns.wan")}</span>
           <span>{t("networkSecurity.columns.protocol")}</span>
-          <span><GuideHoverCard topic={tab === "nat6" ? "ipv6InboundAllow" : "staticNatExposure"} facts={portFacts}>{t("networkSecurity.columns.portsAndSources")}</GuideHoverCard></span>
+          <span>
+            <GuideHoverCard topic={tab === "nat6" ? "ipv6InboundAllow" : "staticNatExposure"} facts={portFacts}>
+              {t("networkSecurity.columns.portsAndSources")}
+            </GuideHoverCard>
+          </span>
           <span>{t("networkSecurity.conduit.lanTarget")}</span>
         </>
       )}

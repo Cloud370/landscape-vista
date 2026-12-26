@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { cn } from "@/lib/utils";
 import {
   portFilters, protocolFilters, statusFilters, type facetSecurityRules,
@@ -46,12 +45,6 @@ export function SecurityFilters({ facets, protocol, status, port, onProtocol, on
       <div role="group" aria-label={t("networkSecurity.quick.portLabel")} className="flex shrink-0 items-center gap-1 border-l border-hairline pl-3">
         {portFilters.map((value) => filter(t(`networkSecurity.quick.port.${value}`), facets.ports[value],
           port === value, () => onPort(port === value ? "all" : value), value === "risk" && facets.ports.risk > 0))}
-        <GuideHoverCard
-          topic="ipv6AllPorts"
-          facts={[
-            { label: t("networkSecurity.quick.port.risk"), value: facets.ports.risk },
-          ]}
-        />
       </div>
       {onClear && <Button type="button" variant="link" size="xs" onClick={onClear}>{t("networkSecurity.search.clearFilters")}</Button>}
     </div>

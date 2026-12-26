@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { RefreshButton } from "@/components/ui/refresh-button";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
@@ -323,7 +324,23 @@ export function DnsLogsWorkbench() {
     <section data-slot="dns-logs-workbench" aria-busy={vm.isFetching}>
       <WorkspaceFrame bar={
         <WorkbenchBar
-          heading={<h1 className="text-sm font-semibold text-ink">{t("dnsLogs.title")}</h1>}
+          heading={
+            <h1 className="text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="dnsLogStatus"
+                facts={
+                  vm.summary
+                    ? [
+                        { label: t("dnsLogs.summary.totalQueries"), value: formatNumber(vm.summary.queries) },
+                        { label: t("dnsLogs.summary.failures"), value: formatNumber(vm.summary.errors) },
+                      ]
+                    : []
+                }
+              >
+                {t("dnsLogs.title")}
+              </GuideHoverCard>
+            </h1>
+          }
           views={
             <ScopePicker label={t("dnsLogs.windowLabel")} value={vm.effectiveWindow}
               options={windows} onChange={handleWindowChange} />

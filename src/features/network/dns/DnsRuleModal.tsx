@@ -406,7 +406,7 @@ export function DnsRuleModal({
             ) : null}
           </FormField>
 
-          <FormField htmlFor={`${formId}-upstream`} label={t("networkDns.ruleModal.upstream")} error={fieldErrors.upstream_id}>
+          <FormField htmlFor={`${formId}-upstream`} label={t("networkDns.ruleModal.upstream")} guideTopic="dnsUpstreams" error={fieldErrors.upstream_id}>
             {upstreamOptions.length > 0 ? (
               <SelectMenu id={`${formId}-upstream`} variant="field"
                 aria-invalid={Boolean(fieldErrors.upstream_id)}
@@ -436,8 +436,7 @@ export function DnsRuleModal({
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
           />
           <div className="grid min-w-0 gap-1.5">
-            <span className="flex items-center gap-1 text-[13px] font-medium">
-              <span>{t("networkDns.ruleModal.filter")}</span>
+            <div className="text-[13px] font-medium">
               <GuideHoverCard
                 topic="dnsIpFilter"
                 facts={[{
@@ -445,8 +444,10 @@ export function DnsRuleModal({
                   value: filterOptions.find((option) => option.value === draft.filter)?.label ?? draft.filter,
                 }]}
                 triggerSlot="field-hint"
-              />
-            </span>
+              >
+                {t("networkDns.ruleModal.filter")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               options={filterOptions}
@@ -476,17 +477,18 @@ export function DnsRuleModal({
         {/* Flow Mark / Routing Action */}
         <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-xs font-medium text-ink">
+            <div className="text-xs font-medium text-ink">
               <GuideHoverCard
                 topic="dnsRuleAction"
                 facts={[{
                   label: t("networkDns.ruleModal.markAction"),
                   value: markActionOptions.find((option) => option.value === draft.markAction)?.label ?? draft.markAction,
                 }]}
+                triggerSlot="field-hint"
               >
                 {t("networkDns.ruleModal.markSection")}
               </GuideHoverCard>
-            </span>
+            </div>
             <SegmentedControl
               variant="field"
               options={markActionOptions}

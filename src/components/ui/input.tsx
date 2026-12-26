@@ -25,9 +25,11 @@ export function FormField({ htmlFor, label, children, error, guideTopic, guideFa
   return (
     <div data-slot="form-field" className="grid min-w-0 content-start gap-1.5">
       {guideTopic ? (
-        <div className="flex items-center gap-1">
-          <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
-          <GuideHoverCard topic={guideTopic} facts={guideFacts ?? []} triggerSlot="field-hint" />
+        <div className="flex items-center">
+          <GuideHoverCard topic={guideTopic} facts={guideFacts ?? []} triggerSlot="field-hint">
+            <span className="text-[13px] font-medium">{label}</span>
+          </GuideHoverCard>
+          <label className="sr-only" htmlFor={htmlFor}>{label}</label>
         </div>
       ) : (
         <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>

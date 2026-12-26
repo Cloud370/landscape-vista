@@ -6,368 +6,392 @@
     "concept": "Concept",
     "metrics": "Metric",
     "routing": "Routing",
-    "processMemory": {
-      "title": "Resident and live memory",
-      "description": "Separates total physical RAM held by the Landscape process from tracked live heap allocations.",
-      "detail": "Resident (RSS): All physical memory mapped to the router process, including shared libraries, allocator arenas, and untracked buffers.\nTracked live memory: Heap allocations recorded as not yet freed, used as the denominator for subsystem shares.\nWhy RSS is higher: Allocator retention and OS buffers normally sit above tracked live heap and do not imply a leak.",
-      "tip": "Refresh a few minutes apart to check whether a single subsystem's live memory climbs steadily."
-    },
-    "initConfig": {
-      "title": "Restoring at startup",
-      "description": "Imports a full TOML startup snapshot, validates it safely, and stages it to rebuild config on next boot.",
-      "detail": "Two-step guard: Validation checks syntax and Landscape version without interrupting the live session or active routing.\nStartup activation: Confirming writes the startup initialization file for the next restart rather than hot-swapping live state.\nVersion lock: Snapshots must match the running router version to avoid schema drift.",
-      "tip": "Export a fresh backup first and verify that the LAN and admin login address in the new snapshot are reachable."
-    },
-    "wan": {
-      "title": "WAN links and checks",
-      "description": "External broadband uplinks supporting multi-WAN policies, failover, and per-route exits.",
-      "detail": "Default vs policy: Links marked as Default Route serve Flow #0; secondary links serve custom Smart Routes or failover.\nStatus dots: Solid green means health checks passed; hollow ring means running with health checks turned off.",
-      "tip": "Click any uplink to inspect its public IP, IPv6 prefix, and dial-up session details."
-    },
-    "traffic": {
-      "title": "Live throughput",
-      "description": "Real-time internet bandwidth across all WAN uplinks, sampled every 5 seconds.",
-      "detail": "Scope: Sums WAN eBPF connection counters from the client's view (↓ download, ↑ upload).\nExcluded: Pure LAN-to-LAN transfers between local devices are not counted here.",
-      "tip": "Open Insights · Traffic Flow to see which device or Smart Route is driving bandwidth."
-    },
-    "latency": {
-      "title": "Link latency",
-      "description": "Live round-trip time and packet loss measured over each enabled WAN uplink.",
-      "detail": "How it works: When health checks are enabled, Landscape probes the target periodically over each WAN.\nScope: Reflects path quality to the probe target; gaps appear honestly when probes fail or are turned off.",
-      "tip": "If one uplink spikes alone, check whether its upload is saturated and consider enabling CAKE egress shaping."
-    },
-    "load": {
-      "title": "CPU load average",
-      "description": "Shows how busy the router's CPU queue has been over the last 1, 5, and 15 minutes.",
-      "detail": "How to read it: Compare against logical core count. Below core count leaves headroom; sustained above means queueing.\nWindows: 1m shows brief spikes, while 15m reflects sustained pressure.",
-      "tip": "Short 1m spikes are usually harmless; inspect containers and services if 15m stays high."
-    },
-    "memory": {
-      "title": "Memory and swap",
-      "description": "Whole-host memory usage across Landscape, containers, and OS services.",
-      "detail": "Scope: Includes the Landscape daemon, Docker or native containers, and Linux system services.\nSwap: Reflects host-configured swap usage and reports Disabled when total swap capacity is zero.",
-      "tip": "Open Insights · Memory to break down Landscape's own internal subsystems."
-    },
-    "connections": {
-      "title": "Active connections",
-      "description": "Total live network sessions currently tracked across WAN uplinks.",
-      "detail": "Source: Read directly from Landscape's WAN-side eBPF conntrack table.\nScope: Covers LAN-to-WAN forwarding and router outbound sessions, excluding pure LAN traffic.",
-      "tip": "If sessions surge unexpectedly, inspect per-device counts under Insights · Connections."
-    },
-    "lan": {
-      "title": "LAN interfaces",
-      "description": "Discovered local clients and aggregated live rates grouped by LAN uplink port.",
-      "detail": "Grouping: Clients found via DHCP or ARP roll up to their uplink port, including behind switches or APs.\nReading states: Idle means counters report zero; No rate stats means no attributable counter source yet.",
-      "tip": "Select any LAN interface to jump straight to Devices filtered for that subnet."
-    },
-    "flow": {
-      "title": "Smart Routes and exits",
-      "description": "Landscape's policy lanes steering matched devices or domains to chosen WAN or container exits.",
-      "detail": "How it works: Unmatched devices enter Default Route #0, then per-flow DNS and destination IP rules decide direct, redirect, or drop.\nComing from other routers: Combines OpenWrt policy routing and Clash groups; an empty custom flow explicitly blocks traffic.",
-      "tip": "Click a Smart Route to run a read-only domain trace showing its matched rule and candidate exits."
-    },
-    "dns": {
-      "title": "DNS cache hit rate",
-      "description": "Share of lookups answered directly from the router cache in the displayed window.",
-      "detail": "Outcomes: Cache hits answer locally; Forwarded follows DNS rules to upstreams (normal).\nDenominator: Hit rate divides by effective queries (excluding filtered, blocked, and failed), while the bar shows all queries.",
-      "tip": "A lower hit rate often just means diverse browsing; focus on red Failed spikes instead."
-    },
-    "filters": {
-      "title": "Query outcomes",
-      "description": "Separates expected policy actions from genuine upstream DNS failures.",
-      "detail": "Policy actions: Filtered (such as IPv4-only) and Blocked come from your own DNS rules.\nFault signal: Only red Failed counts indicate upstream timeouts or lookup errors.",
-      "tip": "If a site fails to load, open Domain Route Trace in the top bar to see which rule matched."
-    },
-    "percentile": {
-      "title": "DNS response times",
-      "description": "Compares typical and slow-tail lookup times in the displayed window.",
-      "detail": "Percentiles: P50 (typical) means half finish faster; P95 (slowest 5%) exposes lagging upstreams.\nScope: Covers all queries handled by Landscape's DNS resolver, including cache hits.",
-      "tip": "If P50 stays flat while P95 rises, check DNS Logs with Slow ≥200ms to spot the slow upstream."
-    },
-    "rule": {
-      "title": "DNS rule matching",
-      "description": "Decides which upstream resolver answers a domain in this route and attaches filter or mark actions.",
-      "detail": "Evaluation: Rules run in ascending index order per flow; first match wins, and an empty source list acts as catch-all.\nExtra controls: Can also restrict answers to IPv4/IPv6 or redirect subsequent traffic to another Smart Route.",
-      "tip": "Adjust rule ordering or shared upstream bindings under Network · DNS."
-    },
-    "mark": {
-      "title": "Flow marks",
-      "description": "Tags resolved IPs right after a DNS match so subsequent connections follow a chosen exit.",
-      "detail": "How it works: Redirect jumps straight to the target flow's exits without re-evaluating the target flow's rules.\nComing from other routers: Replaces manual DNS-to-ipset plus policy routing in a single integrated step.",
-      "tip": "Candidate exits reflect configured policy; live forwarding also depends on link health, weights, and route cache."
-    },
-    "cores": {
-      "title": "Per-core load",
-      "description": "Spots single-core softirq bottlenecks hidden behind low overall CPU usage.",
-      "detail": "Why it matters: Packet forwarding can saturate one NIC queue core even when total CPU reads 20%.\nWhere to tune: Adjust per-interface RPS/XPS CPU affinity inside Network · Topology.",
-      "tip": "If one core stays near 100%, check RPS/XPS steering on active WAN or LAN physical NICs."
-    },
-    "trafficAttribution": {
-      "title": "Traffic attribution scope",
-      "description": "Breaks down WAN traffic by client device, Smart Route, and exit across live or historical views.",
-      "detail": "Live view: Tracks active LAN device rates in real time while keeping zero-rate silent sessions visible in the table.\nHistory view: Sums lifetime bytes of active sessions in the selected window, separating router and external sources from LAN clients.\nExit column: Even in history mode, right-hand exits continue reporting live link rates.",
-      "tip": "Select any device or Smart Route to cross-filter the table and confirm heavy traffic uses the expected exit."
-    },
-    "gatewayReverseProxy": {
-      "title": "Reverse proxy routes",
-      "description": "Forwards public hostnames to internal upstreams with HTTPS termination, SNI passthrough, or path forks.",
-      "detail": "Routing modes: Host rules terminate TLS on the router with path rewrites and headers; SNI passthrough forwards encrypted streams untouched.\nCertificate scope: The Cert column reflects assignments in Domains & Certs and does not verify a live TLS handshake.\nGlobal ports: HTTP/HTTPS listener ports and the service toggle live in System · General.",
-      "tip": "When a rule shows Missing cert, open Services · Domains & Certs and assign a certificate covering that host."
-    },
-    "gatewayLegacyPrefix": {
-      "title": "Legacy path-prefix rules",
-      "description": "Legacy path-only prefix rules are kept read-only to support smooth migration.",
-      "detail": "Live behavior: Enabled legacy rules continue serving traffic and can be inspected, while toggling and editing are disabled.\nMigration path: Recreate the route under a Host rule, verify traffic, then delete the legacy rule from the overflow menu.",
-      "tip": "Verify the replacement Host rule works before deleting the legacy entry."
-    },
     "copyLink": "Copy guide link",
     "copied": "Copied",
     "copyManually": "Select and copy link",
+    "processMemory": {
+      "title": "Resident vs tracked live memory",
+      "description": "When memory tracking is compiled in, Landscape wraps the global allocator to tag every heap allocation by owning subsystem.",
+      "detail": "Resident (RSS): All physical RAM mapped to the Landscape daemon by Linux, including shared libraries, allocator arenas, and OS buffers.\nTracked live memory: Exact unfreed heap bytes counted by Landscape's global allocator wrapper, split accurately across router subsystems.\nWhy RSS sits higher: Allocators normally keep freed pages cached for fast reuse instead of returning them to the kernel immediately.",
+      "tip": "To verify a suspected memory leak, compare the same subsystem's live memory across several intervals for steady monotonic growth."
+    },
+    "initConfig": {
+      "title": "Startup config and init lock",
+      "description": "Landscape keeps active state in its local database guarded by a startup lock; staging a TOML snapshot rebuilds config cleanly on next boot.",
+      "detail": "Two-stage safety: Upload validates TOML syntax and Landscape version without touching live packet forwarding or your active admin session.\nHow the init lock works: Confirming writes the startup init file and removes the lock; on next restart Landscape imports that TOML and re-locks.\nVersion requirement: Snapshots must match the running Landscape version so schema changes never corrupt startup.",
+      "tip": "Export a fresh backup before staging a restore, and confirm the snapshot's LAN subnet and admin credentials stay reachable."
+    },
+    "wan": {
+      "title": "WAN uplinks and multi-WAN",
+      "description": "Landscape manages each WAN uplink's dial-up session, NAT, firewall, and health probe independently for multi-WAN routing and failover.",
+      "detail": "Default vs secondary: Uplinks marked Default Route serve Default Route #0; secondary links serve custom Smart Routes or failover backups.\nStatus semantics: Solid green means active probes passed; a hollow dot means the link is up with health checks turned off, not an error.\nFailure isolation: Reconnecting or losing one WAN never disrupts other uplinks or local LAN switching.",
+      "tip": "Enable health checks on every WAN participating in failover so Landscape can switch away from a broken uplink automatically."
+    },
+    "traffic": {
+      "title": "WAN eBPF throughput accounting",
+      "description": "Landscape attaches eBPF probes to WAN interfaces to count bytes per packet in kernel space, streaming 5-second rate rollups.",
+      "detail": "Direction and scope: Measures internet bandwidth from the LAN client's perspective (download / upload) summed across all WAN uplinks.\nPure LAN excluded: Because probes run on WAN interfaces, LAN-to-LAN transfers (such as PC to NAS) never cross WAN and are excluded.\nLive nature: Reflects current active WAN sessions only and drops immediately once short transfers finish.",
+      "tip": "When bandwidth saturates unexpectedly, open Insights · Traffic & Connections to trace which device and Smart Route own the load."
+    },
+    "latency": {
+      "title": "WAN health probing and latency",
+      "description": "When enabled, Landscape binds periodic probes directly to each WAN interface and applies debounced RTT and loss evaluation.",
+      "detail": "Debounced verdict: Requires consecutive failed rounds before marking an uplink unhealthy, preventing brief jitter from flapping failover.\nPer-WAN binding: Probes leave strictly through that WAN interface, measuring true link quality without bleeding onto other uplinks.\nHonest gaps: Disabled or timed-out probes leave real gaps rather than invented latency numbers.",
+      "tip": "If latency spikes on one uplink alone, check whether its upload is saturated and enable CAKE egress shaping to stop bufferbloat."
+    },
+    "load": {
+      "title": "Linux CPU load average",
+      "description": "Measures the average number of runnable and I/O-waiting Linux tasks queued on the router over 1, 5, and 15 minutes.",
+      "detail": "Compare to cores: Values below logical core count indicate headroom; values sustained above core count mean tasks are queueing.\nTime windows: 1m catches short bursts, 5m shows near-term trend, and 15m reflects sustained system pressure.\nRouter context: Kernel eBPF forwarding is lightweight, so sustained high load usually comes from containers, heavy storage writes, or services.",
+      "tip": "Brief 1m spikes are normally harmless; investigate containers or disk-heavy services when 15m stays above core count."
+    },
+    "memory": {
+      "title": "Host physical RAM and swap",
+      "description": "Reports total Linux host RAM and swap usage across Landscape, Docker or native containers, and OS services combined.",
+      "detail": "Whole-host scope: Unlike Process Memory which isolates Landscape's own Rust heap, this totals every process running on the router host.\nCache and swap: Linux uses free RAM for page cache; watch available memory and swap activity. Swap reads Disabled when unconfigured.\nIsolating growth: Container memory spikes raise host RAM without affecting Landscape's own tracked subsystem memory.",
+      "tip": "Open Insights · Memory to tell whether rising RAM usage belongs to Landscape itself or to external containers."
+    },
+    "connections": {
+      "title": "eBPF WAN connection tracking",
+      "description": "Landscape replaces legacy iptables conntrack with its own WAN-side eBPF conntrack table tracking every active internet session in kernel space.",
+      "detail": "Scope boundary: Counts LAN-to-WAN forwarding and router outbound sessions crossing WAN hooks, excluding pure LAN-to-LAN traffic.\nKernel efficiency: Creation, byte updates, and expiry run inside eBPF maps, handling heavy P2P or concurrent sessions with minimal overhead.\nNormal churn: UDP sessions and closed TCP flows expire automatically, so short bursts rising and settling are normal.",
+      "tip": "If active sessions climb unexpectedly, open Insights · Live Connections to isolate the source host driving P2P or scans."
+    },
+    "lan": {
+      "title": "LAN discovery and subnet rollup",
+      "description": "Landscape discovers local clients through its DHCPv4 lease table and periodic Layer-2 ARP scans, rolling up their WAN eBPF traffic per LAN.",
+      "detail": "Uplink rollup: Devices connected behind downstream switches or Wi-Fi APs roll up under their router-side LAN port or bridge.\nReading states: Idle means counters report zero; No rate stats means no attributable WAN traffic source yet, not an outage.\nTraffic scope: Subnet rates aggregate WAN eBPF traffic from those hosts and exclude local LAN-to-LAN file copies.",
+      "tip": "If a newly connected host never appears, verify its LAN bridge port membership and DHCPv4 service in Topology."
+    },
+    "flow": {
+      "title": "eBPF kernel Smart Routes",
+      "description": "Smart Routes (Flows) are Landscape's kernel-space policy lanes steering packets in eBPF straight to chosen WANs or container exits.",
+      "detail": "Two-stage pipeline: Inbound packets first match a route by device, MAC, or source subnet (unmatched traffic enters Default #0), then per-route port, DNS, and target IP rules choose direct, redirect, or drop.\nZero userspace datapath: Decisions execute inside Linux eBPF at line rate without iptables chains or userspace packet copying.\nEmpty exit rule: Default #0 follows the system default WAN, while a custom route (#1–#255) with no exits explicitly drops traffic.",
+      "tip": "For most homes, keep devices in Default #0 and use DNS or IP rules on #0 to redirect specific traffic to custom exits."
+    },
+    "dns": {
+      "title": "Per-route isolated DNS cache",
+      "description": "Landscape runs an isolated in-memory DNS cache for each Smart Route so repeated lookups answer locally in under a millisecond.",
+      "detail": "Zero cross-contamination: Each route keeps its own cache and upstreams, so direct and proxy routes never pollute each other's DNS answers.\nHit rate basis: Divides cache hits by effective queries (cache + forwarded), excluding intentionally filtered, blocked, and failed queries.\nNormal variance: Browsing diverse new domains lowers hit rate naturally and does not signal a cache problem.",
+      "tip": "A modest hit rate is normal under diverse browsing; watch failed lookups and slow tail latency instead."
+    },
+    "filters": {
+      "title": "DNS policy actions vs real errors",
+      "description": "Landscape separates intentional rule actions from real upstream resolver failures so configured blocking never looks like an outage.",
+      "detail": "Expected policy actions: Filtered (such as dropping AAAA for IPv4-only rules) and Blocked (NXDOMAIN from redirects or blocklists) mean your rules worked.\nTrue fault signal: Only Failed indicates an upstream timeout, refused connection, or server error.\nTiming: Blocked queries return locally without waiting on upstreams; filtered queries trim records after upstream resolution.",
+      "tip": "When a site fails to load, check whether a rule intentionally blocked or filtered it before troubleshooting the upstream."
+    },
+    "percentile": {
+      "title": "DNS percentile latency distribution",
+      "description": "Uses P50, P95, and P99 percentiles to measure real DNS resolution latency without letting a few outliers hide behind averages.",
+      "detail": "How to read it: P50 is typical speed (half of queries finish faster); P95 and P99 expose the slowest 5% and 1% tail where flaky upstreams hide.\nScope: Covers every lookup processed by Landscape's DNS resolver in the window, including sub-millisecond local cache hits.\nDiagnostic signal: Flat P50 with spiking P95 usually points to one specific upstream experiencing packet loss or throttling.",
+      "tip": "When browsing feels snappy most of the time but occasionally stalls, filter DNS logs for slow queries (200ms+)."
+    },
+    "rule": {
+      "title": "Per-route DNS rule evaluation",
+      "description": "Inside each Smart Route's DNS resolver, rules match domains in ascending index order to choose an upstream, IP filter, and eBPF mark.",
+      "detail": "First match wins: Lower index numbers evaluate first and stop on hit; an empty source list matches every domain as a catch-all.\nCombined actions: One rule picks the upstream resolver, optionally strips A or AAAA records, and stamps the kernel routing mark.\nRoute isolation: The exact same domain can resolve through completely different upstreams and marks in different Smart Routes.",
+      "tip": "Always assign catch-all rules the highest index number so they never shadow more specific rules below."
+    },
+    "mark": {
+      "title": "DNS-to-eBPF kernel routing marks",
+      "description": "As soon as Landscape's DNS resolves a domain to real IPs, it writes those IPs and a routing mark directly into that route's kernel eBPF map.",
+      "detail": "Kernel domain steering: Subsequent packets to those IPs steer by kernel map lookup at line rate without Fake-IP or HTTPS decryption.\nSingle-hop redirect: A redirect mark jumps straight to the target route's exits without re-evaluating the target route's rules.\nWhy it is cleaner: Replaces fragile DNS-to-ipset plus iptables policy routing with one atomic kernel lookup.",
+      "tip": "Mark changes apply to fresh resolutions and new connections; reconnect long-lived flows or flush the route cache to switch immediately."
+    },
+    "cores": {
+      "title": "Per-core softirq saturation",
+      "description": "Linux NIC packet interrupts often pin to a single CPU core, capping throughput even when overall multi-core CPU looks low.",
+      "detail": "Why single cores matter: Under gigabit or multi-gigabit load, saturating one NIC queue core at 100% causes drops while total CPU reads only 20%.\nHow to relieve it: Configure RPS (receive) and XPS (transmit) CPU affinity on busy physical NICs to spread packet processing across cores.\nFrequency check: Core clock readings help spot power-saving throttling under load.",
+      "tip": "If one core stays pinned near 100% during transfers, spread RPS and XPS across cores for your active WAN/LAN NICs in Topology."
+    },
+    "trafficAttribution": {
+      "title": "How Landscape attributes WAN traffic",
+      "description": "Landscape hooks eBPF probes directly on WAN interfaces to count bytes per connection, attributing each flow by client IP/MAC and route mark.",
+      "detail": "Kernel counting: Because eBPF probes sit on WAN links, pure LAN-to-LAN transfers (like copying files from PC to NAS) never cross WAN and are never counted.\nLive vs history: Live mode reads instantaneous rates from active in-memory conntrack snapshots; history mode sums lifetime bytes from persisted session buckets.\nSource separation: History mode separates router-originated and external traffic from LAN clients, while exit rates always stay live.",
+      "tip": "Remember LAN-to-LAN copies bypass WAN counters; cross-filter by client or Smart Route to confirm heavy WAN traffic hits the intended exit."
+    },
+    "gatewayReverseProxy": {
+      "title": "Built-in reverse proxy and TLS/SNI",
+      "description": "Landscape's built-in reverse proxy accepts HTTP/HTTPS traffic on router ports and forwards domains to LAN backends without an external proxy.",
+      "detail": "Host vs SNI passthrough: Host rules terminate TLS on the router so you can fork path prefixes, rewrite URLs, and inject headers; SNI passthrough reads only the TLS ClientHello hostname and forwards encrypted TCP untouched.\nCertificate matching: Host rules automatically serve certificates assigned to Reverse Proxy in Domains & Certs.\nGlobal listeners: HTTP/HTTPS listener ports and the master toggle live in System · General.",
+      "tip": "Use SNI passthrough when the backend owns its own TLS certs; use Host mode for path routing and automatic router TLS."
+    },
+    "gatewayLegacyPrefix": {
+      "title": "Legacy path-only proxy rules",
+      "description": "Earlier Landscape versions matched reverse proxy rules solely by URL path prefix without a Host domain; they remain read-only for migration.",
+      "detail": "Runtime continuity: Enabled legacy rules continue forwarding live traffic safely after upgrades, while editing and toggling are locked.\nWhy replaced: Host-less path rules collide across multiple domains and cannot bind per-hostname TLS certificates cleanly.\nMigration path: Recreate the route under a Host rule with path forks, verify traffic, then delete the legacy entry.",
+      "tip": "Verify the replacement Host rule serves traffic cleanly before removing the legacy read-only entry."
+    },
     "flowSwimlanes": {
-      "title": "Smart Routes and precedence",
-      "description": "Entry rules place a device in a Smart Route, then port, DNS, and destination IP rules pick the action.",
-      "detail": "Rule precedence: Lower priority indices win; ties resolve strictly as Port > DNS > ordinary destination IP.\nRoute scope: #0 is the system default route and #1–#255 are custom routes; an empty exit list explicitly blocks traffic.\nFailover direction: Failover exits rank higher positive numbers first (0 excluded), opposite to rule indices.",
-      "tip": "When traffic takes an unexpected exit, run Test routing to inspect the winning rule index and any cache drift."
+      "title": "Smart Route pipeline and precedence",
+      "description": "Landscape classifies inbound packets into a Smart Route in eBPF first, then evaluates port, DNS, and target IP rules inside that route.",
+      "detail": "Fixed rule precedence: Within a route, lower index numbers win; across types, kernel precedence is strictly Port > DNS > Target IP.\nRoute numbering: #0 is the built-in default route following default WANs; #1–#255 are custom routes where an empty exit list drops traffic.\nFailover order trap: Rule indices rank smaller numbers first, whereas failover exit priority ranks larger positive numbers first (0 excluded).",
+      "tip": "When traffic takes an unexpected path, run a read-only Route Test to verify the winning rule type, index, and cache alignment."
     },
     "cakeEgressShaper": {
-      "title": "CAKE egress shaper",
-      "description": "Applies fair queueing and upload rate limiting on a WAN uplink to prevent bufferbloat latency spikes.",
-      "detail": "Scope: Shapes outbound (upload) traffic only and applies across every Smart Route sharing that WAN; container exits have no shaper.\nQueues and framing: diffserv4 splits Bulk, Best Effort, Video, and Voice (only when rules set QoS); overhead and MPU match PPPoE or fiber framing.\nAdvanced flags: ack_filter drops redundant TCP ACKs on asymmetric links; wash clears outgoing DSCP marks.",
-      "tip": "Start at 85%–90% of measured upload speed to keep gaming and browsing latency flat during heavy uploads."
+      "title": "CAKE upload shaping against bufferbloat",
+      "description": "Landscape attaches Linux kernel CAKE fair queueing to a WAN uplink's outbound direction to stop upload saturation from spiking latency.",
+      "detail": "How it beats bufferbloat: Capping egress slightly below physical line speed moves queueing from the ISP modem into CAKE's fair-queue tins, keeping gaming, voice, and browsing responsive during uploads.\nScope boundary: Shapes outbound (upload) traffic only across every Smart Route sharing that WAN; container exits have no shaper.\nKey tuning: diffserv4 maps Smart Route QoS tags into 4 priority tins; overhead/MPU compensate PPPoE or fiber framing; ack_filter thins redundant ACKs; wash clears outgoing DSCP.",
+      "tip": "Set the shaper rate to 85%–90% of measured upload bandwidth for the flattest latency under simultaneous upload and download."
     },
     "topologyGuard": {
-      "title": "Topology and lockout guard",
-      "description": "Manages WAN links, bridges, VLANs, and physical ports while warning before edits cut your admin path.",
-      "detail": "Caller-path guard: Highlights the interface carrying your active browser session; when caller identity is unknown, active link edits require confirmation.\nImpact preview: Hovering disable, unmanage, zone, or delete controls previews affected bridges, subnets, WAN links, and flow exits.\nHonest telemetry: Virtual ports, bridges, and NICs without reported link speeds show factual state instead of guessed rates.",
-      "tip": "Hover disruptive actions on your management port first and keep a fallback access path ready before changing bridge or VLAN membership."
+      "title": "Lockout guard",
+      "description": "Landscape identifies which interface, bridge, and VLAN carry your active admin session and previews downstream blast radius before risky edits.",
+      "detail": "Path tracing: Matches your request source IP against router forwarding state to highlight the management link; when unknown, active link edits require confirmation.\nBlast radius preview: Before disabling ports, changing zones, or editing bridges and VLANs, Landscape calculates every affected subnet, WAN, and Smart Route exit.\nLockout prevention: Prevents the classic router mistake of detaching your own management bridge and losing console access.",
+      "tip": "Before altering the bridge or VLAN carrying your active session, ensure you have a secondary port or fallback access path."
     },
     "ipv6PdMatrix": {
-      "title": "IPv6-PD prefix matrix",
-      "description": "Maps ISP-delegated IPv6 prefixes into /64 slots so you can verify what each LAN subnet received.",
-      "detail": "Distribution path: Once a WAN receives an IPv6-PD delegation, LAN interfaces advertise carved /64 prefixes to clients via RA and DHCPv6.\nReading the grid: Highlighted cells mark currently observed LAN routes; unhighlighted slots are simply not observed.\nPrefix mismatch: When an ISP delegates a narrower prefix (like /60) than expected (/56), the mismatch is flagged on the WAN node.",
-      "tip": "If LAN clients lack public IPv6, verify an observed /64 route exists here first, then check that LAN's IPv6 service state."
+      "title": "IPv6-PD delegation and /64 carving",
+      "description": "When an ISP delegates a wide IPv6 prefix (such as /56 or /60) over DHCPv6-PD, Landscape carves /64 subnets for each LAN interface.",
+      "detail": "Distribution path: Once a WAN receives its delegated prefix, LAN interfaces advertise carved /64 prefixes via RA and DHCPv6 so clients form global IPv6 addresses.\nKernel truth: Observed slots come straight from live kernel LAN IPv6 routes; unobserved slots simply have no active LAN route.\nPrefix mismatch alert: Flags when the ISP hands out a narrower prefix (like /60) than configured (/56), leaving fewer subnets available.",
+      "tip": "If LAN clients lack public IPv6, verify the WAN received a prefix here first, then check that LAN's IPv6 service state."
     },
     "containerNetnsExits": {
-      "title": "Container routing exits (netns)",
-      "description": "Registers a running Docker container's network namespace as a Smart Route exit for matched traffic.",
-      "detail": "Eligibility: Only Docker containers registered as netns exits in Landscape's routing service can be selected in Smart Routes.\nState impact: Stopping or recreating a registered container leaves dependent Smart Routes without an active exit.\nNative isolation: Native OCI containers stay strictly isolated and never inherit a Docker namesake's routing exit identity.",
-      "tip": "Click a Registered exit link in the ledger to jump straight to Smart Routes filtered for that container."
+      "title": "Container netns routing exits",
+      "description": "A signature Landscape capability: attach a running Docker container's Linux network namespace directly as a Smart Route exit in eBPF.",
+      "detail": "Direct kernel delivery: Run proxy or tunnel apps inside an isolated Docker container while kernel eBPF/TProxy hands matched flow packets straight into its network stack.\nFailure isolation: Only Docker containers registered as exits appear in Smart Routes; stopping or recreating one affects only flows routed to it.\nNative OCI separation: Built-in Native OCI containers stay isolated and never inherit a Docker container's routing exit identity.",
+      "tip": "After upgrading or recreating a registered exit container, verify dependent Smart Routes show a healthy exit."
     },
     "routerHostPty": {
-      "title": "Router host shell",
-      "description": "Opens an interactive command-line shell directly on the Landscape router host from any page.",
-      "detail": "Session lifecycle: Connects on open; collapsing the dock or switching routes keeps active shells and output running in the background.\nRecovery and layout: Supports split panes and multiple tabs; if a shell disconnects, click Reconnect in the same pane.\nScope: Commands execute directly on the router host; demo builds provide a read-only preview session.",
-      "tip": "On phones, use the touch shortcut bar for Ctrl, Tab, and arrow keys without stealing keyboard focus."
+      "title": "Router host pseudo-terminal (PTY)",
+      "description": "Streams an interactive Linux host shell from the Landscape router over WebSocket for direct diagnostics without setting up SSH.",
+      "detail": "On-demand and persistent: Spawns a host shell when first opened and keeps sessions and output alive in the background across page navigation or collapse.\nHost privilege scope: Commands execute directly on the router host OS with immediate effect; demo builds run read-only.\nMulti-session layout: Open multiple tabs or split panes to watch packet captures alongside live logs.",
+      "tip": "Before running host commands that restart interfaces or networking, verify they will not sever your management session."
     },
     "dockerRegistryPorts": {
-      "title": "Docker registry port limit",
-      "description": "This router's Docker pull endpoint splits the image tag at the first colon.",
-      "detail": "Parsing boundary: References with custom registry ports such as registry.example.com:5000/app:latest get split at the port colon.\nScope: Affects Docker pulls only; Native OCI pulls submit image name and tag in separate fields.",
-      "tip": "Use a registry hostname without a custom port here, or run docker pull directly inside the Router Terminal."
+      "title": "Docker pull colon parsing limit",
+      "description": "This router's Docker pull API splits repository and tag at the first colon, which mis-splits registry URLs carrying custom ports.",
+      "detail": "Where it breaks: References like registry.example.com:5000/app:latest get split at :5000 instead of :latest and fail to pull.\nScope boundary: Applies only to Docker image pulls; Native OCI pulls send image name and tag in separate fields.\nWorkaround: Expose private registries on standard HTTPS port 443 without a port number, or run docker pull from the host terminal.",
+      "tip": "Front private registries with standard 443 HTTPS so image pulls need no explicit port."
     },
     "domainCoverageChain": {
-      "title": "Domain coverage chain",
-      "description": "Links each hostname across Dynamic DNS updates, TLS certificate coverage, and Reverse Proxy rules.",
-      "detail": "Certificate matching: Matches an exact hostname or a single-label wildcard (*.example.com covers a.example.com, not nested subdomains).\nEvidence boundary: Configured rules and last sync records show router intent and do not prove live public DNS or TLS handshakes.\nCross-check: Open any hostname to compare IPv4/IPv6 sync status, certificate metadata, and attached proxy rules side by side.",
-      "tip": "When a hostname flags attention, open its inspector to compare DDNS sync errors against covering certificate expiry."
+      "title": "Hostname, cert and proxy linkage",
+      "description": "Traces how a single hostname flows across Landscape's DDNS address updates, TLS certificate coverage, and Reverse Proxy rules.",
+      "detail": "Wildcard matching: Certificates match exact hostnames or single-label wildcards (*.example.com covers a.example.com, never a.b.example.com).\nConfigured vs live: Reflects router-side rules and last sync outcomes rather than proving global DNS propagation or external TLS handshakes.\nCommon breakpoints: Stale DDNS points to the wrong IP, missing or expired certs break HTTPS, and disabled proxy rules reject traffic.",
+      "tip": "When a hosted domain fails externally, trace in order: latest DDNS IP, valid covering certificate, and live reverse proxy backend."
     },
     "certExpiryRuler": {
-      "title": "Certificate expiry and auto-renew",
-      "description": "Plots every router certificate by remaining days so expired and expiring certificates stand out immediately.",
-      "detail": "Time basis: Marker positions come from saved expiry timestamps with day labels rounded up; pending certificates without expiry fall into Unknown.\nAuto-renew scope: Auto-renew only indicates the policy switch is on; check order status for real ACME issuance progress.\nFiltering: Click any expiry bucket or marker dot to filter both certificates and domain coverage below.",
-      "tip": "If an expiring certificate has not renewed, verify its ACME account is Registered and its DNS provider credentials still validate."
+      "title": "Certificate expiry and ACME renewal",
+      "description": "Landscape reads each managed certificate's X.509 expiration timestamp and runs background ACME auto-renewal before expiry.",
+      "detail": "Expiry basis: Remaining days round up from the saved certificate's real expiration time; pending orders with no cert yet report Unknown.\nAuto-renew prerequisites: Enabling auto-renew alone is not enough; the linked ACME account must be Registered and its DNS-01 provider token valid.\nOrder state truth: Check the certificate's order state to see whether issuance or renewal succeeded or errored.",
+      "tip": "If an expiring certificate has not renewed automatically, verify its ACME account is Registered and validate its DNS provider token."
     },
     "flowRedirect": {
-      "title": "Redirect routing action",
-      "description": "Sends matched traffic straight to another Smart Route's exits in a single hop.",
-      "detail": "Single-hop scope: Uses the target route's exits only and skips the target route's DNS and destination IP rules, preventing loops.\nCascading edits: Changing or emptying the target route's exits immediately affects every rule redirecting to it.",
-      "tip": "Switch to the Redirects matrix view to audit every route feeding into a shared exit."
+      "title": "Single-hop loop-free redirect",
+      "description": "When a rule redirects to another Smart Route, kernel eBPF uses only the target route's exits without re-running the target route's rules.",
+      "detail": "Loop-free by design: Even if #0 redirects to #1 and #1 redirects to #2, traffic redirected from #0 stops at #1's exits, preventing classic policy-routing loops.\nExit coupling: Editing or emptying a target route's WAN or container exits immediately updates every rule redirecting into it.\nClean pattern: Build exit-only custom routes with no inbound matches, then redirect chosen domains or IPs to them from #0.",
+      "tip": "Keep dedicated exit-only Smart Routes for each proxy or secondary WAN, and redirect domains to them from Default #0."
     },
     "routeCache": {
-      "title": "Flush route cache",
-      "description": "Clears active routing caches so new packets immediately re-evaluate current Smart Route rules and exits.",
-      "detail": "What resets: Flushes both L1 and L2 route caches along with WAN exit pinning (WanPin).\nWhy it matters: After rule or exit edits, recently seen destinations may stick to their cached exit until flushed.",
-      "tip": "When Test routing reports Cache drift or traffic still uses an old exit after edits, flush the cache and re-test."
+      "title": "Three-layer route cache and flush",
+      "description": "To forward at line rate, Landscape caches routing decisions in L1, L2, and WAN exit pinning (WanPin), so edits may lag on active destinations.",
+      "detail": "Cache layers: L1/L2 cache recent destination verdicts while WanPin pins multi-WAN exit choices so ongoing flows do not flap across links.\nWhy drift happens: After editing rules, weights, or failover priorities, recently seen destinations keep hitting cached exits until expiry.\nFlush effect: Clearing the cache resets all three layers so arriving packets immediately re-evaluate current rules and link health.",
+      "tip": "Flush the route cache whenever you edit rules or Route Test flags Cache drift, then re-test immediately."
     },
     "dnsRecordCache": {
-      "title": "DNS record cache",
-      "description": "Clears or forces a fresh lookup for a cached DNS entry scoped by Smart Route, domain, and record type.",
-      "detail": "Per-route isolation: Landscape caches DNS answers and routing marks per Flow ID, so always pick the route that served the query.\nClear vs Refresh: Clear removes the cached entry; Refresh re-queries the upstream and displays the new records immediately.\nFilter toggle: Apply filter runs the route's IPv4/IPv6 filter policy on the returned inspection result.",
-      "tip": "After editing a DNS redirect or upstream, run Refresh on the matching route and A/AAAA type to verify the live answer."
+      "title": "Per-route DNS cache invalidation",
+      "description": "Landscape isolates DNS cache entries and eBPF marks by Smart Route, so clearing or refreshing a record requires the exact route and type.",
+      "detail": "Why route matters: The same domain can resolve via different upstreams and routing marks in #0 vs #1, so caches never mix across routes.\nClear vs Refresh: Clear evicts the entry until the next client lookup; Refresh immediately re-queries the route's upstream through the live pipeline.\nApply filter option: Runs that route's IPv4/IPv6 filter policy on the inspection output to show exactly what LAN clients receive.",
+      "tip": "After changing a DNS redirect or upstream, refresh both A and AAAA records on the specific Smart Route serving that client."
     },
     "geoLibrarySync": {
-      "title": "Rule library sync and schedule",
-      "description": "Downloads remote GeoSite and GeoIP sources and rebuilds cached keys for every referencing rule.",
-      "detail": "Sync scope: Sync All refreshes both domain and IP libraries together; per-source download progress appears inline with cancel controls.\nUpdate options: Remote sources follow their scheduled refresh interval, and each source also supports manual DAT or snapshot upload/download.",
-      "tip": "If a sync fails, verify the source URL is reachable over the router's default outbound path."
+      "title": "Geo feed sync and atomic reload",
+      "description": "Landscape fetches external GeoSite and GeoIP feeds on schedule or demand, compiles new key indexes in the background, and swaps them atomically.",
+      "detail": "Zero-drop reload: Downloading and compiling run asynchronously; once ready, DNS, Smart Routes, and Firewall Blacklist switch to the new index cleanly.\nSource options: Supports scheduled remote URLs, manual sync triggers, and local DAT snapshot upload/download for offline routers.\nNetwork path: Remote downloads use the router's own outbound path and fail if the hosting URL is unreachable.",
+      "tip": "If remote sync fails, verify the feed URL is reachable from the router's default outbound path or switch to a mirror."
     },
     "firewallBlacklist": {
-      "title": "Firewall blacklist",
-      "description": "Blocks matching inbound traffic by source CIDR network or GeoIP region list.",
-      "detail": "Source matching: A single rule can combine multiple CIDRs and GeoIP keys, blocking traffic matching any entry.\nInverse caution: Enabling Inverse on a GeoIP key blocks every source outside that region list; double-check before saving.\nCache dependency: GeoIP entries rely on compiled keys in Regions & Lists and stay inactive until that source syncs.",
-      "tip": "When legitimate traffic gets blocked, check active blacklist rules for broad CIDRs or an unintended GeoIP Inverse flag."
+      "title": "Bidirectional WAN eBPF blacklist",
+      "description": "Landscape compiles blacklist CIDRs and GeoIP keys into an eBPF longest-prefix-match table on WAN hooks, dropping matched traffic before NAT.",
+      "detail": "Both directions checked: Outbound checks destination IP and inbound checks source IP directly in kernel space, saving conntrack and forwarding work.\nMixing and inversion: One rule can mix CIDRs and GeoIP keys (any match drops); enabling Inverse on a GeoIP key blocks everything outside that region.\nCache dependency: GeoIP keys stay inactive until their source finishes syncing and compiling in Regions & Lists.",
+      "tip": "If legitimate services fail to connect, audit active blacklist rules for overly broad CIDRs or an unintended GeoIP Inverse flag."
     },
     "ipv6AllPorts": {
-      "title": "IPv6 all-port allow risk",
-      "description": "Exposes all 1–65535 inbound ports on the target host for the selected TCP/UDP protocols.",
-      "detail": "Exposure scope: Because IPv6 connects directly without NAT, All Ports exposes every listening service on the host to public scans.\nHard safeguard: Landscape blocks All Ports on Router Local so router admin interfaces cannot be exposed wholesale.",
-      "tip": "Prefer Specific Ports for the exact service ports needed, and bind rules to enrolled devices."
+      "title": "IPv6 direct exposure and all-ports risk",
+      "description": "Enabling All Ports opens inbound ports 1–65535 on the target IPv6 host for selected TCP/UDP protocols inside Landscape's eBPF firewall.",
+      "detail": "Higher risk than IPv4: Without NAT hiding internal hosts, public scanners can reach every listening service on that host directly (SMB, panels, local APIs).\nHard backend guard: Landscape refuses All Ports on Router Local so router management interfaces can never be exposed wholesale.\nSafer default: Almost every self-hosted service only needs Specific Ports for the exact ports it listens on.",
+      "tip": "Restrict IPv6 inbound allow rules to specific service ports unless the host maintains its own strict local firewall."
     },
     "dynamicDns": {
-      "title": "Dynamic DNS updates",
-      "description": "Watches WAN or device public addresses and updates A / AAAA records with your DNS provider automatically.",
-      "detail": "Address sources: Local WAN publishes the uplink's own IPv4/IPv6; Enrolled Device combines WAN IPv6-PD prefix with a client's IPv6 address.\nDual-stack independence: IPv4 and IPv6 addresses, sync status, and retry timers track independently without blocking each other.\nShared credentials: Reuses API profiles from DNS Providers and keeps secrets redacted in list views.",
-      "tip": "If a hostname still resolves to a stale IP, expand the job to check last sync time and failure reason per address family."
+      "title": "DDNS tracking and IPv6-PD suffixes",
+      "description": "Landscape's DDNS worker monitors public IP changes on WANs or enrolled hosts and pushes A/AAAA updates through your DNS provider API.",
+      "detail": "Two tracking modes: Local WAN watches the uplink's own IPv4/IPv6; Enrolled Device pairs the live WAN IPv6-PD prefix with a client's fixed suffix so its AAAA record follows ISP prefix rotation automatically.\nIndependent dual-stack: IPv4 and IPv6 publish status and retry backoff independently without blocking each other.\nCredential reuse: Reuses saved DNS Provider API profiles so secrets never duplicate across jobs.",
+      "tip": "If a domain still points to an old IP, check whether the WAN holds a real public IP and inspect per-family sync errors."
     },
     "deviceSubnetSummary": {
-      "title": "Subnet summary and grouping",
-      "description": "Aggregates online clients, live throughput, and recent scan activity per LAN interface, bridge, or VLAN.",
-      "detail": "Rollup scope: Hosts connected behind downstream switches or Wi-Fi APs roll up to their router-side LAN uplink.\nUnassigned bucket: Enrolled devices without a bound LAN and no recent ARP entry appear under Unassigned rather than an interface.\nQuick filter: Click any subnet chip to scope the device ledger to that segment; click again to clear.",
-      "tip": "If a subnet shows zero online clients or empty scans, verify its LAN member ports and DHCP service in Network · Topology."
+      "title": "LAN subnet grouping and Unassigned",
+      "description": "Landscape groups discovered LAN hosts by router interface, bridge, or VLAN subnet and totals their WAN eBPF traffic per segment.",
+      "detail": "Layer-2 rollup: Hosts behind downstream switches or Wi-Fi APs roll up to the router-side LAN uplink carrying their frames.\nWhat Unassigned means: Enrolled hosts without a bound LAN and with no recent ARP entry appear under Unassigned rather than signalling a fault.\nTraffic scope: Subnet rates sum WAN eBPF traffic from hosts in that segment and exclude local LAN-to-LAN transfers.",
+      "tip": "If a subnet stays at zero clients, verify its physical member ports and DHCP service in Network · Topology."
     },
     "deviceFlowAssignment": {
-      "title": "Device enrollment and routing",
-      "description": "Enrolling a device gives it a stable ID so Smart Routes, IPv6 allow rules, and DDNS survive IP changes.",
-      "detail": "Smart Route link: Match enrolled devices in Smart Routes so policy follows the device across IPv4 lease changes and IPv6 prefix rotation.\nDefault route: Devices not matched by any custom Smart Route entry rule fall through to Default Route #0.\nStatic IPv4 pairing: Reserving a static IPv4 requires selecting its LAN network and applies on the client's next DHCP renewal.",
-      "tip": "Enroll phones, TVs, or servers here first before adding them to custom Smart Routes or IPv6 inbound rules."
+      "title": "Stable device identity across IP changes",
+      "description": "Enrolling a device anchors it by MAC address inside Landscape so Smart Routes, IPv6 allow rules, and DDNS survive IP and prefix changes.",
+      "detail": "Why enroll devices: Raw IP rules break whenever DHCP leases shift or ISPs rotate IPv6-PD prefixes; enrolled device bindings update automatically.\nDefault routing: Devices not matched by any custom Smart Route entry rule fall through cleanly into Default Route #0.\nStatic IPv4 pairing: Pinning a static IPv4 binds MAC and LAN subnet in Landscape's DHCPv4 server and takes effect on next client renewal.",
+      "tip": "Enroll any host you plan to steer in Smart Routes, expose via IPv6 allow, or publish with DDNS."
     },
     "nicQueueOffload": {
-      "title": "Physical ports and RPS/XPS queues",
-      "description": "Inspects real hardware NICs, multi-role usage, and per-interface CPU steering for packet interrupts.",
-      "detail": "RPS / XPS steering: RPS spreads receive (RX) softirqs and XPS pins transmit (TX) queues across CPU cores to eliminate single-core forwarding bottlenecks.\nMask behavior: Selecting cores builds a hex CPU bitmask; Reset default hands scheduling back to the Linux kernel.\nHonest telemetry: When drivers do not report link speed or offload flags, Vista keeps them unreported instead of guessing.",
-      "tip": "If Overview shows one CPU core near 100% under load, select the active WAN or LAN NIC here and spread RPS/XPS across cores."
+      "title": "Physical NICs and kernel RPS/XPS queues",
+      "description": "Landscape configures per-NIC Linux kernel RPS (receive) and XPS (transmit) CPU affinity masks to eliminate single-core forwarding bottlenecks.",
+      "detail": "How RPS and XPS work: RPS spreads receive softirqs across CPU cores while XPS pins transmit queues to reduce cross-core cache thrashing.\nMasks and reset: Selecting cores writes a hex CPU bitmask to the kernel; resetting hands queue scheduling back to Linux defaults.\nHonest reporting: Drivers or virtual NICs that omit link speed or offload stats stay unreported rather than guessed.",
+      "tip": "If high-speed transfers saturate one CPU core while overall CPU stays low, spread RPS/XPS across cores on your active WAN and LAN NICs."
     },
     "bridgeAndVlan": {
-      "title": "Bridges and VLAN memberships",
-      "description": "Defines how LAN subnets bind physical ports and whether switch ports carry Access or Trunk VLAN traffic.",
-      "detail": "LAN modes: Interface/Bridge binds a single port or dedicated bridge; VLAN Filtering (SVI) creates isolated Layer-2 subnets by VID (1–4094) and PCP.\nTagged vs Untagged: Use Untagged for normal hosts or unmanaged switches; use Tagged for VLAN-aware switches or APs.\nSafe updates: Replacing a port's VLAN memberships preserves bridge memberships and checks your admin management path first.",
-      "tip": "Keep client ports Untagged unless the downstream switch or AP explicitly expects 802.1Q VLAN tags."
+      "title": "Linux bridges and 802.1Q VLAN filtering",
+      "description": "Landscape binds LAN ports either into a flat Layer-2 bridge or a VLAN-filtering switch fabric (SVI) isolating subnets by 802.1Q VID.",
+      "detail": "Two LAN modes: Interface/Bridge groups physical ports into one flat LAN; VLAN Filtering (SVI) carves isolated Layer-2 networks by VID (1–4094) and PCP (such as Guest or IoT).\nUntagged vs Tagged: Untagged (Access) sends plain Ethernet frames for PCs and unmanaged switches; Tagged (Trunk) carries 802.1Q tags for managed switches and multi-SSID APs.\nLockout check: Updating port memberships verifies your active admin path before applying.",
+      "tip": "Keep client and unmanaged switch ports Untagged; enable Tagged only on trunks connected to VLAN-aware switches or APs."
     },
     "wanHealthDefaultRoute": {
-      "title": "WAN session, default route and checks",
-      "description": "Independently controls each uplink's session mode, Default Route eligibility, MSS clamping, and health checks.",
-      "detail": "Default route: WAN links marked as Default Route carry Default Route #0 traffic; secondary uplinks serve custom routes or failover.\nHealth checks: Periodically probe latency and loss for multi-WAN failover; turning checks off stops probing without disconnecting the link.\nMSS clamping: Shrinks TCP MSS on PPPoE or encapsulated uplinks so large HTTPS packets do not stall from fragmentation.",
-      "tip": "If PPPoE connects but some HTTPS sites hang mid-load, verify MSS clamping is enabled on that WAN link."
+      "title": "WAN sessions, default route and MSS",
+      "description": "Each WAN independently controls dial-up mode (PPPoE, DHCP, static), Default Route membership, TCP MSS clamping, and health checks.",
+      "detail": "Default route role: WANs marked Default Route feed Default Route #0; secondary links can skip Default Route and serve custom routes or failover.\nHealth check link: Probes bind strictly to that WAN and drive debounced failover; disabling checks stops probing without dropping the link.\nWhy MSS clamping helps: PPPoE headers shrink effective MTU, so clamping TCP MSS during handshake prevents HTTPS stalls from broken path MTU discovery.",
+      "tip": "If PPPoE connects and pings work but some HTTPS sites hang mid-load, make sure MSS clamping is enabled on that WAN."
     },
     "lanDhcpIpv6Service": {
-      "title": "LAN DHCPv4 and IPv6 services",
-      "description": "Controls IPv4 address assignment (DHCPv4) and IPv6 prefix distribution (RA / DHCPv6) per LAN subnet.",
-      "detail": "DHCPv4 service: Serves dynamic leases plus static MAC reservations configured in Devices; leave disabled if another router handles DHCP.\nLAN IPv6 service: Distributes /64 subnets carved from WAN IPv6-PD delegations to local clients via RA and DHCPv6.\nRouting toggle: Turning off LAN routing keeps the network at Layer 2 without normal Layer-3 internet forwarding.",
-      "tip": "When new LAN clients fail to obtain an IP address, check here that DHCPv4 or LAN IPv6 is Running on that subnet."
+      "title": "LAN DHCPv4, RA and DHCPv6 services",
+      "description": "Landscape runs independent DHCPv4 lease allocation and IPv6 prefix advertisement (RA / DHCPv6) for every managed LAN subnet.",
+      "detail": "DHCPv4 role: Hands out dynamic pool IPs, gateway, DNS, and the LAN search suffix (Options 15/119) while honoring enrolled static MAC bindings.\nIPv6 distribution: Advertises /64 subnets carved from WAN IPv6-PD delegations via RA and DHCPv6 so clients receive global IPv6.\nLayer-2 vs Layer-3: Turning off LAN routing keeps a network at Layer 2; disable DHCPv4 here if another server manages leases to prevent conflicts.",
+      "tip": "When new clients fail to obtain IPv4 or public IPv6, verify both DHCPv4 and LAN IPv6 are Running on that LAN subnet."
     },
     "defaultFlowZero": {
-      "title": "Default Route #0",
-      "description": "Landscape's built-in catch-all Smart Route for every device not matched by a custom route's entry rule.",
-      "detail": "Exit source: Automatically follows WAN links marked as Default Route in Topology and cannot be deleted or disabled.\nRule support: You can still attach DNS and destination IP rules on #0 to redirect chosen domains or CIDRs to custom routes (#1, #2).\nKey difference: Unlike custom routes where empty exits block traffic, #0 always forwards via the system default route.",
-      "tip": "For most setups, leave household devices on #0 and use DNS or IP rules on #0 to redirect specific traffic to custom exits."
+      "title": "Built-in Default Route #0",
+      "description": "Route #0 is Landscape's permanent fallback Smart Route handling every LAN device not captured by a custom route's inbound rule.",
+      "detail": "Follows default WANs: #0 automatically tracks WAN uplinks marked Default Route in Topology and can never be deleted, disabled, or left blackholed.\nFull rule support: You can still add DNS and target IP rules directly on #0 to redirect chosen domains or subnets to custom routes (#1, #2).\nZero-config start: Lets every household device get online out of the box while you layer selective routing rules gradually.",
+      "tip": "Leave normal household devices on #0 and attach DNS or target IP rules on #0 to redirect specialized traffic to custom exits."
     },
     "flowExitBalance": {
-      "title": "Multi-exit balancing and failover",
-      "description": "Controls how traffic splits across multiple WAN or container exits and which link takes over on failure.",
-      "detail": "Failover priority order: Higher positive numbers win and 0 is excluded, the opposite direction of rule priority indices.\nHash modes: Destination IP keeps the same site on one uplink (safer for banking or games); 5-Tuple splits concurrent flows for aggregate throughput.\nDual-stack selection: IPv4 and IPv6 evaluate healthy exits independently; an empty exit list explicitly blocks the route.",
-      "tip": "For primary/backup failover, set primary to 100 and backup to 50, and turn on WAN health checks in Topology."
+      "title": "Multi-exit hashing and failover order",
+      "description": "When a Smart Route carries multiple WAN or container exits, kernel eBPF splits flows by hash or fails over by health and priority.",
+      "detail": "Failover priority order: Higher positive priority numbers win and 0 is excluded, the exact opposite of rule priority indices.\nHash mode tradeoff: Destination IP keeps each site pinned to one uplink (safer for banking or games); 5-Tuple splits concurrent flows to aggregate multi-WAN speed.\nIndependent dual-stack: IPv4 and IPv6 pick healthy exits separately; an empty exit list on a custom route drops traffic.",
+      "tip": "Set primary to 100 and backup to 50 for clean failover, and turn on WAN health checks for both uplinks in Topology."
     },
     "flowEntryMatch": {
-      "title": "Inbound device match rules",
-      "description": "Determines which LAN clients, MAC addresses, or source IP prefixes enter this custom Smart Route.",
-      "detail": "Match types: Enrolled Device is preferred because it tracks both IPv4 and IPv6 across IP changes; MAC and source CIDR are also supported.\nEmpty entry rules: Leaving inbound matches empty means devices will not enter automatically, while other routes can still redirect here.\nQoS tagging: Optional per-entry QoS marks pair with WAN CAKE egress shaping to prioritize voice or critical hosts.",
-      "tip": "If a phone's private/random MAC stops matching, disable random MAC on your Wi-Fi and bind it as an enrolled device."
+      "title": "Inbound classification and QoS tagging",
+      "description": "The first gate of Landscape's Smart Route pipeline, deciding which LAN hosts enter this custom route instead of Default Route #0.",
+      "detail": "Three anchors: Enrolled Device is best because it tracks both IPv4 and IPv6 across IP or prefix changes; raw MAC and source CIDR also work.\nLeaving it empty: A route with no inbound matches accepts no devices directly, acting cleanly as a pure exit target for redirects.\nQoS with CAKE: Optional per-entry QoS tags map traffic into WAN CAKE diffserv4 priority tins for low-latency voice or critical hosts.",
+      "tip": "If randomized Wi-Fi MACs on phones break device matching, disable private MAC for your home Wi-Fi and enroll the device."
     },
     "flowVerdictTest": {
-      "title": "Route test and cache drift",
-      "description": "Runs a read-only routing simulation on the router to verify the winning rule, exit, and cache alignment.",
-      "detail": "Evaluation flow: Domains resolve through DNS rules first, then Landscape evaluates entry match and Port > DNS > destination IP precedence.\nCache check: Compares the live decision against L1, L2, and WanPin route caches; Cache drift warns when cached exits lag behind edits.\nRead-only scope: Sends no external application traffic and verifies policy selection rather than remote server availability.",
-      "tip": "When Cache drift appears or recent edits have not taken effect, click Flush route cache and run the test again."
+      "title": "Read-only routing test and cache drift",
+      "description": "Runs Landscape's exact routing policy on the router without sending business traffic, then checks live route caches for drift.",
+      "detail": "Full policy trace: Domains first evaluate that route's DNS rules to get target IPs, then kernel precedence (Port > DNS > Target IP) picks the winner.\nCache drift check: Compares the fresh policy verdict against L1, L2, and WanPin caches, warning whenever cached exits lag behind edits.\nRead-only scope: Verifies router forwarding decisions only and never probes whether the remote destination server is up.",
+      "tip": "Whenever Cache drift shows up, flush the route cache and re-run the test to confirm live alignment."
     },
     "dnsRuleAction": {
-      "title": "DNS routing actions and port reuse",
-      "description": "Attaches a routing mark to resolved IPs as DNS answers return and controls NAT port reuse behavior.",
-      "detail": "Four actions: Keep going leaves the current route unchanged; Direct uses default outbound; Redirect jumps to a target route's exits; Drop blocks connections.\nAllow reuse port: Permits NAT/conntrack source port reuse when needed; leave off for stricter port isolation.\nTiming: Applies to new connections opened after the DNS hit; existing long-lived sessions keep their prior path until reconnected.",
-      "tip": "Leave Allow reuse port off for normal browsing; enable it only for P2P, gaming, or traversal workloads that require port reuse."
+      "title": "Routing marks and per-domain Full-Cone NAT",
+      "description": "Stamps a kernel eBPF routing mark onto resolved IPs right after DNS lookup, and optionally opens Full-Cone NAT for just that rule.",
+      "detail": "Four mark actions: Keep going leaves the route unchanged (writing a kernel mark only if port reuse is on); Direct uses default outbound; Redirect jumps to a target route's exits; Drop blocks packets in kernel.\nAllow reuse port: Landscape's eBPF NAT defaults to stricter-than-symmetric isolation; enabling this opens Full-Cone (Endpoint-Independent) NAT only for matched domains or IPs.\nTiming: Applies to connections opened after the lookup; existing long-lived sessions keep their prior path until reconnected.",
+      "tip": "Keep Allow reuse port off for normal browsing; turn it on selectively for gaming, WebRTC, STUN, or P2P rules that need Full-Cone NAT."
     },
     "dnsIpFilter": {
-      "title": "IPv4 / IPv6 answer filter",
-      "description": "Strips AAAA or A records per DNS rule so specific domains avoid broken or unwanted address families.",
-      "detail": "Filter modes: Unfilter keeps all records; IPv4 only drops AAAA replies; IPv6 only drops A replies.\nWhen to use: Set IPv4 only for domains routed through an IPv4-only container exit or suffering slow ISP IPv6 peering.\nLog accounting: Filtered queries appear in amber as Filtered in DNS Logs, counted separately from red upstream failures.",
-      "tip": "If a routed site stalls or times out intermittently, try setting IPv4 only on its matching DNS rule."
+      "title": "Per-rule A / AAAA record filtering",
+      "description": "Instructs Landscape's DNS resolver to strip AAAA (IPv6) or A (IPv4) records per rule so clients avoid broken or slow address families.",
+      "detail": "When it helps: Set IPv4 only for domains steered through an IPv4-only container exit or hitting slow ISP IPv6 peering so clients fall back cleanly to IPv4.\nThree modes: Unfilter keeps all answers; IPv4 only drops AAAA; IPv6 only drops A.\nLog classification: Trimmed lookups appear as Filtered in DNS logs, separate from red upstream failures.",
+      "tip": "If a routed site stalls or times out intermittently, try setting IPv4 only on its matching DNS rule first."
     },
     "dnsUpstreams": {
-      "title": "DNS upstream protocols and binding",
-      "description": "Maintains reusable plaintext and encrypted DNS resolvers shared across Smart Route DNS rules.",
-      "detail": "Why IPs are required: DoH, DoT, and DoQ require explicit server IPs plus the TLS/SNI domain to avoid circular DNS bootstrap loops.\nDefault ports: Plaintext UDP/TCP uses 53, DoT (TLS) and DoQ (QUIC) use 853, and DoH (HTTPS) uses 443.\nSource binding: Set bind IPv4/IPv6 addresses or IP validation under Advanced only when pinning outbound resolver traffic.",
-      "tip": "Reuse shared upstream profiles across rules so updating one resolver updates every dependent DNS rule."
+      "title": "Encrypted DNS upstreams and bootstrap",
+      "description": "Maintains a shared pool of plaintext (UDP/TCP) and encrypted (DoT, DoQ, DoH) resolvers reused across Smart Route DNS rules.",
+      "detail": "Why IPs are required: Encrypted upstreams require explicit server IPs plus the TLS/SNI hostname so Landscape can connect without a circular DNS bootstrap loop.\nDefault ports: Plaintext uses 53, DoT (TLS) and DoQ (QUIC) use 853, and DoH (HTTPS) uses 443.\nSource pinning: Advanced options bind outbound source IPs and enforce reply IP validation when required by multi-WAN topologies.",
+      "tip": "Share upstream profiles across rules so changing one resolver updates every referencing route at once."
     },
     "geoKeyProbe": {
-      "title": "Live cache key lookup",
-      "description": "Tests any domain or IPv4/IPv6 address against Landscape's currently compiled GeoSite and GeoIP caches.",
-      "detail": "What it checks: Queries live in-memory cache keys, showing match types (domain, full, regex) and @attribute tags.\nSync boundary: Newly added or edited sources appear in lookup results only after their sync and compilation finish.\nQuick jump: Click any matched chip to open that source's key catalog and confirm exact key names for your rules.",
-      "tip": "If a GeoSite or GeoIP rule never matches, test the target domain or IP here first to verify the exact source and key name."
+      "title": "Live compiled Geo index lookup",
+      "description": "Queries Landscape's in-memory compiled GeoSite domain trees and GeoIP prefix tries to reveal every source, key, and attribute matching an input.",
+      "detail": "Exact runtime match: Queries the same compiled index used by DNS, Smart Routes, and Firewall Blacklist, displaying match type (exact, domain, regex, CIDR) and @attributes.\nSync timing: New or edited remote feeds appear in lookup results only after background sync and compilation complete.\nRule verification: Catches key typos or unexpected @attribute filters before wiring a key into routing or firewall rules.",
+      "tip": "Test real domains or IPs here before writing rules so source names and keys match exactly."
     },
     "containerRuntimes": {
-      "title": "Docker and Native OCI runtimes",
-      "description": "Manages host Docker containers and Landscape's built-in Native OCI containers in separate views.",
-      "detail": "Docker runtime: Managed via the host Docker engine and eligible to register netns exits for Smart Routes.\nNative OCI runtime: Lightweight router-managed containers with dedicated networks, autostart, and logs when built into the router.\nStrict separation: Containers, images, networks, and namespaces stay isolated between the two runtimes.",
-      "tip": "Use Docker containers when you need a netns exit in Smart Routes; use Native OCI for lightweight local utilities."
+      "title": "Docker vs built-in Native OCI runtimes",
+      "description": "Landscape supports both host Docker containers and its own lightweight built-in OCI runtime, keeping their images, networks, and namespaces separate.",
+      "detail": "Docker runtime: Managed through the host Docker daemon and uniquely able to register container network namespaces (netns) as Smart Route exits.\nNative OCI runtime: Built directly into Landscape with none, veth, or bridge networking and autostart, requiring no Docker daemon.\nStrict isolation: Containers, images, bridges, and namespaces never cross over between the two runtimes.",
+      "tip": "Use Docker when a container must serve as a Smart Route exit; use Native OCI for lightweight local utilities without Docker."
     },
     "acmeAccounts": {
-      "title": "ACME accounts and environments",
-      "description": "Registers Let's Encrypt or ZeroSSL accounts used for automated certificate issuance and renewal.",
-      "detail": "Readiness: An account must accept terms and reach Registered state before certificate orders can issue or renew.\nStaging environment: Issues untrusted test certificates with relaxed rate limits, ideal for verifying DNS-01 setup safely.\nZeroSSL setup: Requires the EAB KID and HMAC key from your ZeroSSL dashboard.",
-      "tip": "Test DNS-01 issuance on Staging first before switching to Production so typos never burn live rate limits."
+      "title": "ACME issuance accounts and staging",
+      "description": "Landscape's built-in ACME client registers an account key with Let's Encrypt or ZeroSSL to automate certificate issuance and renewal.",
+      "detail": "Registration gate: Accounts must accept terms of service and reach Registered status before certificate orders can issue or renew.\nWhy Staging exists: Staging issues untrusted test certs with generous rate limits so you can verify DNS-01 automation safely.\nZeroSSL binding: ZeroSSL accounts require the EAB KID and HMAC key generated in your ZeroSSL dashboard.",
+      "tip": "Run your first DNS-01 certificate test on Staging before switching to Production so typos never trip live rate limits."
     },
     "dnsProviders": {
-      "title": "DNS provider profiles",
-      "description": "Stores DNS provider API credentials shared by Dynamic DNS jobs and ACME DNS-01 certificate challenges.",
-      "detail": "Shared reuse: One provider profile can serve multiple DDNS jobs and certificate orders without duplicating secrets.\nRedaction: List endpoints hide secret values; edit saves only send updated credential fields.\nPreflight check: Use Validate in the ledger to test API permissions immediately instead of waiting for a failed sync.",
-      "tip": "Scope API tokens to DNS record edits on the target zone only, then run Validate right after saving."
+      "title": "Shared DNS provider API profiles",
+      "description": "Stores DNS hosting API credentials once on the router to drive both DDNS record updates and ACME DNS-01 certificate challenges.",
+      "detail": "Dual reuse: DDNS updates A/AAAA records while ACME writes temporary _acme-challenge TXT records for wildcard issuance, all from one profile.\nSecret redaction: Secret tokens stay hidden in list responses and only changed fields submit on save.\nLive token test: Validate queries the provider API directly so broken credentials surface immediately rather than during renewal.",
+      "tip": "Restrict each API token to DNS record edits on the target zone only, then run Validate right after saving."
     },
     "gatewayPathForks": {
-      "title": "Path prefix forks and rewrite",
-      "description": "Splits URL path prefixes under one Host reverse proxy rule to distinct internal upstreams.",
-      "detail": "Rewrite modes: Preserve keeps the full path (/api/v1 -> /api/v1); Strip prefix removes the matched prefix before forwarding (/api/v1 -> /v1).\nFallback: Requests not matching any path fork go to the rule's Default upstream.\nMode boundary: Path forks apply to HTTP Host rules only and are omitted if you switch the rule to SNI passthrough.",
-      "tip": "Choose Strip prefix when the backend listens at root (/); keep Preserve when the backend expects its own prefix."
+      "title": "Reverse proxy path forks and rewrites",
+      "description": "Inside an HTTP Host rule, Landscape terminates TLS and inspects the URL path to route prefixes to distinct internal backends.",
+      "detail": "Rewrite behavior: Preserve forwards the original path unchanged (/api/v1 -> /api/v1); Strip prefix removes the matched prefix (/api/v1 -> /v1).\nDefault fallback: Requests that do not match any path fork fall through to the Host rule's default upstream.\nMode boundary: Only TLS-terminating Host rules parse HTTP paths; SNI passthrough forwards raw encrypted streams.",
+      "tip": "Choose Strip prefix when the backend listens at root (/); keep Preserve when the backend expects its sub-path."
     },
     "gatewayUpstreamHeaders": {
-      "title": "Upstreams, balancing and headers",
-      "description": "Configures backend servers, load-balancing strategy, upstream TLS, and custom HTTP request headers.",
-      "detail": "Balancing: Round robin fits uniform nodes, Random fits stateless pools, and Consistent hash keeps a client pinned to one backend.\nUpstream HTTPS: Enable Upstream TLS for HTTPS backends, and turn on Skip cert verify only for trusted self-signed LAN services.\nHeaders and checks: Custom request headers apply to Host mode only; health checks pull unhealthy backends out of rotation.",
-      "tip": "Expand Request headers on Host rules whenever an upstream needs custom auth headers or client metadata."
+      "title": "Proxy balancing, health checks and headers",
+      "description": "Controls how Landscape's reverse proxy connects to internal backends, distributes load across targets, and forwards client headers.",
+      "detail": "Balancing strategies: Round robin splits evenly, Random suits stateless pools, and Consistent hash pins a client to one backend.\nUpstream TLS and probes: Enable Upstream TLS for HTTPS backends (skip-verify for trusted self-signed LAN certs) and active health checks to drop dead targets.\nClient headers: Host mode forwards client metadata and optional custom HTTP headers; SNI passthrough never alters HTTP.",
+      "tip": "Configure custom request headers on Host rules whenever a backend needs auth headers or original client metadata."
     },
     "ifaceIpStats": {
-      "title": "Interface and IP traffic rankings",
-      "description": "Ranks throughput by network interface or by source and destination IP across live and historical views.",
-      "detail": "Interface view: Pressure bars scale against the busiest active interface (not hardware link speed) alongside packet rates (PPS).\nIP rankings: Switch between Source IP (LAN hosts) and Destination IP (remote peers), in live rate (bps) or historical cumulative bytes.\nDrill-down: Filter connections directly from any IP row, or jump straight to Traffic Flow for source clients.",
-      "tip": "To catch a host saturating upload, open IP Ranking on Source IP and sort descending by Upload."
+      "title": "Interface pressure and IP traffic stats",
+      "description": "Combines kernel interface counters (bps and PPS) with WAN eBPF per-IP aggregations to pinpoint high-rate links and hosts.",
+      "detail": "Relative interface scale: Interface bars normalize against the busiest active interface (not hardware link speed) alongside packet rate (PPS) to spot small-packet floods.\nIP perspectives: Source IP ranks LAN clients crossing WAN; Destination IP ranks remote peers, across live rate or persisted lifetime totals.\nPure LAN excluded: IP rankings come from WAN eBPF hooks and exclude local LAN-to-LAN file copies.",
+      "tip": "To find a host saturating upload, switch IP rankings to Source IP and sort descending by Upload."
     },
     "systemDnsCacheDoh": {
-      "title": "Built-in DNS cache and local DoH",
-      "description": "Tunes router-wide DNS cache sizing and TTLs, plus the local encrypted DoH endpoint served by Landscape.",
-      "detail": "Cache tuning: Capacity bounds stored entries, while positive TTL and negative (NXDOMAIN) TTL control how long answers stay cached.\nLocal DoH listener: Port 0 uses default or auto handling and serves the configured HTTP path (default /dns-query) to DoH clients.\nLAN suffix: Pairs with LAN Hostnames above so local devices resolve by short hostname.",
-      "tip": "When actively testing new DNS redirects or domains, keep Negative TTL short so stale NXDOMAIN entries clear quickly."
+      "title": "Global DNS cache and local DoH / DDR",
+      "description": "Sets shared cache sizing and TTL bounds across Landscape's per-route DNS resolvers, plus the router's local encrypted DoH endpoint.",
+      "detail": "Positive vs negative TTL: Capacity caps entries per route; positive TTL bounds normal answers while negative TTL bounds NXDOMAIN responses.\nLocal DoH and DDR: Enabling local DoH serves /dns-query and answers Discovery of Designated Resolvers (DDR) queries so modern clients auto-upgrade to encrypted DNS.\nPort setting: Port 0 uses default or automatic listener behavior.",
+      "tip": "Keep Negative TTL short while testing new domains or DNS redirects so stale NXDOMAIN answers expire quickly."
     },
     "appearanceStudio": {
-      "title": "Appearance and local theme overrides",
-      "description": "Customizes light/dark mode, preset palettes, glass surface tuning, and color tokens for this browser.",
-      "detail": "Storage scope: Settings here save locally in this browser and do not overwrite router-wide UI defaults in System · General.\nPer-mode overrides: Light and dark modes keep separate custom token maps so toggling modes never wipes your palette.\nLive preview: The side preview updates badges, throughput bars, and glass cards live so you can check readability.",
-      "tip": "Reset any single custom role inline, or use Reset all to return immediately to Vista defaults."
+      "title": "Browser-local visual customization",
+      "description": "Customizes light/dark mode, preset palettes, glass surfaces, and semantic color overrides locally in this browser without touching router config.",
+      "detail": "Local scope: Preferences here override router-wide UI defaults only in your current browser and never alter router state or packet forwarding.\nIndependent modes: Light and dark themes keep separate custom color maps so toggling modes never wipes your palette.\nEasy reset: Reset individual semantic roles inline or restore all defaults at once.",
+      "tip": "To set initial defaults for every newly opened admin browser, edit UI defaults under System · General."
     },
     "systemSessionSecurity": {
-      "title": "Admin session and password policy",
-      "description": "Shows the active transport and session status and lets you update the router administrator password safely.",
-      "detail": "Session validation: Token expiry is enforced solely by the router rather than browser time, preventing sign-in loops before NTP sync.\nTransport safety: Prefer HTTPS when managing across subnets or remote links; externally managed passwords stay read-only.\nSecret hygiene: Submitting clears all password inputs immediately and never stores credentials in cache or browser storage.",
-      "tip": "Use HTTPS on shared or remote networks and rotate the administrator password after initial setup."
+      "title": "Router-enforced session and password auth",
+      "description": "Landscape issues and validates admin session tokens strictly against the router's own clock, immune to browser clock skew.",
+      "detail": "Clock-skew safe: Even after a cold boot before NTP sync finishes, mismatched browser time will not kick out an active session.\nTransport and locks: Use HTTPS across untrusted or remote networks; externally managed passwords stay read-only.\nNo secret caching: Submitting a password update clears form inputs immediately and never writes secrets to browser storage.",
+      "tip": "Change the default administrator password right after setup and prefer HTTPS or a tunnel for remote management."
     },
     "backupExportSnapshot": {
-      "title": "Exporting startup snapshots",
-      "description": "Downloads the router's full network, routing, DNS, security, and service configuration as one TOML file.",
-      "detail": "Included: Interfaces, Smart Routes, DNS rules, port forwards, container definitions, and domain/certificate configs including secrets.\nExcluded: Historical connection and DNS metric databases, live logs, and pulled container images stay excluded.\nSecret handling: Snapshots contain PPPoE passwords, API tokens, and private keys, so keep exports stored offline securely.",
-      "tip": "Export a clean snapshot before major topology edits or Landscape router upgrades as your rollback baseline."
+      "title": "Full TOML startup snapshot scope",
+      "description": "Serializes Landscape's active database config (topology, Smart Routes, DNS, security, containers, domains, and certs) into one portable TOML file.",
+      "detail": "Included: Every router config table along with PPPoE passwords, DNS provider API tokens, ACME keys, and TLS private keys.\nExcluded: Persisted SQLite metric databases, live logs, and downloaded container images stay out to keep backups compact.\nSecret hygiene: Because exports contain live credentials and private keys, store them offline and never commit them publicly.",
+      "tip": "Export a clean snapshot before major topology changes or Landscape router upgrades as your rollback baseline."
     },
     "systemCapabilitiesCompat": {
-      "title": "Built-in modules and compatibility",
-      "description": "Lists optional modules compiled into this Landscape router build and Vista's version compatibility target.",
-      "detail": "Capability gating: Reverse Proxy, Native Containers, persistent metric history, and Memory Self-Monitor appear automatically only when compiled in.\nVersion baseline: Vista targets the 0.29.x series and preserves unknown JSON fields on write to stay safe across point releases.\nAPI reference: On live routers, /api/docs opens the built-in Scalar OpenAPI reference for this exact router build.",
-      "tip": "If Reverse Proxy or Memory Diagnostics is missing from navigation, check here whether this router build includes that module."
+      "title": "Compiled router modules and compatibility",
+      "description": "Optional Landscape subsystems (Reverse Proxy, Native Containers, persistent metrics, memory tracking) are compiled per build and advertised at runtime.",
+      "detail": "Dynamic capability probing: Vista queries the router's runtime module list at startup so unavailable modules stay hidden cleanly without broken calls.\nForward-safe writes: Unknown JSON fields are preserved when saving config, staying safe across minor router releases.\nBuilt-in OpenAPI docs: On live routers, /api/docs serves the exact OpenAPI contract for that build.",
+      "tip": "If Reverse Proxy, Native Containers, or Memory Diagnostics is absent, verify here whether your router build includes that module."
+    },
+    "systemUiDefaults": {
+      "title": "Router UI defaults and timezone basis",
+      "description": "Stores router-level default language, theme, and system timezone, where timezone directly anchors router logs and daily metric buckets.",
+      "detail": "Why timezone matters: Aligns router clock display, DNS and connection log timestamps, and the midnight boundary for daily metric rollups.\nOverride precedence: Language and theme apply to browsers without local overrides; local Appearance settings take priority per browser.\nZero dataplane impact: Saving updates newly opened sessions without restarting routing.",
+      "tip": "Set the router timezone to match the region you monitor from so overnight traffic spikes and cert expiry times line up naturally."
+    },
+    "lanHostnameDns": {
+      "title": "Local hostname DNS and DHCP suffix sync",
+      "description": "Runs at Stage 2 of Landscape's DNS chain (right after redirects), answering name.suffix queries locally from the live LAN device directory.",
+      "detail": "Synced with DHCPv4: Landscape pushes the configured LAN suffix (default lan) via DHCP Options 15 and 119 so clients search it automatically.\nLive device lookup: Resolves enrolled device names and DHCP hostnames directly to their current IPv4/IPv6 without manual static DNS entries.\nPrecedence order: Explicit DNS redirect rules run at Stage 1 and always override automatic LAN hostname resolution.",
+      "tip": "Give internal servers short ASCII names so you can reach them at nas.lan instead of memorizing LAN IP addresses."
+    },
+    "dnsRuleSources": {
+      "title": "DNS rule matching syntax and catch-alls",
+      "description": "Defines which domains a DNS rule intercepts by combining precompiled GeoSite keys and custom domain conditions with OR logic.",
+      "detail": "Five match types: Mix GeoSite keys (with optional @attributes and inversion), exact domains, suffixes, keywords, and regular expressions in one rule.\nEmpty source list: Leaving sources empty creates a catch-all rule matching every domain, meant only for the final fallback entry.\nShadow prevention: Always give catch-all rules the highest index number so they never intercept domains meant for rules below.",
+      "tip": "Use GeoSite keys with @attribute filters for large domain sets, and add exact or suffix entries for small custom exceptions."
+    },
+    "dstIpRouteRules": {
+      "title": "Kernel eBPF target IP and port rules",
+      "description": "Compiles destination CIDRs, GeoIP keys, and destination ports straight into kernel eBPF maps to steer direct-IP and port-bound flows.",
+      "detail": "Kernel precedence: Within each Smart Route, evaluation is strictly Port rules > DNS rules > Target IP rules, with smaller index numbers winning ties.\nPort table quota: Distinct destination ports inside one route share a fixed kernel table quota to keep eBPF lookups fast.\nComplements DNS: Use DNS rules for domain steering and target IP/port rules for gaming ports, raw IPs, or apps bypassing router DNS.",
+      "tip": "For raw-IP game servers, fixed-port traversal, or apps using built-in DoH, steer them directly via target IP or port rules."
     }
   }
 }

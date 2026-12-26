@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
+import type { GuideTopic } from "@/lib/guide/registry";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatLatency } from "@/lib/utils";
 import type {
@@ -77,6 +78,24 @@ function columnTitleKey(role: FabricColumnRole): string {
       return "networkTopology.canvas.columns.wanVlan";
     case "wan-phy":
       return "networkTopology.canvas.columns.wanPhy";
+  }
+}
+
+function columnGuideTopic(role: FabricColumnRole): GuideTopic | null {
+  switch (role) {
+    case "lan-phy":
+    case "wan-phy":
+      return "nicQueueOffload";
+    case "lan-bridge":
+    case "lan-vlan":
+    case "wan-vlan":
+      return "bridgeAndVlan";
+    case "lan-net":
+      return "lanDhcpIpv6Service";
+    case "wan-link":
+      return "wanHealthDefaultRoute";
+    case "core":
+      return null;
   }
 }
 
@@ -619,7 +638,9 @@ function EdgeLegend({ caller, focused, onLocate }: { caller: CallerStatusSummary
                 },
               ]
         }
-      />
+      >
+        {t("guide.topologyGuard.title")}
+      </GuideHoverCard>
 
     </div>
   );
@@ -822,10 +843,16 @@ export function LogicalTopologyCanvas({
                   }}
                 >
                   {/* Left Fabric: LAN Physical -> Bridges -> VLANs -> LAN Networks */}
-                  {layout.leftColumns.map((col) => (
+                  {layout.leftColumns.map((col) => {
+                    const topic = columnGuideTopic(col.role);
+                    return (
                     <div key={col.role} className="@container/node flex min-w-0 flex-col gap-2.5 self-stretch">
                       <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
-                        {t(columnTitleKey(col.role))}
+                        {topic ? (
+                          <GuideHoverCard topic={topic} facts={[]}>
+                            {t(columnTitleKey(col.role))}
+                          </GuideHoverCard>
+                        ) : t(columnTitleKey(col.role))}
                       </div>
                       <div className="my-auto flex flex-col gap-2.5">
                         {col.nodes.length > 0 ? (
@@ -855,7 +882,8 @@ export function LogicalTopologyCanvas({
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
 
                   {/* Center Anchor: Router Core */}
                   <div className="flex min-w-0 flex-col gap-2.5 self-stretch">
@@ -868,10 +896,16 @@ export function LogicalTopologyCanvas({
                   </div>
 
                   {/* Right Fabric: WAN Links <- WAN VLANs <- WAN Physical */}
-                  {layout.rightColumns.map((col) => (
+                  {layout.rightColumns.map((col) => {
+                    const topic = columnGuideTopic(col.role);
+                    return (
                     <div key={col.role} className="@container/node flex min-w-0 flex-col gap-2.5 self-stretch">
                       <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
-                        {t(columnTitleKey(col.role))}
+                        {topic ? (
+                          <GuideHoverCard topic={topic} facts={[]}>
+                            {t(columnTitleKey(col.role))}
+                          </GuideHoverCard>
+                        ) : t(columnTitleKey(col.role))}
                       </div>
                       <div className="my-auto flex flex-col gap-2.5">
                         {col.nodes.length > 0 ? (
@@ -901,7 +935,8 @@ export function LogicalTopologyCanvas({
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -914,10 +949,16 @@ export function LogicalTopologyCanvas({
 
               {/* WAN Stack */}
               <div className="space-y-3 border-l-2 border-download/35 pl-3">
-                {layout.rightColumns.map((col) => (
+                {layout.rightColumns.map((col) => {
+                  const topic = columnGuideTopic(col.role);
+                  return (
                   <div key={col.role} className="space-y-2">
                     <div className="text-[11px] font-medium text-hint">
-                      {t(columnTitleKey(col.role))}
+                      {topic ? (
+                        <GuideHoverCard topic={topic} facts={[]}>
+                          {t(columnTitleKey(col.role))}
+                        </GuideHoverCard>
+                      ) : t(columnTitleKey(col.role))}
                     </div>
                     {col.nodes.length > 0 ? (
                       <div className="grid gap-2">
@@ -946,15 +987,22 @@ export function LogicalTopologyCanvas({
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* LAN Stack (innermost LAN Networks first, then Bridges/VLANs, then Physical Ports) */}
               <div className="space-y-3 border-l-2 border-upload/35 pl-3">
-                {[...layout.leftColumns].reverse().map((col) => (
+                {[...layout.leftColumns].reverse().map((col) => {
+                  const topic = columnGuideTopic(col.role);
+                  return (
                   <div key={col.role} className="space-y-2">
                     <div className="text-[11px] font-medium text-hint">
-                      {t(columnTitleKey(col.role))}
+                      {topic ? (
+                        <GuideHoverCard topic={topic} facts={[]}>
+                          {t(columnTitleKey(col.role))}
+                        </GuideHoverCard>
+                      ) : t(columnTitleKey(col.role))}
                     </div>
                     {col.nodes.length > 0 ? (
                       <div className="grid gap-2">
@@ -983,7 +1031,8 @@ export function LogicalTopologyCanvas({
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

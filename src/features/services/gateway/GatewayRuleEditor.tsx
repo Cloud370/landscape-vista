@@ -242,7 +242,11 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
           <p className="text-xs text-muted">{t("servicesGateway.editor.domainsHint")}</p>
         </div>
         <section className="space-y-2 border-t border-hairline pt-3">
-          <h3 className="text-sm font-semibold">{t("servicesGateway.editor.defaultUpstream")}</h3>
+          <h3 className="text-sm font-semibold">
+            <GuideHoverCard topic="gatewayUpstreamHeaders" facts={[]}>
+              {t("servicesGateway.editor.defaultUpstream")}
+            </GuideHoverCard>
+          </h3>
           <GatewayUpstreamFields upstream={draft.upstream} http={mode === "host"} issues={upstreamIssues}
             onChange={(upstream) => setDraft((current) => ({ ...current, upstream }))} />
           {issues.includes("upstream") && <FormError>{t("servicesGateway.editor.validation.upstream")}</FormError>}

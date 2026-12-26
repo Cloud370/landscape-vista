@@ -435,9 +435,11 @@ export function DnsWorkbench() {
           onScope={selectFlow} onSearch={setRuleSearch} onStart={() => void handleStartService()}
           onStop={() => void handleStopService()} onCache={() => setCacheModalOpen(true)}
           onRefresh={() => Promise.all([dnsQuery.refetch(), flowsQuery.refetch()])} onCreate={createForView} />
-        {guide === "dnsIpFilter" && (
-          <div className="border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
-            <GuideHoverCard topic="dnsIpFilter" facts={[]}>{t("guide.dnsIpFilter.title")}</GuideHoverCard>
+        {(guide === "dnsIpFilter" || guide === "dnsRuleSources" || guide === "dnsRecordCache") && (
+          <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+            <GuideHoverCard topic={guide} facts={[]}>
+              {t(`guide.${guide}.title`)}
+            </GuideHoverCard>
           </div>
         )}
         {probeOpen && (

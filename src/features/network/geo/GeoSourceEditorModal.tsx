@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
@@ -514,7 +515,11 @@ export function GeoSourceEditorModal({
 
         {/* Origin Selector */}
         <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium text-ink">{t("geo.editor.originType")}</span>
+          <div className="text-[13px] font-medium text-ink">
+            <GuideHoverCard topic="geoLibrarySync" facts={[]} triggerSlot="field-hint">
+              {t("geo.editor.originType")}
+            </GuideHoverCard>
+          </div>
           {kind === "site" ? (
             <SegmentedControl
               variant="field"
@@ -547,7 +552,7 @@ export function GeoSourceEditorModal({
         {/* Remote URL / AdGuard Home Fields */}
         {activeOrigin !== "direct" ? (
           <div className="space-y-4">
-            <FormField htmlFor="geo-source-url" label={t("geo.editor.url")} error={fieldErrors.url}>
+            <FormField htmlFor="geo-source-url" label={t("geo.editor.url")} guideTopic="geoLibrarySync" error={fieldErrors.url}>
               <Input
                 id="geo-source-url"
                 value={draft.url}
@@ -571,9 +576,14 @@ export function GeoSourceEditorModal({
 
             {kind === "site" && draft.siteOrigin === "url" ? (
               <div className="grid min-w-0 gap-1.5">
-                <label htmlFor="geo-source-keys" className="text-[13px] font-medium text-ink">
-                  {t("geo.editor.geoKeys")}
-                </label>
+                <div>
+                  <label htmlFor="geo-source-keys" className="sr-only">
+                    {t("geo.editor.geoKeys")}
+                  </label>
+                  <GuideHoverCard topic="geoKeyProbe" facts={[]} triggerSlot="field-hint">
+                    <span className="text-[13px] font-medium text-ink">{t("geo.editor.geoKeys")}</span>
+                  </GuideHoverCard>
+                </div>
                 <textarea
                   id="geo-source-keys"
                   rows={2}
@@ -611,9 +621,11 @@ export function GeoSourceEditorModal({
             {kind === "ip" ? (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <span className="block text-[13px] font-medium text-ink">
-                    {t("geo.editor.ipFormat")}
-                  </span>
+                  <div className="text-[13px] font-medium text-ink">
+                    <GuideHoverCard topic="geoRulesets" facts={[]} triggerSlot="field-hint">
+                      {t("geo.editor.ipFormat")}
+                    </GuideHoverCard>
+                  </div>
                   <SegmentedControl
                     variant="field"
                     options={ipFormatOptions}

@@ -112,7 +112,11 @@ export function CoverageLedger({ rows, onInspect }: {
         <span>{t("domains.columns.identity")}</span>
         <span>{t("domains.columns.resolution")}</span>
         <span>{t("domains.columns.addresses")}</span>
-        <span>{t("domains.columns.expiry")}</span>
+        <span>
+          <GuideHoverCard topic="certExpiryRuler" facts={[]}>
+            {t("domains.columns.expiry")}
+          </GuideHoverCard>
+        </span>
         <span data-ledger-actions="">{t("domains.actions")}</span>
       </>}>
       {rows.map(({ domain, ddns, certificate, days, ipv4, ipv6, rules, attention }) => {

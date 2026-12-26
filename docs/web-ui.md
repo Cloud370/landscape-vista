@@ -57,9 +57,10 @@ and open the complete values in a popover. Keep row buttons accessible on touch 
 ## Guides
 
 Use [GuideHoverCard](../src/components/ui/guide-hover-card.tsx) on unfamiliar labels or metrics.
+Wrap left-aligned text titles, card headings, chart titles, column headers, and form/switch labels directly with the dotted underline trigger (`<GuideHoverCard topic="..." facts={...}>Label</GuideHoverCard>`) so the interface stays calm and consistent without `?` icon clutter; never place orphan `?` icons on the right side of toolbars.
 Register a stable topic and bilingual keywords in the [guide registry](../src/lib/guide/registry.ts).
-The [copy rules](i18n.md) keep explanations specific to Landscape. Open with one plain sentence.
-Use optional labeled details to explain the source, time window, scope and related concepts.
+The [copy rules](i18n.md) write for operators new to Landscape Router: explain Landscape's underlying mechanisms (eBPF hooks, per-flow DNS, accounting boundaries, and design rationale) rather than repeating what the frontend screen already displays. Open with one plain sentence.
+Use optional labeled details to explain how Landscape executes the feature, its scope and linkages, and what to check when behavior surprises you.
 End with one concrete troubleshooting step. Reserve analogies for genuinely opaque metrics.
 
 Use metric facts for short readings, tags for sets and paths for directional relationships.

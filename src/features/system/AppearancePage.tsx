@@ -174,7 +174,6 @@ export function AppearancePage() {
               }
             >
               <CardTitle icon={Palette}>
-                <span>{t("appearanceStudio.basicsTitle")}</span>
                 <GuideHoverCard
                   topic="appearanceStudio"
                   facts={[
@@ -182,7 +181,9 @@ export function AppearancePage() {
                     { label: t("appearanceStudio.presetsTitle"), value: t(theme.custom ? "appearance.custom" : "appearance.presets") },
                     ...(overrideCount > 0 ? [{ label: t("appearanceStudio.customTitle"), value: String(overrideCount) }] : []),
                   ]}
-                />
+                >
+                  {t("appearanceStudio.basicsTitle")}
+                </GuideHoverCard>
               </CardTitle>
             </CardHeader>
             <div className="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
@@ -248,7 +249,17 @@ export function AppearancePage() {
               </Badge>
             ) : undefined}
           >
-            <CardTitle icon={Paintbrush}>{t("appearanceStudio.customTitle")}</CardTitle>
+            <CardTitle icon={Paintbrush}>
+              <GuideHoverCard
+                topic="appearanceStudio"
+                facts={[
+                  { label: t("appearanceStudio.mode"), value: t(`appearance.${theme.mode}`) },
+                  { label: t("appearanceStudio.customTitle"), value: String(overrideCount) },
+                ]}
+              >
+                {t("appearanceStudio.customTitle")}
+              </GuideHoverCard>
+            </CardTitle>
           </CardHeader>
           <div className="space-y-3 p-4 sm:p-5">
             <p className="text-xs leading-5 text-muted">{t("appearanceStudio.customHint")}</p>

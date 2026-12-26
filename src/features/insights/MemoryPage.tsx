@@ -57,7 +57,14 @@ function Subsystems({ modules, totalLiveBytes }: { modules: Snapshot["modules"];
         headerClassName="flex justify-between gap-2 px-3"
         header={
           <>
-            <span className="truncate">{t("memory.modulesTitle")}</span>
+            <span className="truncate">
+              <GuideHoverCard
+                topic="processMemory"
+                facts={[{ label: t("memory.live"), value: formatSize(totalLiveBytes, i18n.language) }]}
+              >
+                {t("memory.modulesTitle")}
+              </GuideHoverCard>
+            </span>
             <span className="shrink-0">{t("memory.moduleCount", { count: modules.length })}</span>
           </>
         }>

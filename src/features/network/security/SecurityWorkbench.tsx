@@ -410,10 +410,12 @@ export function SecurityWorkbench() {
   return (
     <WorkspaceFrame bar={<>
       <WorkbenchBar inline
-        views={<WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
-          items={SECURITY_TABS.map((value) => ({
-            value, label: bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
-          }))} />}
+        views={
+          <WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
+            items={SECURITY_TABS.map((value) => ({
+              value, label: bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
+            }))} />
+        }
         search={<Input size="sm" ref={searchInputRef} type="search" aria-label={searchLabel} placeholder={t("networkSecurity.search.placeholder")}
           autoCapitalize="none" autoCorrect="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
@@ -433,8 +435,10 @@ export function SecurityWorkbench() {
             items={createOptions.map(({ kind, icon, label }) => ({ id: kind, icon, label, onSelect: () => createRule(kind) }))} />
         </>}
       />
-      {linkedGuide && <div className="border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
-        <GuideHoverCard topic={linkedGuide} facts={[]}>{t(`guide.${linkedGuide}.title`)}</GuideHoverCard>
+      {linkedGuide && <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+        <GuideHoverCard topic={linkedGuide} facts={[]}>
+          {t(`guide.${linkedGuide}.title`)}
+        </GuideHoverCard>
       </div>}
       {bundle && <SecurityFilters facets={facets} protocol={protocol} status={status} port={port}
         onProtocol={setProtocol} onStatus={setStatus} onPort={setPort} onClear={hasActiveFilter ? resetFilters : undefined} />}

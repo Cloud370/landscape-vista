@@ -161,9 +161,7 @@ export function TimeSectionCard() {
     <ConfigSectionCard
       slot="config-time"
       icon={Clock}
-      title={t("general.time.title")}
-      description={t("general.time.enabledHint")}
-      titleAddon={
+      title={
         <GuideHoverCard
           topic="timeSync"
           facts={[
@@ -178,8 +176,11 @@ export function TimeSectionCard() {
               value: syncStatus?.last_server ?? t("about.notReported"),
             },
           ]}
-        />
+        >
+          {t("general.time.title")}
+        </GuideHoverCard>
       }
+      description={t("general.time.enabledHint")}
       headerActions={
         <div className="flex min-w-0 max-w-36 flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:max-w-full">
           <Button

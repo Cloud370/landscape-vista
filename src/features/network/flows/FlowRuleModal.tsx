@@ -531,7 +531,7 @@ export function FlowRuleModal({
         {/* Inbound matches */}
         <div className="space-y-3 border-t border-hairline pt-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <span className="text-sm font-semibold text-ink">
               <GuideHoverCard
                 topic="flowEntryMatch"
                 facts={[{ label: t("networkFlows.flowModal.inboundTitle"), value: draft.matches.length }]}
@@ -625,7 +625,7 @@ export function FlowRuleModal({
           </div>
 
           <div className="space-y-1">
-            <span className="flex items-center gap-1 text-xs font-medium text-ink">
+            <div className="text-xs font-medium text-ink">
               <GuideHoverCard
                 topic="flowExitBalance"
                 facts={[
@@ -638,7 +638,7 @@ export function FlowRuleModal({
               >
                 {t("networkFlows.flowModal.balanceMode")}
               </GuideHoverCard>
-            </span>
+            </div>
             <SegmentedControl
               variant="field"
               ariaLabel={t("networkFlows.flowModal.balanceMode")}

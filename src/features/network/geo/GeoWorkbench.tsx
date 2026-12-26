@@ -440,23 +440,14 @@ export function GeoWorkbench() {
           value={catalogQuery} placeholder={searchLabel} onChange={(event) => setCatalogQuery(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
-        heading={<h1 className="flex items-center gap-2 text-sm font-semibold text-ink">
+        heading={<h1 className="text-sm font-semibold text-ink">
           <GuideHoverCard topic="geoRulesets" facts={[
             { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
             { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
-          ]}>{t("geo.title")}</GuideHoverCard>
-          <GuideHoverCard
-            topic="geoLibrarySync"
-            facts={[
-              { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
-              {
-                label: t("geo.stage.activeTasks"),
-                value: stageSummary.activeTaskCount === null
-                  ? t("geo.stage.tasksUnavailable")
-                  : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}`,
-              },
-            ]}
-          />
+            { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+          ]}>
+            {t("geo.title")}
+          </GuideHoverCard>
         </h1>}
         headingMeta={data && <div className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("geo.stage.activeSources")} {stageSummary.enabledSources}/{stageSummary.totalSources}</span>
@@ -487,6 +478,24 @@ export function GeoWorkbench() {
       />
     }>
       <div data-slot="geo-workbench" className="@container/geo-ledger min-w-0">
+        {guide === "geoLibrarySync" && (
+          <div className="flex items-center gap-1 border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+            <GuideHoverCard
+              topic="geoLibrarySync"
+              facts={[
+                { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+                {
+                  label: t("geo.stage.activeTasks"),
+                  value: stageSummary.activeTaskCount === null
+                    ? t("geo.stage.tasksUnavailable")
+                    : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}`,
+                },
+              ]}
+            >
+              {t("guide.geoLibrarySync.title")}
+            </GuideHoverCard>
+          </div>
+        )}
         {probeOpen && (
           <GeoLookupPanel probeInput={probeInput} probeMode={probeMode} probePending={probePending}
             probeError={probeError} activeLookup={activeLookup}

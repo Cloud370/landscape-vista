@@ -228,7 +228,9 @@ export function DomainsPage() {
     <WorkspaceFrame bar={
       <WorkbenchBar
         heading={<h1 className="text-sm font-semibold text-ink">
-          <GuideHoverCard topic={headingTopic} facts={headingFacts}>{label}</GuideHoverCard>
+          <GuideHoverCard topic={headingTopic} facts={headingFacts}>
+            {label}
+          </GuideHoverCard>
         </h1>}
         headingMeta={certificateReadings && <div data-slot="certificate-expiry-summary" className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("domains.expirySoon", { count: expiringSoon })}</span>

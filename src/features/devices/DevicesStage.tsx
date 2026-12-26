@@ -138,15 +138,16 @@ function SubnetDetails({ lanes, selectedKeys, trafficAvailable, onToggleSubnet }
 
   return (
     <section data-slot="devices-stage" aria-label={t("devices.stage.colSubnetPulse")} className="space-y-2">
-      <div className="flex items-center gap-1.5">
-        <h2 className="font-medium text-ink">{t("devices.stage.colSubnetPulse")}</h2>
+      <h2 className="font-medium text-ink">
         <GuideHoverCard
           topic="deviceSubnetSummary"
           facts={[
             { label: t("devices.scope.label"), value: lanes.filter((lane) => !lane.isUnassigned).length },
           ]}
-        />
-      </div>
+        >
+          {t("devices.stage.colSubnetPulse")}
+        </GuideHoverCard>
+      </h2>
       <p className="text-muted">{t("devices.stage.pulseExplanation")}</p>
       {lanes.length === 0 && <p className="py-2 text-muted">{t("devices.empty.title")}</p>}
       <ul className="divide-y divide-hairline">

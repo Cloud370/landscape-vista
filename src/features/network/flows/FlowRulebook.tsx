@@ -77,8 +77,21 @@ export function FlowRulebook({ initial, context, push, busy, toggle, remove, ret
       </div>
       <div className="divide-y divide-hairline">
         <div data-ledger-header="" className={cn(tracks, "hidden py-2 text-[11px] text-hint md:grid")}>
-          <GuideHoverCard topic="flowSwimlanes" facts={[]}>{t("networkFlows.inspector.rulePriority")}</GuideHoverCard>
-          <span>{t("networkFlows.inspector.ruleMatch")}</span><span>{t("networkFlows.inspector.ruleAction")}</span>
+          <span>
+            <GuideHoverCard topic="flowSwimlanes" facts={[]}>
+              {t("networkFlows.inspector.rulePriority")}
+            </GuideHoverCard>
+          </span>
+          <span>
+            <GuideHoverCard topic="dstIpRouteRules" facts={[]}>
+              {t("networkFlows.inspector.ruleMatch")}
+            </GuideHoverCard>
+          </span>
+          <span>
+            <GuideHoverCard topic="dnsRuleAction" facts={[]}>
+              {t("networkFlows.inspector.ruleAction")}
+            </GuideHoverCard>
+          </span>
           <span>{t("networkFlows.ui.enabled")}</span><span className="sr-only">{t("networkFlows.workbench.columns.actions")}</span>
         </div>
         {rows.map(({ item, name, match, actionText, redirect }) => {

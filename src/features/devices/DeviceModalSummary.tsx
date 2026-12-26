@@ -112,8 +112,7 @@ export function DeviceModalSummary({
         </h3>
         <dl className="grid grid-cols-2 items-start gap-x-3 gap-y-2 text-xs">
           <div className="min-w-0 space-y-1">
-            <dt className="flex items-center gap-1 text-hint">
-              <span>{t("devices.modal.facts.ipv4")}</span>
+            <dt className="text-hint">
               <GuideHoverCard
                 topic="deviceIpSource"
                 facts={[
@@ -126,7 +125,9 @@ export function DeviceModalSummary({
                     value: t(`devices.source.${row.ipSource}`),
                   },
                 ]}
-              />
+              >
+                {t("devices.modal.facts.ipv4")}
+              </GuideHoverCard>
             </dt>
             <dd className="flex flex-wrap items-center gap-1.5">
               {row.ipv4 ? (
@@ -262,7 +263,6 @@ export function DeviceModalSummary({
 
           <div className="space-y-1.5">
             <div className="flex items-center gap-1 text-[0.6875rem] text-hint">
-              <span>{t("devices.modal.live.presence")}</span>
               <GuideHoverCard
                 topic="devicePresence"
                 facts={[
@@ -273,7 +273,9 @@ export function DeviceModalSummary({
                       : t("devices.presence.unknown"),
                   },
                 ]}
-              />
+              >
+                {t("devices.modal.live.presence")}
+              </GuideHoverCard>
             </div>
             <PresenceRibbon presence={row.presence} variant="expanded" />
           </div>

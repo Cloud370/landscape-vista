@@ -201,10 +201,11 @@ export function LanNetworkModal({
         </FormField>
 
         <div className="grid gap-1.5">
-          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
-            <span>{t("networkTopology.modals.lanModeLabel")}</span>
-            <GuideHoverCard topic="bridgeAndVlan" facts={[]} triggerSlot="field-hint" />
-          </span>
+          <div className="text-[13px] font-medium text-ink">
+            <GuideHoverCard topic="bridgeAndVlan" facts={[]} triggerSlot="field-hint">
+              {t("networkTopology.modals.lanModeLabel")}
+            </GuideHoverCard>
+          </div>
           <SegmentedControl
             variant="field"
             ariaLabel={t("networkTopology.modals.lanModeLabel")}

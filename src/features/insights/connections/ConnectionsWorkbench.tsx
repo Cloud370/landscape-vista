@@ -1,5 +1,5 @@
 import { RefreshButton } from "@/components/ui/refresh-button";
-import { lazy, Suspense, useMemo, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { AlertTriangle, CircleAlert } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -199,7 +199,9 @@ export function ConnectionsWorkbench() {
       { label: t("connections.proto.tcp"), value: formatNumber(summary.tcpCount) },
       { label: t("connections.proto.udp"), value: formatNumber(summary.udpCount) },
       { label: t("connections.stats.snapshotTotal"), value: formatNumber(summary.totalCount) },
-    ]} />
+    ]}>
+      {t("connections.title")}
+    </GuideHoverCard>
   );
   const warning = vm.partialCollectorWarning ? (
     <div data-slot="metric-status-warning" role="status"
@@ -208,9 +210,31 @@ export function ConnectionsWorkbench() {
       <span>{t("connections.partialCollectorWarning")}</span>
     </div>
   ) : null;
-  const renderBar = ({ actions, ...controls }: ComponentProps<typeof WorkbenchBar> = {}) => (
-    <WorkbenchBar heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
-      views={views} {...controls} actions={<>{actions}{refresh}</>} />
+  const defaultHeadingTitle =
+    activeTab === "live"
+      ? (
+          <span data-slot="connections-global-strip">
+            {liveSummary ?? <GuideHoverCard topic="connectionsLive" facts={[]}>{t("connections.title")}</GuideHoverCard>}
+          </span>
+        )
+      : activeTab === "history"
+        ? <GuideHoverCard topic="connectionHistory" facts={[]}>{t("connections.title")}</GuideHoverCard>
+        : <GuideHoverCard topic="ifaceIpStats" facts={[]}>{t("connections.title")}</GuideHoverCard>;
+  const renderBar = ({
+    actions,
+    headingGuide,
+    ...controls
+  }: ComponentProps<typeof WorkbenchBar> & { headingGuide?: ReactNode } = {}) => (
+    <WorkbenchBar
+      heading={
+        <h1 className="text-sm font-semibold text-ink">
+          {headingGuide ?? defaultHeadingTitle}
+        </h1>
+      }
+      views={views}
+      {...controls}
+      actions={<>{actions}{refresh}</>}
+    />
   );
   const matchedDevice = (address: string) => vm.connectionDevicesByIp.get(normalizeIp(address));
 
@@ -229,8 +253,13 @@ export function ConnectionsWorkbench() {
           </div>
         ) : activeTab === "live" ? (
           <LiveConnectionsView
+            headingGuide={
+              <span data-slot="connections-global-strip">
+                {liveSummary ?? <GuideHoverCard topic="connectionsLive" facts={[]}>{t("connections.title")}</GuideHoverCard>}
+              </span>
+            }
             views={views}
-            actions={<><span data-slot="connections-global-strip">{liveSummary}</span>{refresh}</>}
+            actions={refresh}
             warning={warning}
             rows={vm.liveRows ?? []}
             flows={vm.flows}

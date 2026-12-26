@@ -340,6 +340,7 @@ export function CakeShaperModal({
         <FormField
           htmlFor={`${formId}-egress`}
           label={t("networkFlows.shaperModal.bandwidthMbps")}
+          guideTopic="cakeEgressShaper"
           error={fieldErrors.egressMbps}
         >
           <Input autoCapitalize="none" autoCorrect="off"
@@ -377,7 +378,7 @@ export function CakeShaperModal({
 
         {/* Diffserv Mode */}
         <div className="space-y-1.5">
-          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+          <div className="text-[13px] font-medium text-ink">
             <GuideHoverCard
               topic="cakeEgressShaper"
               facts={[
@@ -385,10 +386,11 @@ export function CakeShaperModal({
                 { label: t("networkFlows.shaperModal.diffserv"), value: diffservOptions.find((o) => o.value === draft.diffserv)?.label ?? draft.diffserv },
                 ...(exit.sharedFlowCount > 0 ? [{ label: t("networkFlows.lanes.sectionTitle"), value: exit.sharedFlowCount }] : []),
               ]}
+              triggerSlot="field-hint"
             >
               {t("networkFlows.shaperModal.diffserv")}
             </GuideHoverCard>
-          </span>
+          </div>
           <SegmentedControl
             variant="field"
             ariaLabel={t("networkFlows.shaperModal.diffserv")}
@@ -409,6 +411,7 @@ export function CakeShaperModal({
             <FormField
               htmlFor={`${formId}-overhead`}
               label={t("networkFlows.shaperModal.overhead")}
+              guideTopic="cakeEgressShaper"
               error={fieldErrors.overhead}
             >
               <Input autoCapitalize="none" autoCorrect="off"

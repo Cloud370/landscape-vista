@@ -144,10 +144,14 @@ export function ImagesNetworksPanel({
                   ]} />
               </div>
             ) : null}
+            {pullingDocker ? (
+              <GuideHoverCard topic="dockerRegistryPorts" facts={[]} triggerSlot="field-hint">
+                <span className="shrink-0 text-xs font-medium text-muted">{t("containers.ledger.reference")}</span>
+              </GuideHoverCard>
+            ) : null}
             <Input autoFocus id="container-image-reference" aria-label={t("containers.ledger.reference")} placeholder={t("containers.ledger.pullReference")}
               className="min-w-32 flex-1 [&_input]:font-mono" value={value} spellCheck={false}
-              onChange={(event) => (pullingDocker ? setDockerRef : setNativeRef)(event.currentTarget.value)}
-              trailing={pullingDocker ? <GuideHoverCard topic="dockerRegistryPorts" facts={[]} triggerSlot="field-hint" /> : undefined} />
+              onChange={(event) => (pullingDocker ? setDockerRef : setNativeRef)(event.currentTarget.value)} />
             <Button type="submit" variant="primary" size="sm" data-action="submit-image-pull" disabled={!canPull}>
               <Download className="size-3.5" aria-hidden="true" />
               {t(pullSubmitting ? "containers.assets.pull.submitting" : "containers.ledger.pull")}
@@ -158,7 +162,10 @@ export function ImagesNetworksPanel({
               "containers.assets.images.empty", "containers.assets.images.dockerUnavailable")
             : (
               <ContainerLedger kind="docker-images" label={t("containers.assets.images.dockerTitle")} columns={[
-                t("containers.assets.images.dockerTitle"), t("containers.assets.images.digest"), t("containers.assets.images.size"),
+                <GuideHoverCard key="title" topic="dockerRegistryPorts" facts={[]}>
+                  {t("containers.assets.images.dockerTitle")}
+                </GuideHoverCard>,
+                t("containers.assets.images.digest"), t("containers.assets.images.size"),
                 t("containers.assets.images.created"), t("containers.ledger.usedBy"), actions,
               ]}>
                 {dockerImages.map((image) => {
@@ -188,7 +195,10 @@ export function ImagesNetworksPanel({
               "containers.assets.images.empty", "containers.assets.images.nativeUnavailable")
             : (
               <ContainerLedger kind="native-images" label={t("containers.assets.images.nativeTitle")} columns={[
-                t("containers.assets.images.nativeTitle"), t("containers.ledger.id"), actions,
+                <GuideHoverCard key="title" topic="dockerRegistryPorts" facts={[]}>
+                  {t("containers.assets.images.nativeTitle")}
+                </GuideHoverCard>,
+                t("containers.ledger.id"), actions,
               ]}>
                 {nativeImages.map((image) => {
                   const reference = image.references[0] ?? t("containers.assets.images.untagged");

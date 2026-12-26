@@ -39,10 +39,14 @@ export function GeoLedgerColumns() {
       <span>{t("geo.catalog.columns.source")}</span>
       <span>{t("geo.catalog.columns.status")}</span>
       <span>
-        <GuideHoverCard topic="geoKeyProbe" facts={[]}>{t("geo.card.cacheTitle")}</GuideHoverCard>
+        <GuideHoverCard topic="geoKeyProbe" facts={[]}>
+          {t("geo.card.cacheTitle")}
+        </GuideHoverCard>
       </span>
-      <span className="hidden @min-[900px]/geo-ledger:block">
-        <GuideHoverCard topic="geoLibrarySync" facts={[]}>{t("geo.catalog.columns.nextSync")}</GuideHoverCard>
+      <span className="hidden @min-[900px]/geo-ledger:inline">
+        <GuideHoverCard topic="geoLibrarySync" facts={[]}>
+          {t("geo.catalog.columns.nextSync")}
+        </GuideHoverCard>
       </span>
       <span data-ledger-actions="">{t("geo.catalog.columns.actions")}</span>
     </>

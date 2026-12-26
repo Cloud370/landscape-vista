@@ -352,7 +352,7 @@ function SwitchMembershipSection({
 
   return (
     <div className="space-y-2.5 border-t border-hairline pt-3.5">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+      <h3 className="text-xs font-semibold text-ink">
         <GuideHoverCard topic="bridgeAndVlan" facts={[]}>
           {t("networkTopology.inspector.switchMembersTitle")}
         </GuideHoverCard>
@@ -892,16 +892,15 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
           </KeyValueRow>
           <KeyValueRow
             label={
-              <span className="inline-flex items-center gap-1">
-                <span>{t("networkTopology.inspector.fields.dhcpv4")}</span>
-                <GuideHoverCard
-                  topic="lanDhcpIpv6Service"
-                  facts={[
-                    { label: t("networkTopology.inspector.fields.dhcpv4"), value: t(`status.${lanNode.services.dhcpv4 === "unknown" ? "unknownService" : lanNode.services.dhcpv4}`) },
-                    { label: t("networkTopology.inspector.fields.lanIpv6"), value: t(`status.${lanNode.services.lanIpv6 === "unknown" ? "unknownService" : lanNode.services.lanIpv6}`) },
-                  ]}
-                />
-              </span>
+              <GuideHoverCard
+                topic="lanDhcpIpv6Service"
+                facts={[
+                  { label: t("networkTopology.inspector.fields.dhcpv4"), value: t(`status.${lanNode.services.dhcpv4 === "unknown" ? "unknownService" : lanNode.services.dhcpv4}`) },
+                  { label: t("networkTopology.inspector.fields.lanIpv6"), value: t(`status.${lanNode.services.lanIpv6 === "unknown" ? "unknownService" : lanNode.services.lanIpv6}`) },
+                ]}
+              >
+                {t("networkTopology.inspector.fields.dhcpv4")}
+              </GuideHoverCard>
             }
             variant="status"
           >
@@ -918,7 +917,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
 
         {/* Member Ports Section */}
         <div className="space-y-2.5 border-t border-hairline pt-3.5">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+          <h3 className="text-xs font-semibold text-ink">
             <GuideHoverCard topic="bridgeAndVlan" facts={[]}>
               {t("networkTopology.inspector.lanMembersTitle")}
             </GuideHoverCard>
@@ -1114,7 +1113,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
         ) : null}
 
         <div className="space-y-2 border-t border-hairline pt-3">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+          <h3 className="text-xs font-semibold text-ink">
             <GuideHoverCard
               topic="wanHealthDefaultRoute"
               facts={[

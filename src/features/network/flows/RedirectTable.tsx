@@ -30,7 +30,11 @@ export function RedirectTable({ lanes, context, push, verdictIds, disabled, sele
   const withoutRedirects = mobile && focus === undefined ? lanes.filter(({ flowId }) =>
     !targets.some((target) => refs(flowId, target).length)).length : 0;
   const unknown = context.dnsRead !== "ready";
-  const heading = <GuideHoverCard topic="flowRedirect" facts={[]}>{t("networkFlows.ui.to")}</GuideHoverCard>;
+  const heading = (
+    <GuideHoverCard topic="flowRedirect" facts={[]}>
+      {t("networkFlows.ui.to")}
+    </GuideHoverCard>
+  );
   if (!targets.length) return <div className="grid min-h-40 place-content-center justify-items-center gap-2 text-sm text-muted">
     {heading}{t(unknown ? "networkFlows.ui.incomplete" : "networkFlows.ui.noRedirect")}
   </div>;

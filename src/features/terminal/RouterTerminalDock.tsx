@@ -233,9 +233,10 @@ export default function RouterTerminalDock({
           }}>
             {(close) => (
               <div className="grid gap-3">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <span>{t("containers.terminal.hostScope")}</span>
-                  <GuideHoverCard topic="routerHostPty" facts={[]} />
+                <div className="font-medium">
+                  <GuideHoverCard topic="routerHostPty" facts={[]}>
+                    {t("containers.terminal.hostScope")}
+                  </GuideHoverCard>
                 </div>
                 <label className="grid gap-1.5 text-muted">
                   {t("containers.terminal.shell")}

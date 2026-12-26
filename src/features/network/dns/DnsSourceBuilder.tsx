@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SwitchRow } from "@/components/ui/switch";
@@ -114,9 +115,15 @@ export function DnsSourceBuilder({
   return (
     <div data-slot="dns-source-builder" className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-ink">
-          {t("networkDns.sourceBuilder.title")}
-        </span>
+        <div className="text-[13px] font-medium text-ink">
+          <GuideHoverCard
+            topic="dnsRuleSources"
+            facts={[{ label: t("networkDns.sourceBuilder.title"), value: sources.length }]}
+            triggerSlot="field-hint"
+          >
+            {t("networkDns.sourceBuilder.title")}
+          </GuideHoverCard>
+        </div>
         <SegmentedControl
           variant="field"
           options={kindOptions}

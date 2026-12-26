@@ -422,11 +422,11 @@ export function DnsRedirectModal({
         {/* Answer Mode & Result IPs */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-xs font-medium text-ink">
-              <GuideHoverCard topic="dnsRedirects" facts={[]}>
+            <div className="text-xs font-medium text-ink">
+              <GuideHoverCard topic="dnsRedirects" facts={[]} triggerSlot="field-hint">
                 {t("networkDns.redirectModal.answerMode")}
               </GuideHoverCard>
-            </span>
+            </div>
             <SegmentedControl
               variant="field"
               options={answerModeOptions}

@@ -92,7 +92,9 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
             { label: t("servicesGateway.http"), value: summary.httpPort > 0 ? `:${summary.httpPort}` : "--" },
             { label: t("servicesGateway.https"), value: summary.httpsPort > 0 ? `:${summary.httpsPort}` : "--" },
             { label: t("servicesGateway.columns.cert"), value: t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady") },
-          ]}>{t("servicesGateway.title")}</GuideHoverCard>
+          ]}>
+            {t("servicesGateway.title")}
+          </GuideHoverCard>
         </h1>}
         headingMeta={
           <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -240,7 +242,7 @@ function GatewayWorkbench({ summary, chains, onReload }: {
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
     }>
       {linkedGuide && (
-        <div className="flex items-center gap-2 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+        <div className="flex items-center gap-1 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
           <GuideHoverCard topic={linkedGuide} facts={[]}>
             {t(`guide.${linkedGuide}.title`)}
           </GuideHoverCard>
@@ -301,9 +303,10 @@ export function GatewayPage() {
 
   return (
     <WorkspaceFrame>
-      <div data-slot="proxy-unavailable" className="flex items-center gap-2 border-b border-hairline py-3 text-sm font-semibold">
-        {t("servicesGateway.title")}
-        <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
+      <div data-slot="proxy-unavailable" className="border-b border-hairline py-3 text-sm font-semibold">
+        <GuideHoverCard topic="gatewayReverseProxy" facts={[]}>
+          {t("servicesGateway.title")}
+        </GuideHoverCard>
       </div>
       <LedgerFrame label={t("servicesGateway.ledger")} state={{
         kind: failed ? "error" : pending ? "loading" : "unavailable",

@@ -384,16 +384,16 @@
   },
   "guide": {
     "dnsRouting": {
-      "title": "DNS rule priority and shadowing",
-      "description": "Evaluates domains in ascending index order per Smart Route to pick an upstream and routing action.",
-      "detail": "Priority order: Smaller index numbers match first within each flow; first hit wins and an empty source list is catch-all.\nShadowed badge: Appears whenever an earlier enabled catch-all or duplicate source makes a later rule unreachable.\nComing from other routers: Like per-flow MosDNS or SmartDNS pipelines sharing one reusable upstream pool.",
-      "tip": "Run the read-only Probe bar to verify hits; move catch-all rules to a higher index if Shadowed appears."
+      "title": "Per-route DNS and eBPF marking",
+      "description": "Landscape runs an isolated DNS resolver and cache per Smart Route and writes resolved IPs with routing marks directly into kernel eBPF maps.",
+      "detail": "Zero cache pollution: A kernel dispatcher steers each device's DNS query straight to its own Smart Route's resolver so routes never cross-contaminate caches.\nDomain steering in kernel: Once an upstream returns real IPs, Landscape tags them in the route's eBPF map so packets steer at line rate without Fake-IP or HTTPS inspection.\nPrecedence: Rules evaluate in ascending index order (first match wins); place catch-all rules last or they shadow later entries.",
+      "tip": "If a new DNS rule never triggers, check whether an earlier catch-all rule at a smaller index is shadowing it."
     },
     "dnsRedirects": {
-      "title": "Static and dynamic DNS redirects",
-      "description": "Answers or blocks specific domains locally before upstream DNS rules run, globally or per route.",
-      "detail": "Precedence: Runs ahead of DNS rules, returning fixed IPs, all router local IPs, or NXDOMAIN when static IPs are left empty.\nDynamic entries: Modules such as Reverse Proxy register dynamic redirects automatically alongside your static rules.\nMetadata queries: Blocking metadata also intercepts NS/TXT lookups; turn it off for LAN ACME dns-01 checks.",
-      "tip": "After editing a static redirect, run Refresh in DNS Cache if clients still receive the previous IP."
+      "title": "Local-first DNS redirects",
+      "description": "DNS redirects run at Stage 1 ahead of LAN hostnames and upstream rules, answering or blocking domains locally on the router.",
+      "detail": "Highest priority: Matched queries never leave the router, returning fixed IPs for split-horizon access, router addresses, or NXDOMAIN when left empty.\nStatic and dynamic: Built-in modules such as Reverse Proxy also register dynamic entries automatically so LAN clients resolve hosted domains locally.\nMetadata queries: Blocking metadata also intercepts NS and TXT lookups; disable it if local ACME DNS-01 checks need TXT records.",
+      "tip": "After editing a redirect, refresh that domain in the matching route's DNS cache if clients still get the previous answer."
     }
   }
 }

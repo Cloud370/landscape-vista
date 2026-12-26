@@ -165,7 +165,7 @@ export function GuideHoverCard({ topic, facts, children, tip, triggerSlot, varia
         popoverTarget={id}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={variant === "region" ? undefined : t("guide.explain", { title })}
+        aria-label={variant === "region" || children ? undefined : t("guide.explain", { title })}
         className={cn(
           "relative cursor-help rounded-sm outline-accent transition-colors hover:text-accent focus-visible:outline-2",
           variant === "region" ? "block w-full text-left" : children

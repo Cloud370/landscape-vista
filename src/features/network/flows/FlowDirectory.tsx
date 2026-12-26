@@ -83,10 +83,16 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
     const actions = <FlowActions lane={lane} dnsReady={context.dnsRead === "ready"} inspect={inspect} push={push} />;
     const heading = <div className="flex min-w-0 items-center gap-1">
       <FlowNumber lane={lane} />
-      <Tooltip content={name}><span tabIndex={0} className={cn("truncate leading-[22px]", primary || fallback ? "text-[15px] font-semibold tracking-tight" : "text-sm font-medium text-muted")}>{name}</span></Tooltip>
-      {fallback && <GuideHoverCard topic="defaultFlowZero" facts={[
-        { label: t("networkFlows.crossbar.defaultRoute"), value: label },
-      ]} />}
+      {fallback ? (
+        <GuideHoverCard
+          topic="defaultFlowZero"
+          facts={[{ label: t("networkFlows.crossbar.defaultRoute"), value: label }]}
+        >
+          <span className="truncate text-[15px] font-semibold leading-[22px] tracking-tight">{name}</span>
+        </GuideHoverCard>
+      ) : (
+        <Tooltip content={name}><span tabIndex={0} className={cn("truncate leading-[22px]", primary ? "text-[15px] font-semibold tracking-tight" : "text-sm font-medium text-muted")}>{name}</span></Tooltip>
+      )}
     </div>;
     const blocked = state === "blocked";
     const exit = (flow || fallback) && <Tooltip content={blocked ? status : label}>

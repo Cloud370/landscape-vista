@@ -82,6 +82,17 @@ export function GeoLookupPanel({
   return (
     <section aria-label={t("geo.probe.title")} data-slot="geo-probe-bar"
       className="min-w-0 border-b border-hairline bg-surface-subtle/35 px-3 py-2.5 sm:px-4">
+      <div className="mb-2 text-xs font-medium text-ink">
+        <GuideHoverCard
+          topic="geoKeyProbe"
+          facts={[
+            { label: t("geo.probe.modeLabel"), value: t(`geo.probe.modes.${probeMode}`) },
+            ...(activeLookup ? [{ label: t("geo.probe.title"), value: `${activeLookup.hits.length}` }] : []),
+          ]}
+        >
+          {t("geo.probe.title")}
+        </GuideHoverCard>
+      </div>
     <form onSubmit={handleFormSubmit} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
       <div className="col-span-full min-w-0 lg:col-span-1">
         <Tooltip content={t("geo.probe.readOnlyHint")}>
@@ -146,7 +157,7 @@ export function GeoLookupPanel({
       </Button>
     </form>
 
-    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
       <details className="min-w-0">
         <summary className="w-fit cursor-pointer text-xs font-medium text-muted hover:text-ink">
           {t("geo.probe.samplesLabel")}
@@ -167,13 +178,6 @@ export function GeoLookupPanel({
           ))}
         </div>
       </details>
-      <GuideHoverCard
-        topic="geoKeyProbe"
-        facts={[
-          { label: t("geo.probe.modeLabel"), value: t(`geo.probe.modes.${probeMode}`) },
-          ...(activeLookup ? [{ label: t("geo.probe.title"), value: `${activeLookup.hits.length}` }] : []),
-        ]}
-      />
     </div>
 
     {probeError ? (

@@ -38,9 +38,10 @@ export function FlowExitRoutes({ id, context, push, filter }: {
   return <FlowPage title={id === undefined ? t("networkFlows.detail.exitManagement") : `${context.references.get(id) ?? `#${id}`} · ${t("networkFlows.ui.exit")}`}
     footer={lane && !!id && <Button onClick={() => push({ view: "config", flow: lane.flow, id })}>{t(lane.flow ? "networkFlows.lanes.editFlow" : "networkFlows.ui.adopt")}</Button>}>
     <div className="space-y-4">
-      {id === 0 && <p className="flex items-center gap-1.5 text-sm text-muted">
-        <span>{t("networkFlows.ui.defaultHint")}</span>
-        <GuideHoverCard topic="defaultFlowZero" facts={[]} />
+      {id === 0 && <p className="text-sm text-muted">
+        <GuideHoverCard topic="defaultFlowZero" facts={[]}>
+          {t("networkFlows.ui.defaultHint")}
+        </GuideHoverCard>
       </p>}
       {lane?.state === "disabled" && <p>{t("networkFlows.detail.disabled")}</p>}
       {allocations.length > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
@@ -60,12 +61,16 @@ export function FlowExitRoutes({ id, context, push, filter }: {
         <div className="divide-y divide-hairline rounded-card border border-hairline">
           <div className={cn(tracks, "hidden bg-surface-subtle py-3 text-xs text-muted md:grid")}>
             <span>{t("networkFlows.ui.exit")}</span><span>{t("networkFlows.detail.ipv4")}</span><span>{t("networkFlows.detail.ipv6")}</span>
-            <GuideHoverCard
-              topic="cakeEgressShaper"
-              facts={[
-                { label: t("networkFlows.ui.exit"), value: exits.filter((item) => item.kind === "interface").length },
-              ]}
-            >{t("networkFlows.ui.cake")}</GuideHoverCard>
+            <span>
+              <GuideHoverCard
+                topic="cakeEgressShaper"
+                facts={[
+                  { label: t("networkFlows.ui.exit"), value: exits.filter((item) => item.kind === "interface").length },
+                ]}
+              >
+                {t("networkFlows.ui.cake")}
+              </GuideHoverCard>
+            </span>
           </div>
           {exits.map((exit, index) => {
             const allocation = allocations[index];

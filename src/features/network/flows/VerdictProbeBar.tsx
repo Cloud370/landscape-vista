@@ -214,16 +214,20 @@ export function VerdictProbeBar({ id, devices, context, revision, push, highligh
           <SelectMenu label={t("networkFlows.probe.protocolLabel")} value={proto} onChange={setProto}
             options={["tcp","udp","icmp","any"].map((value) => ({ value, label: value === "any" ? t("networkFlows.probe.protoAny") : value.toUpperCase() }))} />
           <div className="w-24"><Input type="number" min={1} max={65535} aria-label={t("networkFlows.probe.dstPortPlaceholder")} placeholder={t("networkFlows.probe.dstPortPlaceholder")} value={port} onChange={(e) => setPort(e.target.value)} /></div>
-          <span className="ml-auto text-xs text-muted">
-            <GuideHoverCard
-              topic="flowVerdictTest"
-              facts={reading ? [
-                { label: t("networkFlows.ui.result"), value: exitText(reading, t) },
-                { label: t("networkFlows.ui.address"), value: reading.verdict.dst_ip },
-              ] : []}
-            >{t("networkFlows.probe.readOnly")}</GuideHoverCard>
-          </span>
-          <GuideHoverCard topic="routeCache" facts={[]} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          <GuideHoverCard
+            topic="flowVerdictTest"
+            facts={reading ? [
+              { label: t("networkFlows.ui.result"), value: exitText(reading, t) },
+              { label: t("networkFlows.ui.address"), value: reading.verdict.dst_ip },
+            ] : []}
+          >
+            {t("networkFlows.probe.readOnly")}
+          </GuideHoverCard>
+          <GuideHoverCard topic="routeCache" facts={[]}>
+            {t("guide.routeCache.title")}
+          </GuideHoverCard>
         </div>
       </form>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

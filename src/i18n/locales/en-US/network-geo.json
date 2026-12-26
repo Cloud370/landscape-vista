@@ -1,10 +1,10 @@
 {
   "guide": {
     "geoRulesets": {
-      "title": "GeoSite vs GeoIP rulesets",
-      "description": "Compiles remote or inline domain (GeoSite) and CIDR (GeoIP) feeds into shared cache keys.",
-      "detail": "Where each applies: GeoSite matches domains for DNS rules and redirects; GeoIP matches IP/CIDR ranges for Smart Route destination rules and Firewall Blacklist.\nFeed formats: Supports remote DAT/TXT feeds, AdGuard Home lists, and inline direct rule groups.\nComing from other routers: Works like Clash or V2Ray geosite/geoip files, maintained once and shared everywhere.",
-      "tip": "Open the Lookup probe bar first to verify which source and key match a domain or IP before wiring rules."
+      "title": "GeoSite and GeoIP compilation",
+      "description": "Landscape compiles remote feeds or inline lists into key-indexed domain trees (GeoSite) and IP prefix tries (GeoIP) shared across the router.",
+      "detail": "DNS vs kernel split: GeoSite runs inside Landscape's DNS engine for domain rules and redirects; GeoIP compiles into kernel eBPF prefix maps for destination IP routing and the WAN firewall blacklist.\nFeed formats: Imports community DAT/TXT feeds, AdGuard Home lists, and inline rule groups into one shared catalog.\nZero per-packet parsing: Live lookups hit precompiled in-memory and eBPF tables rather than parsing raw list files.",
+      "tip": "Run a lookup test on your target domain or IP first so the exact source name and key match your rules."
     }
   },
   "geo": {

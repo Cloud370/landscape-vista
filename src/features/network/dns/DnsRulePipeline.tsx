@@ -62,15 +62,22 @@ export function DnsRulePipeline({
     <div data-slot="dns-rule-pipeline" className="@container/dns-rules min-w-0">
       <LedgerFrame label={t("networkDns.pipeline.title")}
         headerClassName={cn(ruleGrid, "hidden @min-[40rem]/dns-rules:grid")}
-        header={columnKeys.map((key) => (
-          <span key={key} data-ledger-actions={key === "actions" || undefined}>
-            {key === "action" ? (
-              <GuideHoverCard topic="dnsRuleAction" facts={[]}>
-                {t(`networkDns.columns.${key}`)}
-              </GuideHoverCard>
-            ) : t(`networkDns.columns.${key}`)}
-          </span>
-        ))}
+        header={columnKeys.map((key) => {
+          const guide = key === "priority" ? "dnsRouting"
+            : key === "rule" ? "dnsRuleSources"
+            : key === "action" ? "dnsRuleAction"
+            : key === "upstream" ? "dnsUpstreams"
+            : null;
+          return (
+            <span key={key} data-ledger-actions={key === "actions" || undefined}>
+              {guide ? (
+                <GuideHoverCard topic={guide} facts={[]}>
+                  {t(`networkDns.columns.${key}`)}
+                </GuideHoverCard>
+              ) : t(`networkDns.columns.${key}`)}
+            </span>
+          );
+        })}
         state={rules.length ? undefined : {
           kind: filtered ? "filteredEmpty" : "unconfigured",
           message: t(filtered ? "networkDns.pipeline.noResults" : "networkDns.pipeline.emptyTitle"),

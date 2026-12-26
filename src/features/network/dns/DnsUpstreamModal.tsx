@@ -326,8 +326,7 @@ export function DnsUpstreamModal({
           </FormField>
 
           <div className="grid min-w-0 gap-1.5">
-            <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
-              <span>{t("networkDns.upstreamModal.mode")}</span>
+            <div className="text-[13px] font-medium text-ink">
               <GuideHoverCard
                 topic="dnsUpstreams"
                 facts={[
@@ -335,8 +334,10 @@ export function DnsUpstreamModal({
                   { label: t("networkDns.upstreamModal.port"), value: draft.port.trim() || String(defaultPort) },
                 ]}
                 triggerSlot="field-hint"
-              />
-            </span>
+              >
+                {t("networkDns.upstreamModal.mode")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               options={modeOptions}

@@ -61,6 +61,7 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface LiveConnectionsViewProps {
+  headingGuide?: ReactNode;
   views: ReactNode;
   actions: ReactNode;
   warning: ReactNode;
@@ -74,6 +75,7 @@ interface LiveConnectionsViewProps {
 }
 
 export function LiveConnectionsView({
+  headingGuide,
   views,
   actions,
   warning,
@@ -382,7 +384,11 @@ export function LiveConnectionsView({
   return (
     <>
       <WorkbenchBar
-        heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
+        heading={
+          <h1 className="text-sm font-semibold text-ink">
+            {headingGuide ?? t("connections.title")}
+          </h1>
+        }
         views={views}
         scope={available && (
           <div className="flex min-w-0 items-center gap-1.5 @min-[44rem]/workbench-bar:w-32">

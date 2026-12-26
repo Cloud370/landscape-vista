@@ -82,8 +82,7 @@ export function ExpiryRuler({ certificates, now, filter, onChange }: {
   return (
     <section aria-label={t("domains.ruler")} className="space-y-3 border-b border-hairline bg-surface-subtle/30 px-4 py-3 sm:px-5 lg:px-6">
       <div data-slot="certificate-expiry-controls" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex items-center gap-1.5">
-          <h2 className="text-xs font-semibold text-ink">{t("domains.rulerTitle")}</h2>
+        <h2 className="text-xs font-semibold text-ink">
           <GuideHoverCard
             topic="certExpiryRuler"
             facts={[
@@ -91,8 +90,10 @@ export function ExpiryRuler({ certificates, now, filter, onChange }: {
               ...(counts.urgent + counts.soon > 0 ? [{ label: t("domains.bucket.soon"), value: String(counts.urgent + counts.soon) }] : []),
               ...(counts.expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(counts.expired) }] : []),
             ]}
-          />
-        </div>
+          >
+            {t("domains.rulerTitle")}
+          </GuideHoverCard>
+        </h2>
         <div className="flex flex-wrap items-center gap-1.5">
           {expiryBuckets.map((bucket) => (
             <button key={bucket} type="button" aria-pressed={selectedBucket === bucket} onClick={() => toggleBucket(bucket)}

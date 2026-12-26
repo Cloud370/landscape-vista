@@ -144,9 +144,8 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
             <KeyValueRow label={t("containers.docker.fields.image")} mono>{inspected.image ?? missing}</KeyValueRow>
             <KeyValueRow label={t("containers.docker.fields.network")} mono>{inspected.networkMode ?? missing}</KeyValueRow>
             <KeyValueRow label={t("containers.docker.fields.created")} mono>{createdOf(inspected)}</KeyValueRow>
-            <KeyValueRow label={t("containers.ledger.routingExit")} variant="status">
-              <div className="flex items-center justify-end gap-1">
-                <RoutingExit exit={lookupDockerExit(exitMap, inspected.name)} name={inspected.name} />
+            <KeyValueRow
+              label={
                 <GuideHoverCard
                   topic="containerNetnsExits"
                   facts={[
@@ -161,8 +160,13 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
                       ),
                     },
                   ]}
-                />
-              </div>
+                >
+                  {t("containers.ledger.routingExit")}
+                </GuideHoverCard>
+              }
+              variant="status"
+            >
+              <RoutingExit exit={lookupDockerExit(exitMap, inspected.name)} name={inspected.name} />
             </KeyValueRow>
           </dl>
         ) : null}

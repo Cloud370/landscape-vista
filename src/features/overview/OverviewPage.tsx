@@ -183,7 +183,16 @@ export function OverviewPage() {
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-[0.875rem] font-semibold text-ink">
-                  {t(chartTitleKey)}
+                  <GuideHoverCard
+                    topic="traffic"
+                    tip={data.capture ? t("overview.capture.scope") : undefined}
+                    facts={[
+                      { label: t("overview.download"), value: formatBitRateInline(smoothed.rawTotalDownloadBps) },
+                      { label: t("overview.upload"), value: formatBitRateInline(smoothed.rawTotalUploadBps) },
+                    ]}
+                  >
+                    {t(chartTitleKey)}
+                  </GuideHoverCard>
                 </h2>
                 <span className="inline-flex items-center gap-3 text-xs text-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5">

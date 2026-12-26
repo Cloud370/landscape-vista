@@ -520,7 +520,7 @@ export function ContainersWorkbench() {
             action: query.isError ? <Button type="button" size="xs" onClick={() => void query.refetch()}>{t("common.retry")}</Button> : undefined,
           }} /> : <>
             {guide === "containerNetnsExits" && activeTab === "docker" && dockerRows.length === 0 ? (
-              <div className="flex items-center gap-2 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+              <div className="flex items-center gap-1 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
                 <GuideHoverCard topic="containerNetnsExits" facts={[]}>
                   {t("guide.containerNetnsExits.title")}
                 </GuideHoverCard>

@@ -395,14 +395,15 @@ export function RetentionTimeRuler({
         }
       >
         <CardTitle icon={CalendarRange}>
-          <span className="truncate">{t("general.ruler.title")}</span>
           <GuideHoverCard
             topic="metricStorage"
             facts={[
               { label: t("general.metrics.connectTitle"), value: connectSummaryText },
               { label: t("general.metrics.dnsTitle"), value: dnsSummaryText },
             ]}
-          />
+          >
+            <span className="truncate">{t("general.ruler.title")}</span>
+          </GuideHoverCard>
         </CardTitle>
       </CardHeader>
 

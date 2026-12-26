@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { routeOptions } from "./flow-directory-model";
 import { FlowPage } from "./FlowStack";
 import { FormError, FormField, Input } from "@/components/ui/input";
@@ -466,7 +467,7 @@ export function DstIpRuleModal({
           <FormField
             htmlFor={`${formId}-index`}
             label={t("networkFlows.dstModal.index")}
-            guideTopic="flowSwimlanes"
+            guideTopic="dstIpRouteRules"
             error={fieldErrors.index}
           >
             <Input autoCapitalize="none" autoCorrect="off"
@@ -497,9 +498,11 @@ export function DstIpRuleModal({
         {/* Row 2: Mark Action + Redirect Target + QoS */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-ink">
-              {t("networkFlows.dstModal.markAction")}
-            </span>
+            <div className="text-xs font-medium text-ink">
+              <GuideHoverCard topic="dnsRuleAction" facts={[]} triggerSlot="field-hint">
+                {t("networkFlows.dstModal.markAction")}
+              </GuideHoverCard>
+            </div>
             <SegmentedControl
               variant="field"
               ariaLabel={t("networkFlows.dstModal.markAction")}
@@ -548,7 +551,15 @@ export function DstIpRuleModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink">
-                {t("networkFlows.dstModal.sourcesTitle")}
+                <GuideHoverCard
+                  topic="dstIpRouteRules"
+                  facts={[
+                    { label: t("networkFlows.dstModal.sourcesTitle"), value: draft.sources.length },
+                  ]}
+                  triggerSlot="field-hint"
+                >
+                  {t("networkFlows.dstModal.sourcesTitle")}
+                </GuideHoverCard>
               </span>
               <span data-slot="flow-port-count" className="font-mono text-[0.6875rem] text-muted tabular-nums">
                 {t("networkFlows.dstModal.portCountMeta", { used: distinctPortCount, max: FLOW_PORT_LIMIT })}

@@ -417,8 +417,7 @@ export function BlacklistEditorModal({
 
         {/* GeoIP Reference Builder */}
         <div className="space-y-2.5 border-t border-hairline pt-3">
-          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
-            <span>{t("networkSecurity.editor.geoSectionLabel")}</span>
+          <div className="text-[13px] font-medium text-ink">
             <GuideHoverCard
               topic="firewallBlacklist"
               facts={[
@@ -426,8 +425,10 @@ export function BlacklistEditorModal({
                 { label: "GeoIP", value: geoEntries.length },
               ]}
               triggerSlot="field-hint"
-            />
-          </span>
+            >
+              {t("networkSecurity.editor.geoSectionLabel")}
+            </GuideHoverCard>
+          </div>
           <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             {open && (
               <GeoSourceFields id={geoId} kind="ip" name={geoName} keyValue={geoKey}
