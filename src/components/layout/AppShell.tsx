@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Link, Outlet, useLocation, useNavigate, useNavigationType } from "react-router";
+import { Link, Outlet, useLocation, useNavigate, useNavigation, useNavigationType } from "react-router";
 import { useTranslation } from "react-i18next";
 import { GuideNavigation, useGuideNavigation } from "@/components/ui/guide-navigation";
 import {
@@ -33,6 +33,23 @@ function readSidebarPreference() {
   } catch {
     return null;
   }
+}
+
+function usePendingWorkspacePath() {
+  const { pathname } = useLocation();
+  const navigation = useNavigation();
+  const pending = navigation.state === "loading" && navigation.location.pathname !== pathname
+    ? navigation.location : null;
+  const [visibleKey, setVisibleKey] = useState<string>();
+  const pendingKey = pending?.key;
+
+  useEffect(() => {
+    if (!pendingKey) return;
+    const timer = window.setTimeout(() => setVisibleKey(pendingKey), 150);
+    return () => window.clearTimeout(timer);
+  }, [pendingKey]);
+
+  return pending && pendingKey === visibleKey ? pending.pathname : undefined;
 }
 
 function useWorkspaceScroll(contentRef: RefObject<HTMLElement | null>) {
@@ -130,6 +147,8 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
   useWorkspaceScroll(mainRef);
   const { section } = findRouteMatch(location.pathname);
+  const pendingPath = usePendingWorkspacePath();
+  const pendingSection = pendingPath ? findRouteMatch(pendingPath).section.id : undefined;
   const navigate = useNavigate();
   const pageOwnsOverviewPolling =
     location.pathname === "/" || location.pathname.startsWith("/insights/traffic");
@@ -211,6 +230,7 @@ export function AppShell() {
       <div className="flex min-h-dvh bg-canvas text-ink">
         <Sidebar
           mode={sidebarMode}
+          pendingSection={pendingSection}
           expandedWidth={expandedWidth}
           summary={shellSummary}
           version={system.version}
@@ -224,6 +244,7 @@ export function AppShell() {
         <div className="flex min-w-0 flex-1 flex-col">
           <WorkspaceHeader
             summary={shellSummary}
+            pending={Boolean(pendingPath)}
             versionPill={versionPill}
             onCommand={() => setDrawer("command")}
             onTrace={openQuickTrace}
@@ -238,7 +259,7 @@ export function AppShell() {
             section.subRoutes?.length && "[--workspace-subnav-height:calc(2.75rem+1px)] sm:[--workspace-subnav-height:calc(2.5rem+1px)]",
           )}>
             {showBanner && notice && <CompatibilityBanner ref={bannerRef} notice={notice} />}
-            {section.subRoutes?.length ? <SectionSubNav key={section.id} section={section} /> : null}
+            {section.subRoutes?.length ? <SectionSubNav key={section.id} section={section} pendingPath={pendingPath} /> : null}
             <Outlet context={system} />
           </main>
         </div>
@@ -255,14 +276,16 @@ export function AppShell() {
                 route.path === "/"
                   ? location.pathname === "/"
                   : location.pathname.startsWith(route.path);
+              const isPending = pendingSection === route.id && !isActive;
               return (
                 <Link
                   key={route.id}
                   to={defaultSectionPath(route)}
                   aria-current={isActive ? "page" : undefined}
+                  data-pending={isPending || undefined}
                   className={cn(
                     "flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
-                    isActive ? "font-semibold text-accent" : "text-muted",
+                    isActive ? "font-semibold text-accent" : isPending ? "bg-accent-soft/45 text-accent" : "text-muted",
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2 : 1.5} />

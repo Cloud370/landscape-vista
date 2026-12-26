@@ -76,6 +76,7 @@
     "sample": "Replay"
   },
   "nav": {
+    "loadingPage": "Loading page",
     "overview": "Overview",
     "devices": "Devices",
     "network": "Network",

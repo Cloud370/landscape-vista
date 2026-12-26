@@ -76,6 +76,7 @@
     "sample": "实测"
   },
   "nav": {
+    "loadingPage": "正在加载页面",
     "overview": "概览",
     "devices": "设备",
     "network": "网络",

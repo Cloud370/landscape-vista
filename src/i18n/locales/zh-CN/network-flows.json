@@ -369,7 +369,12 @@
       "sourceLabel": "来源",
       "exitLabel": "出口",
       "configuredExit": "配置出口",
+      "noDirectEntry": {
+        "error": "无直接匹配 · DNS 无法读取",
+        "loading": "无直接匹配 · DNS 待读取"
+      },
       "directMatches": "直接匹配 {{count}} 项",
+      "dnsIncomingUnknown": "DNS 转入未知",
       "dnsIncoming": "DNS 转入 {{count}} 条",
       "ipIncoming": "目标 IP 转入 {{count}} 条",
       "incomingOrigins": "来自 {{names}}",
@@ -383,13 +388,14 @@
         "missing": "路由表缺失",
         "not_observed": "未观察到",
         "observed": "有路由记录",
-        "defaultObserved": "有默认路由",
-        "unhealthy": "有路由记录，状态异常"
+        "defaultObserved": "默认路由",
+        "unhealthy": "状态异常"
       },
       "ipv4": "IPv4",
       "ipv6": "IPv6",
       "exitPriority": "优先级 {{rank}}",
       "relatedRules": "关联规则",
+      "ipRulesOnly": "目标 IP 规则 {{count}} 条（不含 DNS）",
       "ruleCount": "{{count}} 条规则",
       "noIpExceptions": "未配置目标 IP 例外。",
       "defaultWithDns": "未配置目标 IP 例外。另有 {{count}} 条 DNS 规则，其中 {{redirects}} 条已启用并转入其他通道。",

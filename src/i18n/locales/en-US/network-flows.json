@@ -369,7 +369,12 @@
       "sourceLabel": "Source",
       "exitLabel": "Exit",
       "configuredExit": "Configured exit",
+      "noDirectEntry": {
+        "error": "No direct matches · DNS unavailable",
+        "loading": "No direct matches · Waiting for DNS"
+      },
       "directMatches": "{{count}} direct matches",
+      "dnsIncomingUnknown": "Incoming DNS redirects unknown",
       "dnsIncoming": "{{count}} DNS redirects in",
       "ipIncoming": "{{count}} IP redirects in",
       "incomingOrigins": "from {{names}}",
@@ -383,13 +388,14 @@
         "missing": "table missing",
         "not_observed": "not observed",
         "observed": "route observed",
-        "defaultObserved": "default route observed",
-        "unhealthy": "unhealthy route observed"
+        "defaultObserved": "default route",
+        "unhealthy": "Unhealthy"
       },
       "ipv4": "IPv4",
       "ipv6": "IPv6",
       "exitPriority": "Priority {{rank}}",
       "relatedRules": "Related rules",
+      "ipRulesOnly": "IP rules: {{count}} (DNS not counted)",
       "ruleCount": "{{count}} rules",
       "noIpExceptions": "No destination IP exceptions configured.",
       "defaultWithDns": "No destination IP exceptions configured. {{count}} DNS rules, including {{redirects}} with an enabled redirect to another channel.",

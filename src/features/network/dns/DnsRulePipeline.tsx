@@ -48,10 +48,11 @@ export function DnsRulePipeline({
   useEffect(() => {
     if (!focusRequest) return;
     const row = list.current?.querySelector<HTMLElement>(`[data-rule-id="${CSS.escape(focusRequest.ruleId)}"]`);
-    row?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: "nearest" });
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
     onFocusHandled();
-  }, [focusRequest, onFocusHandled]);
+  }, [focusRequest, onFocusHandled, rules]);
 
   const columnKeys = ["enabled", "priority", "rule", "action", "upstream", "actions"] as const;
 
@@ -78,7 +79,7 @@ export function DnsRulePipeline({
                 data-ledger-row="" data-slot="dns-rule-step" data-flow-id={rule.flowId} data-rule-id={rule.id} data-shadowed={shadow ? "true" : undefined}
                 data-probed={isProbed ? "true" : undefined} data-enabled={rule.config.enable}
                 className={cn(
-                  ruleGrid, "min-h-14 gap-y-0.5 py-1.5 text-xs outline-accent focus:outline-2 focus:-outline-offset-2",
+                  ruleGrid, "scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] min-h-14 gap-y-0.5 py-1.5 text-xs outline-accent focus:outline-2 focus:-outline-offset-2",
                   isProbed || selectedRuleId === rule.id ? "bg-accent-soft/45" : "hover:bg-surface-subtle/45",
                 )}>
                 <Switch size="sm" data-action="toggle-dns-rule"

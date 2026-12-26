@@ -64,10 +64,11 @@ function FamilyRoutes({ exit }: { exit: CrossbarExitItem }) {
   return (
     <span data-slot="exit-route-observations" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
       {([["ipv4", exit.ipv4Route], ["ipv6", exit.ipv6Route]] as const).map(([family, route]) => (
-        <span key={family} data-family={family} data-route-state={route.state}>
-          {t(`networkFlows.detail.${family}`)} {t(route.state === "observed"
-            ? `networkFlows.detail.route.${route.isDefault ? "defaultObserved" : route.health === "unhealthy" ? "unhealthy" : "observed"}`
-            : `networkFlows.detail.route.${route.state}`)}
+        <span key={family} data-family={family} data-route-state={route.state}
+          className={cn(route.state === "observed" && route.health === "unhealthy" && "text-danger")}>
+          {t(`networkFlows.detail.${family}`)} {t(`networkFlows.detail.route.${route.state === "observed" && route.isDefault
+            ? "defaultObserved" : route.state}`)}
+          {route.state === "observed" && route.health === "unhealthy" && <> · {t("networkFlows.detail.route.unhealthy")}</>}
         </span>
       ))}
     </span>
@@ -89,8 +90,12 @@ export function PolicySwimlaneCard({
   const allocations = computeExitAllocations(lane.targets, mode, crossbarByKey);
   const shares = allocations.filter((exit) => !exit.excluded);
   const visibleExits = state === "default" ? defaultExits : shares;
-  const ruleCount = lane.dnsRules.length + lane.destinations.length;
-  const incoming = redirectGraph.incomingByFlowId.get(flowId) ?? [];
+  const dnsReady = dnsRead === "ready";
+  const dnsRules = dnsReady ? lane.dnsRules : [];
+  const ruleCount = dnsRules.length + lane.destinations.length;
+  const ruleSummary = dnsReady ? t("networkFlows.detail.ruleCount", { count: ruleCount })
+    : t("networkFlows.detail.ipRulesOnly", { count: lane.destinations.length });
+  const incoming = (redirectGraph.incomingByFlowId.get(flowId) ?? []).filter((ref) => dnsReady || ref.kind !== "dns");
   const activeDns = incoming.filter((ref) => ref.enabled && ref.kind === "dns");
   const activeIp = incoming.filter((ref) => ref.enabled && ref.kind === "destination");
   const dnsOrigins = [...new Set(activeDns.map((ref) => ref.sourceFlowId))];
@@ -100,12 +105,13 @@ export function PolicySwimlaneCard({
   const labelMore = (label: string, extra: number) => extra > 0 ? `${label} +${extra}` : label;
   const sourceSummary = firstEntry ? labelMore(flowMatchLabel(firstEntry.mode, contextIndex), lane.matches.length - 1)
     : t(state === "default" ? "networkFlows.workbench.defaultEntry"
-      : activeDns.length || activeIp.length ? "networkFlows.detail.redirectedEntry" : "networkFlows.workbench.noEntry");
+      : activeDns.length || activeIp.length ? "networkFlows.detail.redirectedEntry"
+        : dnsReady ? "networkFlows.workbench.noEntry" : `networkFlows.detail.noDirectEntry.${dnsRead}`);
   const exitSummary = state === "blocked" ? t("networkFlows.workbench.noExits")
     : firstExit ? labelMore(firstExit.label, visibleExits.length - 1)
       : t(state === "default" ? "networkFlows.detail.systemExit" : "networkFlows.workbench.noExits");
   const missing = state === "rules_only" || state === "referenced_only";
-  const runtimeOnly = state === "rules_only" && Boolean(lane.dnsStatus) && ruleCount === 0;
+  const runtimeOnly = state === "rules_only" && Boolean(lane.dnsStatus) && dnsReady && ruleCount === 0;
   const stateLabel = t(runtimeOnly ? "networkFlows.detail.runtimeOnly" : `networkFlows.workbench.states.${state}`);
   const balanceLabel = t(mode === "failover" ? "networkFlows.lanes.balanceFailover"
     : mode === "five_tuple" ? "networkFlows.lanes.balanceFiveTuple" : "networkFlows.lanes.balanceDstIp");
@@ -198,7 +204,7 @@ export function PolicySwimlaneCard({
         <div data-slot="flow-compact-summary" className="col-span-full flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 pl-5 text-xs text-muted @min-[43rem]/flow-ledger:hidden">
           <span className="min-w-0 break-words">{t("networkFlows.detail.sourceLabel")} · {sourceSummary}</span>
           <span className="min-w-0 break-words">{t("networkFlows.detail.exitLabel")} · {exitSummary}</span>
-          {ruleCount > 0 && <span>{t("networkFlows.detail.ruleCount", { count: ruleCount })}</span>}
+          {(ruleCount > 0 || !dnsReady) && <span>{ruleSummary}</span>}
         </div>
       </header>
 
@@ -212,13 +218,14 @@ export function PolicySwimlaneCard({
                   ? <p className="text-muted">{t("networkFlows.lanes.defaultInboundHint")}</p>
                   : <p data-slot="flow-ingress-summary" className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
                       <span>{t("networkFlows.detail.directMatches", { count: lane.matches.length })}</span>
-                      <span>{t("networkFlows.detail.dnsIncoming", { count: activeDns.length })}{dnsOrigins.length > 0
+                      <span>{dnsReady ? t("networkFlows.detail.dnsIncoming", { count: activeDns.length })
+                        : t("networkFlows.detail.dnsIncomingUnknown")}{dnsOrigins.length > 0
                         ? ` · ${t("networkFlows.detail.incomingOrigins", { names: dnsOrigins.map((id) => flowNames.get(id) ?? `#${id}`).join(" · ") })}`
                         : ""}</span>
                       <span>{t("networkFlows.detail.ipIncoming", { count: activeIp.length })}</span>
                     </p>}
-                {state !== "default" && lane.matches.length === 0 && incoming.length === 0 && (
-                  <p className="text-muted">{t(dnsRead === "ready" ? "networkFlows.detail.noIngress" : `networkFlows.detail.dnsRead.${dnsRead}`)}</p>
+                {dnsReady && state !== "default" && lane.matches.length === 0 && incoming.length === 0 && (
+                  <p className="text-muted">{t("networkFlows.detail.noIngress")}</p>
                 )}
                 {lane.matches.length > 0 && <ChipOverflow maxVisible={4} items={lane.matches.map(({ mode }, index) => ({
                   key: String(index),
@@ -299,21 +306,21 @@ export function PolicySwimlaneCard({
             <section className="border-t border-hairline px-4 py-3 sm:px-5">
               <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                 <h4 className="text-xs font-semibold">{t("networkFlows.detail.relatedRules")}</h4>
-                <span className="text-xs text-muted">{t("networkFlows.detail.ruleCount", { count: ruleCount })}</span>
+                <span className="text-xs text-muted">{ruleSummary}</span>
               </div>
               {dnsRead !== "ready" && <p className="mt-1 text-xs text-muted">{t(`networkFlows.detail.dnsRead.${dnsRead}`)}</p>}
               {state === "default" && lane.destinations.length === 0 ? (
-                <p className="mt-1 text-xs text-muted">{t(dnsRead === "ready" && lane.dnsRules.length
+                <p className="mt-1 text-xs text-muted">{t(dnsRules.length
                   ? "networkFlows.detail.defaultWithDns" : "networkFlows.detail.noIpExceptions", {
-                    count: lane.dnsRules.length,
-                    redirects: lane.dnsRules.filter((rule) => rule.enable && rule.mark.action.t === "redirect" && rule.mark.flow_id !== flowId).length,
+                    count: dnsRules.length,
+                    redirects: dnsRules.filter((rule) => rule.enable && rule.mark.action.t === "redirect" && rule.mark.flow_id !== flowId).length,
                   })}</p>
               ) : ruleCount === 0 && dnsRead === "ready" && (
                 <p className="mt-1 text-xs text-muted">{t("networkFlows.detail.noRules")}</p>
               )}
               {ruleCount > 0 && (
                 <ol className="mt-1 divide-y divide-hairline">
-                  {lane.dnsRules.map((rule) => {
+                  {dnsRules.map((rule) => {
                     const key = dnsFlowRuleKey(rule);
                     const hit = rule.enable && verdictDnsPriorities?.has(rule.index);
                     const params = new URLSearchParams({ flow: String(flowId), ...(rule.id ? { edit: rule.id } : { priority: String(rule.index) }) });

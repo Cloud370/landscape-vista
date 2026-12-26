@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { createServer } from "vite";
 import {
   buildExitCrossbar,
   buildFlowsContextIndex,
@@ -567,3 +571,51 @@ for (const count of [11, 25]) {
     assert.equal(verdict.matchedPrioritiesByFlowId.size, 0);
   });
 }
+
+test("policy cards show family health independently and count only known rules when DNS is unavailable", async () => {
+  const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
+  try {
+    const { setAppLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
+    const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
+    const { PolicySwimlaneCard } = await server.ssrLoadModule("/src/features/network/flows/PolicySwimlaneCard.tsx");
+    const bundle = makeFlowDirectory();
+    const routing = {
+      ...SAMPLE_ROUTING,
+      ipv6_wan: [{ ...SAMPLE_ROUTING.ipv4_wan[0], health: "unhealthy" }],
+    };
+    const contextIndex = buildFlowsContextIndex([]);
+    const exits = buildExitCrossbar({ ...bundle, routing }, contextIndex);
+    const crossbarByKey = new Map(exits.map((exit) => [exit.exitKey, exit]));
+    const render = (flowId, dnsRead) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TooltipProvider, null,
+      createElement(PolicySwimlaneCard, {
+        lane: bundle.lanes.find((lane) => lane.flowId === flowId),
+        laneColor: "currentColor",
+        contextIndex, crossbarByKey,
+        defaultExits: exits.filter((exit) => exit.isDefaultRoute),
+        routingRead: true,
+        redirectGraph: buildRedirectGraph(bundle.lanes),
+        flowNames: new Map([[0, "Default"]]),
+        expanded: true, dnsRead,
+      }),
+    )));
+
+    setAppLocale("en-US");
+    const healthy = render(0, "ready");
+    assert.match(healthy, /data-family="ipv4" data-route-state="observed"[^>]*>IPv4 default route<\/span>/);
+    assert.match(healthy, /data-family="ipv6" data-route-state="observed" class="text-danger">IPv6 default route · Unhealthy<\/span>/);
+
+    for (const [state, copy] of [["error", "DNS unavailable"], ["loading", "Waiting for DNS"]]) {
+      const html = render(106, state);
+      assert.match(html, new RegExp(`No direct matches · ${copy}`));
+      assert.match(html, /Incoming DNS redirects unknown/);
+      assert.ok(html.includes("IP rules: 0 (DNS not counted)"));
+      assert.doesNotMatch(html, /No entry matches|0 DNS redirects|>0 rules</);
+    }
+    assert.ok(render(102, "error").includes("IP rules: 2 (DNS not counted)"));
+    setAppLocale("zh-CN");
+    assert.match(render(0, "ready"), /IPv6 默认路由 · 状态异常/);
+    assert.match(render(106, "error"), /DNS 转入未知/);
+  } finally {
+    await server.close();
+  }
+});

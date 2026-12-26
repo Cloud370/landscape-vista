@@ -8,6 +8,16 @@ const slot = (name) => `[data-slot="${name}"]`;
 const action = (name) => `[data-action="${name}"]`;
 const dockSelector = slot("router-terminal-dock");
 
+async function checkRowGutters(rows, viewport) {
+  const expected = viewport.width >= 1024 ? 20 : viewport.width >= 640 ? 16 : 12;
+  const padding = await rows.evaluateAll((elements) => elements.map((row) => {
+    const { paddingLeft, paddingRight } = getComputedStyle(row);
+    return [Number.parseFloat(paddingLeft), Number.parseFloat(paddingRight)];
+  }));
+  assert.ok(padding.length > 0);
+  for (const edges of padding) assert.deepEqual(edges, [expected, expected]);
+}
+
 async function checkLedgerGeometry(page, viewport, route) {
   const bar = page.locator(slot("workbench-bar"));
   const first = page.locator("[data-ledger-row]").first();
@@ -30,6 +40,8 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   const row = page.locator(slot("docker-ledger-row")).filter({ hasText: "edge-proxy" });
   await row.waitFor();
   await checkLedgerGeometry(page, viewport, "containers");
+  const containerRows = page.locator(".container-ledger-row");
+  await checkRowGutters(containerRows, viewport);
 
   const registered = row.locator(slot("netns-flows-link"));
   assert.equal(await registered.getAttribute("href"), "#/network/flows?exit=edge-proxy");
@@ -91,9 +103,11 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   if (viewport.width >= 1024) assert.equal(geometry.height, geometry.expectedHeight, "Pull controls fit a single field-height row");
   assert.deepEqual(geometry.radios, [{ lines: 1, fits: true }, { lines: 1, fits: true }]);
   await page.locator('[data-ledger="native-images"]').waitFor();
+  await checkRowGutters(containerRows, viewport);
   assert.equal(await page.locator('[data-ledger="native-images"]').getByRole("columnheader").count(), 3);
   await workbench.getByRole("button", { name: containers.tabs.networks, exact: true }).click();
   await page.locator('[data-ledger="native-networks"]').getByRole("switch").first().waitFor();
+  await checkRowGutters(containerRows, viewport);
   await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: containers.tabs.networks, exact: true }).focus();
   await page.keyboard.press("/");
   assert.equal(await search.evaluate((input) => input === document.activeElement), true);
@@ -372,6 +386,7 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   const paths = page.locator(slot("proxy-path-row"));
   await paths.first().waitFor();
   assert.equal(await paths.count(), 3);
+  await checkRowGutters(rows.or(paths).or(page.locator('[data-ledger-header]')), viewport);
 
   const certificate = nas.locator('a[href*="?cert="]');
   const certificateHref = await certificate.getAttribute("href");

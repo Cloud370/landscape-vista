@@ -379,7 +379,7 @@ export function PhysicalBackplaneView({
         ref={unmanagedTrayRef}
         tabIndex={-1}
         data-slot="unmanaged-tray"
-        className="overflow-hidden border-b border-hairline bg-surface"
+        className="scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] overflow-hidden border-b border-hairline bg-surface"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 sm:px-5">
           <div className="min-w-0 space-y-0.5">

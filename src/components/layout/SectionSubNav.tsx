@@ -16,7 +16,7 @@ export function SectionPage({ children }: { children: ReactNode }) {
   );
 }
 
-export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
+export function SectionSubNav({ section, pendingPath }: { section: VistaSectionMeta; pendingPath?: string }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement | null>(null);
@@ -48,12 +48,13 @@ export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
               <NavLink
                 key={sub.id}
                 to={sub.path}
+                data-pending={pendingPath === sub.path || undefined}
                 className={({ isActive }) =>
                   cn(
                     "relative inline-flex h-full shrink-0 items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap transition-colors sm:px-2",
                     isActive
                       ? "font-medium text-accent after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent"
-                      : "text-muted hover:text-ink",
+                      : pendingPath === sub.path ? "bg-accent-soft/45 text-accent" : "text-muted hover:text-ink",
                   )
                 }
               >

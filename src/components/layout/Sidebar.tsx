@@ -13,7 +13,7 @@ import {
   type OverviewShellSummary,
 } from "@/features/overview/useOverviewQuery";
 import { cn } from "@/lib/utils";
-import { defaultSectionPath, OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
+import { defaultSectionPath, OBSERVE_ROUTES, TOP_ROUTES, type VistaSectionMeta } from "@/router/routes";
 import {
   SIDEBAR_ID, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH,
   sidebarModeForDrag, sidebarWidth, type SidebarMode,
@@ -33,11 +33,12 @@ function SidebarPulseSlot() {
 }
 
 export function Sidebar({
-  mode, expandedWidth, summary, version, versionPill, toggleRef, onChange, onCommand, onTrace,
+  mode, expandedWidth, summary, pendingSection, version, versionPill, toggleRef, onChange, onCommand, onTrace,
 }: {
   mode: SidebarMode;
   expandedWidth: number;
   summary?: OverviewShellSummary;
+  pendingSection?: VistaSectionMeta["id"];
   version?: string | null;
   versionPill?: ReactNode;
   toggleRef: Ref<HTMLButtonElement>;
@@ -60,16 +61,19 @@ export function Sidebar({
     const Icon = route.icon;
     const label = t(route.labelKey);
     const active = route.path === "/" ? pathname === "/" : pathname.startsWith(route.path);
+    const pending = pendingSection === route.id && !active;
     const link = (
       <Link
         key={route.id}
         to={defaultSectionPath(route)}
         aria-current={active ? "page" : undefined}
+        data-pending={pending || undefined}
         aria-label={rail ? label : undefined}
         className={cn(
           "flex items-center gap-2.5 rounded-control text-[0.8125rem] font-medium outline-accent transition-colors focus-visible:outline-2",
           rail ? "mx-auto size-8 justify-center" : "justify-between px-2.5 py-2",
-          active ? "bg-accent-soft font-semibold text-accent" : "text-muted hover:bg-surface/80 hover:text-ink",
+          active ? "bg-accent-soft font-semibold text-accent"
+            : pending ? "bg-accent-soft/45 text-accent" : "text-muted hover:bg-surface/80 hover:text-ink",
         )}
       >
         <span className="flex min-w-0 items-center gap-2.5">

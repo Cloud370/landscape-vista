@@ -91,3 +91,35 @@ export async function checkSidebarFlow(page, baseUrl, viewport, locale, copy) {
   await page.reload();
   await checkMode("rail", 56);
 }
+
+export async function checkColdWorkspaceNavigation(page, baseUrl, copy) {
+  await page.goto(`${baseUrl}/#/network/geo`);
+  const previous = page.locator('[data-slot="geo-workbench"]');
+  const sectionNav = page.locator('[data-slot="section-subnav"]');
+  await previous.waitFor();
+
+  const pattern = "**/assets/DnsWorkbench-*.js";
+  const { promise: chunkDelay, resolve: releaseChunk } = Promise.withResolvers();
+  await page.context().route(pattern, async (route) => {
+    await chunkDelay;
+    await route.continue();
+  });
+  const destination = sectionNav.locator('a[href="#/network/dns"]');
+  const progress = page.getByRole("progressbar", { name: copy.nav.loadingPage, exact: true });
+  try {
+    await destination.click();
+    await progress.waitFor();
+    assert.ok(await previous.isVisible(), "The current page stays mounted while the next route downloads");
+    assert.equal(await destination.getAttribute("data-pending"), "true");
+    assert.equal(await destination.getAttribute("aria-current"), null);
+    assert.equal(await sectionNav.locator('a[href="#/network/geo"]').getAttribute("aria-current"), "page");
+  } finally {
+    releaseChunk();
+  }
+  await page.locator('[data-slot="dns-rule-step"]').first().waitFor();
+  await progress.waitFor({ state: "hidden" });
+  await previous.waitFor({ state: "hidden" });
+  assert.equal(await destination.getAttribute("data-pending"), null);
+  assert.equal(await destination.getAttribute("aria-current"), "page");
+  await page.context().unroute(pattern);
+}

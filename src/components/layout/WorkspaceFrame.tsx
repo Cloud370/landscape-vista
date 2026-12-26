@@ -27,7 +27,9 @@ export function WorkspaceFrame({ summary, bar, inspector, children }: WorkspaceF
             </div>
             {inspector && (
               <div data-slot="workspace-inspector" className="hidden min-w-0 self-stretch border-l border-hairline lg:block">
-                {inspector}
+                <div className="sticky top-[calc(var(--workspace-content-top)+1rem)]">
+                  {inspector}
+                </div>
               </div>
             )}
           </div>

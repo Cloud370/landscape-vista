@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, IntersectionObserver */
+/* global document, getComputedStyle, IntersectionObserver, window */
 import assert from "node:assert/strict";
 import { inspectPageInvariants } from "./invariants.mjs";
 
@@ -31,7 +31,20 @@ async function checkDialogLayout(dialog, viewport) {
 
 async function checkDnsFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/network/dns`);
-  await checkLedgerRows(page.locator('[data-slot="dns-rule-step"]'));
+  const rows = page.locator('[data-slot="dns-rule-step"]');
+  await checkLedgerRows(rows);
+  if (viewport.width >= 1024) {
+    const lastRule = rows.last().locator('[data-action="inspect-dns-rule"]');
+    await lastRule.click();
+    const dock = page.locator('[data-slot="workspace-inspector"] aside');
+    await dock.waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const nav = await page.locator('[data-slot="section-subnav-sticky"]').boundingBox();
+    const panel = await dock.boundingBox();
+    assert.ok(panel.y >= nav.y + nav.height - 1 && panel.y + panel.height <= viewport.height + 1,
+      `DNS inspector must stay visible at the bottom of the rules: ${JSON.stringify(panel)}`);
+    await dock.getByRole("button", { name: copy.networkDns.workbench.closeInspector, exact: true }).click();
+  }
   await page.getByRole("button", { name: copy.networkDns.cache.title, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: copy.networkDns.cache.title, exact: true });
   const trigger = dialog.locator('[data-slot="select-menu"] > button[aria-haspopup="listbox"]');
@@ -655,6 +668,12 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
       ? page.locator('[data-slot="workspace-inspector"]') : page.getByRole("dialog");
     await inspector.locator('[data-slot="dns-reference-details"]').waitFor();
     await inspector.locator('[data-slot="dns-reference-details"] li button').first().click();
+    const focusedRule = rules.and(page.locator(":focus"));
+    await focusedRule.waitFor();
+    const [nav, target] = await Promise.all([
+      page.locator('[data-slot="section-subnav-sticky"]').boundingBox(), focusedRule.boundingBox(),
+    ]);
+    assert.ok(target.y >= nav.y + nav.height - 1, "Jumped DNS rule clears the sticky section navigation");
     await inspector.locator('[data-action="inspect-upstream-reference"]').click();
     await inspector.locator('[data-slot="dns-reference-details"] li button').first().waitFor();
     await inspector.getByRole("button", { name: dns.workbench.closeInspector, exact: true }).click();
