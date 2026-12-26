@@ -524,7 +524,7 @@ async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
 
   // Auto-reveal collapsed Advanced fields when an advanced field fails validation
   const connectCard = page.locator('[data-slot="config-connect-metric"]');
-  const advToggle = connectCard.locator("form button[aria-expanded]");
+  const advToggle = connectCard.locator('[data-slot="advanced-disclosure-trigger"]');
   await advToggle.click();
   await connectCard.locator("#connect-cleanup-budget").fill("90");
   await advToggle.click();

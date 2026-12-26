@@ -17,6 +17,7 @@ const chips = ["First", "Second", "Third", "Selected"].map((content) => ({ key: 
 
 function Controls() {
   const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const [query, setQuery] = useState("");
   const [value, setValue] = useState("Alpha");
   const [submits, setSubmits] = useState(0);
@@ -35,6 +36,7 @@ function Controls() {
 
   return h("main", { className: "space-y-3 p-6" },
     h("button", { type: "button", onClick: () => setOpen(true) }, "Open controls"),
+    h("button", { type: "button", onClick: () => setSheet(true) }, "Open sheet"),
     h("input", { ref: search, "aria-label": "Search workspace" }),
     h("div", { className: "w-24 overflow-hidden" }, rowMenu("Row actions")),
     h("div", { tabIndex: 0, "data-terminal-input": "true" }, "Terminal"),
@@ -50,6 +52,18 @@ function Controls() {
     }),
     h(Switch, { "aria-label": "Test switch", checked, onCheckedChange: setChecked }),
     h("output", { id: "action" }, action),
+    h(ModalDialog, { open: sheet, onOpenChange: setSheet, title: "Positioning", description: "Check a scrollable sheet", size: "wide" },
+      h("button", { type: "button" }, "Sheet start"),
+      h("div", { className: "h-80", "aria-hidden": true }),
+      h(SelectMenu, {
+        id: "sheet-select", label: "Sheet select", variant: "field", value: "full-0", onChange() {},
+        options: Array.from({ length: 12 }, (_, index) => ({
+          value: `full-${index}`,
+          label: index < 3 ? `Short ${index}` : `Extended option ${index}`,
+        })),
+      }),
+      h("div", { className: "h-[36rem]", "aria-hidden": true }),
+    ),
     h(ModalDialog, { open, onOpenChange: setOpen, title: "Shared controls", description: "Control test" },
       h("form", {
         onSubmit: (event) => {

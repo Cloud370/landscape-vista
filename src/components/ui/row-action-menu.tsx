@@ -17,9 +17,12 @@ function enabledItems(menu: HTMLElement) {
   return Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
 }
 
-export function RowActionMenu({ label, items }: {
+export function RowActionMenu({ label, items, icon: Icon = Ellipsis, caption, disabled = false }: {
   label: string;
   items: readonly RowActionItem[];
+  icon?: LucideIcon;
+  caption?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -33,8 +36,9 @@ export function RowActionMenu({ label, items }: {
       <Button
         ref={trigger}
         type="button"
-        variant="ghost"
-        size="icon"
+        variant={caption ? "secondary" : "ghost"}
+        size={caption ? "xs" : "icon-sm"}
+        disabled={disabled}
         aria-label={label}
         aria-haspopup="menu"
         aria-controls={id}
@@ -56,7 +60,8 @@ export function RowActionMenu({ label, items }: {
           }
         }}
       >
-        <Ellipsis className="size-4" aria-hidden="true" />
+        <Icon className="size-3.5" aria-hidden="true" />
+        {caption}
       </Button>
       <div
         ref={menu}
@@ -67,15 +72,18 @@ export function RowActionMenu({ label, items }: {
         aria-label={label}
         tabIndex={-1}
         className="glass-surface invisible fixed inset-auto m-0 w-max min-w-36 max-w-[min(18rem,100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-card border border-hairline p-1 text-xs text-ink shadow-overlay data-[positioned]:visible"
-        onBeforeToggle={(event) => { delete event.currentTarget.dataset.positioned; }}
+        onBeforeToggle={(event) => {
+          delete event.currentTarget.dataset.positioned;
+          delete event.currentTarget.dataset.side;
+        }}
         onToggle={(event) => {
           const popup = event.currentTarget;
           const visible = popup.matches(":popover-open");
           setOpen(visible);
           if (!visible) return;
-          if (trigger.current) positionControlPopover(popup, trigger.current);
+          if (!trigger.current || !positionControlPopover(popup, trigger.current)) return;
           const options = enabledItems(popup);
-          (options.at(openAtEnd.current ? -1 : 0) ?? popup).focus();
+          (options.at(openAtEnd.current ? -1 : 0) ?? popup).focus({ preventScroll: true });
           openAtEnd.current = false;
         }}
         onBlur={(event) => {

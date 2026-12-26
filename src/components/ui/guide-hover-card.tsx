@@ -12,6 +12,7 @@ interface GuideProps {
   children?: ReactNode;
   variant?: "label" | "region";
   tip?: ReactNode;
+  triggerSlot?: string;
 }
 
 interface ParsedDetailLine {
@@ -37,7 +38,7 @@ function parseDetailLines(raw: string): ParsedDetailLine[] {
     });
 }
 
-export function GuideHoverCard({ topic, facts, children, tip, variant = "label" }: GuideProps) {
+export function GuideHoverCard({ topic, facts, children, tip, triggerSlot, variant = "label" }: GuideProps) {
   const { t, i18n } = useTranslation();
   const { category, docsUrl } = guides[topic];
   const title = t(`guide.${topic}.title`);
@@ -107,6 +108,7 @@ export function GuideHoverCard({ topic, facts, children, tip, variant = "label" 
         type="button"
         ref={anchor}
         data-guide={topic}
+        data-slot={triggerSlot}
         popoverTarget={id}
         aria-haspopup="dialog"
         aria-expanded={open}

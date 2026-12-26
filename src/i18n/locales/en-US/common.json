@@ -121,6 +121,7 @@
     }
   },
   "chipOverflow": {
+    "details": "Show full details",
     "showMore": "Show {{count}} more",
     "showLess": "Show fewer chips",
     "less": "Less"

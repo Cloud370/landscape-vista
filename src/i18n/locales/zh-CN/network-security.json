@@ -15,6 +15,10 @@
   },
   "networkSecurity": {
     "columns": {
+      "wan": "WAN",
+      "protocol": "协议",
+      "ports": "端口",
+      "allPorts": "全部端口",
       "enabled": "启用",
       "rule": "规则",
       "nat4": "WAN 入口 · 端口映射",
@@ -33,6 +37,9 @@
     "addNatV6": "新增 IPv6 放行",
     "addBlacklist": "新增黑名单",
     "stage": {
+      "targetsCompact": "目标",
+      "targetEnabled": "{{target}} · 暴露规则已启用",
+      "targetConfigured": "{{target}} · 已配置，未启用",
       "eyebrow": "公网暴露态势",
       "headline": "当前从外网可见的开放入口与拦截防线",
       "natV4Label": "IPv4 端口映射",
@@ -141,6 +148,9 @@
       "error": "操作失败，请检查路由器连接后重试"
     },
     "editor": {
+      "updatePair": "更新",
+      "matchingSpans": "匹配端口段：{{count}}",
+      "searchDevices": "名称、IP 或 MAC",
       "createNat4Title": "新增 IPv4 端口映射",
       "editNat4Title": "编辑 IPv4 端口映射",
       "nat4Desc": "配置外网 WAN 端口到内网目标的静态映射与端口转换。",
@@ -227,6 +237,8 @@
       "saving": "正在保存...",
       "reload": "重新加载",
       "validation": {
+        "pendingPair": "请先更新、添加或取消该端口映射，再保存。",
+        "pendingRange": "请先添加或清空该端口范围，再保存。",
         "protocols": "请至少选择 TCP 或 UDP 协议。",
         "target": "请填写有效的目标设备、IP 地址或路由器本机。",
         "targetDevices": "请至少选择一台有效设备，且不能包含重复项。",

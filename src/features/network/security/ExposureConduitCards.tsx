@@ -1,19 +1,16 @@
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp, Globe, Pencil, Router, Server, Trash2 } from "lucide-react";
+import { AlertTriangle, Pencil, Router, Server, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CellOverflow, CellTextList } from "@/components/ui/cells/cell-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { StatusDot } from "@/components/ui/status-dot";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { DeviceIcon } from "@/features/devices/DeviceIcon";
 import { cn } from "@/lib/utils";
-import type {
-  SecurityBlacklistEntry,
-  SecurityNatV4Entry,
-  SecurityNatV6Entry,
-} from "./security-types";
+import type { SecurityBlacklistEntry, SecurityNatV4Entry, SecurityNatV6Entry } from "./security-types";
 import {
   collapseNatV4Pairs,
   resolveNatV4Target,
@@ -24,236 +21,98 @@ import {
   type SecurityContextIndex,
 } from "./security-workbench-model";
 
-const PREVIEW_LIMIT = 5;
-const ROW_GRID = "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-4";
-const NAT_COLUMNS = "lg:grid-cols-[2rem_minmax(6rem,10rem)_minmax(0,min(25rem,43%))_minmax(9rem,1fr)_3.5rem]";
-const BLACKLIST_COLUMNS = "lg:grid-cols-[2rem_minmax(6rem,10rem)_minmax(0,1fr)_3.5rem]";
-const CHIP_CLASS = "inline-flex max-w-full min-w-0 items-center rounded-badge border px-1.5 py-0.5 font-mono text-[0.6875rem] leading-tight tabular-nums";
+const grid = "grid min-w-0 items-center gap-x-2 px-3 sm:gap-x-3 sm:px-4";
+const natGrid = "grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem] @min-[42rem]/security:grid-cols-[2rem_minmax(9rem,1.55fr)_minmax(5rem,0.7fr)_3.5rem_minmax(7rem,1fr)_minmax(7rem,1fr)_3.5rem]";
+const blacklistGrid = "grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem] @min-[42rem]/security:grid-cols-[2rem_minmax(9rem,1fr)_minmax(0,2fr)_3.5rem]";
+const natPorts = "col-start-2 row-start-2 @min-[42rem]/security:col-span-1 @min-[42rem]/security:col-start-5 @min-[42rem]/security:row-start-1";
 
 type RuleKind = "nat4" | "nat6" | "blacklist";
 
 export function SecurityLedgerColumns({ kind }: { kind: RuleKind }) {
   const { t } = useTranslation();
   return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        ROW_GRID,
-        kind === "blacklist" ? BLACKLIST_COLUMNS : NAT_COLUMNS,
-        "hidden border-b border-hairline bg-surface-subtle/60 py-1.5 text-[0.6875rem] font-medium text-muted lg:grid",
-      )}
-    >
+    <div aria-hidden="true" className={cn(
+      grid, kind === "blacklist" ? blacklistGrid : natGrid,
+      "hidden border-b border-hairline bg-surface-subtle/45 py-1.5 text-xs text-muted @min-[42rem]/security:grid",
+    )}>
       <span>{t("networkSecurity.columns.enabled")}</span>
       <span>{t("networkSecurity.columns.rule")}</span>
-      <span>{t(`networkSecurity.columns.${kind}`)}</span>
-      {kind !== "blacklist" ? <span className="pl-5">{t("networkSecurity.conduit.lanTarget")}</span> : null}
-      <span className="text-center">{t("networkSecurity.columns.actions")}</span>
+      {kind === "blacklist" ? <span>{t("networkSecurity.columns.blacklist")}</span> : (
+        <>
+          <span>{t("networkSecurity.columns.wan")}</span>
+          <span>{t("networkSecurity.columns.protocol")}</span>
+          <span>{t("networkSecurity.columns.ports")}</span>
+          <span>{t("networkSecurity.conduit.lanTarget")}</span>
+        </>
+      )}
+      <span className="text-right">{t("networkSecurity.columns.actions")}</span>
     </div>
   );
 }
 
-function ProtocolConduitPill({ l4Protocols }: { l4Protocols: readonly number[] }) {
+function ProtocolCell({ protocols }: { protocols: readonly number[] }) {
   const { t } = useTranslation();
-  const proto = summarizeProtocols(l4Protocols);
-
-  if (proto.kind === "both") {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-hairline bg-surface px-2 py-0.5 font-mono text-[0.6875rem] leading-tight font-semibold">
-        <span className="text-tcp">{t("networkSecurity.common.tcp")}</span>
-        <span className="text-hint">+</span>
-        <span className="text-udp">{t("networkSecurity.common.udp")}</span>
-      </span>
-    );
-  }
-  if (proto.kind === "tcp") {
-    return (
-      <span className="inline-flex shrink-0 items-center rounded-badge border border-tcp/25 bg-tcp/10 px-2 py-0.5 font-mono text-[0.6875rem] leading-tight font-semibold text-tcp">
-        {t("networkSecurity.common.tcp")}
-      </span>
-    );
-  }
-  if (proto.kind === "udp") {
-    return (
-      <span className="inline-flex shrink-0 items-center rounded-badge border border-udp/25 bg-udp/10 px-2 py-0.5 font-mono text-[0.6875rem] leading-tight font-semibold text-udp">
-        {t("networkSecurity.common.udp")}
-      </span>
-    );
-  }
+  const { tcp, udp } = summarizeProtocols(protocols);
   return (
-    <span className="inline-flex shrink-0 items-center rounded-badge border border-hairline bg-surface-subtle px-2 py-0.5 text-[0.6875rem] text-hint">
-      {t("networkSecurity.common.noProtocol")}
+    <span className="min-w-0 whitespace-nowrap font-mono text-xs font-semibold">
+      {tcp ? <span className="text-tcp">{t("networkSecurity.common.tcp")}</span> : null}
+      {tcp && udp ? "·" : null}
+      {udp ? <span className="text-udp">{t("networkSecurity.common.udp")}</span> : null}
+      {!tcp && !udp ? <span className="text-muted">{t("networkSecurity.common.noProtocol")}</span> : null}
     </span>
   );
 }
 
-function WanEntryPill({
-  wanLinkId,
-  context,
-}: {
-  wanLinkId: string | null;
-  context: SecurityContextIndex;
-}) {
+function WanCell({ id, context }: { id: string | null; context: SecurityContextIndex }) {
   const { t } = useTranslation();
-  const resolved = resolveWanLink(wanLinkId, context);
-
-  const name = !wanLinkId
-    ? t("networkSecurity.common.allWan")
-    : resolved?.name ?? t("networkSecurity.common.unknownWan", { id: wanLinkId.slice(0, 8) });
-  const label = resolved?.ifaceName && resolved.ifaceName !== name
-    ? `${name} · ${resolved.ifaceName}`
-    : name;
-
+  const wan = resolveWanLink(id, context);
+  const name = id ? wan?.name ?? t("networkSecurity.common.unknownWan", { id: id.slice(0, 8) }) : t("networkSecurity.common.allWan");
   return (
-    <Tooltip content={label}>
-      <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 text-xs leading-tight font-medium text-ink">
-        <Globe className="size-3 shrink-0 text-download" strokeWidth={1.65} aria-hidden="true" />
-        <span className="truncate">{label}</span>
-      </span>
-    </Tooltip>
+    <div className="min-w-0 leading-tight">
+      <div className="truncate font-medium">{name}</div>
+      {wan && wan.ifaceName !== name ? <div className="hidden truncate font-mono text-muted @min-[42rem]/security:block">{wan.ifaceName}</div> : null}
+    </div>
   );
 }
 
-function TargetChip({
-  target,
-  selectedTargetKey,
-  onSelectTarget,
-}: {
+function TargetCell({ target, selectedTargetKey, onSelectTarget, showIpLine = true }: {
   target: ResolvedTargetRef;
+  showIpLine?: boolean;
   selectedTargetKey: string | null;
-  onSelectTarget: (targetKey: string) => void;
+  onSelectTarget: (key: string) => void;
 }) {
   const { t } = useTranslation();
-
-  if (target.kind === "unbound") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-control border border-dashed border-hairline px-2.5 py-1 text-xs text-hint">
-        {t("networkSecurity.common.unboundTarget")}
-      </span>
-    );
-  }
-
-  const label =
-    target.kind === "local"
-      ? t("networkSecurity.common.routerLocal")
-      : target.label
-        ? target.label
-        : target.unresolvedDeviceId
-          ? t("networkSecurity.common.unknownDevice", { id: target.unresolvedDeviceId.slice(0, 8) })
-          : target.address ?? target.key;
-
-  const isSelected = selectedTargetKey === target.key;
-  const showAddress = target.kind === "device" && target.address && target.address !== label;
-  const filterLabel = t("networkSecurity.conduit.filterByTarget", {
-    target: showAddress ? `${label} · ${target.address}` : label,
-  });
-
+  if (target.kind === "unbound") return <span className="text-muted">{t("networkSecurity.common.unboundTarget")}</span>;
+  const label = target.kind === "local" ? t("networkSecurity.common.routerLocal")
+    : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.unresolvedDeviceId?.slice(0, 8) });
+  const showAddress = Boolean(target.address && target.address !== label);
+  const selected = selectedTargetKey === target.key;
   return (
-    <Tooltip content={filterLabel}>
+    <Tooltip content={showAddress ? `${label} · ${target.address}` : label}>
       <button
         type="button"
-        aria-pressed={isSelected}
+        aria-pressed={selected}
+        aria-label={t("networkSecurity.conduit.filterByTarget", { target: label })}
         onClick={() => onSelectTarget(target.key)}
         className={cn(
-          "inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-control border px-1.5 py-0.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-          isSelected
-            ? "border-accent bg-accent-soft/80 text-ink ring-1 ring-accent/35"
-            : "border-hairline bg-surface-subtle/60 text-ink hover:border-accent/50 hover:bg-surface-subtle",
+          "flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left leading-tight outline-accent hover:text-accent focus-visible:outline-2",
+          selected && "text-accent",
         )}
       >
-        {target.kind === "local" ? (
-          <Router className="size-3.5 shrink-0 text-accent" strokeWidth={1.65} aria-hidden="true" />
-        ) : target.kind === "device" ? (
-          <DeviceIcon
-            icon={target.deviceIcon ?? undefined}
-            className={cn("size-3.5 shrink-0", target.online === false && "opacity-60")}
-          />
-        ) : (
-          <Server className="size-3.5 shrink-0 text-muted" strokeWidth={1.65} aria-hidden="true" />
-        )}
-
-        <span className="min-w-0 flex-1">
-          <span
-            className={cn(
-              "block truncate font-medium",
-              (target.kind === "ipv4" || target.kind === "ipv6") &&
-                "font-mono text-xs",
-            )}
-          >
-            {label}
-          </span>
-          {showAddress ? (
-            <span className="block truncate font-mono text-[0.6875rem] leading-tight text-muted">
-              {target.address}
-            </span>
-          ) : null}
+        {target.kind === "local" ? <Router className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+          : target.kind === "device" ? <DeviceIcon icon={target.deviceIcon ?? undefined} className="size-3.5 shrink-0" />
+          : <Server className="size-3.5 shrink-0 text-muted" aria-hidden="true" />}
+        <span className="min-w-0">
+          <span className={cn("block truncate font-medium", label === target.address && "font-mono")}>{label}</span>
+          {showAddress && showIpLine ? <span className="hidden truncate font-mono text-muted @min-[42rem]/security:block">{target.address}</span> : null}
         </span>
-
-        {target.kind === "device" && target.online !== null ? (
-          <StatusDot
-            tone={target.online ? "healthy" : "hint"}
-            size="sm"
-            label={t(target.online ? "networkSecurity.common.online" : "networkSecurity.common.offline")}
-          />
-        ) : null}
-      </button>
-    </Tooltip>
-  );
-}
-
-function PortChip({ label, translated }: { label: string; translated?: boolean }) {
-  return (
-    <span className={cn(
-      CHIP_CLASS,
-      translated ? "border-accent/30 bg-accent-soft/50 text-accent" : "border-hairline bg-surface-subtle text-ink",
-    )}>
-      <span className="truncate">{label}</span>
-    </span>
-  );
-}
-
-function ExpandChips({
-  expanded,
-  label,
-  hiddenCount,
-  onClick,
-}: {
-  expanded: boolean;
-  label: string;
-  hiddenCount?: number;
-  onClick: () => void;
-}) {
-  return (
-    <Tooltip content={label}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={expanded}
-        onClick={onClick}
-        className="inline-flex shrink-0 cursor-pointer items-center rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] leading-tight text-muted hover:border-accent/40 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        {expanded ? (
-          <ChevronUp className="size-3" aria-hidden="true" />
-        ) : hiddenCount ? `+${hiddenCount}` : (
-          <ChevronDown className="size-3" aria-hidden="true" />
-        )}
       </button>
     </Tooltip>
   );
 }
 
 function RuleLedgerRow({
-  kind,
-  config,
-  slot,
-  busy,
-  highlighted,
-  portMode,
-  conduit,
-  targets,
-  details,
-  onToggle,
-  onEdit,
-  onDelete,
+  kind, config, slot, busy, highlighted, portMode, wan, protocols, ports, targets, onToggle, onEdit, onDelete,
 }: {
   kind: RuleKind;
   config: { enable: boolean; remark: string; name?: string | null };
@@ -261,18 +120,19 @@ function RuleLedgerRow({
   busy: boolean;
   highlighted?: boolean;
   portMode?: "all" | "ports";
-  conduit: ReactNode;
+  wan?: ReactNode;
+  protocols?: ReactNode;
+  ports: ReactNode;
   targets?: ReactNode;
-  details?: ReactNode;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  const [deleting, setDeleting] = useState(false);
   const name = config.remark.trim() || config.name?.trim() || t("networkSecurity.common.untitledRule");
   const editLabel = `${t("networkSecurity.common.edit")} · ${name}`;
-  const deleteLabel = `${t("networkSecurity.common.delete")} · ${name}`;
-
+  const blacklist = kind === "blacklist";
   return (
     <article
       data-slot={slot}
@@ -280,68 +140,54 @@ function RuleLedgerRow({
       data-highlighted={highlighted ? "true" : undefined}
       data-port-mode={portMode}
       className={cn(
-        "min-w-0 transition-colors",
+        grid, blacklist ? blacklistGrid : natGrid,
+        "min-h-14 gap-y-0.5 py-0.5 text-xs sm:py-1.5",
         highlighted ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
       )}
     >
-      <div className={cn(
-        ROW_GRID,
-        kind === "blacklist" ? BLACKLIST_COLUMNS : NAT_COLUMNS,
-        "min-h-12 gap-y-1.5 py-2 lg:py-1.5",
-      )}>
-        <Switch
-          size="sm"
-          checked={config.enable}
-          disabled={busy}
-          aria-label={`${t("networkSecurity.common.toggleEnable")} · ${name}`}
-          onCheckedChange={onToggle}
-        />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <Tooltip content={name}>
-            <h3 className={cn(
-              "max-w-full min-w-0 truncate text-[0.8125rem] font-semibold",
-              config.enable ? "text-ink" : "text-muted",
-            )}>
-              {name}
-            </h3>
-          </Tooltip>
-          {!config.enable ? (
-            <Badge variant="neutral" size="sm">{t("networkSecurity.common.disabled")}</Badge>
-          ) : null}
-        </div>
-        <div className="col-span-full row-start-2 flex min-w-0 flex-wrap items-center gap-1 lg:col-span-1 lg:row-start-auto">
-          {conduit}
-        </div>
-        {targets ? (
-          <div className="col-span-full row-start-3 flex min-w-0 items-center gap-1.5 lg:col-span-1 lg:row-start-auto">
-            <ArrowRight className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">{targets}</div>
-          </div>
-        ) : null}
-        <div className={cn(
-          "col-start-3 row-start-1 flex items-center justify-end",
-          kind === "blacklist" ? "lg:col-start-4" : "lg:col-start-5",
-        )}>
-          <Tooltip content={editLabel}>
-            <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={editLabel} onClick={onEdit}>
-              <Pencil className="size-3.5" strokeWidth={1.65} aria-hidden="true" />
-            </Button>
-          </Tooltip>
-          <ConfirmDialog
-            triggerTooltip={deleteLabel}
-            title={t(`networkSecurity.confirmDelete.${kind}Title`)}
-            description={t(`networkSecurity.confirmDelete.${kind}Desc`, { name })}
-            confirmLabel={t("networkSecurity.confirmDelete.confirm")}
-            onConfirm={onDelete}
-            trigger={
-              <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={deleteLabel}>
-                <Trash2 className="size-3.5" strokeWidth={1.65} aria-hidden="true" />
-              </Button>
-            }
-          />
-        </div>
+      <Switch size="sm" checked={config.enable} disabled={busy}
+        aria-label={`${t("networkSecurity.common.toggleEnable")} · ${name}`} onCheckedChange={onToggle} />
+      <Tooltip content={name}>
+        <h3 className={cn(
+          "min-w-0 text-[13px] leading-tight font-semibold [overflow-wrap:anywhere]",
+          "col-span-2 @min-[42rem]/security:col-span-1",
+          !config.enable && "text-muted",
+        )}>{name}</h3>
+      </Tooltip>
+      {!blacklist ? (
+        <>
+          <div className="col-start-4 row-start-2 min-w-0 text-right @min-[42rem]/security:col-start-3 @min-[42rem]/security:row-start-1 @min-[42rem]/security:text-left">{wan}</div>
+          <div className="col-start-1 row-start-2 text-[0.6875rem] @min-[42rem]/security:col-start-4 @min-[42rem]/security:row-start-1">{protocols}</div>
+        </>
+      ) : null}
+      <div className={cn("min-w-0", blacklist
+        ? "col-span-2 col-start-2 row-start-2 @min-[42rem]/security:col-span-1 @min-[42rem]/security:col-start-3 @min-[42rem]/security:row-start-1"
+        : natPorts)}>
+        {ports}
       </div>
-      {details}
+      {!blacklist ? (
+        <div className="col-start-3 row-start-2 min-w-0 @min-[42rem]/security:col-start-6 @min-[42rem]/security:row-start-1">{targets}</div>
+      ) : null}
+      <div className={cn("col-start-4 row-start-1 flex justify-end", !blacklist && "@min-[42rem]/security:col-start-7")}>
+        <Tooltip content={editLabel}>
+          <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={editLabel} onClick={onEdit}>
+            <Pencil className="size-3.5" aria-hidden="true" />
+          </Button>
+        </Tooltip>
+        <RowActionMenu
+          label={`${t("networkSecurity.columns.actions")} · ${name}`}
+          disabled={busy}
+          items={[{ id: "delete", label: t("networkSecurity.common.delete"), icon: Trash2, tone: "danger", onSelect: () => setDeleting(true) }]}
+        />
+      </div>
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t(`networkSecurity.confirmDelete.${kind}Title`)}
+        description={t(`networkSecurity.confirmDelete.${kind}Desc`, { name })}
+        confirmLabel={t("networkSecurity.confirmDelete.confirm")}
+        onConfirm={onDelete}
+      />
     </article>
   );
 }
@@ -361,179 +207,88 @@ type TargetActions = {
 };
 
 export function NatV4ConduitCard({
-  entry, context, selectedTargetKey, busy, onToggleEnable, onEdit, onDelete, onSelectTarget,
+  entry, busy, onToggleEnable, onEdit, onDelete, context, ...targetActions
 }: RuleActions<SecurityNatV4Entry> & TargetActions) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
   const { config, pairs, wanLinkId } = entry;
   const spans = collapseNatV4Pairs(pairs);
-  const hiddenCount = Math.max(0, spans.length - PREVIEW_LIMIT);
-  const hasRanges = spans.some((span) => span.count > 1);
   const target = resolveNatV4Target(config.lan_target, context);
-
   return (
     <RuleLedgerRow
-      kind="nat4"
-      slot="nat-v4-card"
-      config={config}
-      busy={busy}
-      highlighted={selectedTargetKey === target.key}
-      onToggle={() => onToggleEnable(entry)}
-      onEdit={() => onEdit(entry)}
-      onDelete={() => onDelete(entry)}
-      conduit={
-        <>
-          <WanEntryPill wanLinkId={wanLinkId} context={context} />
-          <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-          <ProtocolConduitPill l4Protocols={config.l4_protocols} />
-          {spans.slice(0, PREVIEW_LIMIT).map((span) => (
-            <PortChip
-              key={`${span.wanStart}-${span.wanEnd}-${span.lanStart}`}
-              label={span.translated ? `${span.wanLabel} → ${span.lanLabel}` : span.wanLabel}
-              translated={span.translated}
-            />
-          ))}
-          {!spans.length ? <span className="text-xs text-hint">{t("networkSecurity.conduit.noPorts")}</span> : null}
-          {hiddenCount > 0 || hasRanges ? (
-            <ExpandChips
-              expanded={expanded}
-              label={expanded
-                ? t("networkSecurity.conduit.hideExpandedPairs")
-                : t("networkSecurity.conduit.showExpandedPairs", { count: pairs.length })}
-              hiddenCount={hiddenCount}
-              onClick={() => setExpanded(!expanded)}
-            />
-          ) : null}
-        </>
-      }
-      targets={<TargetChip target={target} selectedTargetKey={selectedTargetKey} onSelectTarget={onSelectTarget} />}
-      details={expanded ? (
-        <div className="flex flex-wrap gap-1 border-t border-hairline bg-surface-subtle/35 px-3 py-2 sm:px-4 lg:pl-14">
-          {pairs.map(({ wan_port, lan_port }) => (
-            <PortChip
-              key={`${wan_port}-${lan_port}`}
-              label={wan_port === lan_port ? String(wan_port) : `${wan_port} → ${lan_port}`}
-              translated={wan_port !== lan_port}
-            />
-          ))}
-        </div>
-      ) : null}
+      kind="nat4" slot="nat-v4-card" config={config} busy={busy}
+      highlighted={targetActions.selectedTargetKey === target.key}
+      onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
+      wan={<WanCell id={wanLinkId} context={context} />}
+      protocols={<ProtocolCell protocols={config.l4_protocols} />}
+      ports={<CellTextList values={spans.map((span) => span.translated ? `${span.wanLabel}→${span.lanLabel}` : span.wanLabel)}
+        limit={3} empty={t("networkSecurity.conduit.noPorts")} />}
+      targets={<TargetCell target={target} {...targetActions} />}
     />
   );
 }
 
 export function NatV6ConduitCard({
-  entry, context, selectedTargetKey, busy, onToggleEnable, onEdit, onDelete, onSelectTarget,
+  entry, busy, onToggleEnable, onEdit, onDelete, context, ...targetActions
 }: RuleActions<SecurityNatV6Entry> & TargetActions) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
   const { config, ports, wanLinkId } = entry;
   const targets = resolveNatV6Targets(config.lan_target, context);
-  const isAllPorts = ports === "all";
-  const allowedPorts = isAllPorts ? [] : ports;
-  const hiddenCount = Math.max(0, allowedPorts.length - PREVIEW_LIMIT);
-
+  const selected = targets.find((target) => target.key === targetActions.selectedTargetKey);
+  const shown = selected ? [selected, ...targets.filter((target) => target !== selected)] : targets;
+  const allPorts = ports === "all";
   return (
     <RuleLedgerRow
-      kind="nat6"
-      slot="nat-v6-card"
-      config={config}
-      busy={busy}
-      portMode={isAllPorts ? "all" : "ports"}
-      highlighted={targets.some((target) => target.key === selectedTargetKey)}
-      onToggle={() => onToggleEnable(entry)}
-      onEdit={() => onEdit(entry)}
-      onDelete={() => onDelete(entry)}
-      conduit={
-        <>
-          <WanEntryPill wanLinkId={wanLinkId} context={context} />
-          <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-          <ProtocolConduitPill l4Protocols={config.l4_protocols} />
-          {isAllPorts ? (
-            <Tooltip content={t("networkSecurity.conduit.allPortsTooltip")}>
-              <Badge variant="warn" size="sm">
-                <AlertTriangle className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                {t("networkSecurity.conduit.allPortsBadge")}
-              </Badge>
-            </Tooltip>
-          ) : (
-            <>
-              {(expanded ? allowedPorts : allowedPorts.slice(0, PREVIEW_LIMIT)).map((port) => (
-                <PortChip key={port} label={String(port)} />
-              ))}
-              {!allowedPorts.length ? <span className="text-xs text-hint">{t("networkSecurity.conduit.noPorts")}</span> : null}
-              {hiddenCount > 0 ? (
-                <ExpandChips
-                  expanded={expanded}
-                  label={t(expanded ? "networkSecurity.conduit.hideExpandedPairs" : "networkSecurity.conduit.morePorts", { count: hiddenCount })}
-                  hiddenCount={hiddenCount}
-                  onClick={() => setExpanded(!expanded)}
-                />
-              ) : null}
-            </>
-          )}
-        </>
-      }
-      targets={targets.map((target) => (
-        <TargetChip
-          key={target.key}
-          target={target}
-          selectedTargetKey={selectedTargetKey}
-          onSelectTarget={onSelectTarget}
-        />
-      ))}
+      kind="nat6" slot="nat-v6-card" config={config} busy={busy} portMode={allPorts ? "all" : "ports"}
+      highlighted={Boolean(selected)}
+      onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
+      wan={<WanCell id={wanLinkId} context={context} />}
+      protocols={<ProtocolCell protocols={config.l4_protocols} />}
+      ports={allPorts ? (
+        <Tooltip content={t("networkSecurity.conduit.allPortsTooltip")}>
+          <Badge variant="warn" size="sm"><AlertTriangle className="size-3" aria-hidden="true" />{t("networkSecurity.columns.allPorts")}</Badge>
+        </Tooltip>
+      ) : <CellTextList values={ports.map(String)} limit={4} empty={t("networkSecurity.conduit.noPorts")} />}
+      targets={(
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="grid min-w-0 gap-0.5">
+            {shown.slice(0, 2).map((target, index) => (
+              <div key={target.key} className={cn("min-w-0", index === 1 && "hidden @min-[42rem]/security:block")}>
+                <TargetCell target={target} showIpLine={shown.length === 1} {...targetActions} />
+              </div>
+            ))}
+          </div>
+          <div className="min-w-0 @min-[42rem]/security:hidden">
+            <CellOverflow count={shown.length - 1}>
+              <div className="grid gap-2">{shown.map((target) => <TargetCell key={target.key} target={target} {...targetActions} />)}</div>
+            </CellOverflow>
+          </div>
+          <div className="hidden min-w-0 @min-[42rem]/security:block">
+            <CellOverflow count={shown.length - 2}>
+              <div className="grid gap-2">{shown.map((target) => <TargetCell key={target.key} target={target} {...targetActions} />)}</div>
+            </CellOverflow>
+          </div>
+        </div>
+      )}
     />
   );
 }
 
-export function BlacklistShieldCard({
-  entry, busy, onToggleEnable, onEdit, onDelete,
-}: RuleActions<SecurityBlacklistEntry>) {
+export function BlacklistShieldCard({ entry, busy, onToggleEnable, onEdit, onDelete }: RuleActions<SecurityBlacklistEntry>) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
   const { config, networks, geo } = entry;
-  const sources = [
-    ...networks.map((cidr) => ({ label: cidr, geo: false })),
+  const values = [
+    ...networks,
     ...geo.map((item) => {
-      const key = item.attribute_key ? `${item.key}@${item.attribute_key}` : item.key;
+      const attr = item.attribute_key ? `@${item.attribute_key}` : "";
       const prefix = item.inverse ? `${t("networkSecurity.conduit.inversePrefix")} ` : "";
-      return { label: `${prefix}${item.name}:${key}`, geo: true };
+      return `${prefix}${item.name}:${item.key}${attr}`;
     }),
   ];
-  const hiddenCount = Math.max(0, sources.length - PREVIEW_LIMIT);
-
   return (
     <RuleLedgerRow
-      kind="blacklist"
-      slot="firewall-blacklist-card"
-      config={config}
-      busy={busy}
-      onToggle={() => onToggleEnable(entry)}
-      onEdit={() => onEdit(entry)}
-      onDelete={() => onDelete(entry)}
-      conduit={
-        <>
-          {(expanded ? sources : sources.slice(0, PREVIEW_LIMIT)).map(({ label, geo: isGeo }) => (
-            <Tooltip key={label} content={label}>
-              <span className={cn(
-                CHIP_CLASS,
-                isGeo ? "border-dns-block/25 bg-dns-block/10 text-dns-block" : "border-hairline bg-surface-subtle text-ink",
-              )}>
-                <span className="truncate">{label}</span>
-              </span>
-            </Tooltip>
-          ))}
-          {!sources.length ? <span className="text-xs text-hint">{t("networkSecurity.conduit.emptySources")}</span> : null}
-          {hiddenCount > 0 ? (
-            <ExpandChips
-              expanded={expanded}
-              label={t(expanded ? "networkSecurity.conduit.hideSources" : "networkSecurity.conduit.moreSources", { count: hiddenCount })}
-              hiddenCount={hiddenCount}
-              onClick={() => setExpanded(!expanded)}
-            />
-          ) : null}
-        </>
-      }
+      kind="blacklist" slot="firewall-blacklist-card" config={config} busy={busy}
+      onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
+      ports={<CellTextList values={values} limit={3} empty={t("networkSecurity.conduit.emptySources")} />}
     />
   );
 }

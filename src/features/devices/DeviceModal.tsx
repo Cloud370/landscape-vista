@@ -459,45 +459,41 @@ export function DeviceModal({
   );
 
   const footer = (
-    <div className="flex w-full flex-wrap items-center justify-between gap-2">
-      <div>
-        {isRegistered ? (
-          <ConfirmDialog
-            trigger={deleteTrigger}
-            title={t("devices.modal.actions.deleteConfirmTitle")}
-            description={t("devices.modal.actions.deleteConfirmDesc")}
-            confirmLabel={t("devices.modal.actions.deleteConfirmAction")}
-            onConfirm={() => void handleDelete()}
-          />
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={saving || deleting}
-          onClick={() => onOpenChange(false)}
-        >
-          {t("forms.cancel")}
-        </Button>
-        <Button
-          type="submit"
-          form={formId}
-          variant="primary"
-          size="sm"
-          data-action="save-device"
-          disabled={saving || deleting}
-        >
-          {saving
-            ? t("devices.modal.actions.saving")
-            : isCreate
-              ? t("devices.modal.actions.createSave")
-              : isRegistered
-                ? t("devices.modal.actions.save")
-                : t("devices.modal.actions.registerSave")}
-        </Button>
-      </div>
+    <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={saving || deleting}
+        onClick={() => onOpenChange(false)}
+      >
+        {t("forms.cancel")}
+      </Button>
+      {isRegistered ? (
+        <ConfirmDialog
+          trigger={deleteTrigger}
+          title={t("devices.modal.actions.deleteConfirmTitle")}
+          description={t("devices.modal.actions.deleteConfirmDesc")}
+          confirmLabel={t("devices.modal.actions.deleteConfirmAction")}
+          onConfirm={() => void handleDelete()}
+        />
+      ) : null}
+      <Button
+        type="submit"
+        form={formId}
+        variant="primary"
+        size="sm"
+        data-action="save-device"
+        disabled={saving || deleting}
+      >
+        {saving
+          ? t("devices.modal.actions.saving")
+          : isCreate
+            ? t("devices.modal.actions.createSave")
+            : isRegistered
+              ? t("devices.modal.actions.save")
+              : t("devices.modal.actions.registerSave")}
+      </Button>
     </div>
   );
 

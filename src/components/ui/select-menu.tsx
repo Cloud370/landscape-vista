@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { closeControlPopover, positionControlPopover } from "./control-popover";
+import { closeControlPopover, followControlPopover, positionControlPopover, revealControlOption } from "./control-popover";
 
 interface SelectOption<T extends string> {
   value: T;
@@ -70,19 +70,11 @@ export function SelectMenu<T extends string>({
   }, [options, query, showSearch]);
 
   useEffect(() => {
-    if (!open) return;
-    const menu = popover.current;
-    function dismiss(event: Event) {
-      if (event.target instanceof Node && menu?.contains(event.target)) return;
-      menu?.hidePopover();
-    }
-    window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    return () => {
-      window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [open]);
+    if (!open || !popover.current || !trigger.current) return;
+    return followControlPopover(
+      popover.current, trigger.current, variant === "field" ? "start" : "end", variant === "field",
+    );
+  }, [open, variant]);
 
   const selected = options.find((option) => option.value === value);
   const caption = triggerLabel ?? selected?.label ?? label;
@@ -136,7 +128,10 @@ export function SelectMenu<T extends string>({
         popover="auto"
         data-control-popover
         className="glass-surface invisible fixed inset-auto m-0 w-[min(20rem,100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-card border border-hairline p-1 text-xs text-ink shadow-overlay data-[positioned]:visible"
-        onBeforeToggle={(event) => { delete event.currentTarget.dataset.positioned; }}
+        onBeforeToggle={(event) => {
+          delete event.currentTarget.dataset.positioned;
+          delete event.currentTarget.dataset.side;
+        }}
         onToggle={(event) => {
           const menu = event.currentTarget;
           const visible = menu.matches(":popover-open");
@@ -145,15 +140,15 @@ export function SelectMenu<T extends string>({
             setQuery("");
             return;
           }
-          if (trigger.current) {
-            positionControlPopover(menu, trigger.current, variant === "field" ? "start" : "end", variant === "field");
-          }
+          if (!trigger.current || !positionControlPopover(
+            menu, trigger.current, variant === "field" ? "start" : "end", variant === "field",
+          )) return;
           const initial = searchInput.current
             ?? list.current?.querySelector<HTMLElement>('[aria-selected="true"]')
             ?? list.current?.querySelector<HTMLElement>('[role="option"]')
             ?? list.current;
           initial?.focus({ preventScroll: true });
-          if (initial?.getAttribute("role") === "option") initial.scrollIntoView({ block: "nearest" });
+          if (initial?.getAttribute("role") === "option") revealControlOption(menu, initial);
         }}
         onBlur={(event) => {
           const next = event.relatedTarget;
@@ -177,7 +172,8 @@ export function SelectMenu<T extends string>({
               if (active) select(active);
             } else if (event.key === "ArrowDown" && rows[0]) {
               event.preventDefault();
-              rows[0].focus();
+              rows[0].focus({ preventScroll: true });
+              revealControlOption(event.currentTarget, rows[0]);
             }
             return;
           }
@@ -187,15 +183,17 @@ export function SelectMenu<T extends string>({
           if (next !== undefined) {
             event.preventDefault();
             if (event.key === "ArrowUp" && index === 0 && searchInput.current) {
-              searchInput.current.focus();
-            } else {
-              rows[next]?.focus();
+              searchInput.current.focus({ preventScroll: true });
+              event.currentTarget.scrollTop = 0;
+            } else if (rows[next]) {
+              rows[next].focus({ preventScroll: true });
+              revealControlOption(event.currentTarget, rows[next]);
             }
           }
         }}
       >
         {showSearch ? (
-          <div className="sticky top-0 z-10 mb-1 border-b border-hairline/80 bg-surface/95 px-1 pb-1.5 pt-0.5">
+          <div data-option-search className="sticky top-0 z-10 mb-1 border-b border-hairline/80 bg-surface/95 px-1 pb-1.5 pt-0.5">
             <div className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-surface-subtle/60 px-2 focus-within:border-accent">
               <Search className="size-3 shrink-0 text-hint" strokeWidth={1.8} aria-hidden="true" />
               <input

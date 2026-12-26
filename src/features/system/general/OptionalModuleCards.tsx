@@ -59,7 +59,7 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
           <SwitchRow
             id="self-monitor-enabled"
             label={t("general.selfMonitor.enabled")}
-            hint={t("general.selfMonitor.enabledHint")}
+            info={t("general.selfMonitor.enabledHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
@@ -68,7 +68,7 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
           <SwitchRow
             id="self-monitor-history"
             label={t("general.selfMonitor.historyEnabled")}
-            hint={persistentSupported === false ? t("general.selfMonitor.historyUnavailable") : undefined}
+            info={persistentSupported === false ? t("general.selfMonitor.historyUnavailable") : undefined}
             checked={draft.historyEnabled}
             disabled={section.locked}
             onChange={(historyEnabled) => section.updateDraft((prev) => ({ ...prev, historyEnabled }))}
@@ -141,7 +141,7 @@ export function GatewayConfigCard() {
           <SwitchRow
             id="gateway-enable"
             label={t("general.gateway.enable")}
-            hint={t("general.gateway.enableHint")}
+            info={t("general.gateway.enableHint")}
             checked={draft.enable}
             disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}

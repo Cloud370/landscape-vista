@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   DoorOpen,
   Plus,
+  RefreshCw,
   Search,
   ShieldBan,
   X,
@@ -10,7 +12,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
@@ -58,7 +60,7 @@ type ActiveEditor =
   | { kind: "blacklist"; original: FirewallBlacklistConfig | null };
 
 function SecurityLedger({
-  kind, icon: Icon, iconClassName, count, title, description, emptyLabel, addLabel, onAdd, children,
+  kind, icon: Icon, iconClassName, count, title, description, emptyLabel, children,
 }: {
   kind: "nat4" | "nat6" | "blacklist";
   icon: LucideIcon;
@@ -67,23 +69,17 @@ function SecurityLedger({
   title: string;
   description: string;
   emptyLabel: string;
-  addLabel: string;
-  onAdd: () => void;
   children: ReactNode;
 }) {
   return (
-    <Card padding="none" data-slot={`security-section-${kind}`} className="min-w-0 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-1.5 sm:px-4">
+    <section aria-label={title} data-slot={`security-section-${kind}`} className="@container/security min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-1 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className={cn("size-4 shrink-0", iconClassName)} strokeWidth={1.7} aria-hidden="true" />
           <h2 className="text-sm font-semibold text-ink">{title}</h2>
           <span className="font-mono text-xs text-hint tabular-nums">{count}</span>
           <span className="sr-only">{description}</span>
         </div>
-        <Button type="button" variant="secondary" size="xs" data-action={`add-${kind}`} onClick={onAdd}>
-          <Plus className="size-3.5" aria-hidden="true" />
-          {addLabel}
-        </Button>
       </div>
       {count ? (
         <>
@@ -93,7 +89,7 @@ function SecurityLedger({
       ) : (
         <p className="px-4 py-5 text-center text-xs text-muted">{emptyLabel}</p>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -112,14 +108,28 @@ export function SecurityWorkbench() {
     contextIndex,
   } = useSecurityData();
 
+  const sessionRef = useRef(0);
+  const [allPortsOnly, setAllPortsOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<SecurityTabId>("all");
   const [search, setSearch] = useState("");
   const [selectedTargetKey, setSelectedTargetKey] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useSearchShortcut(searchInputRef);
-  const [editor, setEditor] = useState<ActiveEditor>({ kind: "closed" });
+  const [editor, setEditorState] = useState<ActiveEditor>({ kind: "closed" });
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const setEditor = useCallback((next: ActiveEditor) => {
+    sessionRef.current += 1;
+    setEditorState(next);
+  }, []);
+
+  function closeEditor(open: boolean) {
+    if (!open && editor.kind !== "closed") {
+      sessionRef.current += 1;
+      setEditorState((current) => current === editor ? { kind: "closed" } : current);
+    }
+  }
 
   const stageSummary = useMemo(
     () => (bundle ? buildExposureStageSummary(bundle, contextIndex) : null),
@@ -152,9 +162,10 @@ export function SecurityWorkbench() {
             tab: activeTab,
             search,
             targetKey: effectiveTargetKey,
+            activeAllPortsOnly: allPortsOnly,
           })
         : null,
-    [bundle, contextIndex, activeTab, search, effectiveTargetKey],
+    [bundle, contextIndex, activeTab, search, effectiveTargetKey, allPortsOnly],
   );
 
   const tabOptions = useMemo<SegmentedOption<SecurityTabId>[]>(
@@ -172,11 +183,13 @@ export function SecurityWorkbench() {
   }, []);
 
   const handleToggleTarget = useCallback((targetKey: string) => {
+    setAllPortsOnly(false);
     setSelectedTargetKey((prev) => (prev === targetKey ? null : targetKey));
     setActiveTab((prev) => (prev === "blacklist" ? "all" : prev));
   }, []);
 
   const handleSelectTab = useCallback((tab: SecurityTabId) => {
+    setAllPortsOnly(false);
     setActiveTab(tab);
     if (tab === "blacklist") setSelectedTargetKey(null);
   }, []);
@@ -193,6 +206,7 @@ export function SecurityWorkbench() {
     async (entry: SecurityNatV4Entry) => {
       const id = entry.config.id;
       if (!id) return;
+      const callSession = sessionRef.current;
       const nextEnable = !entry.config.enable;
       markBusy(id, true);
       try {
@@ -206,7 +220,9 @@ export function SecurityWorkbench() {
             "success",
           );
         } else if (result.kind === "validation") {
-          setEditor({ kind: "nat4", original: entry.config });
+          if (sessionRef.current === callSession && editor.kind === "closed") {
+            setEditor({ kind: "nat4", original: entry.config });
+          }
           notify(t("networkSecurity.editor.validation.generic"), "error");
         } else if (result.kind === "stale") {
           notify(t("networkSecurity.toast.stale"), "error");
@@ -219,7 +235,7 @@ export function SecurityWorkbench() {
         markBusy(id, false);
       }
     },
-    [markBusy, notify, t],
+    [editor.kind, markBusy, notify, setEditor, t],
   );
 
   const handleDeleteNatV4 = useCallback(
@@ -245,6 +261,7 @@ export function SecurityWorkbench() {
     async (entry: SecurityNatV6Entry) => {
       const id = entry.config.id;
       if (!id) return;
+      const callSession = sessionRef.current;
       const nextEnable = !entry.config.enable;
       markBusy(id, true);
       try {
@@ -259,7 +276,9 @@ export function SecurityWorkbench() {
           );
         } else if (result.kind === "validation") {
           const issues = extractValidationIssues(result.error);
-          setEditor({ kind: "nat6", original: entry.config });
+          if (sessionRef.current === callSession && editor.kind === "closed") {
+            setEditor({ kind: "nat6", original: entry.config });
+          }
           notify(
             t(
               issues.includes("local_all_ports")
@@ -279,7 +298,7 @@ export function SecurityWorkbench() {
         markBusy(id, false);
       }
     },
-    [markBusy, notify, t],
+    [editor.kind, markBusy, notify, setEditor, t],
   );
 
   const handleDeleteNatV6 = useCallback(
@@ -366,37 +385,39 @@ export function SecurityWorkbench() {
     );
   }
 
-  const hasActiveFilter = search.trim().length > 0 || effectiveTargetKey !== null;
+  const hasActiveFilter = search.trim().length > 0 || effectiveTargetKey !== null || allPortsOnly;
   const showNat4Section = activeTab === "all" || activeTab === "nat4";
   const showNat6Section = activeTab === "all" || activeTab === "nat6";
   const showBlacklistSection =
     (activeTab === "all" && !effectiveTargetKey) || activeTab === "blacklist";
 
   return (
-    <div className="mx-auto w-full max-w-[110rem] px-4 py-4 pb-6 sm:px-6 lg:px-7">
+    <div className="mx-auto w-full max-w-[110rem] px-3 py-2 pb-6 sm:px-6 lg:px-7">
       <section
         data-slot="security-workbench"
         aria-busy={isFetching}
-        className="overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
+        className="@container/security-shell overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
       >
         {/* Top Exposure Posture Visual Stage */}
         <SecurityStage
           summary={stageSummary}
           activeTab={activeTab}
+          allPortsOnly={allPortsOnly}
+          onFilterAllPorts={() => {
+            setActiveTab("nat6");
+            setSearch("");
+            setSelectedTargetKey(null);
+            setAllPortsOnly(!allPortsOnly);
+          }}
           selectedTargetKey={effectiveTargetKey}
-          isFetching={isFetching}
           onSelectTab={handleSelectTab}
           onToggleTarget={handleToggleTarget}
           onClearTarget={() => setSelectedTargetKey(null)}
-          onRefresh={handleRefresh}
-          onCreateNatV4={() => setEditor({ kind: "nat4", original: null })}
-          onCreateNatV6={() => setEditor({ kind: "nat6", original: null })}
-          onCreateBlacklist={() => setEditor({ kind: "blacklist", original: null })}
         />
 
         {/* Linked Ledger Controls: Segmented Tabs + Search + Quick Add */}
-        <div className="border-t border-hairline px-4 py-3 sm:px-5 lg:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="border-t border-hairline px-3 py-1 sm:px-5">
+          <div className="grid min-w-0 items-center gap-1.5 @min-[46rem]/security-shell:grid-cols-[auto_minmax(0,1fr)_auto]">
             <SegmentedControl
               ariaLabel={t("networkSecurity.tabs.ariaLabel")}
               options={tabOptions}
@@ -404,8 +425,8 @@ export function SecurityWorkbench() {
               onChange={handleSelectTab}
             />
 
-            <div className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
-              <div className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 sm:w-72 lg:w-80">
+            <div className="flex w-full min-w-0 items-center justify-end gap-2">
+              <div className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
                 <Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
                 <input
                   ref={searchInputRef}
@@ -435,6 +456,32 @@ export function SecurityWorkbench() {
                 )}
               </div>
             </div>
+            <div className="order-first flex min-w-0 items-center justify-between gap-1 @min-[46rem]/security-shell:order-none">
+              <div className="inline-flex min-w-0 items-center gap-1">
+                <span className="text-xs font-semibold text-ink @min-[46rem]/security-shell:hidden">
+                  {t("networkSecurity.stage.eyebrow")}
+                </span>
+                <GuideHoverCard
+                  topic="staticNatExposure"
+                  facts={[
+                    { label: t("networkSecurity.stage.natV4Label"), value: stageSummary.exposedNatV4PortCount },
+                    { label: t("networkSecurity.stage.natV6Label"), value: stageSummary.exposedNatV6PortCount },
+                    { label: t("networkSecurity.columns.blacklist"), value: stageSummary.totalActiveBlockEntries },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center gap-0.5">
+                <Button type="button" variant="ghost" size="icon-sm" data-action="refresh-security"
+                  aria-label={t("networkSecurity.refresh")} disabled={isFetching} onClick={handleRefresh}>
+                  <RefreshCw className={cn("size-3.5", isFetching && "motion-safe:animate-spin")} aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="primary" size="xs" data-action="primary-add-security"
+                  onClick={() => setEditor({ kind: activeTab === "all" ? "nat4" : activeTab, original: null })}>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  {t(activeTab === "nat6" ? "networkSecurity.addNatV6" : activeTab === "blacklist" ? "networkSecurity.addBlacklist" : "networkSecurity.addNatV4")}
+                </Button>
+              </div>
+            </div>
           </div>
 
           {hasActiveFilter ? (
@@ -454,6 +501,13 @@ export function SecurityWorkbench() {
                   </button>
                 </span>
               ) : null}
+              {allPortsOnly ? (
+                <button type="button" onClick={() => setAllPortsOnly(false)} className="inline-flex cursor-pointer items-center gap-1 text-warn hover:underline">
+                  <AlertTriangle className="size-3" aria-hidden="true" />
+                  {t("networkSecurity.columns.allPorts")}
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              ) : null}
               <span className="text-hint tabular-nums">
                 {t("networkSecurity.search.resultCount", { count: filtered.totalMatched })}
               </span>
@@ -462,7 +516,7 @@ export function SecurityWorkbench() {
         </div>
 
         {/* Visual Cross-Section Rule Ledger */}
-        <div className="space-y-3 border-t border-hairline bg-surface-subtle/20 p-3 sm:px-4 lg:px-5">
+        <div className="divide-y divide-hairline border-t border-hairline">
           {hasActiveFilter && filtered.totalMatched === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-hairline bg-surface px-4 py-10 text-center">
               <p className="text-sm font-semibold text-ink">
@@ -478,6 +532,7 @@ export function SecurityWorkbench() {
                 onClick={() => {
                   setSearch("");
                   setSelectedTargetKey(null);
+                  setAllPortsOnly(false);
                 }}
               >
                 {t("networkSecurity.search.clearFilters")}
@@ -496,8 +551,6 @@ export function SecurityWorkbench() {
                   emptyLabel={t(hasActiveFilter
                     ? "networkSecurity.sections.emptyNat4Filtered"
                     : "networkSecurity.sections.emptyNat4")}
-                  addLabel={t("networkSecurity.addNatV4")}
-                  onAdd={() => setEditor({ kind: "nat4", original: null })}
                 >
                   {filtered.nat4.map((entry, index) => (
                     <NatV4ConduitCard
@@ -526,8 +579,6 @@ export function SecurityWorkbench() {
                   emptyLabel={t(hasActiveFilter
                     ? "networkSecurity.sections.emptyNat6Filtered"
                     : "networkSecurity.sections.emptyNat6")}
-                  addLabel={t("networkSecurity.addNatV6")}
-                  onAdd={() => setEditor({ kind: "nat6", original: null })}
                 >
                   {filtered.nat6.map((entry, index) => (
                     <NatV6ConduitCard
@@ -556,8 +607,6 @@ export function SecurityWorkbench() {
                   emptyLabel={t(hasActiveFilter
                     ? "networkSecurity.sections.emptyBlacklistFiltered"
                     : "networkSecurity.sections.emptyBlacklist")}
-                  addLabel={t("networkSecurity.addBlacklist")}
-                  onAdd={() => setEditor({ kind: "blacklist", original: null })}
                 >
                   {filtered.blacklists.map((entry, index) => (
                     <BlacklistShieldCard
@@ -582,9 +631,7 @@ export function SecurityWorkbench() {
         original={editor.kind === "nat4" ? editor.original : null}
         wanLinks={wanLinks}
         devices={enrolledDevices}
-        onOpenChange={(open) => {
-          if (!open) setEditor({ kind: "closed" });
-        }}
+        onOpenChange={closeEditor}
         onReload={handleReload}
       />
 
@@ -593,18 +640,14 @@ export function SecurityWorkbench() {
         original={editor.kind === "nat6" ? editor.original : null}
         wanLinks={wanLinks}
         devices={enrolledDevices}
-        onOpenChange={(open) => {
-          if (!open) setEditor({ kind: "closed" });
-        }}
+        onOpenChange={closeEditor}
         onReload={handleReload}
       />
 
       <BlacklistEditorModal
         open={editor.kind === "blacklist"}
         original={editor.kind === "blacklist" ? editor.original : null}
-        onOpenChange={(open) => {
-          if (!open) setEditor({ kind: "closed" });
-        }}
+        onOpenChange={closeEditor}
         onReload={handleReload}
       />
     </div>

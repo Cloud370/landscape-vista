@@ -2,12 +2,13 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
-import { FormError, FormField, Input } from "@/components/ui/input";
+import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { invalidateDnsCache, refreshDnsCache } from "@/lib/api/dns";
 import { looksLikeDomain, normalizeDomainInput } from "@/lib/domain/overview";
@@ -35,6 +36,7 @@ export function DnsCacheModal({
   const { t } = useTranslation();
   const { notify } = useToast();
   const baseId = useId();
+  const sessionRef = useEditorSession(open ? JSON.stringify([defaultDomain, defaultFlowId]) : null);
 
   const [domain, setDomain] = useState(defaultDomain);
   const [flowId, setFlowId] = useState(defaultFlowId);
@@ -48,6 +50,8 @@ export function DnsCacheModal({
     if (!open) return;
     setDomain(defaultDomain);
     setFlowId(defaultFlowId);
+    setRecordType("A");
+    setApplyFilter(true);
     setError(null);
     setInspection(null);
     setBusyAction(null);
@@ -75,6 +79,12 @@ export function DnsCacheModal({
     [],
   );
 
+  function clearInspection() {
+    sessionRef.current += 1;
+    setInspection(null);
+    setError(null);
+  }
+
   const runAction = async (mode: "invalidate" | "refresh") => {
     if (busyAction) return;
     const normalized = normalizeDomainInput(domain);
@@ -83,7 +93,9 @@ export function DnsCacheModal({
       return;
     }
 
+    const callSession = sessionRef.current;
     setError(null);
+    setInspection(null);
     setBusyAction(mode);
     const params = {
       flow_id: flowId,
@@ -95,6 +107,7 @@ export function DnsCacheModal({
       mode === "invalidate"
         ? await invalidateDnsCache(params)
         : await refreshDnsCache(params);
+    if (sessionRef.current !== callSession) return;
     setBusyAction(null);
 
     if (res.kind === "success") {
@@ -188,7 +201,7 @@ export function DnsCacheModal({
             value={domain}
             onChange={(event) => {
               setDomain(event.target.value);
-              if (error) setError(null);
+              clearInspection();
             }}
             placeholder={t("networkDns.cache.domainPlaceholder")}
           />
@@ -202,7 +215,7 @@ export function DnsCacheModal({
               label={t("networkDns.cache.flow")}
               value={String(flowId)}
               options={flowOptions}
-              onChange={(next) => setFlowId(Number(next))}
+              onChange={(next) => { setFlowId(Number(next)); clearInspection(); }}
               disabled={busyAction !== null}
             />
           </FormField>
@@ -212,29 +225,26 @@ export function DnsCacheModal({
               {t("networkDns.cache.recordType")}
             </span>
             <SegmentedControl
-              className="justify-self-start"
+              variant="field"
               options={recordOptions}
               value={recordType}
-              onChange={setRecordType}
+              onChange={(next) => { setRecordType(next); clearInspection(); }}
               ariaLabel={t("networkDns.cache.recordType")}
               disabled={busyAction !== null}
             />
           </div>
         </div>
 
-        <div className="space-y-1 rounded-control border border-hairline bg-surface-subtle/25 p-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <Switch
-              disabled={busyAction !== null}
-              checked={applyFilter}
-              onCheckedChange={setApplyFilter}
-            />
-            <span>{t("networkDns.cache.applyFilter")}</span>
-          </label>
-          <p className="pl-11 text-[0.6875rem] text-muted">
-            {t("networkDns.cache.applyFilterHint")}
-          </p>
-        </div>
+        <SwitchRow
+          label={t("networkDns.cache.applyFilter")}
+          info={t("networkDns.cache.applyFilterHint")}
+          disabled={busyAction !== null}
+          checked={applyFilter}
+          onChange={(next) => {
+            setApplyFilter(next);
+            clearInspection();
+          }}
+        />
 
         {inspection ? (
           <div
@@ -294,7 +304,6 @@ export function DnsCacheModal({
           </div>
         ) : null}
 
-        {!inspection && error ? <FormError>{error}</FormError> : null}
       </div>
     </ModalDialog>
   );

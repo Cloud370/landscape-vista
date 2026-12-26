@@ -1,8 +1,9 @@
-import { Pencil, Plus, Server, ShieldCheck, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Pencil, Plus, Server, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ProtocolPill } from "./DnsBadges";
@@ -14,201 +15,95 @@ interface DnsUpstreamIndexProps {
   probedUpstreamId: string | null;
   onSelectUpstream: (id: string | null) => void;
   onHoverUpstream: (id: string | null) => void;
-  onAddUpstream: () => void;
+  onAddUpstream?: () => void;
   onEditUpstream: (upstream: DnsUpstreamIndexItem) => void;
   onDeleteUpstream: (upstream: DnsUpstreamIndexItem) => void;
 }
 
 export function DnsUpstreamIndex({
-  upstreams,
-  selectedUpstreamId,
-  probedUpstreamId,
-  onSelectUpstream,
-  onHoverUpstream,
-  onAddUpstream,
-  onEditUpstream,
-  onDeleteUpstream,
+  upstreams, selectedUpstreamId, probedUpstreamId, onSelectUpstream, onHoverUpstream, onAddUpstream,
+  onEditUpstream, onDeleteUpstream,
 }: DnsUpstreamIndexProps) {
   const { t } = useTranslation();
+  const [deleteTarget, setDeleteTarget] = useState<DnsUpstreamIndexItem | null>(null);
 
   return (
-    <aside
-      data-slot="dns-upstream-index"
-      aria-label={t("networkDns.upstreams.title")}
-      className="min-w-0 border-t border-hairline bg-surface-subtle/20 xl:border-t-0"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-5 xl:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <Server className="size-3.5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="truncate text-[0.8125rem] font-semibold text-ink">
-            {t("networkDns.upstreams.title")}
-          </h2>
-          <span className="rounded-badge bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted tabular-nums">
-            {t("networkDns.upstreams.count", { count: upstreams.length })}
-          </span>
+    <aside data-slot="dns-upstream-index" aria-label={t("networkDns.upstreams.title")}
+      className="min-w-0 bg-surface-subtle/20 xl:border-l xl:border-hairline">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-hairline px-3 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Server className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+          <h2 className="text-[13px] font-semibold">{t("networkDns.upstreams.title")}</h2>
+          <span className="font-mono text-xs text-muted">{upstreams.length}</span>
         </div>
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="xs"
-          data-action="add-dns-upstream"
-          onClick={onAddUpstream}
-        >
-          <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-          <span>{t("networkDns.upstreams.add")}</span>
-        </Button>
+        {onAddUpstream ? (
+          <Button type="button" variant="secondary" size="xs" data-action="add-dns-upstream" onClick={onAddUpstream}>
+            <Plus className="size-3.5" aria-hidden="true" />{t("networkDns.upstreams.add")}
+          </Button>
+        ) : null}
       </div>
-
-      {/* Empty or Responsive Rail/Strip */}
       {upstreams.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-          <p className="text-xs font-medium text-ink">{t("networkDns.upstreams.emptyTitle")}</p>
-          <p className="max-w-xs text-xs leading-relaxed text-muted">
-            {t("networkDns.upstreams.emptyDesc")}
-          </p>
+        <div className="space-y-1 px-4 py-8 text-center text-xs">
+          <p className="font-medium">{t("networkDns.upstreams.emptyTitle")}</p>
+          <p className="text-muted">{t("networkDns.upstreams.emptyDesc")}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1 xl:gap-1.5 xl:p-3">
+        <ul className="divide-y divide-hairline">
           {upstreams.map((item) => {
-            const isSelected = selectedUpstreamId === item.id;
-            const isProbed = probedUpstreamId === item.id;
-            const bindSummary = [item.bindAddr4, item.bindAddr6].filter(Boolean).join(", ");
-            const showBootstrapIps = item.modeKind !== "plaintext" && item.config.ips.length > 0;
-
+            const selected = selectedUpstreamId === item.id;
+            const probed = probedUpstreamId === item.id;
+            const references = t(item.ruleCount === 0 ? "networkDns.upstreams.unused"
+              : item.ruleCount === 1 ? "networkDns.upstreams.refCountOne" : "networkDns.upstreams.refCount", { count: item.ruleCount });
+            const details = [
+              item.displayName,
+              item.endpointSummary,
+              item.hasBindConfig ? t("networkDns.upstreams.bindTag", { addr: [item.bindAddr4, item.bindAddr6].filter(Boolean).join(", ") }) : "",
+              item.config.enable_ip_validation ? t("networkDns.upstreams.ipValidation") : "",
+              t("networkDns.upstreams.filterTip"),
+            ].filter(Boolean).join(" · ");
             return (
-              <div
-                key={item.id}
-                data-slot="dns-upstream-item"
-                data-upstream-id={item.id}
-                data-selected={isSelected ? "true" : undefined}
-                data-probed={isProbed ? "true" : undefined}
-                onMouseEnter={() => onHoverUpstream(item.id)}
-                onMouseLeave={() => onHoverUpstream(null)}
-                className={cn(
-                  "group relative rounded-control border transition-colors",
-                  isSelected
-                    ? "border-accent bg-accent-soft/65 shadow-card"
-                    : isProbed
-                      ? "border-accent/60 bg-accent-soft/45"
-                      : "border-hairline bg-surface hover:border-accent/40 hover:bg-surface-subtle/50",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2 p-2.5">
-                  {/* Clickable Main Area to Reverse-Highlight & Filter */}
-                  <button
-                    type="button"
-                    data-action="filter-by-upstream"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectUpstream(isSelected ? null : item.id)}
-                    className="min-w-0 flex-1 cursor-pointer space-y-1.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <ProtocolPill mode={item.modeKind} />
-                      <span className="min-w-0 truncate text-xs font-semibold text-ink">
-                        {item.displayName}
-                      </span>
-                      {isProbed ? (
-                        <Badge variant="accent" size="sm">
-                          {t("networkDns.probe.matchedBadge")}
-                        </Badge>
-                      ) : null}
-                    </div>
-
-                    <div className="truncate font-mono text-[0.6875rem] text-muted">
-                      {item.endpointSummary}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] tabular-nums">
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-badge px-1.5 py-0.5 font-medium",
-                          item.ruleCount > 0
-                            ? isSelected
-                              ? "bg-accent text-on-accent"
-                              : "bg-surface-subtle text-ink"
-                            : "bg-surface-subtle/60 text-hint",
-                        )}
-                      >
-                        {item.ruleCount > 0
-                          ? t(
-                              item.ruleCount === 1
-                                ? "networkDns.upstreams.refCountOne"
-                                : "networkDns.upstreams.refCount",
-                              { count: item.ruleCount },
-                            )
-                          : t("networkDns.upstreams.unused")}
-                      </span>
-
-                      {showBootstrapIps ? (
-                        <span className="truncate font-mono text-hint">
-                          {item.config.ips.slice(0, 2).join(", ")}
-                        </span>
-                      ) : null}
-
-                      {item.hasBindConfig ? (
-                        <span className="rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.625rem] text-muted">
-                          {t("networkDns.upstreams.bindTag", { addr: bindSummary })}
-                        </span>
-                      ) : null}
-
-                      {item.config.enable_ip_validation ? (
-                        <Tooltip content={t("networkDns.upstreams.ipValidation")}>
-                          <span className="inline-flex items-center text-cache">
-                            <ShieldCheck className="size-3" strokeWidth={1.9} aria-hidden="true" />
-                          </span>
-                        </Tooltip>
-                      ) : null}
-                    </div>
+              <li key={item.id} data-slot="dns-upstream-item" data-upstream-id={item.id}
+                data-selected={selected ? "true" : undefined} data-probed={probed ? "true" : undefined}
+                onMouseEnter={() => onHoverUpstream(item.id)} onMouseLeave={() => onHoverUpstream(null)}
+                className={cn("grid min-h-13 min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2 px-3 py-1.5",
+                  selected || probed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
+                <Tooltip content={details}>
+                  <button type="button" data-action="filter-by-upstream"
+                    aria-pressed={selected} onClick={() => onSelectUpstream(selected ? null : item.id)}
+                    className="min-w-0 cursor-pointer rounded-sm text-left text-xs leading-tight outline-accent hover:text-accent focus-visible:outline-2">
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="min-w-0 truncate text-[13px] font-semibold">{item.displayName}</span>
+                      <span className="shrink-0"><ProtocolPill mode={item.modeKind} /></span>
+                    </span>
+                    <span className="flex min-w-0 items-baseline gap-1.5 text-muted">
+                      <span className="min-w-0 truncate font-mono">{item.endpointSummary}</span>
+                      <span className="ml-auto shrink-0">{references}</span>
+                    </span>
                   </button>
-
-                  {/* Edit & Delete Actions (sibling buttons, never nested!) */}
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <Tooltip content={t("networkDns.upstreams.editUpstream")}>
-                      <button
-                        type="button"
-                        data-action="edit-dns-upstream"
-                        aria-label={t("networkDns.upstreams.editUpstream")}
-                        onClick={() => onEditUpstream(item)}
-                        className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-control text-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        <Pencil className="size-3" strokeWidth={1.75} aria-hidden="true" />
-                      </button>
-                    </Tooltip>
-
-                    <ConfirmDialog
-                      trigger={
-                        <button
-                          type="button"
-                          data-action="delete-dns-upstream"
-                          aria-label={t("networkDns.upstreams.deleteUpstream")}
-                          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-control text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          <Trash2 className="size-3" strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                      }
-                      title={t("networkDns.upstreams.deleteConfirmTitle")}
-                      description={
-                        item.ruleCount > 0
-                          ? t("networkDns.upstreams.deleteConfirmInUseDesc", {
-                              name: item.displayName,
-                              count: item.ruleCount,
-                            })
-                          : t("networkDns.upstreams.deleteConfirmDesc", {
-                              name: item.displayName,
-                            })
-                      }
-                      confirmLabel={t("networkDns.upstreams.deleteConfirmAction")}
-                      onConfirm={() => onDeleteUpstream(item)}
-                    />
-                  </div>
+                </Tooltip>
+                <div className="flex justify-end">
+                  <Tooltip content={t("networkDns.upstreams.editUpstream")}>
+                    <Button type="button" variant="ghost" size="icon-sm" data-action="edit-dns-upstream"
+                      aria-label={`${t("networkDns.upstreams.editUpstream")} · ${item.displayName}`}
+                      onClick={() => onEditUpstream(item)}>
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  <RowActionMenu label={`${t("networkDns.columns.actions")} · ${item.displayName}`}
+                    items={[{ id: "delete", label: t("networkDns.upstreams.deleteUpstream"), icon: Trash2, tone: "danger",
+                      onSelect: () => setDeleteTarget(item) }]} />
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
+      <ConfirmDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title={t("networkDns.upstreams.deleteConfirmTitle")}
+        description={t(deleteTarget?.ruleCount ? "networkDns.upstreams.deleteConfirmInUseDesc" : "networkDns.upstreams.deleteConfirmDesc",
+          { name: deleteTarget?.displayName ?? "", count: deleteTarget?.ruleCount ?? 0 })}
+        confirmLabel={t("networkDns.upstreams.deleteConfirmAction")}
+        onConfirm={() => { if (deleteTarget) onDeleteUpstream(deleteTarget); }} />
     </aside>
   );
 }

@@ -15,6 +15,10 @@
   },
   "networkSecurity": {
     "columns": {
+      "wan": "WAN",
+      "protocol": "Proto",
+      "ports": "Ports",
+      "allPorts": "All ports",
       "enabled": "On",
       "rule": "Rule",
       "nat4": "WAN entry · Port mapping",
@@ -33,6 +37,9 @@
     "addNatV6": "Add IPv6 allow",
     "addBlacklist": "Add blacklist",
     "stage": {
+      "targetsCompact": "Targets",
+      "targetEnabled": "{{target}} · Enabled exposure",
+      "targetConfigured": "{{target}} · Configured, disabled",
       "eyebrow": "Public exposure posture",
       "headline": "Open inbound doors and active shield blocks from the outside",
       "natV4Label": "IPv4 Port Forwards",
@@ -141,6 +148,9 @@
       "error": "Request failed. Check router connectivity and try again."
     },
     "editor": {
+      "updatePair": "Update",
+      "matchingSpans": "Matching ranges: {{count}}",
+      "searchDevices": "Name, IP or MAC",
       "createNat4Title": "Add IPv4 Port Forward",
       "editNat4Title": "Edit IPv4 Port Forward",
       "nat4Desc": "Forward external WAN ports to a LAN device, IPv4 address, or Router Local.",
@@ -227,6 +237,8 @@
       "saving": "Saving...",
       "reload": "Reload",
       "validation": {
+        "pendingPair": "Update, add or cancel the port pair before saving.",
+        "pendingRange": "Add or clear the port range before saving.",
         "protocols": "Select at least TCP or UDP.",
         "target": "Choose a valid device, IP address, or Router Local.",
         "targetDevices": "Select at least one valid unique device.",

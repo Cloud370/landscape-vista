@@ -18,6 +18,9 @@
       "all": "All"
     },
     "stage": {
+      "sourcesCompact": "Sources",
+      "syncsCompact": "Syncs",
+      "refreshAll": "Refresh sources",
       "activeSources": "Active sources",
       "ofTotal": "/ {{total}} total",
       "siteKeys": "GeoSite keys",
@@ -39,16 +42,16 @@
         "domain": "Domain",
         "ip": "IP"
       },
-      "placeholder": "Enter a domain or IPv4/IPv6, e.g. video.example.com or 198.51.100.42",
-      "placeholderDomain": "Enter a domain to test, e.g. video.example.com",
-      "placeholderIp": "Enter an IPv4 or IPv6 address, e.g. 198.51.100.42",
+      "placeholder": "Domain or IP address",
+      "placeholderDomain": "Domain name",
+      "placeholderIp": "IPv4 or IPv6 address",
       "submit": "Test match",
       "testing": "Checking...",
       "clear": "Clear input",
       "clearHighlight": "Clear highlight",
       "detectedDomain": "Domain",
       "detectedIp": "IP",
-      "samplesLabel": "Try",
+      "samplesLabel": "Examples",
       "invalidAuto": "Enter a valid domain name or IPv4/IPv6 address.",
       "invalidDomain": "Enter a valid domain name without protocol or path.",
       "invalidIp": "Enter a valid IPv4 or IPv6 address without CIDR prefix.",
@@ -66,7 +69,7 @@
     },
     "toolbar": {
       "filterKindLabel": "Filter by ruleset kind",
-      "searchPlaceholder": "Filter sources by name, URL, or cached key...",
+      "searchPlaceholder": "Search sources or keys",
       "browseKeys": "Browse keys",
       "addSite": "GeoSite Source",
       "addIp": "GeoIP Source"
@@ -195,6 +198,7 @@
       "showMore": "Show more ({{remaining}} left)"
     },
     "editor": {
+      "ruleRegexPlaceholder": "^cdn[0-9]+\\.org$",
       "createSiteTitle": "Add GeoSite Source",
       "editSiteTitle": "Edit GeoSite Source",
       "createIpTitle": "Add GeoIP Source",
@@ -229,7 +233,7 @@
       "removeRule": "Remove rule",
       "ruleType": "Match type",
       "ruleValue": "Pattern",
-      "ruleValuePlaceholder": "example.org or ^cdn[0-9]+\\.example\\.org$",
+      "ruleValuePlaceholder": "example.org",
       "ruleAttrs": "Attributes (comma-separated)",
       "ruleAttrsPlaceholder": "Optional, e.g. cn, media",
       "cidrList": "CIDR entries (one IPv4/IPv6 network per line)",

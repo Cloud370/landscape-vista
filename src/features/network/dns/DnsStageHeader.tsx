@@ -18,7 +18,7 @@ import type { DnsWorkbenchSummary } from "./dns-workbench-model";
 
 interface DnsStageHeaderProps {
   summary: DnsWorkbenchSummary;
-  activeTab: "pipeline" | "redirects";
+  activeTab: "pipeline" | "redirects" | "upstreams";
   isFetching: boolean;
   serviceBusy: boolean;
   onStartService: () => void;
@@ -64,10 +64,10 @@ export function DnsStageHeader({
   return (
     <div
       data-slot="dns-stage-header"
-      className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-hairline px-4 py-3 sm:px-5 lg:items-center lg:px-6"
+      className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 border-b border-hairline px-3 py-1.5 sm:px-5 lg:items-center lg:px-6"
     >
       {/* Left: Title + Honest DNS Service Status + Display KPI Anchors */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
             <Globe className="size-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden="true" />
@@ -128,11 +128,11 @@ export function DnsStageHeader({
         </div>
 
         {/* Display-scale tabular-nums KPI anchors (uniform typography & baseline) */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums">
-          <span aria-hidden="true" className="hidden h-7 w-px bg-hairline lg:block" />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+          <span aria-hidden="true" className="hidden h-7 w-px bg-hairline @min-[76rem]/dns-shell:block" />
 
           {/* Active Rules */}
-          <div className="flex items-baseline gap-1.5">
+          <div className="hidden items-baseline gap-1.5 @min-[76rem]/dns-shell:flex">
             <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.activeRules)}
             </strong>
@@ -142,20 +142,20 @@ export function DnsStageHeader({
             <span className="text-xs text-muted">{t("networkDns.kpi.activeRules")}</span>
           </div>
 
-          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline @min-[76rem]/dns-shell:block" />
 
           {/* Shared Upstreams */}
-          <div className="flex items-baseline gap-1.5">
+          <div className="hidden items-baseline gap-1.5 @min-[76rem]/dns-shell:flex">
             <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.upstreamsCount)}
             </strong>
             <span className="text-xs text-muted">{t("networkDns.kpi.upstreams")}</span>
           </div>
 
-          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline @min-[76rem]/dns-shell:block" />
 
           {/* Static & Dynamic Redirects */}
-          <div className="flex items-baseline gap-1.5">
+          <div className="hidden items-baseline gap-1.5 @min-[76rem]/dns-shell:flex">
             <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.activeRedirects)}
             </strong>
@@ -240,11 +240,12 @@ export function DnsStageHeader({
           type="button"
           variant="secondary"
           size="xs"
+          aria-label={t("networkDns.cache.button")}
           data-action="open-dns-cache"
           onClick={onOpenCacheModal}
         >
           <Database className="size-3.5 text-muted" strokeWidth={1.7} aria-hidden="true" />
-          <span>{t("networkDns.cache.button")}</span>
+          <span className="hidden sm:inline">{t("networkDns.cache.button")}</span>
         </Button>
 
         <Button
@@ -274,8 +275,8 @@ export function DnsStageHeader({
           <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
           <span>
             {t(
-              activeTab === "pipeline"
-                ? "networkDns.pipeline.addRule"
+              activeTab === "pipeline" ? "networkDns.pipeline.addRule"
+                : activeTab === "upstreams" ? "networkDns.upstreams.add"
                 : "networkDns.redirects.addRedirect",
             )}
           </span>

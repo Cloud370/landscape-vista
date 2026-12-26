@@ -268,6 +268,7 @@ export function GeoKeyCatalogModal({
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedControl
+              variant="field"
               options={kindOptions}
               value={kind}
               onChange={(next) => {
@@ -402,7 +403,7 @@ export function GeoKeyCatalogModal({
               ) : (
                 <div className="space-y-3">
                   {/* Local Entry Filter + Match Type / IP Version Filter */}
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
                     <Input
                       id="geo-key-entry-filter"
                       aria-label={t("geo.catalogModal.entryFilterPlaceholder")}
@@ -412,11 +413,11 @@ export function GeoKeyCatalogModal({
                         setEntryFilter(event.currentTarget.value);
                         setVisibleLimit(ENTRY_PAGE_SIZE);
                       }}
-                      className="flex-1"
                       leading={<Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />}
                     />
                     {kind === "site" ? (
                       <SegmentedControl
+                        variant="field"
                         options={siteMatchOptions}
                         value={matchFilter}
                         onChange={(next) => {
@@ -428,6 +429,7 @@ export function GeoKeyCatalogModal({
                       />
                     ) : (
                       <SegmentedControl
+                        variant="field"
                         options={ipVersionOptions}
                         value={ipVersionFilter}
                         onChange={(next) => {

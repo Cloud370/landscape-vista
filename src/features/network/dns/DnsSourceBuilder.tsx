@@ -1,12 +1,13 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FormError, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { SwitchRow } from "@/components/ui/switch";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SourceChip } from "./DnsBadges";
-import type { DnsRuleSource } from "./dns-workbench-model";
+import { type DnsSourceText, type DnsRuleSource } from "./dns-workbench-model";
 
 type SourceKind = "config" | "geo_key";
 type DomainMatchKind = "domain" | "full" | "plain" | "regex";
@@ -15,6 +16,9 @@ interface DnsSourceBuilderProps {
   sources: readonly DnsRuleSource[];
   emptyHintKey: "networkDns.sourceBuilder.emptyRuleHint" | "networkDns.sourceBuilder.emptyRedirectHint";
   error?: string;
+  pendingError?: "domain" | "geo" | null;
+  text: DnsSourceText;
+  onTextChange: (next: DnsSourceText) => void;
   disabled?: boolean;
   onChange: (next: DnsRuleSource[]) => void;
 }
@@ -23,6 +27,9 @@ export function DnsSourceBuilder({
   sources,
   emptyHintKey,
   error,
+  pendingError,
+  text,
+  onTextChange,
   disabled = false,
   onChange,
 }: DnsSourceBuilderProps) {
@@ -30,12 +37,17 @@ export function DnsSourceBuilder({
   const baseId = useId();
   const [kind, setKind] = useState<SourceKind>("config");
   const [matchType, setMatchType] = useState<DomainMatchKind>("domain");
-  const [domainValue, setDomainValue] = useState("");
-  const [geoName, setGeoName] = useState("geosite.dat");
-  const [geoKey, setGeoKey] = useState("");
-  const [geoAttr, setGeoAttr] = useState("");
+  const { domain: domainValue, geoName, geoKey, geoAttr } = text;
+  const errorId = `${baseId}-pending-error`;
+  const shownKind = pendingError ? (pendingError === "domain" ? "config" : "geo_key") : kind;
   const [geoInverse, setGeoInverse] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingError) return;
+    const id = pendingError === "domain" ? "domain" : geoKey.trim() ? "geo-key" : geoAttr.trim() ? "geo-attr" : "geo-name";
+    document.getElementById(`${baseId}-${id}`)?.focus();
+  }, [baseId, geoAttr, geoKey, pendingError]);
 
   const kindOptions = useMemo<SegmentedOption<SourceKind>[]>(
     () => [
@@ -57,14 +69,14 @@ export function DnsSourceBuilder({
 
   const handleAdd = () => {
     setLocalError(null);
-    if (kind === "config") {
+    if (shownKind === "config") {
       const value = domainValue.trim();
       if (!value) {
         setLocalError(t("networkDns.sourceBuilder.incompleteDomain"));
         return;
       }
       onChange([...sources, { t: "config", match_type: matchType, value }]);
-      setDomainValue("");
+      onTextChange({ ...text, domain: "" });
       return;
     }
 
@@ -85,10 +97,14 @@ export function DnsSourceBuilder({
         inverse: geoInverse,
       },
     ]);
-    setGeoKey("");
-    setGeoAttr("");
+    onTextChange({ ...text, geoName: name, lastGeoName: name, geoKey: "", geoAttr: "" });
     setGeoInverse(false);
   };
+
+  function updateText(key: keyof DnsSourceText, value: string) {
+    setKind(shownKind);
+    onTextChange({ ...text, [key]: value });
+  }
 
   const handleRemove = (index: number) => {
     onChange(sources.filter((_, idx) => idx !== index));
@@ -101,10 +117,12 @@ export function DnsSourceBuilder({
           {t("networkDns.sourceBuilder.title")}
         </span>
         <SegmentedControl
+          variant="field"
           options={kindOptions}
-          value={kind}
+          value={shownKind}
           onChange={(next) => {
             setKind(next);
+            if (pendingError) onTextChange(text);
             setLocalError(null);
           }}
           ariaLabel={t("networkDns.sourceBuilder.title")}
@@ -134,14 +152,16 @@ export function DnsSourceBuilder({
           ))}
         </div>
       ) : (
-        <p className="rounded-control border border-dashed border-hairline px-3 py-2 text-xs text-muted">
+        <p data-slot="dns-source-scope" className="text-xs text-muted">
           {t(emptyHintKey)}
         </p>
       )}
 
+      {pendingError ? <FormError id={errorId}>{t("networkDns.errors.pendingSource")}</FormError> : null}
+
       {/* Composer */}
       <div className="space-y-2 rounded-control border border-hairline bg-surface-subtle/25 p-3">
-        {kind === "config" ? (
+        {shownKind === "config" ? (
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-32 shrink-0">
               <SelectMenu
@@ -162,8 +182,11 @@ export function DnsSourceBuilder({
                 spellCheck={false}
                 disabled={disabled}
                 value={domainValue}
+                aria-label={t("networkDns.sourceBuilder.domainPlaceholder")}
+                aria-invalid={pendingError === "domain"}
+                aria-describedby={pendingError === "domain" ? errorId : undefined}
                 onChange={(event) => {
-                  setDomainValue(event.target.value);
+                  updateText("domain", event.target.value);
                   if (localError) setLocalError(null);
                 }}
                 onKeyDown={(event) => {
@@ -201,8 +224,10 @@ export function DnsSourceBuilder({
                   spellCheck={false}
                   disabled={disabled}
                   value={geoName}
+                  aria-invalid={pendingError === "geo"}
+                  aria-describedby={pendingError === "geo" ? errorId : undefined}
                   onChange={(event) => {
-                    setGeoName(event.target.value);
+                    updateText("geoName", event.target.value);
                     if (localError) setLocalError(null);
                   }}
                   placeholder={t("networkDns.sourceBuilder.geoNamePlaceholder")}
@@ -220,8 +245,10 @@ export function DnsSourceBuilder({
                   spellCheck={false}
                   disabled={disabled}
                   value={geoKey}
+                  aria-invalid={pendingError === "geo"}
+                  aria-describedby={pendingError === "geo" ? errorId : undefined}
                   onChange={(event) => {
-                    setGeoKey(event.target.value);
+                    updateText("geoKey", event.target.value);
                     if (localError) setLocalError(null);
                   }}
                   onKeyDown={(event) => {
@@ -245,24 +272,21 @@ export function DnsSourceBuilder({
                   spellCheck={false}
                   disabled={disabled}
                   value={geoAttr}
-                  onChange={(event) => setGeoAttr(event.target.value)}
+                  aria-invalid={pendingError === "geo"}
+                  aria-describedby={pendingError === "geo" ? errorId : undefined}
+                  onChange={(event) => updateText("geoAttr", event.target.value)}
                   placeholder={t("networkDns.sourceBuilder.geoAttrPlaceholder")}
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
-                <input
-                  type="checkbox"
-                  disabled={disabled}
-                  checked={geoInverse}
-                  onChange={(event) => setGeoInverse(event.target.checked)}
-                  className="size-3.5 rounded accent-accent"
-                />
-                <span>{t("networkDns.sourceBuilder.geoInverse")}</span>
-              </label>
-
+            <SwitchRow
+              label={t("networkDns.sourceBuilder.geoInverse")}
+              checked={geoInverse}
+              disabled={disabled}
+              onChange={setGeoInverse}
+            />
+            <div className="flex justify-end">
               <Button
                 type="button"
                 variant="secondary"

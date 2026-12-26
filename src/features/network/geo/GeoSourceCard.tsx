@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   AlertCircle,
   Download,
@@ -10,11 +10,11 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/input";
 import { MeterBar } from "@/components/ui/meter-bar";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn, formatBytesInline, formatCompactBytes } from "@/lib/utils";
@@ -27,7 +27,7 @@ import {
 } from "./geo-workbench-model";
 import { formatGeoScheduleTime } from "./useGeoWorkbench";
 
-const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(7.75rem,0.7fr)_minmax(0,1.4fr)_5.5rem_10.5rem] xl:grid-cols-[minmax(0,1.15fr)_minmax(9rem,0.7fr)_minmax(0,1.4fr)_7rem_10.5rem]";
+const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_minmax(5.25rem,0.8fr)] items-center gap-x-3 px-3 sm:px-4 @min-[650px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_5.25rem] @min-[900px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_7rem_5.25rem]";
 
 export function GeoLedgerColumns() {
   const { t } = useTranslation();
@@ -36,14 +36,14 @@ export function GeoLedgerColumns() {
       aria-hidden="true"
       className={cn(
         SOURCE_GRID,
-        "hidden border-b border-hairline bg-surface-subtle/60 py-1.5 text-[0.6875rem] font-medium text-muted lg:grid",
+        "hidden border-b border-hairline bg-surface-subtle/60 py-1.5 text-[0.6875rem] font-medium text-muted @min-[650px]/geo-ledger:grid",
       )}
     >
       <span>{t("geo.catalog.columns.source")}</span>
       <span>{t("geo.catalog.columns.status")}</span>
       <span>{t("geo.card.cacheTitle")}</span>
-      <span>{t("geo.catalog.columns.nextSync")}</span>
-      <span>{t("geo.catalog.columns.actions")}</span>
+      <span className="hidden @min-[900px]/geo-ledger:block">{t("geo.catalog.columns.nextSync")}</span>
+      <span className="text-right">{t("geo.catalog.columns.actions")}</span>
     </div>
   );
 }
@@ -60,7 +60,6 @@ export interface GeoCardBusyState {
 interface GeoSourceCardProps {
   entry: GeoSourceEntry;
   matchedKeys: readonly string[];
-  dimmed: boolean;
   busy: GeoCardBusyState;
   errorMessage: string | null;
   onDismissError: () => void;
@@ -76,7 +75,6 @@ interface GeoSourceCardProps {
 export function GeoSourceCard({
   entry,
   matchedKeys,
-  dimmed,
   busy,
   errorMessage,
   onDismissError,
@@ -89,15 +87,15 @@ export function GeoSourceCard({
   onInspectKey,
 }: GeoSourceCardProps) {
   const { t, i18n } = useTranslation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const origin = describeSourceOrigin(entry);
   const taskView = deriveTaskProgressView(entry);
   const health = deriveSourceHealthStatus(entry, Boolean(errorMessage));
-  const keyState = deriveCacheKeyState(entry.keys, matchedKeys, 5);
+  const keyState = deriveCacheKeyState(entry.keys, matchedKeys, 2);
   const isMatched = matchedKeys.length > 0;
   const matchedSet = new Set(matchedKeys);
-  const narrowOverflow = keyState.kind === "ready" ? keyState.keys.length - 2 : 0;
 
   const scheduleText = formatGeoScheduleTime(origin.nextUpdateAt, i18n.language);
 
@@ -121,19 +119,6 @@ export function GeoSourceCard({
       busy.deleting,
   );
 
-  const deleteTrigger = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      data-action="delete-source"
-      aria-label={t("geo.card.actions.deleteTooltip")}
-      disabled={anyBusy || !entry.config.id}
-    >
-      <Trash2 className="size-3.5 text-danger" strokeWidth={1.7} aria-hidden="true" />
-    </Button>
-  );
-
   const sourceType = [
     t(`geo.card.origin.${origin.originType}`),
     origin.format ? t(`geo.card.format.${origin.format}`) : null,
@@ -146,6 +131,12 @@ export function GeoSourceCard({
     groups: origin.directGroupCount,
     entries: origin.directEntryCount,
   });
+
+  const nextSync = scheduleText && origin.nextUpdateAt ? (
+    <Tooltip content={t("geo.card.nextUpdate", { time: scheduleText })}>
+      <span className="block truncate font-mono text-[0.6875rem] leading-tight text-muted">{scheduleText}</span>
+    </Tooltip>
+  ) : <span className="text-muted">{t("geo.catalog.noSchedule")}</span>;
 
   const cancelLabel = t(busy.cancelling ? "geo.card.task.cancelling" : "geo.card.task.cancel");
   const statusLabel = t(`geo.card.status.${health}`);
@@ -168,19 +159,14 @@ export function GeoSourceCard({
       className={cn(
         "min-w-0 transition-colors",
         isMatched ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
-        dimmed && !isMatched && "opacity-65 focus-within:opacity-100 hover:opacity-100",
       )}
     >
-      <div className={cn(SOURCE_GRID, "min-h-13 gap-y-2 py-2 lg:gap-y-0 lg:py-1.5")}>
-        <div className="col-span-full min-w-0 space-y-0.5 lg:col-span-1">
+      <div className={cn(SOURCE_GRID, "min-h-14 gap-y-1.5 py-1.5")}>
+        <div className="col-start-1 row-start-1 min-w-0 space-y-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            {entry.kind === "site" ? (
-              <Badge variant="accent" size="sm">{t("geo.kind.site")}</Badge>
-            ) : (
-              <span className="shrink-0 rounded-badge border border-upload/25 bg-upload/10 px-1.5 py-0.5 text-xs leading-tight font-medium text-upload">
-                {t("geo.kind.ip")}
-              </span>
-            )}
+            <span className={cn("shrink-0 text-xs font-medium", entry.kind === "site" ? "text-accent" : "text-muted")}>
+              {t(entry.kind === "site" ? "geo.kind.site" : "geo.kind.ip")}
+            </span>
             <Tooltip content={entry.config.name}>
               <h2 className="min-w-0 truncate text-[0.8125rem] font-semibold text-ink">
                 {entry.config.name}
@@ -190,14 +176,12 @@ export function GeoSourceCard({
 
           <Tooltip content={`${sourceType} · ${sourceDetail}`}>
             <p className="truncate text-[0.6875rem] text-muted">
-              {t(`geo.card.origin.${origin.originType}`)}
-              <span aria-hidden="true"> · </span>
               <span className={cn(origin.url && "font-mono")}>{sourceDetail}</span>
             </p>
           </Tooltip>
         </div>
 
-        <div className="min-w-0">
+        <div className="col-start-1 row-start-2 min-w-0 @min-[650px]/geo-ledger:col-start-2 @min-[650px]/geo-ledger:row-start-1">
           {taskView ? (
             <div
               data-slot="geo-task-progress"
@@ -209,6 +193,16 @@ export function GeoSourceCard({
                   <StatusDot tone="download" size="sm" />
                   {statusLabel}
                 </div>
+                <Tooltip content={[phaseLabel, taskView.phaseDetail, progressLabel].filter(Boolean).join(" · ")}>
+                  <div className="min-w-3 flex-1">
+                    {taskView.percent !== null ? (
+                      <div role="progressbar" aria-label={phaseLabel ?? statusLabel} aria-valuenow={taskView.percent} aria-valuetext={progressLabel ?? undefined}>
+                        <MeterBar tone="download" size="sm" percent={taskView.percent} />
+                      </div>
+                    ) : null}
+                    <span className="sr-only">{progressLabel}</span>
+                  </div>
+                </Tooltip>
                 <Tooltip content={cancelLabel}>
                   <Button
                     type="button"
@@ -223,18 +217,6 @@ export function GeoSourceCard({
                   </Button>
                 </Tooltip>
               </div>
-              <Tooltip content={[phaseLabel, taskView.phaseDetail, progressLabel].filter(Boolean).join(" · ")}>
-                <div className="space-y-0.5">
-                  {taskView.percent !== null ? (
-                    <div role="progressbar" aria-label={phaseLabel ?? statusLabel} aria-valuenow={taskView.percent} aria-valuetext={progressLabel ?? undefined}>
-                      <MeterBar tone="download" size="sm" percent={taskView.percent} />
-                    </div>
-                  ) : null}
-                  <p className="truncate font-mono text-[0.6875rem] leading-tight text-muted tabular-nums">
-                    {progressLabel}
-                  </p>
-                </div>
-              </Tooltip>
             </div>
           ) : (
             <div className={cn(
@@ -245,12 +227,15 @@ export function GeoSourceCard({
               {statusLabel}
             </div>
           )}
+          <div className="text-[0.6875rem] leading-tight @min-[900px]/geo-ledger:hidden">
+            {nextSync}
+          </div>
         </div>
 
         <div
           data-slot="geo-cache-keys"
           data-cache-state={keyState.kind}
-          className="col-span-full row-start-3 flex min-w-0 flex-wrap items-center gap-1 lg:col-span-1 lg:row-start-auto"
+          className="col-start-2 row-start-2 min-w-0 @min-[650px]/geo-ledger:col-start-3 @min-[650px]/geo-ledger:row-start-1"
         >
           {keyState.kind === "unavailable" ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-warn">
@@ -261,73 +246,51 @@ export function GeoSourceCard({
             <span className="text-xs text-hint">{t("geo.card.cacheEmpty")}</span>
           ) : (
             <>
-              {keyState.preview.map((key, index) => {
-                const keyMatched = matchedSet.has(key);
-                return (
-                  <Tooltip key={key} content={t("geo.card.keyPillTooltip", { key })}>
-                    <button
-                      type="button"
-                      data-slot="geo-key-pill"
-                      data-matched={keyMatched ? "true" : undefined}
-                      onClick={() => onInspectKey(entry, key)}
-                      className={cn(
-                        "max-w-24 min-w-0 cursor-pointer truncate rounded-badge border px-1.5 py-0.5 font-mono text-[0.6875rem] leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                        index >= 2 && "lg:max-xl:hidden",
-                        keyMatched
-                          ? "border-accent bg-accent text-on-accent"
-                          : "border-hairline bg-surface-subtle text-ink hover:border-accent/45 hover:text-accent",
-                      )}
-                    >
-                      {key}
-                    </button>
-                  </Tooltip>
-                );
-              })}
-              {keyState.overflowCount > 0 || narrowOverflow > 0 ? (
-                <Tooltip content={t("geo.card.moreKeysTooltip", { name: entry.config.name, count: keyState.keys.length })}>
+              <div className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] leading-tight text-muted">
+                <span className="truncate">{t("geo.catalog.keyTotal", { count: keyState.keys.length })}</span>
+                {isMatched ? (
+                  <span className="hidden truncate text-accent @min-[900px]/geo-ledger:inline">
+                    {t("geo.card.matchedBadge", { count: matchedKeys.length })}
+                  </span>
+                ) : null}
+                {keyState.overflowCount > 0 ? (
                   <button
                     type="button"
                     data-action="browse-source-keys"
                     aria-label={t("geo.card.moreKeysTooltip", { name: entry.config.name, count: keyState.keys.length })}
                     onClick={() => onInspectKey(entry, null)}
-                    className={cn(
-                      "shrink-0 cursor-pointer rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] leading-tight text-muted tabular-nums hover:border-accent/45 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent",
-                      keyState.overflowCount === 0 && "hidden lg:max-xl:inline-flex",
-                    )}
+                    className="shrink-0 cursor-pointer rounded-sm font-mono text-xs font-medium text-accent outline-accent hover:underline focus-visible:outline-2"
                   >
-                    <span className="lg:max-xl:hidden">{t("geo.card.moreKeys", { count: keyState.overflowCount })}</span>
-                    <span className="hidden lg:max-xl:inline">{t("geo.card.moreKeys", { count: narrowOverflow })}</span>
+                    {`+${keyState.overflowCount}`}
                   </button>
-                </Tooltip>
-              ) : null}
-              <span className="whitespace-nowrap font-mono text-[0.6875rem] text-hint tabular-nums">
-                {t("geo.catalog.keyTotal", { count: keyState.keys.length })}
-              </span>
+                ) : null}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {keyState.preview.map((key) => (
+                  <Tooltip key={key} content={t("geo.card.keyPillTooltip", { key })}>
+                    <button
+                      type="button"
+                      data-slot="geo-key-pill"
+                      data-matched={matchedSet.has(key) ? "true" : undefined}
+                      onClick={() => onInspectKey(entry, key)}
+                      className="min-w-0 cursor-pointer truncate rounded-sm font-mono text-xs leading-tight outline-accent hover:text-accent hover:underline focus-visible:outline-2 data-[matched]:font-semibold data-[matched]:text-accent"
+                    >
+                      {key}
+                    </button>
+                  </Tooltip>
+                ))}
+              </div>
             </>
           )}
-          {isMatched ? (
-            <span className="whitespace-nowrap text-[0.6875rem] text-accent">
-              {t("geo.card.matchedBadge", { count: matchedKeys.length })}
-            </span>
-          ) : null}
         </div>
 
-        <div className="col-start-2 row-start-2 min-w-0 font-mono text-[0.6875rem] text-muted tabular-nums lg:col-start-4 lg:row-start-1">
-          {scheduleText && origin.nextUpdateAt ? (
-            <Tooltip content={t("geo.card.nextUpdate", { time: scheduleText })}>
-              <span className="block truncate">{scheduleText}</span>
-            </Tooltip>
-          ) : (
-            <span>
-              <span aria-hidden="true">--</span>
-              <span className="sr-only">{t("geo.catalog.noSchedule")}</span>
-            </span>
-          )}
+        <div className="hidden min-w-0 text-xs @min-[900px]/geo-ledger:col-start-4 @min-[900px]/geo-ledger:row-start-1 @min-[900px]/geo-ledger:block">
+          {nextSync}
         </div>
 
         <div
           data-slot="geo-card-actions"
-          className="col-span-full row-start-4 flex min-w-0 flex-wrap items-center lg:col-span-1 lg:col-start-5 lg:row-start-1"
+          className="col-start-2 row-start-1 flex min-w-0 items-center justify-end @min-[650px]/geo-ledger:col-start-4 @min-[900px]/geo-ledger:col-start-5"
         >
           <input
             ref={fileInputRef}
@@ -360,47 +323,6 @@ export function GeoSourceCard({
             </Button>
           </Tooltip>
 
-          <Tooltip content={t("geo.card.actions.uploadTooltip")}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-action="upload-source"
-              aria-label={t("geo.card.actions.uploadTooltip")}
-              disabled={anyBusy}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            </Button>
-          </Tooltip>
-
-          <Tooltip content={t("geo.card.actions.downloadDatTooltip")}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-action="download-dat"
-              aria-label={t("geo.card.actions.downloadDatTooltip")}
-              disabled={anyBusy || !entry.config.id}
-              onClick={() => onDownloadFile(entry, "dat")}
-            >
-              <Download className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            </Button>
-          </Tooltip>
-
-          <Tooltip content={t("geo.card.actions.downloadSnapshotTooltip")}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-action="download-snapshot"
-              aria-label={t("geo.card.actions.downloadSnapshotTooltip")}
-              disabled={anyBusy || !entry.config.id}
-              onClick={() => onDownloadFile(entry, "snapshot")}
-            >
-              <FileDown className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            </Button>
-          </Tooltip>
           <Tooltip content={t("geo.card.actions.editTooltip")}>
             <Button
               type="button"
@@ -415,9 +337,19 @@ export function GeoSourceCard({
             </Button>
           </Tooltip>
 
+          <RowActionMenu
+            label={t("geo.catalog.columns.actions")}
+            disabled={anyBusy}
+            items={[
+              { id: "upload", label: t("geo.card.actions.uploadTooltip"), icon: Upload, onSelect: () => fileInputRef.current?.click() },
+              { id: "dat", label: t("geo.card.actions.downloadDatTooltip"), icon: Download, disabled: !entry.config.id, onSelect: () => onDownloadFile(entry, "dat") },
+              { id: "snapshot", label: t("geo.card.actions.downloadSnapshotTooltip"), icon: FileDown, disabled: !entry.config.id, onSelect: () => onDownloadFile(entry, "snapshot") },
+              { id: "delete", label: t("geo.card.actions.deleteTooltip"), icon: Trash2, tone: "danger", disabled: !entry.config.id, onSelect: () => setConfirmDelete(true) },
+            ]}
+          />
           <ConfirmDialog
-            trigger={deleteTrigger}
-            triggerTooltip={t("geo.card.actions.deleteTooltip")}
+            open={confirmDelete}
+            onOpenChange={setConfirmDelete}
             title={t("geo.card.actions.deleteTitle", { name: entry.config.name })}
             description={t("geo.card.actions.deleteDesc")}
             confirmLabel={t("geo.card.actions.deleteConfirm")}

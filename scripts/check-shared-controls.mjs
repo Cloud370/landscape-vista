@@ -107,6 +107,39 @@ async function checkControlInteractions(page) {
   assert.equal(await query.inputValue(), "flow:42");
 }
 
+async function checkSheetPopover(page) {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.getByRole("button", { name: "Open sheet" }).click();
+  const trigger = page.locator("#sheet-select");
+  const panel = page.getByRole("dialog").locator('[data-control-popover]');
+  const search = panel.getByRole("combobox");
+  await trigger.click();
+  await expectFocus(search);
+  await panel.locator('[role="option"]').first().waitFor();
+  await trigger.evaluate((element) => { element.closest(".overflow-y-auto").scrollTop = 0; });
+  async function expectAnchoredAbove() {
+    await page.waitForFunction(() => {
+      const anchor = document.getElementById("sheet-select");
+      const menu = document.getElementById(anchor.getAttribute("popovertarget"));
+      const gap = anchor.getBoundingClientRect().top - menu.getBoundingClientRect().bottom;
+      return menu.dataset.side === "top" && Math.abs(gap - 6) < 1;
+    });
+  }
+  await expectAnchoredAbove();
+  const originalHeight = (await panel.boundingBox()).height;
+  await search.fill("Short");
+  assert.equal(await panel.getByRole("option").count(), 3);
+  await expectAnchoredAbove();
+  assert.ok((await panel.boundingBox()).height < originalHeight);
+  await trigger.evaluate((element) => {
+    const scrollBody = element.closest(".overflow-y-auto");
+    scrollBody.scrollTop = scrollBody.scrollHeight;
+  });
+  await panel.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+}
+
 async function checkContrast(page) {
   const violations = await page.evaluate(() => {
     const root = document.documentElement;
@@ -187,6 +220,7 @@ export async function checkSharedControls(browser) {
     });
     await page.goto(url);
     await checkControlInteractions(page);
+    await checkSheetPopover(page);
     await checkContrast(page);
   } finally {
     await page.close();

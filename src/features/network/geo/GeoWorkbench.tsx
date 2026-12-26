@@ -411,7 +411,7 @@ export function GeoWorkbench() {
     <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 sm:py-5 lg:px-7">
       <section
         data-slot="geo-workbench"
-        className="rounded-card border border-hairline bg-surface shadow-card"
+        className="@container/geo rounded-card border border-hairline bg-surface shadow-card"
       >
         <GeoStage
           summary={stageSummary}
@@ -444,9 +444,9 @@ export function GeoWorkbench() {
         {/* Source Catalog Filter & Creation Bar */}
         <div
           data-slot="geo-catalog-toolbar"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-5 lg:px-6"
+          className="grid min-w-0 gap-2 border-b border-hairline px-3 py-2 sm:px-5 @min-[56rem]/geo:grid-cols-[minmax(0,1fr)_auto] @min-[56rem]/geo:items-center"
         >
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <div className="grid min-w-0 items-center gap-2 @min-[37rem]/geo:grid-cols-[auto_minmax(15rem,1fr)]">
             <SegmentedControl
               options={kindFilterOptions}
               value={kindFilter}
@@ -463,7 +463,7 @@ export function GeoWorkbench() {
               value={catalogQuery}
               placeholder={t("geo.toolbar.searchPlaceholder")}
               onChange={(event) => setCatalogQuery(event.currentTarget.value)}
-              className="w-full sm:max-w-xs"
+              className="w-full"
               leading={<Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />}
               trailing={
                 catalogQuery ? (
@@ -487,7 +487,7 @@ export function GeoWorkbench() {
             />
           </div>
 
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <div className="grid max-w-full grid-flow-col auto-cols-max items-center gap-1.5 sm:gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -510,28 +510,32 @@ export function GeoWorkbench() {
               type="button"
               variant="primary"
               size="xs"
+              aria-label={t("geo.toolbar.addSite")}
               data-action="create-geosite"
               onClick={() => setEditorModal({ open: true, kind: "site", sourceId: null })}
             >
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("geo.toolbar.addSite")}</span>
+              <span className="sm:hidden">{t("geo.kind.site")}</span>
+              <span className="hidden sm:inline">{t("geo.toolbar.addSite")}</span>
             </Button>
 
             <Button
               type="button"
               variant="secondary"
               size="xs"
+              aria-label={t("geo.toolbar.addIp")}
               data-action="create-geoip"
               onClick={() => setEditorModal({ open: true, kind: "ip", sourceId: null })}
             >
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("geo.toolbar.addIp")}</span>
+              <span className="sm:hidden">{t("geo.kind.ip")}</span>
+              <span className="hidden sm:inline">{t("geo.toolbar.addIp")}</span>
             </Button>
           </div>
         </div>
 
         <div data-slot="geo-catalog-matrix" className="bg-surface-subtle/20 p-3 sm:px-4 lg:px-5">
-          <Card padding="none" className="min-w-0 overflow-hidden">
+          <Card padding="none" className="@container/geo-ledger min-w-0 overflow-hidden">
             {visibleSources.length === 0 ? (
               <div className="flex flex-col items-center gap-2.5 py-12 text-center">
                 <p className="text-sm font-semibold text-ink">
@@ -566,7 +570,6 @@ export function GeoWorkbench() {
                         key={entry.config.id ?? cardKey}
                         entry={entry}
                         matchedKeys={matchedKeys}
-                        dimmed={highlightMap.active}
                         busy={cardBusy[cardKey] ?? {}}
                         errorMessage={cardErrors[cardKey] ?? null}
                         onDismissError={() => setCardError(cardKey, null)}

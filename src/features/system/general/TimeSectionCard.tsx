@@ -225,7 +225,7 @@ export function TimeSectionCard() {
           <SwitchRow
             id="time-enabled"
             label={t("general.time.enabled")}
-            hint={t("general.time.enabledHint")}
+            info={t("general.time.enabledHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}

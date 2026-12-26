@@ -18,6 +18,9 @@
       "all": "全部"
     },
     "stage": {
+      "sourcesCompact": "来源",
+      "syncsCompact": "同步",
+      "refreshAll": "刷新来源",
       "activeSources": "已启用来源",
       "ofTotal": "/ {{total}} 个来源",
       "siteKeys": "GeoSite 缓存键",
@@ -39,9 +42,9 @@
         "domain": "域名",
         "ip": "IP"
       },
-      "placeholder": "输入域名或 IPv4/IPv6，如 video.example.com 或 198.51.100.42",
-      "placeholderDomain": "输入要测试的域名，如 video.example.com",
-      "placeholderIp": "输入要测试的 IPv4 或 IPv6，如 198.51.100.42",
+      "placeholder": "域名或 IP 地址",
+      "placeholderDomain": "域名",
+      "placeholderIp": "IPv4 或 IPv6 地址",
       "submit": "测试命中",
       "testing": "查询中...",
       "clear": "清空输入",
@@ -66,7 +69,7 @@
     },
     "toolbar": {
       "filterKindLabel": "按清单类型筛选",
-      "searchPlaceholder": "搜索来源名称、地址或缓存键...",
+      "searchPlaceholder": "搜索来源或缓存键",
       "browseKeys": "检索缓存键",
       "addSite": "新建 GeoSite",
       "addIp": "新建 GeoIP"
@@ -195,6 +198,7 @@
       "showMore": "加载更多（剩余 {{remaining}} 条）"
     },
     "editor": {
+      "ruleRegexPlaceholder": "^cdn[0-9]+\\.org$",
       "createSiteTitle": "新建 GeoSite 来源",
       "editSiteTitle": "编辑 GeoSite 来源",
       "createIpTitle": "新建 GeoIP 来源",
@@ -229,7 +233,7 @@
       "removeRule": "移除规则",
       "ruleType": "匹配方式",
       "ruleValue": "匹配内容",
-      "ruleValuePlaceholder": "example.org 或 ^cdn[0-9]+\\.example\\.org$",
+      "ruleValuePlaceholder": "example.org",
       "ruleAttrs": "属性（逗号分隔）",
       "ruleAttrsPlaceholder": "可选，如 cn, media",
       "cidrList": "CIDR 列表（每行一条 IPv4/IPv6 网段）",

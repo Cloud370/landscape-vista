@@ -157,7 +157,6 @@ export function ModalDialog({
 }
 
 export function ConfirmDialog({ confirmLabel, onConfirm, ...props }: DialogProps & {
-  trigger: ReactElement;
   description: string;
   confirmLabel: string;
   onConfirm: () => void;

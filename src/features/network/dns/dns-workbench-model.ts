@@ -91,7 +91,7 @@ export function normalizeDnsServiceStatus(service: DnsConfigBundle["service"]): 
   };
 }
 
-export function flowColorForId(flowId: number): string {
+function flowColorForId(flowId: number): string {
   if (flowId === 0) return FLOW_COLOR_CSS["0"];
   const idx = (((flowId - 1) % 4) + 4) % 4;
   const key = String(idx + 1) as FlowColorKey;
@@ -680,11 +680,100 @@ export function extractProbeSampleDomains(
   return samples.slice(0, 3);
 }
 
-export function suggestNextRuleIndex(rulesInFlow: readonly { index: number }[]): number {
+export function matchesDnsRuleSearch(
+  rule: DnsPipelineRule,
+  upstream: Pick<DnsUpstreamIndexItem, "displayName" | "endpointSummary" | "traceSignature"> | undefined,
+  query: string,
+): boolean {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const fields = [
+    rule.config.name,
+    `#${rule.index}`,
+    upstream?.displayName,
+    upstream?.endpointSummary,
+    upstream?.traceSignature,
+    ...rule.config.source.map(canonicalSourceSignature),
+  ].join(" ").toLowerCase();
+  return terms.every((term) => fields.includes(term));
+}
+
+export function parseDnsInteger(raw: string, max = Number.MAX_SAFE_INTEGER): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) && value <= max ? value : null;
+}
+
+export interface DnsSourceText {
+  domain: string;
+  geoName: string;
+  lastGeoName: string;
+  geoKey: string;
+  geoAttr: string;
+}
+
+export const EMPTY_DNS_SOURCE_TEXT: DnsSourceText = {
+  domain: "",
+  geoName: "geosite.dat",
+  lastGeoName: "geosite.dat",
+  geoKey: "",
+  geoAttr: "",
+};
+
+export function pendingDnsSource(text: DnsSourceText): "domain" | "geo" | null {
+  if (text.domain.trim()) return "domain";
+  if (text.geoKey.trim() || text.geoAttr.trim() || text.geoName.trim() !== text.lastGeoName) return "geo";
+  return null;
+}
+
+export function validateDnsRuleDraft(
+  indexText: string,
+  flowText: string,
+  sourceText: DnsSourceText,
+) {
+  return { index: parseDnsInteger(indexText), flowId: parseDnsInteger(flowText, 255), pendingSource: pendingDnsSource(sourceText) };
+}
+
+type PrioritizedRule = { index: number; config?: Pick<DnsRuleConfig, "id" | "enable" | "source"> };
+
+export function findEarlierDnsRule(
+  rules: readonly PrioritizedRule[],
+  index: number,
+  sources: readonly DnsRuleSource[],
+  editingId?: string | null,
+) {
+  const signature = sources.length === 1 ? canonicalSourceSignature(sources[0]!) : null;
+  return rules.find((rule) => rule.index < index && rule.config?.enable
+    && (!editingId || rule.config.id !== editingId)
+    && (rule.config.source.length === 0 || (signature !== null && rule.config.source.length === 1
+      && canonicalSourceSignature(rule.config.source[0]!) === signature)));
+}
+
+export function suggestNextRuleIndex(rulesInFlow: readonly PrioritizedRule[]): number {
   if (rulesInFlow.length === 0) return 10;
-  const maxIndex = Math.max(...rulesInFlow.map((r) => r.index));
+  const used = new Set(rulesInFlow.map(({ index }) => index));
+  const catchAll = Math.min(...rulesInFlow
+    .filter(({ config }) => config?.enable && config.source.length === 0)
+    .map(({ index }) => index));
+  if (Number.isFinite(catchAll)) {
+    let candidate = catchAll - 1;
+    while (candidate >= 0 && used.has(candidate)) candidate -= 1;
+    if (candidate >= 0) return candidate;
+  }
+  const maxIndex = Math.max(...used);
   const next = Math.floor(maxIndex / 10) * 10 + 10;
   return Math.max(next, maxIndex + 1);
+}
+
+export function toggleDnsFlowToken(raw: string, flowId: number): string {
+  const matches = (token: string) => parseDnsInteger(token, 255) === flowId;
+  if (!raw.split(/[\s,;]+/).some(matches)) {
+    return raw.trim() ? `${raw}${/[\s,;]$/.test(raw) ? "" : ", "}${flowId}` : String(flowId);
+  }
+  return raw.replace(/(^|[\s,;]+)(\d+)(?=$|[\s,;])/g, (match, _separator, token: string) =>
+    matches(token) ? "" : match,
+  ).replace(/^[\s,;]+|[\s,;]+$/g, "");
 }
 
 export function parseIpListInput(raw: string): string[] {
