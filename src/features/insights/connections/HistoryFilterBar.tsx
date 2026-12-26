@@ -137,13 +137,14 @@ export function buildHistoryConnectionColumns(
   ];
 }
 
-export function HistoryFilterBar({ t, draft, flows, onDraftChange, onApply, onReset }: {
+export function HistoryFilterBar({ t, draft, flows, onDraftChange, onApply, onReset, onDiscard }: {
   t: TFunction;
   draft: HistoryFilterDraft;
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   onDraftChange: (updater: (previous: HistoryFilterDraft) => HistoryFilterDraft) => void;
   onApply: () => void;
   onReset: () => void;
+  onDiscard: () => void;
 }) {
   const protoOptions = [
     { value: "", label: t("connections.history.protoAll") },
@@ -174,7 +175,7 @@ export function HistoryFilterBar({ t, draft, flows, onDraftChange, onApply, onRe
   ] as const;
 
   return (
-    <InsightsFilterAction>
+    <InsightsFilterAction footer={null} onOpenChange={(open) => { if (!open) onDiscard(); }}>
       {(close) => <form className="grid grid-cols-2 items-start gap-3" onSubmit={(event) => {
         event.preventDefault();
         onApply();
@@ -186,7 +187,10 @@ export function HistoryFilterBar({ t, draft, flows, onDraftChange, onApply, onRe
             <FormField key={id} label={field.label} htmlFor={id}>
               <Input id={id} value={draft[field.key]} placeholder={field.placeholder}
                 inputMode={"inputMode" in field ? field.inputMode : undefined}
-                onChange={(event) => onDraftChange((previous) => ({ ...previous, [field.key]: event.target.value }))} />
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  onDraftChange((previous) => ({ ...previous, [field.key]: value }));
+                }} />
             </FormField>
           );
         })}
@@ -206,7 +210,9 @@ export function HistoryFilterBar({ t, draft, flows, onDraftChange, onApply, onRe
             onChange={(value) => onDraftChange((previous) => ({ ...previous, status: value }))} />
         </FormField>
         <div className="col-span-full flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onReset}>{t("connections.history.resetFilters")}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => { onReset(); close(); }}>
+            {t("connections.history.resetFilters")}
+          </Button>
           <Button type="submit" size="sm" variant="primary" data-action="query-history">{t("connections.history.applyFilters")}</Button>
         </div>
       </form>}

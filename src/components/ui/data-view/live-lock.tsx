@@ -73,7 +73,7 @@ export function LiveLock({
             <span
               key={item}
               className={cn(
-                "col-start-1 row-start-1 inline-flex items-center gap-1.5",
+                "col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5",
                 state !== item && "invisible pointer-events-none",
               )}
             >

@@ -152,6 +152,7 @@
       "matchedSummary": "{{count}} matched",
       "persistedCountLabel": "Stored connections",
       "globalScopeNote": "Router-wide stored totals (separate from current page)",
+      "substringMatchNote": "The router history API matches IP substrings; multi-page results may include similar IP prefixes.",
       "ranges": {
         "15m": "15m",
         "1h": "1h",

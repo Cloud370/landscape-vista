@@ -123,8 +123,9 @@ export function LanNetworkModal({
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
+    const trimmedName = name.trim();
     const payload: CreateLanNetworkPayload = {
-      name: name.trim() || undefined,
+      name: original ? trimmedName : trimmedName || undefined,
       mode,
       enable_routing: enableRouting,
       mac: mac.trim() || null,

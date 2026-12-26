@@ -29,8 +29,10 @@ export function WorkbenchBar({ views, scope, search, meta, liveLock, actions }: 
             {scope && (
               <div
                 className={cn(
-                  "order-1 flex min-w-0 @min-[44rem]/workbench-bar:max-w-[16rem]",
-                  search && liveLock ? "max-w-[55%]" : "max-w-[45%]",
+                  "order-1 flex min-w-0",
+                  search
+                    ? cn("@min-[44rem]/workbench-bar:max-w-[16rem]", liveLock ? "max-w-[55%]" : "max-w-[45%]")
+                    : cn("@min-[44rem]/workbench-bar:max-w-[22rem]", liveLock ? "max-w-[65%]" : "max-w-full flex-1"),
                 )}
               >
                 {scope}

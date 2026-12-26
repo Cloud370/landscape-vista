@@ -497,7 +497,8 @@ export function GeoSourceEditorModal({
             aria-describedby={fieldErrors.name ? "geo-source-name-error" : undefined}
             disabled={saving}
             onChange={(event) => {
-              setDraft((prev) => ({ ...prev, name: event.currentTarget.value }));
+              const value = event.currentTarget.value;
+              setDraft((prev) => ({ ...prev, name: value }));
               setFieldErrors((prev) => ({ ...prev, name: undefined }));
             }}
           />
@@ -561,7 +562,8 @@ export function GeoSourceEditorModal({
                 aria-describedby={fieldErrors.url ? "geo-source-url-error" : undefined}
                 disabled={saving}
                 onChange={(event) => {
-                  setDraft((prev) => ({ ...prev, url: event.currentTarget.value }));
+                  const value = event.currentTarget.value;
+                  setDraft((prev) => ({ ...prev, url: value }));
                   setFieldErrors((prev) => ({ ...prev, url: undefined }));
                 }}
               />
@@ -578,9 +580,10 @@ export function GeoSourceEditorModal({
                   disabled={saving}
                   value={draft.geoKeysText}
                   placeholder={t("geo.editor.geoKeysPlaceholder")}
-                  onChange={(event) =>
-                    setDraft((prev) => ({ ...prev, geoKeysText: event.currentTarget.value }))
-                  }
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setDraft((prev) => ({ ...prev, geoKeysText: value }));
+                  }}
                   className="w-full rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink outline-none placeholder:text-hint focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:opacity-60"
                 />
                 <p className="text-xs text-hint">{t("geo.editor.geoKeysHint")}</p>
@@ -595,9 +598,10 @@ export function GeoSourceEditorModal({
                     value={draft.adguardKey}
                     placeholder={t("geo.editor.adguardKeyPlaceholder")}
                     disabled={saving}
-                    onChange={(event) =>
-                      setDraft((prev) => ({ ...prev, adguardKey: event.currentTarget.value }))
-                    }
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setDraft((prev) => ({ ...prev, adguardKey: value }));
+                    }}
                   />
                 </FormField>
                 <p className="text-xs text-hint">{t("geo.editor.adguardKeyHint")}</p>
@@ -629,9 +633,10 @@ export function GeoSourceEditorModal({
                         value={draft.txtKey}
                         placeholder={t("geo.editor.txtKeyPlaceholder")}
                         disabled={saving}
-                        onChange={(event) =>
-                          setDraft((prev) => ({ ...prev, txtKey: event.currentTarget.value }))
-                        }
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDraft((prev) => ({ ...prev, txtKey: value }));
+                        }}
                       />
                     </FormField>
                     <p className="text-xs text-hint">{t("geo.editor.txtKeyHint")}</p>

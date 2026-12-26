@@ -43,6 +43,7 @@ interface HistoryConnectionsViewProps {
   persistenceState: PersistenceProbeState;
   rows: readonly HistoryConnectionRow[] | null;
   total: number;
+  substringBleed?: boolean;
   globalStats: ConnectGlobalStats | null;
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   filters: HistoryFilterDraft;
@@ -66,6 +67,7 @@ export function HistoryConnectionsView({
   persistenceState,
   rows,
   total,
+  substringBleed = false,
   globalStats,
   flows,
   filters,
@@ -259,7 +261,7 @@ export function HistoryConnectionsView({
                 onChange={(event) => setDraft({ ...draft, srcIp: event.target.value })} />
             </form>
             <HistoryFilterBar t={t} draft={draft} flows={flows} onDraftChange={setDraft}
-              onApply={() => handleApply()} onReset={handleReset} />
+              onApply={() => handleApply()} onReset={handleReset} onDiscard={() => setDraft(filters)} />
           </div>
         ),
         actions: <>
@@ -331,6 +333,11 @@ export function HistoryConnectionsView({
           onRemove={handleRemoveCondition}
           onClearAll={handleReset}
         />
+        {substringBleed && (
+          <p role="status" className="mt-1 text-xs text-hint">
+            {t("connections.history.substringMatchNote")}
+          </p>
+        )}
           </div>
         )}
         <InsightsLedger label={t("connections.tabs.history")}>

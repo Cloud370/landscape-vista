@@ -22,6 +22,7 @@ import {
   parseConnectionsTab,
   readInitialHistoryFiltersFromParams,
   readHistoryAnchorFromParams,
+  readHistoryExactFromParams,
   writeHistoryLink,
   type ConnectionDetailItem,
   type ConnectionsTabId,
@@ -47,7 +48,8 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
   const narrowTabs = useMediaQuery("(max-width: 389px)");
 
   const historyFilters = useMemo(() => readInitialHistoryFiltersFromParams(searchParams), [searchParams]);
-  const historyDeepLinkSig = JSON.stringify([activeTab, historyFilters, searchParams.get("end")]);
+  const historyExact = useMemo(() => readHistoryExactFromParams(searchParams), [searchParams]);
+  const historyDeepLinkSig = JSON.stringify([activeTab, historyFilters, historyExact, searchParams.get("end")]);
   const [lastHistoryDeepLinkSig, setLastHistoryDeepLinkSig] = useState(historyDeepLinkSig);
   const [historySort, setHistorySort] = useState<{ key: ConnectSortKey; order: SortOrder }>({
     key: "time",
@@ -78,6 +80,7 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
   const vm = useConnectionsData({
     activeTab,
     historyFilters,
+    historyExact,
     historySort,
     historyOffset,
     historyPageSize: HISTORY_PAGE_SIZE,
@@ -128,17 +131,22 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
     setSearchParams(next, { replace: true });
   };
 
-  const setHistoryFilters = (filters: HistoryFilterDraft, end = historyAnchorMs) => {
-    setSearchParams(writeHistoryLink(searchParams, filters, end), { replace: true });
+  const setHistoryFilters = (
+    filters: HistoryFilterDraft,
+    end = historyAnchorMs,
+    exact?: "src" | "dst" | null,
+  ) => {
+    setSearchParams(writeHistoryLink(searchParams, filters, end, exact), { replace: true });
   };
 
   const handleFilterConnectionsByIp = (ip: string, direction: "source" | "destination") => {
     const key = direction === "source" ? "srcIp" : "dstIp";
+    const exact = direction === "source" ? "src" : "dst";
     if (activeTab === "ip" && vm.effectiveIpScope === "history") {
       const filters = { ...EMPTY_HISTORY_FILTERS, range: ipHistoryRange, [key]: ip };
-      setSearchParams(writeHistoryLink(new URLSearchParams(), filters, ipHistoryAnchorMs));
+      setSearchParams(writeHistoryLink(new URLSearchParams(), filters, ipHistoryAnchorMs, exact));
     } else if (activeTab === "history") {
-      setHistoryFilters({ ...historyFilters, [key]: ip });
+      setHistoryFilters({ ...historyFilters, [key]: ip }, historyAnchorMs, exact);
     } else {
       const next = new URLSearchParams(searchParams);
       for (const param of ["tab", "end", "q", "src", "dst"]) next.delete(param);
@@ -156,7 +164,8 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
       || activeTab === "ip" && vm.effectiveIpScope === "history";
     if (refreshWindow) {
       const end = Date.now();
-      if (activeTab === "history") setHistoryFilters(historyFilters, end);
+      const preservedExact = historyExact.exactSrcIp ? "src" : historyExact.exactDstIp ? "dst" : null;
+      if (activeTab === "history") setHistoryFilters(historyFilters, end, preservedExact);
       else setIpHistoryAnchorMs(end);
     }
     vm.refreshActive(refreshWindow);
@@ -225,6 +234,7 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
             persistenceState={vm.historyState}
             rows={vm.historyRows}
             total={vm.historyTotal}
+            substringBleed={vm.historySubstringBleed}
             globalStats={vm.globalStats}
             flows={vm.flows}
             filters={historyFilters}
@@ -235,7 +245,17 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
             isFetching={vm.historyFetching}
             isError={vm.historyError}
             onRetryProbes={vm.retryProbes}
-            onChangeFilters={(next) => setHistoryFilters(next, next.range === historyFilters.range ? historyAnchorMs : Date.now())}
+            onChangeFilters={(next) => {
+              const preservedExact =
+                next.srcIp === historyFilters.srcIp && historyExact.exactSrcIp ? "src"
+                : next.dstIp === historyFilters.dstIp && historyExact.exactDstIp ? "dst"
+                : null;
+              setHistoryFilters(
+                next,
+                next.range === historyFilters.range ? historyAnchorMs : Date.now(),
+                preservedExact,
+              );
+            }}
             onChangeSort={(next) => {
               setHistorySort(next);
               setHistoryOffset(0);

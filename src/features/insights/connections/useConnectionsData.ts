@@ -37,6 +37,7 @@ const LIVE_POLL_MS = 5_000;
 export function useConnectionsData(options: {
   activeTab: ConnectionsTabId;
   historyFilters: HistoryFilterDraft;
+  historyExact?: { exactSrcIp: boolean; exactDstIp: boolean };
   historySort: { key: ConnectSortKey; order: SortOrder };
   historyOffset: number;
   historyPageSize: number;
@@ -148,6 +149,7 @@ export function useConnectionsData(options: {
       "connections-history",
       scopeKey,
       options.historyFilters,
+      options.historyExact ?? null,
       options.historySort,
       options.historyOffset,
       options.historyPageSize,
@@ -159,14 +161,18 @@ export function useConnectionsData(options: {
     retry: false,
     queryFn: ({ signal }) =>
       insights.connectionHistory(
-        buildHistoryServerParams({
-          filters: options.historyFilters,
-          sortKey: options.historySort.key,
-          sortOrder: options.historySort.order,
-          limit: options.historyPageSize,
-          offset: options.historyOffset,
-          nowMs: options.historyAnchorMs,
-        }),
+        {
+          ...buildHistoryServerParams({
+            filters: options.historyFilters,
+            sortKey: options.historySort.key,
+            sortOrder: options.historySort.order,
+            limit: options.historyPageSize,
+            offset: options.historyOffset,
+            nowMs: options.historyAnchorMs,
+          }),
+          exactSrcIp: options.historyExact?.exactSrcIp,
+          exactDstIp: options.historyExact?.exactDstIp,
+        },
         signal,
       ),
   });
@@ -297,6 +303,7 @@ export function useConnectionsData(options: {
     globalStats: historyQueryEnabled ? (globalStatsQuery.data ?? null) : null,
     historyRows,
     historyTotal: historyQuery.data?.total ?? 0,
+    historySubstringBleed: historyQuery.data?.substringBleed ?? false,
     historyLoading: historyState === "available" && (historyQuery.isPending || historyQuery.isPlaceholderData),
     historyFetching: historyQuery.isFetching,
     historyError: historyState === "available" && historyQuery.isError,

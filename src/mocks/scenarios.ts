@@ -93,7 +93,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 1,
       matchedRulesCount: 2,
     },
-    lan: lanSample(1, ["enp2s0", 3, 3, 14_600_000, 2_800_000]),
+    lan: lanSample(1, ["eth2", 3, 3, 14_600_000, 2_800_000]),
     tracePolicies: traceSamples("onboarding"),
     wanLinks: [
       {
@@ -191,7 +191,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.12",
         ipv6: "2001:db8:100::12",
         mac: "02:83:e7:29:11:04",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 9_800_000, uploadBps: 1_700_000 },
@@ -209,7 +209,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.18",
         ipv6: null,
         mac: "02:4d:73:88:20:9a",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 3_600_000, uploadBps: 800_000 },
@@ -227,7 +227,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.24",
         ipv6: null,
         mac: "02:8d:6c:12:41:0f",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 1_200_000, uploadBps: 300_000 },
@@ -292,8 +292,8 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 2,
       matchedRulesCount: 14,
     },
-    lan: lanSample(6, ["enp2s0", 13, 20, 90_100_000, 12_200_000],
-      ["enp3s0", 1, 2, 2_300_000, 600_000]),
+    lan: lanSample(6, ["eth2", 13, 20, 90_100_000, 12_200_000],
+      ["eth3", 1, 2, 2_300_000, 600_000]),
     tracePolicies: traceSamples("home"),
     wanLinks: [
       {
@@ -399,7 +399,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.30",
         ipv6: null,
         mac: "02:a6:37:91:55:10",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "HK Stream",
         routeShares: [
           { flowId: 102, routeLabel: "HK Stream", downloadBps: 38_400_000, uploadBps: 1_400_000 },
@@ -418,7 +418,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.12",
         ipv6: null,
         mac: "02:83:e7:29:11:04",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 18_200_000, uploadBps: 3_800_000 },
@@ -437,7 +437,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.2",
         ipv6: null,
         mac: "02:11:32:aa:90:12",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 12_400_000, uploadBps: 3_600_000 },
@@ -455,7 +455,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.18",
         ipv6: null,
         mac: "02:4d:73:88:20:9a",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 5_600_000, uploadBps: 1_000_000 },
@@ -474,7 +474,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.54",
         ipv6: null,
         mac: "02:07:0b:19:e0:2c",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 4_800_000, uploadBps: 800_000 },
@@ -549,9 +549,9 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 4,
       matchedRulesCount: 38,
     },
-    lan: lanSample(14, ["enp2s0", 54, 68, 125_000_000, 17_400_000],
-      ["enp3s0", 1, 1, 2_900_000, 900_000],
-      ["ens20", 1, 1, 500_000, 300_000, "disabled"]),
+    lan: lanSample(14, ["eth2", 54, 68, 125_000_000, 17_400_000],
+      ["eth3", 1, 1, 2_900_000, 900_000],
+      ["eth4", 1, 1, 500_000, 300_000, "disabled"]),
     tracePolicies: traceSamples("power"),
     wanLinks: [
       {
@@ -708,7 +708,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.30",
         ipv6: "2001:db8:100::30",
         mac: "02:a6:37:91:55:10",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "HK Stream",
         routeShares: [
           { flowId: 102, routeLabel: "HK Stream", downloadBps: 48_200_000, uploadBps: 1_400_000 },
@@ -727,7 +727,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.12",
         ipv6: "2001:db8:100::12",
         mac: "02:83:e7:29:11:04",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Work",
         routeShares: [
           { flowId: 104, routeLabel: "Work", downloadBps: 22_800_000, uploadBps: 5_600_000 },
@@ -746,7 +746,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.2",
         ipv6: "2001:db8:100::2",
         mac: "02:11:32:aa:90:12",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 10_600_000, uploadBps: 4_100_000 },
@@ -765,7 +765,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.62",
         ipv6: null,
         mac: "02:9e:29:44:21:08",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Gaming JP",
         routeShares: [
           { flowId: 106, routeLabel: "Gaming JP", downloadBps: 10_200_000, uploadBps: 1_500_000 },
@@ -784,7 +784,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.18",
         ipv6: null,
         mac: "02:4d:73:88:20:9a",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 5_200_000, uploadBps: 700_000 },
@@ -804,7 +804,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.24",
         ipv6: null,
         mac: "02:8d:6c:12:41:0f",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Work",
         routeShares: [
           { flowId: 104, routeLabel: "Work", downloadBps: 3_200_000, uploadBps: 500_000 },
@@ -823,7 +823,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.38",
         ipv6: null,
         mac: "02:41:8b:30:92:1c",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "HK Stream",
         routeShares: [
           { flowId: 102, routeLabel: "HK Stream", downloadBps: 1_600_000, uploadBps: 200_000 },
@@ -842,7 +842,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.54",
         ipv6: null,
         mac: "02:07:0b:19:e0:2c",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 900_000, uploadBps: 100_000 },
@@ -864,7 +864,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.71",
         ipv6: null,
         mac: "02:3c:91:04:11:71",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [{ flowId: 0, isDefault: true, routeLabel: "", downloadBps: 0, uploadBps: 0 }],
         downloadBps: 0,
@@ -881,7 +881,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.74",
         ipv6: null,
         mac: "02:51:0a:88:32:10",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [{ flowId: 0, isDefault: true, routeLabel: "", downloadBps: 0, uploadBps: 0 }],
         downloadBps: 0,
@@ -899,7 +899,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.82",
         ipv6: null,
         mac: "02:7b:12:4c:90:82",
-        ifaceName: "enp3s0",
+        ifaceName: "eth3",
         routeLabel: "Direct",
         routeShares: [{ flowId: 0, isDefault: true, routeLabel: "", downloadBps: 0, uploadBps: 0 }],
         downloadBps: 0,
@@ -974,8 +974,8 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 4,
       matchedRulesCount: 38,
     },
-    lan: lanSample(12, ["enp2s0", 26, 36, 39_400_000, 93_000_000],
-      ["enp3s0", 2, 3, 2_700_000, 1_800_000]),
+    lan: lanSample(12, ["eth2", 26, 36, 39_400_000, 93_000_000],
+      ["eth3", 2, 3, 2_700_000, 1_800_000]),
     tracePolicies: traceSamples("incident"),
     wanLinks: [
       {
@@ -1132,7 +1132,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.2",
         ipv6: "2001:db8:100::2",
         mac: "02:11:32:aa:90:12",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Direct",
         routeShares: [
           { flowId: 0, routeLabel: "Direct", downloadBps: 7_800_000, uploadBps: 78_200_000 },
@@ -1151,7 +1151,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.21",
         ipv6: "2001:db8:100::21",
         mac: "02:27:eb:11:4c:20",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Work HK",
         routeShares: [
           { flowId: 104, routeLabel: "Work HK", downloadBps: 12_600_000, uploadBps: 3_800_000 },
@@ -1170,7 +1170,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.62",
         ipv6: null,
         mac: "02:9e:29:44:21:08",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Gaming JP",
         routeShares: [
           { flowId: 106, routeLabel: "Gaming JP", downloadBps: 7_400_000, uploadBps: 1_400_000 },
@@ -1189,7 +1189,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.30",
         ipv6: "2001:db8:100::30",
         mac: "02:a6:37:91:55:10",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "HK Stream",
         routeShares: [
           { flowId: 102, routeLabel: "HK Stream", downloadBps: 4_100_000, uploadBps: 1_000_000 },
@@ -1208,7 +1208,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.12",
         ipv6: "2001:db8:100::12",
         mac: "02:83:e7:29:11:04",
-        ifaceName: "enp2s0",
+        ifaceName: "eth2",
         routeLabel: "Work HK",
         routeShares: [
           { flowId: 104, routeLabel: "Work HK", downloadBps: 1_600_000, uploadBps: 600_000 },

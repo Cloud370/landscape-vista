@@ -463,7 +463,12 @@ const historyFilterParams = {
   proto: "proto", flowId: "flow", status: "status",
 } as const;
 
-export function writeHistoryLink(params: URLSearchParams, filters: HistoryFilterDraft, end: number): URLSearchParams {
+export function writeHistoryLink(
+  params: URLSearchParams,
+  filters: HistoryFilterDraft,
+  end: number,
+  exact?: "src" | "dst" | null,
+): URLSearchParams {
   const next = new URLSearchParams(params);
   next.set("tab", "history");
   next.set("end", String(end));
@@ -473,7 +478,18 @@ export function writeHistoryLink(params: URLSearchParams, filters: HistoryFilter
     if (value) next.set(param, value);
     else next.delete(param);
   }
+  if (exact === "src" && filters.srcIp.trim()) next.set("exact", "src");
+  else if (exact === "dst" && filters.dstIp.trim()) next.set("exact", "dst");
+  else next.delete("exact");
   return next;
+}
+
+export function readHistoryExactFromParams(params: URLSearchParams): { exactSrcIp: boolean; exactDstIp: boolean } {
+  const exact = params.get("exact");
+  return {
+    exactSrcIp: exact === "src" && Boolean(params.get("src")?.trim()),
+    exactDstIp: exact === "dst" && Boolean(params.get("dst")?.trim()),
+  };
 }
 
 export function readHistoryAnchorFromParams(params: URLSearchParams, fallback = Date.now()): number {

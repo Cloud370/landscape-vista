@@ -152,6 +152,7 @@
       "matchedSummary": "命中 {{count}} 条",
       "persistedCountLabel": "累计连接数",
       "globalScopeNote": "全库持久化统计（独立于当前分页）",
+      "substringMatchNote": "当前路由器历史连接接口按 IP 子串检索，多页结果中可能包含前缀相近的其他地址。",
       "ranges": {
         "15m": "15m",
         "1h": "1h",

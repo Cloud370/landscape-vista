@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
-import { PageStateCard } from "@/components/ui/page-state";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import type { VistaSectionMeta } from "@/router/routes";
 
 const TopologyWorkbench = lazy(() =>
@@ -14,7 +14,7 @@ export function TopologyPage({ section }: { section: VistaSectionMeta }) {
   return (
     <Suspense fallback={
       <WorkspaceFrame section={section}>
-        <PageStateCard kind="loading" description={t("networkTopology.loading")} />
+        <LedgerFrame label={t("nav.sub.networkTopology")} state={{ kind: "loading", message: t("networkTopology.loading") }} />
       </WorkspaceFrame>
     }>
       <TopologyWorkbench section={section} />

@@ -8,9 +8,10 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import type { ComputedFacet, SortSpec } from "@/lib/domain/collection";
 import { InsightToolbarAction } from "./InsightToolbarAction";
 
-export function InsightsFilterAction({ children, onOpenChange }: {
+export function InsightsFilterAction({ children, onOpenChange, footer }: {
   children: ReactNode | ((close: () => void) => ReactNode);
   onOpenChange?: (open: boolean) => void;
+  footer?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -25,7 +26,7 @@ export function InsightsFilterAction({ children, onOpenChange }: {
         aria-expanded={open} onClick={() => changeOpen(!open)} />
       <ResponsiveDrawer open={open} onOpenChange={changeOpen} title={t("collection.mobileDrawerTitle")}
         closeLabel={t("collection.mobileDrawerClose")}
-        footer={<Button size="sm" onClick={() => changeOpen(false)}>{t("collection.mobileDone")}</Button>}>
+        footer={footer === undefined ? <Button size="sm" onClick={() => changeOpen(false)}>{t("collection.mobileDone")}</Button> : footer}>
         {typeof children === "function" ? children(() => changeOpen(false)) : children}
       </ResponsiveDrawer>
     </>

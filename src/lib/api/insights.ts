@@ -32,8 +32,35 @@ export function createInsightsApi(...settings: Parameters<typeof insightAvailabi
     status: (signal?: AbortSignal) => capabilityReading(getMetricStatus({ signal }), signal),
     connections: (params: GetConnectHistoryParams = {}, signal?: AbortSignal) =>
       read(enabled.connections, signal, () => getConnectsInfo({ signal }), (rows) => realtimeConnections(rows, params)),
-    connectionHistory: (params: GetConnectHistoryParams = {}, signal?: AbortSignal) =>
-      read(enabled.connectionHistory, signal, () => getConnectHistory(connectionQuery(params), { signal }), (data) => data),
+    connectionHistory: (
+      params: GetConnectHistoryParams & { exactSrcIp?: boolean; exactDstIp?: boolean } = {},
+      signal?: AbortSignal,
+    ) => {
+      const { exactSrcIp, exactDstIp, ...rawParams } = params;
+      const query = connectionQuery(rawParams);
+      // TODO(upstream): GET /api/v1/metrics/connections/history uses SQL LIKE '%ip%' substring
+      // matching (landscape-metric/src/connect/store/sqlite.rs:545). When a single-page response
+      // already holds the complete result set (offset === 0 && items.length >= total), filter exact
+      // IP matches at the API boundary so both rows and total remain accurate; for multi-page
+      // responses, keep server rows & total unmodified and flag substringBleed honestly.
+      return read(enabled.connectionHistory, signal, () => getConnectHistory(query, { signal }), (data) => {
+        if ((!exactSrcIp || !query.src_ip) && (!exactDstIp || !query.dst_ip)) {
+          return { ...data, substringBleed: false };
+        }
+        const targetSrc = exactSrcIp ? query.src_ip?.toLowerCase() : undefined;
+        const targetDst = exactDstIp ? query.dst_ip?.toLowerCase() : undefined;
+        const matchesExact = (item: (typeof data.items)[number]) =>
+          (!targetSrc || item.src_ip.toLowerCase() === targetSrc)
+          && (!targetDst || item.dst_ip.toLowerCase() === targetDst);
+        const hasBleed = data.items.some((item) => !matchesExact(item));
+        const offset = query.offset ?? 0;
+        if (offset === 0 && data.items.length >= data.total) {
+          const exactItems = data.items.filter(matchesExact);
+          return { ...data, items: exactItems, total: exactItems.length, substringBleed: false };
+        }
+        return { ...data, substringBleed: hasBleed };
+      });
+    },
     connectionChart: (request: MetricChartRequest, signal?: AbortSignal) =>
       read(!request.resolution || request.resolution === "second" ? enabled.connections : enabled.connectionHistory,
         signal, () => getConnectMetricInfo(request, { signal }), (rows) => [...rows].sort((a, b) => a.report_time - b.report_time)),
