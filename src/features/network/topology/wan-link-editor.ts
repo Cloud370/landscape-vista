@@ -1,9 +1,10 @@
 import { ipAddress } from "../../../lib/domain/policy.ts";
-import type { CreateWanLinkPayload, WanLinkFullConfig, WanLinkVlanConfig } from "./topology-types.ts";
+import type { CreateWanLinkPayload, InterfaceNode, WanLinkFullConfig, WanLinkVlanConfig } from "./topology-types.ts";
 
 type Kind = NonNullable<CreateWanLinkPayload["session"]["kind"]>;
 type V4 = NonNullable<CreateWanLinkPayload["session"]["v4"]>;
 type V4Model = NonNullable<V4["model"]>;
+type WanCarrier = Pick<InterfaceNode, "ifaceName" | "kind">;
 
 export function createWanLinkDraft(original: WanLinkFullConfig | null, carrier: { ifaceName: string; mac: string | null } | undefined) {
   const kind = original?.session.kind;
@@ -20,7 +21,7 @@ export function createWanLinkDraft(original: WanLinkFullConfig | null, carrier: 
     pppPass: kind && "password" in kind ? kind.password ?? "" : "",
     pppMru: String(kind?.t === "pppoe_native" ? kind.requested_mru : 1492),
     v4Enable: v4?.enable ?? !original,
-    v4Model: kind && kind.t !== "ethernet" ? "ipcp" as const : model?.t ?? "dhcp_client",
+    ethernetV4Model: model?.t === "ipcp" ? "dhcp_client" as const : model?.t ?? "dhcp_client",
     v4DefaultRoute: model && "default_router" in model ? model.default_router ?? false : !original,
     staticIp: model?.t === "static" ? model.ipv4 ?? "" : "",
     staticMask: String(model?.t === "static" ? model.ipv4_mask ?? "" : 24),
@@ -48,12 +49,33 @@ export function wanIpv4Modes(kind: Kind["t"]): V4Model["t"][] {
   return kind === "ethernet" ? ["dhcp_client", "static", "nothing"] : ["ipcp"];
 }
 
+export function wanIpv4Mode(draft: WanLinkDraft): V4Model["t"] {
+  return draft.sessionKind === "ethernet" ? draft.ethernetV4Model : "ipcp";
+}
+
+export function switchWanSession(draft: WanLinkDraft, initial: WanLinkDraft, sessionKind: Kind["t"]) {
+  if (sessionKind === draft.sessionKind) return draft;
+  const saved = sessionKind === initial.sessionKind ? initial : createWanLinkDraft(null, undefined);
+  const { pppIfaceName, pppUser, pppPass, pppMru } = saved;
+  return { ...draft, sessionKind, pppIfaceName, pppUser, pppPass, pppMru };
+}
+
+export function nativeWanVlanRestriction(
+  draft: Pick<WanLinkDraft, "sessionKind" | "attachIface">, carriers: readonly WanCarrier[],
+) {
+  const carrier = carriers.find(({ ifaceName }) => ifaceName === draft.attachIface.trim());
+  if (carrier?.kind === "vlan") return "carrier";
+  return draft.sessionKind === "pppd" ? "pppd" : null;
+}
+
 function rangedInteger(raw: string, min: number, max: number) {
   const value = Number(raw);
   return /^\d+$/.test(raw.trim()) && value >= min && value <= max ? value : null;
 }
 
-export function prepareWanLinkDraft(draft: WanLinkDraft, initial: WanLinkDraft, original: WanLinkFullConfig | null) {
+export function prepareWanLinkDraft(
+  draft: WanLinkDraft, initial: WanLinkDraft, original: WanLinkFullConfig | null, carriers: readonly WanCarrier[] = [],
+) {
   const errors: Partial<Record<keyof WanLinkDraft, string>> = {};
   const changed = (key: keyof WanLinkDraft) => draft[key] !== initial[key];
   const required = "required";
@@ -87,7 +109,7 @@ export function prepareWanLinkDraft(draft: WanLinkDraft, initial: WanLinkDraft, 
 
   const oldV4 = original?.session.v4;
   const oldModel = oldV4?.model;
-  const mode = draft.sessionKind === "ethernet" ? draft.v4Model : "ipcp";
+  const mode = wanIpv4Mode(draft);
   const defaultRoute = !oldModel || oldModel.t !== mode || changed("v4DefaultRoute")
     ? { default_router: draft.v4DefaultRoute } : {};
   let model: V4Model;
@@ -111,12 +133,15 @@ export function prepareWanLinkDraft(draft: WanLinkDraft, initial: WanLinkDraft, 
   }
 
   const oldVlan = original?.vlan;
+  const vlanRestriction = nativeWanVlanRestriction(draft, carriers);
+  if (vlanRestriction && draft.vlanMode !== "none") errors.vlanMode = "wanNativeVlanUnavailable";
+  const vlanMode = vlanRestriction ? "none" : draft.vlanMode;
   let vlan: WanLinkVlanConfig;
-  if (draft.vlanMode === "single") {
+  if (vlanMode === "single") {
     const vid = rangedInteger(draft.vlanVid, 1, 4094);
     if (vid === null) errors.vlanVid = "vidRange";
     vlan = { ...(oldVlan?.t === "single" ? oldVlan : {}), t: "single", vid: vid ?? 1 };
-  } else if (draft.vlanMode === "qinq") {
+  } else if (vlanMode === "qinq") {
     const sVid = rangedInteger(draft.qinqSVid, 1, 4094);
     const cVid = rangedInteger(draft.qinqCVid, 1, 4094);
     if (sVid === null) errors.qinqSVid = "vidRange";
@@ -136,7 +161,7 @@ export function prepareWanLinkDraft(draft: WanLinkDraft, initial: WanLinkDraft, 
   const probe = original?.health_check?.probe;
   if (draft.healthEnable && !(draft.probeGateway || probe?.targets?.length)) errors.healthEnable = "wanProbeRequired";
 
-  const v4Changed = (["sessionKind", "v4Enable", "v4Model", "v4DefaultRoute", "staticIp", "staticMask", "staticGw"] as const)
+  const v4Changed = (["sessionKind", "v4Enable", "ethernetV4Model", "v4DefaultRoute", "staticIp", "staticMask", "staticGw"] as const)
     .some(changed);
   const pdChanged = (["pdEnable", "pdMac", "pdExpectedLen", "pdDefaultRoute"] as const).some(changed);
   const payload: CreateWanLinkPayload = {

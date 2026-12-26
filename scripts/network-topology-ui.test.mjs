@@ -5,7 +5,7 @@ import { parseIpv6ToBigInt } from "../src/lib/domain/policy.ts";
 import { planVlanMembershipChange, lanMembershipReplacement } from "../src/lib/domain/lan.ts";
 import { assessInterfaceActionRisk } from "../src/lib/domain/iface-guard.ts";
 import { prepareWanLinkUpdate } from "../src/lib/domain/wan.ts";
-import { createWanLinkDraft, prepareWanLinkDraft, wanIpv4Modes } from "../src/features/network/topology/wan-link-editor.ts";
+import { createWanLinkDraft, nativeWanVlanRestriction, prepareWanLinkDraft, switchWanSession, wanIpv4Mode, wanIpv4Modes } from "../src/features/network/topology/wan-link-editor.ts";
 import { buildTopology } from "../src/lib/domain/topology.ts";
 import {
   buildIpv6PdMatrix,
@@ -383,8 +383,53 @@ test("PPP editors allow only IPCP and a stopped session keeps its PD setting", (
   assert.ok(!wanIpv4Modes("ethernet").includes("ipcp"));
   const initial = createWanLinkDraft(null, undefined);
   const { payload } = prepareWanLinkDraft({
-    ...initial, sessionKind: "pppoe_native", v4Model: "dhcp_client", v4Enable: false, pdEnable: true,
+    ...initial, sessionKind: "pppoe_native", v4Enable: false, pdEnable: true,
   }, initial, null);
   assert.deepEqual(payload.session.v4, { enable: false, model: { t: "ipcp", default_router: true } });
   assert.equal(payload.session.pd.enable, true);
+});
+
+test("Ethernet IP mode, unsaved static edits, and the saved IPv6 address survive PPPoE mode toggles", () => {
+  const initial = createWanLinkDraft(wanSample, undefined);
+  const edited = { ...initial, staticIp: "192.0.2.8", staticMask: "25", staticGw: "192.0.2.254" };
+  for (const kind of ["pppd", "pppoe_native"]) {
+    const pppDraft = switchWanSession(edited, initial, kind);
+    assert.equal(wanIpv4Mode(pppDraft), "ipcp");
+    const back = switchWanSession(pppDraft, initial, "ethernet");
+    assert.deepEqual(back, edited);
+    assert.equal(wanIpv4Mode(back), "static");
+    const { payload, errors } = prepareWanLinkDraft(back, initial, wanSample);
+    assert.deepEqual(errors, {});
+    assert.deepEqual(payload.session.v4.model, {
+      t: "static", ipv4: "192.0.2.8", ipv4_mask: 25, ipv6: "2001:db8::1", default_router_ip: "192.0.2.254",
+    });
+  }
+  const nextLink = createWanLinkDraft(null, { ifaceName: "eth7", mac: null });
+  assert.equal(wanIpv4Mode(nextLink), "dhcp_client");
+  assert.equal(nextLink.staticIp, "");
+  assert.equal(nextLink.staticGw, "");
+});
+
+test("native Single and QinQ tags require a non-VLAN carrier and Ethernet or native PPPoE", () => {
+  const carriers = [{ ifaceName: "eth0", kind: "nic" }, { ifaceName: "outside", kind: "vlan" }];
+  const initial = createWanLinkDraft(wanSample, undefined);
+  for (const vlanMode of ["single", "qinq"]) {
+    for (const [sessionKind, attachIface, reason] of [
+      ["pppd", "eth0", "pppd"],
+      ["ethernet", "outside", "carrier"],
+      ["pppoe_native", "outside", "carrier"],
+    ]) {
+      const draft = { ...initial, sessionKind, attachIface, pppUser: "fixture-peer", vlanMode };
+      assert.equal(nativeWanVlanRestriction(draft, carriers), reason);
+      const rejected = prepareWanLinkDraft(draft, initial, wanSample, carriers);
+      assert.deepEqual(rejected.errors, { vlanMode: "wanNativeVlanUnavailable" });
+      assert.deepEqual(rejected.payload.vlan, { t: "none" });
+      assert.deepEqual(prepareWanLinkDraft({ ...draft, vlanMode: "none" }, initial, wanSample, carriers).errors, {});
+    }
+    for (const sessionKind of ["ethernet", "pppoe_native"]) {
+      const allowed = prepareWanLinkDraft({ ...initial, sessionKind, vlanMode }, initial, wanSample, carriers);
+      assert.deepEqual(allowed.errors, {});
+      assert.equal(allowed.payload.vlan.t, vlanMode);
+    }
+  }
 });

@@ -13,8 +13,10 @@ import type {
   WanLinkFullConfig,
 } from "./topology-types";
 import { useWanLinkForEdit } from "./useTopologyData";
-
-import { createWanLinkDraft, prepareWanLinkDraft, wanIpv4Modes, type WanLinkDraft } from "./wan-link-editor";
+import {
+  createWanLinkDraft, nativeWanVlanRestriction, prepareWanLinkDraft, switchWanSession, wanIpv4Mode,
+  wanIpv4Modes, type WanLinkDraft,
+} from "./wan-link-editor";
 
 interface WanLinkModalProps {
   open: boolean;
@@ -59,11 +61,14 @@ function WanLinkEditor({
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
   const {
-    name, attachIface, sessionKind, pppIfaceName, pppUser, pppPass, pppMru, v4Enable, v4Model,
+    name, attachIface, sessionKind, pppIfaceName, pppUser, pppPass, pppMru, v4Enable,
     v4DefaultRoute, staticIp, staticMask, staticGw, pdEnable, pdMac, pdExpectedLen, pdDefaultRoute,
-    vlanMode, vlanVid, qinqSVid, qinqCVid, natEnable, firewallEnable, mssEnable, mssValue, healthEnable,
+    vlanVid, qinqSVid, qinqCVid, natEnable, firewallEnable, mssEnable, mssValue, healthEnable,
     probeGateway,
   } = draft;
+  const v4Model = wanIpv4Mode(draft);
+  const vlanRestriction = nativeWanVlanRestriction(draft, carrierCandidates);
+  const vlanMode = vlanRestriction ? "none" : draft.vlanMode;
 
   const nameId = useId();
   const attachId = useId();
@@ -88,7 +93,7 @@ function WanLinkEditor({
   }));
 
   async function handleSave() {
-    const { errors: issues, payload } = prepareWanLinkDraft(draft, initial, original);
+    const { errors: issues, payload } = prepareWanLinkDraft({ ...draft, vlanMode }, initial, original, carrierCandidates);
     const nextErrors = Object.fromEntries(Object.entries(issues).map(([field, reason]) =>
       [field, t(`networkTopology.validation.${reason}`)]));
     setErrors(nextErrors);
@@ -177,15 +182,7 @@ function WanLinkEditor({
             ariaLabel={t("networkTopology.modals.wanSessionKindLabel")}
             disabled={busy}
             value={sessionKind}
-            onChange={(sessionKind) => {
-              // Switching protocols starts with that protocol's own credentials.
-              const saved = sessionKind === initial.sessionKind ? initial : createWanLinkDraft(null, undefined);
-              setDraft((prev) => ({
-                ...prev, sessionKind,
-                pppIfaceName: saved.pppIfaceName, pppUser: saved.pppUser, pppPass: saved.pppPass, pppMru: saved.pppMru,
-                v4Model: sessionKind !== "ethernet" ? "ipcp" : prev.v4Model === "ipcp" ? "dhcp_client" : prev.v4Model,
-              }));
-            }}
+            onChange={(kind) => setDraft((prev) => switchWanSession(prev, initial, kind))}
             options={[
               { value: "ethernet", label: t("networkTopology.modals.wanKindEthernet") },
               { value: "pppd", label: t("networkTopology.modals.wanKindPppd") },
@@ -257,13 +254,20 @@ function WanLinkEditor({
             ariaLabel={t("networkTopology.modals.wanVlanModeLabel")}
             disabled={busy}
             value={vlanMode}
-            onChange={(value) => edit("vlanMode", value)}
+            onChange={(value) => { if (!vlanRestriction) edit("vlanMode", value); }}
             options={[
               { value: "none", label: t("networkTopology.modals.wanVlanNone") },
-              { value: "single", label: t("networkTopology.modals.wanVlanSingle") },
-              { value: "qinq", label: t("networkTopology.modals.wanVlanQinq") },
+              { value: "single", label: t("networkTopology.modals.wanVlanSingle"), disabled: Boolean(vlanRestriction) },
+              { value: "qinq", label: t("networkTopology.modals.wanVlanQinq"), disabled: Boolean(vlanRestriction) },
             ]}
           />
+          {vlanRestriction ? (
+            <p className="text-xs text-muted">
+              {t(vlanRestriction === "pppd"
+                ? "networkTopology.modals.wanVlanPppdHint" : "networkTopology.modals.wanVlanCarrierHint")}
+            </p>
+          ) : null}
+          {errors.vlanMode ? <FormError>{errors.vlanMode}</FormError> : null}
           {vlanMode === "single" ? (
             <FormField
               htmlFor={vlanVidId}
@@ -330,7 +334,7 @@ function WanLinkEditor({
                   ariaLabel={t("networkTopology.modals.wanV4ModelLabel")}
                   disabled={busy}
                   value={v4Model}
-                  onChange={(value) => edit("v4Model", value)}
+                  onChange={(value) => { if (value !== "ipcp") edit("ethernetV4Model", value); }}
                   options={wanIpv4Modes(sessionKind).map((value) => ({
                     value,
                     label: t(value === "dhcp_client" ? "networkTopology.modals.wanV4Dhcp"

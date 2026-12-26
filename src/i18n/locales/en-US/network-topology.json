@@ -353,7 +353,9 @@
       "lifecycleExternal": "Externally created (policy only)",
       "wanPppEnable": "Enable PPPoE session",
       "wanPppEnableHint": "Turning this off stops the entire PPPoE session, including IPv6-PD.",
-      "wanProbeGateway": "Probe the default gateway"
+      "wanProbeGateway": "Probe the default gateway",
+      "wanVlanPppdHint": "For tagged PPPoE, select a VLAN sub-interface as the carrier.",
+      "wanVlanCarrierHint": "The VLAN carrier already handles tagging. Keep native tagging set to None."
     },
     "validation": {
       "required": "This field is required.",
@@ -363,7 +365,8 @@
       "macInvalid": "Enter a valid MAC address (e.g. 02:00:5e:00:00:01).",
       "ipv4Invalid": "Enter a valid IPv4 address.",
       "wanProbeRequired": "Enable gateway probing or keep an existing probe target.",
-      "integerRange": "Enter an integer within the allowed range."
+      "integerRange": "Enter an integer within the allowed range.",
+      "wanNativeVlanUnavailable": "Choose None for native tagging when using pppd or a VLAN carrier."
     },
     "toast": {
       "saved": "Configuration saved",

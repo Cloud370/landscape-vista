@@ -353,7 +353,9 @@
       "lifecycleExternal": "外部系统创建，仅纳管策略",
       "wanPppEnable": "启用 PPPoE 会话",
       "wanPppEnableHint": "关闭将停止整个 PPPoE 会话，包括 IPv6-PD。",
-      "wanProbeGateway": "探测默认网关"
+      "wanProbeGateway": "探测默认网关",
+      "wanVlanPppdHint": "PPPoE 需要 VLAN 标签时，请选择 VLAN 子接口作为承载接口。",
+      "wanVlanCarrierHint": "VLAN 承载接口已负责打标签，原生 VLAN 封装请选择无标签。"
     },
     "validation": {
       "required": "此项为必填项。",
@@ -363,7 +365,8 @@
       "macInvalid": "请输入合法的 MAC 地址（如 02:00:5e:00:00:01）。",
       "ipv4Invalid": "请输入合法的 IPv4 地址。",
       "wanProbeRequired": "启用网关探测，或保留已配置的探测目标。",
-      "integerRange": "请输入范围内的整数。"
+      "integerRange": "请输入范围内的整数。",
+      "wanNativeVlanUnavailable": "使用 pppd 或 VLAN 承载接口时，原生 VLAN 封装请选择无标签。"
     },
     "toast": {
       "saved": "配置已保存",
