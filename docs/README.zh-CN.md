@@ -56,30 +56,79 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>诚实直观的状态遥测</strong><br />
-      上下行网速与链路延迟同轴对照、一眼点出高占用设备、自适应 1～64 核 CPU 视图、真实 LAN 网口分布与 DNS 查询构成。未启用探测时诚实标明，绝不造假“全局健康”绿灯。
+      <strong>诚实遥测与流量归因</strong><br />
+      上下行网速与链路延迟同轴对照、从设备经分流通道到出口的桑基归因图、自适应 1～64 核 CPU 视图、真实 LAN 网口分布与 DNS 构成。未启用探测时诚实标明，绝不造假「全局健康」绿灯。
     </td>
     <td width="50%" valign="top">
-      <strong>小白也能看懂的引导体系</strong><br />
-      全站内置毛玻璃 <code>GuideHoverCard</code> 悬浮说明卡，把单核软中断、P95 延迟、Flow Mark 等概念讲成人话，支持 <code>⌘K</code> 全局索引搜索与 <code>#/?guide=&lt;topic&gt;</code> 深链聚光定位。
+      <strong>零门槛底层原理引导（76 个主题）</strong><br />
+      全站 19 个路由统一采用左侧点状虚线下划线 <code>GuideHoverCard</code>，直译 Landscape 真实的 eBPF、分流与内核机制，支持 <code>⌘K</code> 全局索引搜索与 <code>?guide=&lt;topic&gt;</code> 聚光定位。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>三层语义主题与自定义外观</strong><br />
-      内置 6 套精选明暗色板，支持自由微调 11 个语义颜色角色、对比度与毛玻璃透明度，生产包开箱自带。
+      <strong>原位连续操作与全局终端</strong><br />
+      通道名优先的智能分流卡片、毛玻璃连续编辑侧栏与只读裁决标尺，配合跨页不断连的全局双分屏路由器终端，iPhone 键盘弹出与触屏快捷条原生适配。
     </td>
     <td width="50%" valign="top">
-      <strong>桌面工作台 + 手机原生手感</strong><br />
-      宽屏桌面采用左固定侧栏（左下停靠路由器体征）+ 右侧实时诊断栏；手机端（<code>390px</code>）无缝切换为底部 5-Tab 栏与底弹抽屉。
+      <strong>三层语义主题 + 移动端完整适配</strong><br />
+      内置 6 套精选明暗色板，支持自由微调 11 个语义颜色角色、对比度与毛玻璃透明度；手机端（<code>390px</code>）无缝切换底部 5-Tab 栏与底弹抽屉。
     </td>
   </tr>
 </table>
 
-### 细节实拍
+### 界面实拍
 
 <table>
   <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/traffic-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/traffic-light.webp" />
+        <img src="../.github/readme/traffic-light.webp" width="100%" alt="流量归因桑基图：设备经智能分流通道流向宽带与容器出口" />
+      </picture>
+      <br />
+      <sub><strong>流量归因（<code>/insights/traffic</code>）</strong> · 桑基流向一眼看清设备 → 分流通道 → 出口占用</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/flows-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/flows-light.webp" />
+        <img src="../.github/readme/flows-light.webp" width="100%" alt="智能分流卡片工作台与右侧毛玻璃测试分流裁决标尺" />
+      </picture>
+      <br />
+      <sub><strong>智能分流与裁决标尺（<code>/network/flows</code>）</strong> · 命名通道卡片、重定向视图与只读优先级裁决</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/topology-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/topology-light.webp" />
+        <img src="../.github/readme/topology-light.webp" width="100%" alt="交互式逻辑网络拓扑：物理网口、网桥、VLAN 与双 WAN 链路" />
+      </picture>
+      <br />
+      <sub><strong>接口与逻辑拓扑（<code>/network/topology</code>）</strong> · 物理网口、网桥、VLAN 与双线 WAN 图谱及防锁死保护</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/terminal-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/terminal-light.webp" />
+        <img src="../.github/readme/terminal-light.webp" width="100%" alt="全局双分屏宿主机终端停靠在列对齐设备台账下方" />
+      </picture>
+      <br />
+      <sub><strong>全局双分屏终端与设备台账（<code>/devices</code>）</strong> · 跨路由不断连宿主机终端 + 12 格设备活跃趋势条</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/system-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/system-light.webp" />
+        <img src="../.github/readme/system-light.webp" width="100%" alt="系统常规设置与 NTP 时间同步精度表盘" />
+      </picture>
+      <br />
+      <sub><strong>精密系统仪表（<code>/system/general</code>）</strong> · NTP 偏移表盘、指标保留标尺与全局服务设置</sub>
+    </td>
     <td width="50%" align="center">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/appearance-dark.webp" />
@@ -87,31 +136,22 @@
         <img src="../.github/readme/appearance-light.webp" width="100%" alt="语义级自定义主题与毛玻璃面板" />
       </picture>
       <br />
-      <sub><strong>自定义外观工作室</strong> · 6 套预设、11 个语义颜色角色、对比度与毛玻璃调节</sub>
-    </td>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/diagnostics-dark.webp" />
-        <source media="(prefers-color-scheme: light)" srcset="../.github/readme/diagnostics-light.webp" />
-        <img src="../.github/readme/diagnostics-light.webp" width="100%" alt="克制故障态与完整域名分流诊断抽屉" />
-      </picture>
-      <br />
-      <sub><strong>故障排查与域名诊断</strong> · 单核 94% 热点定位 + 完整 DNS → Flow → 容器/WAN 出口链</sub>
+      <sub><strong>自定义外观工作室</strong> · 6 套预设色板、11 个语义颜色角色、对比度与毛玻璃调节</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><strong>展开查看：可索引毛玻璃引导卡（深链自动聚光效果）</strong></summary>
+<summary><strong>展开查看：点状虚线底层原理引导卡（深链自动聚光效果）</strong></summary>
 <br />
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../.github/readme/guide-dark.webp" />
     <source media="(prefers-color-scheme: light)" srcset="../.github/readme/guide-light.webp" />
-    <img src="../.github/readme/guide-light.webp" width="88%" alt="通过深链打开 CPU 核心引导悬浮卡" />
+    <img src="../.github/readme/guide-light.webp" width="88%" alt="通过深链打开 WAN eBPF 实时流量统计原理引导卡" />
   </picture>
   <br />
-  <sub>访问 <code>#/?guide=cores</code> 即可自动滚动定位、聚光高亮控件并弹出毛玻璃说明卡，支持一键复制定位链接给文档引用。</sub>
+  <sub>访问 <code>#/?guide=traffic</code> 即可自动滚动聚光定位并弹出结构化引导卡，说明 Landscape 底层 eBPF 统计口径与实时读数，支持一键复制定位链接。</sub>
 </p>
 </details>
 

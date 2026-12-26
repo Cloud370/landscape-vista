@@ -56,22 +56,22 @@ Most router panels either hide everything behind toy dashboards or dump raw kern
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Honest telemetry at a glance</strong><br />
-      Real-time throughput synced with link latency, top bandwidth contributors, adaptive 1–64 core CPU views, LAN port distribution, and DNS query breakdowns. No fake "All Healthy" badges when probes are disabled.
+      <strong>Honest telemetry &amp; traffic attribution</strong><br />
+      Real-time throughput synced with link latency, Watershed Sankey attribution from devices to Smart Routes and exits, adaptive 1–64 core CPU views, LAN port distribution, and DNS breakdowns. Never fabricates an "All Healthy" badge without probe evidence.
     </td>
     <td width="50%" valign="top">
-      <strong>Built to be understood</strong><br />
-      Frosted-glass <code>GuideHoverCard</code> popovers explain concepts like softirq hotspots, P95 latency, and Flow Marks in plain language, searchable via <code>⌘K</code> with shareable <code>#/?guide=&lt;topic&gt;</code> deep links.
+      <strong>Built to be understood (76 guided topics)</strong><br />
+      Unified dotted-underline <code>GuideHoverCard</code> popovers explain Landscape's real eBPF and routing internals across all 19 routes, searchable via <code>⌘K</code> with shareable <code>?guide=&lt;topic&gt;</code> spotlight links.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>Three-layer semantic themes</strong><br />
-      Six built-in light and dark palettes plus live custom overrides for 11 semantic color roles, contrast, and frosted-glass opacity. Ships directly in production builds.
+      <strong>In-place operational flow &amp; global terminal</strong><br />
+      Named Smart Route cards with frosted-glass editing panels, read-only Verdict Probe &amp; priority ruler, and a persistent split-pane Router Terminal that stays connected across routes and adapts cleanly to iPhone keyboards.
     </td>
     <td width="50%" valign="top">
-      <strong>Desktop workbench + native mobile feel</strong><br />
-      Full-viewport desktop shell with docked router vitals and a live inspection rail, paired cleanly with a 5-tab mobile bottom bar and bottom-sheet drawers on <code>390px</code> screens.
+      <strong>Three-layer semantic themes + mobile parity</strong><br />
+      Six built-in light and dark palettes plus live custom overrides for 11 semantic color roles, contrast, and frosted-glass opacity, paired with a 5-tab mobile bar and bottom-sheet drawers on <code>390px</code> screens.
     </td>
   </tr>
 </table>
@@ -82,36 +82,76 @@ Most router panels either hide everything behind toy dashboards or dump raw kern
   <tr>
     <td width="50%" align="center">
       <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/traffic-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/traffic-light.webp" />
+        <img src="./.github/readme/traffic-light.webp" width="100%" alt="Traffic attribution Watershed Sankey from devices through Smart Routes to exits" />
+      </picture>
+      <br />
+      <sub><strong>Traffic Attribution (<code>/insights/traffic</code>)</strong> · Watershed Sankey tracing devices → Smart Routes → exits</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/flows-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/flows-light.webp" />
+        <img src="./.github/readme/flows-light.webp" width="100%" alt="Smart Routes cards with frosted Verdict Probe and priority arbiter ruler" />
+      </picture>
+      <br />
+      <sub><strong>Smart Routes &amp; Verdict Ruler (<code>/network/flows</code>)</strong> · Named route cards, redirects &amp; live priority arbitration</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/topology-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/topology-light.webp" />
+        <img src="./.github/readme/topology-light.webp" width="100%" alt="Interactive logical topology across LAN ports, bridges, VLANs and WAN links" />
+      </picture>
+      <br />
+      <sub><strong>Interfaces &amp; Logical Topology (<code>/network/topology</code>)</strong> · Interactive WAN, VLAN, Bridge &amp; LAN graph with lockout guard</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/terminal-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/terminal-light.webp" />
+        <img src="./.github/readme/terminal-light.webp" width="100%" alt="Persistent split-pane Router Terminal docked beneath aligned Devices ledger" />
+      </picture>
+      <br />
+      <sub><strong>Global Split Terminal &amp; Devices (<code>/devices</code>)</strong> · Persistent host shell across routes + 12-bar device activity sparklines</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/system-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/system-light.webp" />
+        <img src="./.github/readme/system-light.webp" width="100%" alt="System General settings with NTP clock offset precision dial" />
+      </picture>
+      <br />
+      <sub><strong>Precision System Controls (<code>/system/general</code>)</strong> · NTP clock offset dial, retention ruler &amp; global services</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
         <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/appearance-dark.webp" />
         <source media="(prefers-color-scheme: light)" srcset="./.github/readme/appearance-light.webp" />
         <img src="./.github/readme/appearance-light.webp" width="100%" alt="Custom semantic theme studio and frosted glass panel" />
       </picture>
       <br />
-      <sub><strong>Custom Theme Studio</strong> · 6 palettes, 11 semantic color roles, contrast &amp; glass opacity</sub>
-    </td>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/diagnostics-dark.webp" />
-        <source media="(prefers-color-scheme: light)" srcset="./.github/readme/diagnostics-light.webp" />
-        <img src="./.github/readme/diagnostics-light.webp" width="100%" alt="Restrained incident view and full domain route trace drawer" />
-      </picture>
-      <br />
-      <sub><strong>Incident Triage &amp; Domain Trace</strong> · Single-core hotspot &amp; full DNS → Flow → Exit trace</sub>
+      <sub><strong>Custom Theme Studio</strong> · 6 curated palettes, 11 semantic color roles, contrast &amp; glass opacity</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><strong>Preview indexable glass guide cards (deep-link spotlight)</strong></summary>
+<summary><strong>Preview indexable dotted-underline guide cards (deep-link spotlight)</strong></summary>
 <br />
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/guide-dark.webp" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/guide-light.webp" />
-    <img src="./.github/readme/guide-light.webp" width="88%" alt="Deep-linked GuideHoverCard spotlighting CPU cores" />
+    <img src="./.github/readme/guide-light.webp" width="88%" alt="Deep-linked GuideHoverCard explaining WAN eBPF throughput accounting" />
   </picture>
   <br />
-  <sub>Opening <code>#/?guide=cores</code> scrolls directly to the control, spotlights it, and opens its contextual guide with a one-click copy link.</sub>
+  <sub>Opening <code>#/?guide=traffic</code> scrolls directly to the metric, spotlights it, and opens a structured guide card explaining Landscape's underlying eBPF behavior with a one-click copy link.</sub>
 </p>
 </details>
 
