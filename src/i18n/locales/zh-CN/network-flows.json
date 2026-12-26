@@ -558,7 +558,8 @@
       "targets": "{{route}} 的出口 · {{name}}",
       "noRoute": "未观察到路由",
       "disabledRedirects": "{{count}} 条已停用",
-      "existingRedirects": "已有规则"
+      "existingRedirects": "已有规则",
+      "staleCatalog": "配置刷新失败，当前显示的规则可能已过期。请重试刷新后再编辑关联规则。"
     }
   }
 }

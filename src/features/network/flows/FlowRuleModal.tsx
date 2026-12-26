@@ -13,6 +13,7 @@ import { parsePrefixLength } from "@/lib/domain/policy";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import {
+  defaultFlowMatchDeviceId,
   extractValidationIssues,
   resolveBalanceMode,
   suggestNextFlowId,
@@ -84,8 +85,7 @@ function buildInitialDraft(
   enrolledDevices: readonly (FlowDeviceContext & { deviceId: string })[],
   wanExits: readonly CrossbarExitItem[],
 ): FlowFormDraft {
-  const defaultDevice = enrolledDevices.find((device) => device.hasAssignedLan) ?? enrolledDevices[0];
-  const defaultDeviceId = defaultDevice?.deviceId ?? "";
+  const defaultDeviceId = defaultFlowMatchDeviceId(enrolledDevices);
   const defaultWanId = wanExits[0]?.id ?? "";
 
   if (flow) {
@@ -239,8 +239,8 @@ export function FlowRuleModal({
   );
 
   const addMatchRow = () => {
-    const device = enrolledDevices.find((item) => item.hasAssignedLan);
-    const defaultKind: FlowEntryMatchModeKind = device ? "device" : "ip";
+    const deviceId = defaultFlowMatchDeviceId(enrolledDevices);
+    const defaultKind: FlowEntryMatchModeKind = deviceId ? "device" : "ip";
     setDraft((prev) => ({
       ...prev,
       matches: [
@@ -248,7 +248,7 @@ export function FlowRuleModal({
         {
           uid: nextUid(),
           kind: defaultKind,
-          deviceId: device?.deviceId ?? "",
+          deviceId,
           mac: "",
           ip: "",
           prefixLen: "32",

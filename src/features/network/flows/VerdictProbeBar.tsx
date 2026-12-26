@@ -21,10 +21,12 @@ import {
   traceFacts,
   tracePortQuery,
   traceQueryHints,
+  verdictCatalogState,
   verdictIpKey,
   verdictPorts,
   type TracePortQuery,
   type TraceReading,
+  type VerdictCatalogStale,
 } from "./verdict-model";
 import type { FlowDirectoryContext } from "./flow-directory-model";
 
@@ -49,9 +51,10 @@ function exitText(reading: TraceReading, t: TFunction) {
   return t(egress.kind === "unknown" ? "networkFlows.probe.egressUnknown" : "networkFlows.ui.undetermined");
 }
 
-export function VerdictProbeBar({ id, devices, context, policyVersion, syncing = false, push, highlight, reset }: {
+export function VerdictProbeBar({ id, devices, context, policyVersion, syncing = false, staleCatalog, onRetryCatalog, push, highlight, reset }: {
   id?: number; devices: readonly FlowDeviceContext[]; context: FlowDirectoryContext;
-  policyVersion: string; syncing?: boolean; push: OpenView; highlight: (ids?: ReadonlySet<number>) => void; reset: () => void;
+  policyVersion: string; syncing?: boolean; staleCatalog?: VerdictCatalogStale; onRetryCatalog?: () => void;
+  push: OpenView; highlight: (ids?: ReadonlySet<number>) => void; reset: () => void;
 }) {
   const { t } = useTranslation();
   const reference = (n: number) => context.references.get(n) ?? `#${n}`;
@@ -232,6 +235,10 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, syncing =
     <p role="status" className="text-sm text-warn">{t(inputStale ? "networkFlows.probe.inputChanged" : "networkFlows.ui.updated")}</p>
     <Button type="button" size="sm" onClick={() => { cancel(); setResult(undefined); }}>{t("networkFlows.probe.clear")}</Button>
   </div>;
+  const catalogNotice = (staleCatalog?.flows || staleCatalog?.dns) && <div data-slot="verdict-catalog-stale" className="flex flex-wrap items-center gap-2">
+    <p role="status" className="text-xs text-warn">{t("networkFlows.ui.staleCatalog")}</p>
+    {onRetryCatalog && <Button type="button" size="xs" data-action="retry-flows-catalog" onClick={onRetryCatalog}>{t("common.retry")}</Button>}
+  </div>;
 
   function display(item: TraceReading) {
     const { verdict, entry } = item;
@@ -260,8 +267,10 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, syncing =
       ?? result?.lastByIp.get(verdictIpKey(verdict.dst_ip));
     const compare = previous && compareTrace(previous, item);
     const { egressSimulated, cacheLabel } = traceQueryHints(item, lane, result?.portQuery ?? "scan");
+    const { ruleStale, exitStale } = verdictCatalogState(item, staleCatalog);
     return <div data-slot="flow-verdict-banner" data-family={verdict.dst_ip.includes(":") ? "ipv6" : "ipv4"} className="space-y-4">
       {staleNotice}
+      {catalogNotice}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-xs text-muted">
@@ -295,10 +304,10 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, syncing =
         </> : <span className="col-span-2 font-mono">{`${previous.verdict.dst_ip} → ${verdict.dst_ip}`}</span>}
       </div>}
       <div className="flex flex-wrap items-center gap-3">
-        {!!candidates.length && usable && <Button size="sm" data-action="inspect-verdict" onClick={openCandidates}>
+        {!!candidates.length && usable && !ruleStale && <Button size="sm" data-action="inspect-verdict" onClick={openCandidates}>
           <Pencil className="size-3.5" aria-hidden="true" />{t(candidates.length === 1 ? "networkFlows.ui.corresponding" : "networkFlows.ui.candidates", { count: candidates.length })}</Button>}
-        {usable && target !== undefined && <Button size="sm" onClick={() => push({ view: "exit", id: target })}><Cable className="size-3.5" aria-hidden="true" />{t("networkFlows.ui.viewExit")}</Button>}
-        {usable && !local && !match && <Button size="sm" onClick={() => push({ view: "rules", scope: { id: entry, tab: "priority" } })}>{t("networkFlows.lanes.addDstRule")}</Button>}
+        {usable && !exitStale && target !== undefined && <Button size="sm" onClick={() => push({ view: "exit", id: target })}><Cable className="size-3.5" aria-hidden="true" />{t("networkFlows.ui.viewExit")}</Button>}
+        {usable && !ruleStale && !local && !match && <Button size="sm" onClick={() => push({ view: "rules", scope: { id: entry, tab: "priority" } })}>{t("networkFlows.lanes.addDstRule")}</Button>}
         <span className={cache === "cacheDrift" ? "text-xs text-warn" : "text-xs text-muted"}>{t(`networkFlows.probe.${cacheLabel}`)}</span>
         {usable && cache === "cacheDrift" && <Button size="sm" onClick={reset}>{t("networkFlows.actions.resetCache")}</Button>}
       </div>
@@ -356,6 +365,7 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, syncing =
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {!error && (reading ? display(reading) : <div className="space-y-2 text-sm text-muted">
         {staleNotice}
+        {catalogNotice}
         <p>{t(result ? "networkFlows.ui.noAddress" : "networkFlows.probe.readOnlyTip")}</p>
         {result?.domain && <p>{result.domain} · {t("networkFlows.ui.configRule")} · {result.policy?.rule ?? result.policy?.ruleId ?? result.policy?.redirect ?? t("networkFlows.ui.miss")}</p>}
       </div>)}

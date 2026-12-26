@@ -100,6 +100,12 @@ export function buildFlowsContextIndex(
   };
 }
 
+export function defaultFlowMatchDeviceId(
+  enrolledDevices: readonly (Pick<FlowDeviceContext, "hasAssignedLan"> & { deviceId: string })[],
+): string {
+  return enrolledDevices.find((device) => device.hasAssignedLan)?.deviceId ?? "";
+}
+
 export function flowMatchLabel(mode: FlowEntryMatchRule["mode"], context: FlowsContextIndex) {
   if (mode.t === "device") return context.deviceById.get(mode.device_id.toLowerCase())?.name ?? mode.device_id;
   if (mode.t === "mac") return context.deviceByMac.get(normalizeMac(mode.mac_addr))?.name ?? mode.mac_addr;

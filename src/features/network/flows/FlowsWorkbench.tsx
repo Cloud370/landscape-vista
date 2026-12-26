@@ -71,6 +71,8 @@ export function FlowsWorkbench() {
     bundle,
     policyUpdatedAt,
     isPolicyFetching,
+    flowsStale,
+    dnsStale,
     isLoading,
     isError,
     dnsRead,
@@ -382,6 +384,8 @@ export function FlowsWorkbench() {
       case "probe":
         return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push}
           policyVersion={`${revision}:${policyUpdatedAt}`} syncing={isPolicyFetching}
+          staleCatalog={{ flows: flowsStale, dns: dnsStale || dnsRead !== "ready" }}
+          onRetryCatalog={() => void refetch()}
           highlight={setVerdictIds} reset={() => setConfirmReset(true)} />;
       case "cake": {
         const exit = crossbarByKey.get(page.exitKey);
@@ -475,9 +479,10 @@ export function FlowsWorkbench() {
             onClearAll={clearFilters} />
         </div>}
 
-      {(dnsRead !== "ready" || dnsStatusUnavailable) && <div className="flex items-center gap-3 px-4 py-2 text-xs text-warn">
-        {t(dnsRead !== "ready" ? "networkFlows.ui.incomplete" : "networkFlows.detail.runtimeUnavailable")}
-        <Button size="xs" onClick={() => void retryDns()}>{t("common.retry")}</Button>
+      {(flowsStale || dnsStale || dnsRead !== "ready" || dnsStatusUnavailable) && <div className="flex items-center gap-3 px-4 py-2 text-xs text-warn">
+        {t(flowsStale || dnsStale ? "networkFlows.ui.staleCatalog"
+          : dnsRead !== "ready" ? "networkFlows.ui.incomplete" : "networkFlows.detail.runtimeUnavailable")}
+        <Button size="xs" onClick={() => void (flowsStale || dnsStale ? refetch() : retryDns())}>{t("common.retry")}</Button>
       </div>}
     </div>}>
       <GuideNavigation.Provider value={null}>

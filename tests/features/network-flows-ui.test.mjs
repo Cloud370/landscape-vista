@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { Root } from "@radix-ui/react-dialog";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -11,6 +12,7 @@ import {
   buildFlowsContextIndex,
   buildRedirectGraph,
   computeExitAllocations,
+  defaultFlowMatchDeviceId,
   dstRuleKey,
   dnsFlowRuleKey,
   formatKbpsRate,
@@ -31,6 +33,7 @@ import {
   traceFacts,
   tracePortQuery,
   traceQueryHints,
+  verdictCatalogState,
   verdictPorts,
   priorityScale,
 } from "../../src/features/network/flows/verdict-model.ts";
@@ -903,4 +906,173 @@ test("query hints separate unspecified-protocol scans, port-forced L2 lookups, a
   assert.deepEqual(traceQueryHints(earlierDns, portLane, "simulated"), {
     egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
   });
+  // Drop action triggered by a port rule skips egress simulation but still simulates L2 cache lookup when a source IP is given.
+  const dropMark = { action: { t: "drop" }, flow_id: 0, allow_reuse_port: false };
+  const dropPortHit = {
+    entry: 102,
+    source: "192.0.2.2",
+    verdict: {
+      ...trace({ has_cache: false, dns_rule_match: null }).verdict,
+      effective_mark: dropMark,
+      ip_rule_match: { priority: 20, mark: dropMark },
+      egress: null,
+    },
+  };
+  assert.deepEqual(traceQueryHints(dropPortHit, portLane, "simulated"), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheMissSimulated",
+  });
+  assert.deepEqual(traceQueryHints({ ...dropPortHit, source: undefined }, portLane, "simulated"), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheUnchecked",
+  });
+  assert.deepEqual(traceQueryHints(dropPortHit, portLane, "exact"), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
+  assert.deepEqual(traceQueryHints(dropPortHit, portLane, "scan"), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
+});
+
+test("stale catalog tracking blocks rule/exit edits during refetch failure and recovers after retry", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+  });
+  let flowsAttempt = 0;
+  let dnsAttempt = 0;
+  let failFlows = false;
+  let failDns = false;
+  let serverRuleIp = "203.0.113.9";
+
+  const flowsObserver = new QueryObserver(client, {
+    queryKey: ["flows", "test"],
+    queryFn: async () => {
+      flowsAttempt++;
+      if (failFlows) throw new Error("flows refetch failed");
+      return { ip: serverRuleIp, attempt: flowsAttempt };
+    },
+  });
+  const dnsObserver = new QueryObserver(client, {
+    queryKey: ["dns", "test"],
+    queryFn: async () => {
+      dnsAttempt++;
+      if (failDns) throw new Error("dns refetch failed");
+      return { attempt: dnsAttempt };
+    },
+  });
+  const unsubFlows = flowsObserver.subscribe(() => {});
+  const unsubDns = dnsObserver.subscribe(() => {});
+  try {
+    await Promise.all([flowsObserver.refetch(), dnsObserver.refetch()]);
+    assert.equal(flowsObserver.getCurrentResult().data?.ip, "203.0.113.9");
+    assert.equal(flowsObserver.getCurrentResult().isRefetchError, false);
+
+    // Save changes router rule to 203.0.113.10, but background refetch + 1 retry both fail.
+    serverRuleIp = "203.0.113.10";
+    failFlows = true;
+    const beforeAttempts = flowsAttempt;
+    await flowsObserver.refetch();
+    const failedFlows = flowsObserver.getCurrentResult();
+    assert.equal(flowsAttempt - beforeAttempts, 2);
+    assert.equal(failedFlows.isFetching, false);
+    assert.equal(failedFlows.isRefetchError, true);
+    assert.equal(failedFlows.data?.ip, "203.0.113.9");
+
+    const ipVerdict = trace({ dst_ip: "203.0.113.10", effective_rule_source: "ip_rule" });
+    const dnsVerdict = trace({ dst_ip: "203.0.113.10", effective_rule_source: "dns_rule" });
+    assert.deepEqual(verdictCatalogState(ipVerdict, { flows: failedFlows.isRefetchError, dns: false }), {
+      ruleStale: true, exitStale: true, anyStale: true,
+    });
+    // DNS-only refetch failure blocks DNS verdict rule edits without blocking IP rule edits.
+    failFlows = false;
+    failDns = true;
+    await Promise.all([flowsObserver.refetch(), dnsObserver.refetch()]);
+    const recoveredFlows = flowsObserver.getCurrentResult();
+    const failedDns = dnsObserver.getCurrentResult();
+    assert.equal(recoveredFlows.isRefetchError, false);
+    assert.equal(recoveredFlows.data?.ip, "203.0.113.10");
+    assert.equal(failedDns.isRefetchError, true);
+    assert.deepEqual(verdictCatalogState(dnsVerdict, { flows: recoveredFlows.isRefetchError, dns: failedDns.isRefetchError }), {
+      ruleStale: true, exitStale: false, anyStale: true,
+    });
+    assert.deepEqual(verdictCatalogState(ipVerdict, { flows: recoveredFlows.isRefetchError, dns: failedDns.isRefetchError }), {
+      ruleStale: false, exitStale: false, anyStale: true,
+    });
+
+    // Full recovery clears stale flags.
+    failDns = false;
+    await dnsObserver.refetch();
+    assert.deepEqual(verdictCatalogState(dnsVerdict, {
+      flows: flowsObserver.getCurrentResult().isRefetchError,
+      dns: dnsObserver.getCurrentResult().isRefetchError,
+    }), { ruleStale: false, exitStale: false, anyStale: false });
+  } finally {
+    unsubFlows();
+    unsubDns();
+    client.clear();
+  }
+});
+
+test("FlowRuleModal default device selection skips LAN-less devices while retaining legacy warnings, and VerdictProbeBar surfaces stale catalog notices", async () => {
+  const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
+  try {
+    const { setAppLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
+    const { ToastProvider } = await server.ssrLoadModule("/src/components/ui/toast.tsx");
+    const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
+    const { FlowRuleModal } = await server.ssrLoadModule("/src/features/network/flows/FlowRuleModal.tsx");
+    const { VerdictProbeBar } = await server.ssrLoadModule("/src/features/network/flows/VerdictProbeBar.tsx");
+    const bundle = makeFlowDirectory();
+    const noLanDevice = { id: "d1", deviceId: "dev-no-lan", name: "Orphan Host", mac: null, ipv4: null, ipv6: null, online: false, hasAssignedLan: false, icon: null };
+    const lanDevice = { id: "d2", deviceId: "dev-lan", name: "Workstation", mac: null, ipv4: "192.0.2.5", ipv6: null, online: true, hasAssignedLan: true, icon: null };
+
+    assert.equal(defaultFlowMatchDeviceId([noLanDevice]), "");
+    assert.equal(defaultFlowMatchDeviceId([noLanDevice, lanDevice]), "dev-lan");
+
+    setAppLocale("zh-CN");
+    const flowWithMatches = {
+      ...bundle.lanes.find(({ flowId }) => flowId === 102).flow,
+      flow_match_rules: [
+        { mode: { t: "ip", ip: "192.0.2.5", prefix_len: 32 }, qos: null },
+        { mode: { t: "device", device_id: "dev-no-lan" }, qos: null },
+      ],
+    };
+    const modalHtml = renderToStaticMarkup(createElement(MemoryRouter, null,
+      createElement(ToastProvider, null, createElement(TooltipProvider, null, createElement(Root, { open: true }, createElement(FlowRuleModal, {
+        open: true,
+        flow: flowWithMatches,
+        lanes: bundle.lanes,
+        enrolledDevices: [noLanDevice],
+        crossbarExits: [],
+        onOpenChange: () => {},
+        onSaved: () => {},
+        onReload: async () => {},
+        isSaving: () => false,
+        save: async () => ({ kind: "error" }),
+      })))),
+    ));
+    assert.match(modalHtml, /未分配 LAN，路由器会忽略此设备匹配项/);
+
+    const contextIndex = buildFlowsContextIndex([]);
+    const exits = buildExitCrossbar(bundle, contextIndex);
+    const probeHtml = renderToStaticMarkup(createElement(MemoryRouter, null,
+      createElement(TooltipProvider, null, createElement(Root, { open: true }, createElement(VerdictProbeBar, {
+        id: 102,
+        devices: [],
+        policyVersion: "1:100:100",
+        staleCatalog: { flows: true, dns: false },
+        onRetryCatalog: () => {},
+        push: () => {},
+        highlight: () => {},
+        reset: () => {},
+        context: {
+          references: routeReferences(bundle.lanes, new Map([[0, "Default"], [102, "Media Stream"]])),
+          lanes: bundle.lanes, names: new Map([[0, "Default"]]), graph: buildRedirectGraph(bundle.lanes),
+          dnsRead: "ready", dnsStatusUnavailable: false, exits: new Map(exits.map((exit) => [exit.exitKey, exit])),
+          defaultExits: exits.filter((exit) => exit.isDefaultRoute), routingRead: true, shapersRead: true,
+        },
+      }))),
+    ));
+    assert.match(probeHtml, /data-slot="verdict-catalog-stale"/);
+    assert.match(probeHtml, /data-action="retry-flows-catalog"/);
+  } finally {
+    await server.close();
+  }
 });

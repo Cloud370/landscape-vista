@@ -558,7 +558,8 @@
       "targets": "{{route}}’s exits · {{name}}",
       "noRoute": "No route observed",
       "disabledRedirects": "{{count}} disabled",
-      "existingRedirects": "Existing rules"
+      "existingRedirects": "Existing rules",
+      "staleCatalog": "Could not refresh routing rules. Shown rules may be outdated; retry before editing matched rules."
     }
   }
 }

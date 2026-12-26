@@ -41,9 +41,23 @@ export function tracePortQuery(protocol: string, ports: ReturnType<typeof verdic
   return ports.src_port !== undefined && ports.dst_port !== undefined ? "exact" : "simulated";
 }
 
+export interface VerdictCatalogStale {
+  flows?: boolean;
+  dns?: boolean;
+}
+
+export function verdictCatalogState(reading: TraceReading, stale?: VerdictCatalogStale) {
+  const { winner } = traceFacts(reading);
+  const flowsStale = Boolean(stale?.flows);
+  const dnsStale = Boolean(stale?.dns);
+  const ruleStale = winner === "dns" ? dnsStale : winner === "destination" ? flowsStale : flowsStale || dnsStale;
+  return { ruleStale, exitStale: flowsStale, anyStale: flowsStale || dnsStale };
+}
+
 export function traceQueryHints(reading: TraceReading, lane: FlowLane | undefined, portQuery: TracePortQuery) {
   const { egress, ip, dns, tie, winner, cache } = traceFacts(reading);
-  const noEgress = egress.kind === "lan" || egress.kind === "drop";
+  const local = egress.kind === "lan";
+  const noEgress = local || egress.kind === "drop";
   const egressBalance = reading.verdict.egress?.balance_mode?.t ?? lane?.flow?.balance_mode?.t;
   const fiveTuple = !noEgress && egressBalance === "five_tuple";
   const minPortPriority = lane?.destinations.reduce<number | null>((min, rule) => {
@@ -51,7 +65,7 @@ export function traceQueryHints(reading: TraceReading, lane: FlowLane | undefine
     return min === null || rule.index < min ? rule.index : min;
   }, null) ?? null;
   const bestPriority = Math.min(ip?.priority ?? 65535, dns?.priority ?? 65535);
-  const portForcedL2 = !noEgress && ((minPortPriority !== null && bestPriority >= minPortPriority)
+  const portForcedL2 = !local && ((minPortPriority !== null && bestPriority >= minPortPriority)
     || (tie && winner === "destination"));
   const egressSimulated = fiveTuple && (reading.verdict.egress?.candidates.length ?? 2) > 1 && portQuery === "simulated";
   const l2Simulated = (fiveTuple || portForcedL2) && portQuery === "simulated";
