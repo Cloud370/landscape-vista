@@ -1,14 +1,8 @@
-/**
- * Pure stage aggregation, subnet swimlane ordering, 24-scan aggregate pulse,
- * DHCP lease remaining ratio, and shared-scale dual-tone rate bar math for `/devices`.
- */
-
 import type { LanNetworkConfig } from "../../lib/domain/devices.ts";
-import { middleEllipsis } from "../../lib/domain/watershed.ts";
+import { lanIfaceName } from "../../lib/domain/lan.ts";
 import type { DeviceRowView } from "./devices-model.ts";
 
-export const SUBNET_PULSE_SLOTS = 24;
-export const DEFAULT_VISIBLE_SUBNET_LANES = 4;
+const SUBNET_PULSE_SLOTS = 24;
 
 const NATURAL_COLLATOR = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -18,7 +12,7 @@ interface RateBarSegments {
   uploadPct: number;
 }
 
-export interface SubnetPresencePulse {
+interface SubnetPresencePulse {
   known: boolean;
   slotCount: number;
   trackedCount: number;
@@ -34,10 +28,8 @@ export interface SubnetSwimlane {
   ifaceName: string | null;
   lanNetworkId: string | null;
   isUnassigned: boolean;
-  devices: readonly DeviceRowView[];
   totalCount: number;
   onlineCount: number;
-  offlineCount: number;
   measuredOnlineCount: number;
   downloadBps: number | null;
   uploadBps: number | null;
@@ -45,17 +37,10 @@ export interface SubnetSwimlane {
   pulse: SubnetPresencePulse;
 }
 
-export interface DevicesStageSummary {
-  totalCount: number;
+interface DevicesStageSummary {
   onlineCount: number;
-  offlineCount: number;
-  staticCount: number;
   measuredOnlineCount: number;
-  trafficAvailable: boolean;
   totalDownloadBps: number | null;
-  totalUploadBps: number | null;
-  maxDeviceRateBps: number;
-  maxSubnetRateBps: number;
 }
 
 /**
@@ -166,26 +151,7 @@ export function computeSubnetPresencePulse(
   };
 }
 
-function compareDevicesInLane(a: DeviceRowView, b: DeviceRowView): number {
-  // Online chips first; offline chips gather at the tail as low-contrast ghost outlines.
-  if (a.online !== b.online) return a.online ? -1 : 1;
-  // Prioritize registered/named devices ahead of hostname-only and unnamed discoveries
-  // so primary devices remain visible before overflow on tighter viewports.
-  const rank = (d: DeviceRowView) =>
-    d.bound ? 0 : d.identityKind === "unnamed" ? 2 : 1;
-  const rankDiff = rank(a) - rank(b);
-  if (rankDiff !== 0) return rankDiff;
-  // Stable natural name order so live throughput updates never shuffle chip positions.
-  const nameOrder = NATURAL_COLLATOR.compare(a.primaryName, b.primaryName);
-  if (nameOrder !== 0) return nameOrder;
-  return a.id.localeCompare(b.id);
-}
-
-/**
- * Groups full device inventory into stably ordered LAN/VLAN swimlanes.
- * Configured router networks retain their config order; ad-hoc discovered interfaces
- * follow in natural order; unassigned devices always come last.
- */
+// Configured networks follow router order, then discovered interfaces, then unassigned devices.
 export function buildSubnetSwimlanes(
   rows: readonly DeviceRowView[],
   networks: readonly LanNetworkConfig[],
@@ -198,6 +164,12 @@ export function buildSubnetSwimlanes(
   });
 
   const grouped = new Map<string, DeviceRowView[]>();
+  const configs = new Map<string, LanNetworkConfig>();
+  for (const network of networks) {
+    if (!network.id) continue;
+    configs.set(network.id, network);
+    grouped.set(network.id, []);
+  }
   for (const row of rows) {
     const bucket = grouped.get(row.interfaceKey);
     if (bucket) bucket.push(row);
@@ -207,16 +179,16 @@ export function buildSubnetSwimlanes(
   const lanes: SubnetSwimlane[] = [];
 
   for (const [key, bucket] of grouped.entries()) {
-    const sortedDevices = [...bucket].sort(compareDevicesInLane);
+    const config = configs.get(key);
     let onlineCount = 0;
     let measuredOnlineCount = 0;
     let downloadSum = 0;
     let uploadSum = 0;
-    let lanNetworkId: string | null = null;
-    let lanName: string | null = null;
-    let ifaceName: string | null = null;
+    let lanNetworkId = config?.id ?? null;
+    let lanName = config?.name?.trim() || null;
+    let ifaceName = config ? lanIfaceName(config) : null;
 
-    for (const dev of sortedDevices) {
+    for (const dev of bucket) {
       if (!lanNetworkId && dev.lanNetworkId) lanNetworkId = dev.lanNetworkId;
       if (!lanName && dev.lanName) lanName = dev.lanName;
       if (!ifaceName && dev.ifaceName) ifaceName = dev.ifaceName;
@@ -242,15 +214,13 @@ export function buildSubnetSwimlanes(
       ifaceName,
       lanNetworkId,
       isUnassigned,
-      devices: sortedDevices,
-      totalCount: sortedDevices.length,
+      totalCount: bucket.length,
       onlineCount,
-      offlineCount: sortedDevices.length - onlineCount,
       measuredOnlineCount,
       downloadBps,
       uploadBps,
       totalBps,
-      pulse: computeSubnetPresencePulse(sortedDevices),
+      pulse: computeSubnetPresencePulse(bucket),
     });
   }
 
@@ -273,69 +243,20 @@ export function buildSubnetSwimlanes(
 
 export function summarizeDevicesStage(
   rows: readonly DeviceRowView[],
-  lanes: readonly SubnetSwimlane[],
   trafficAvailable: boolean,
 ): DevicesStageSummary {
   let onlineCount = 0;
-  let staticCount = 0;
   let measuredOnlineCount = 0;
-  let totalDownload = 0;
-  let totalUpload = 0;
-  let maxDeviceRateBps = 0;
+  let totalDownloadBps = 0;
 
   for (const row of rows) {
-    if (row.online) onlineCount++;
-    if (row.hasStaticIp) staticCount++;
-    if (trafficAvailable && row.online && row.downloadBps !== null) {
+    if (!row.online) continue;
+    onlineCount++;
+    if (trafficAvailable && row.downloadBps !== null) {
       measuredOnlineCount++;
-      totalDownload += row.downloadBps;
-      totalUpload += row.uploadBps ?? 0;
-      const total = row.downloadBps + (row.uploadBps ?? 0);
-      if (total > maxDeviceRateBps) maxDeviceRateBps = total;
+      totalDownloadBps += row.downloadBps;
     }
   }
 
-  let maxSubnetRateBps = 0;
-  for (const lane of lanes) {
-    if (lane.totalBps !== null && lane.totalBps > maxSubnetRateBps) {
-      maxSubnetRateBps = lane.totalBps;
-    }
-  }
-
-  const hasMeasuredRates = trafficAvailable && measuredOnlineCount > 0;
-
-  return {
-    totalCount: rows.length,
-    onlineCount,
-    offlineCount: rows.length - onlineCount,
-    staticCount,
-    measuredOnlineCount,
-    trafficAvailable,
-    totalDownloadBps: hasMeasuredRates ? totalDownload : null,
-    totalUploadBps: hasMeasuredRates ? totalUpload : null,
-    maxDeviceRateBps,
-    maxSubnetRateBps,
-  };
-}
-
-/**
- * Produces a concise, stable short label for fixed-width stage chips.
- * Long identifier-style hostnames (no spaces, > 15 chars) use middle ellipsis so both prefix
- * and suffix stay recognizable without double-truncation; regular names rely on CSS single truncate.
- */
-export function formatChipShortName(row: DeviceRowView, unnamedLabel: string): string {
-  if (row.identityKind === "unnamed") {
-    if (row.ipv4) {
-      const octets = row.ipv4.split(".");
-      if (octets.length === 4) return `.${octets[2]}.${octets[3]}`;
-      return middleEllipsis(row.ipv4, 12);
-    }
-    if (row.macTail) return row.macTail;
-    return unnamedLabel;
-  }
-  const name = row.primaryName;
-  if (!name.includes(" ") && name.length > 15) {
-    return middleEllipsis(name, 12);
-  }
-  return name;
+  return { onlineCount, measuredOnlineCount, totalDownloadBps: measuredOnlineCount ? totalDownloadBps : null };
 }

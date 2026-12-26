@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { FormError, FormField, Input } from "@/components/ui/input";
@@ -76,6 +75,7 @@ export function buildCustomDhcpOptions(draft: AdvancedDhcpDraft): CustomDhcpOpti
 interface AdvancedDhcpErrors {
   mac?: string;
   ipv6?: string;
+  dnsHostname?: string;
   tftpServer?: string;
   bootfileName?: string;
   vendorExtensions?: string;
@@ -98,6 +98,7 @@ export function DeviceAdvancedDhcpSection({
   disabled = false,
 }: DeviceAdvancedDhcpSectionProps) {
   const { t } = useTranslation();
+  const id = useId();
   const [expanded, setExpanded] = useState(false);
   const [newFilterCode, setNewFilterCode] = useState("");
   const [filterCodeError, setFilterCodeError] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export function DeviceAdvancedDhcpSection({
 
   const hasAdvancedError = Boolean(
     errors.ipv6
+    || errors.dnsHostname
     || errors.tftpServer
     || errors.bootfileName
     || errors.vendorExtensions
@@ -122,6 +124,9 @@ export function DeviceAdvancedDhcpSection({
     || (showMacField && errors.mac),
   );
   const isExpanded = expanded || hasAdvancedError;
+  useEffect(() => {
+    if (hasAdvancedError) setExpanded(true);
+  }, [hasAdvancedError]);
 
   const handleAddFilterCode = () => {
     const res = validateDhcpFilterCode(newFilterCode);
@@ -147,14 +152,15 @@ export function DeviceAdvancedDhcpSection({
   return (
     <div
       data-slot="device-advanced-dhcp"
-      className="rounded-control border border-hairline bg-surface-subtle/30"
+      className="border-t border-hairline"
     >
       <button
         type="button"
         aria-expanded={isExpanded}
+        aria-controls={isExpanded ? id : undefined}
         data-action="toggle-advanced-dhcp"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        onClick={() => { if (!hasAdvancedError) setExpanded(!expanded); }}
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-control py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <ChevronRight
@@ -164,16 +170,16 @@ export function DeviceAdvancedDhcpSection({
           />
           <span className="truncate">{t("devices.modal.advanced.title")}</span>
         </span>
-        {summaryLabel ? <Badge variant="neutral">{summaryLabel}</Badge> : null}
+        {summaryLabel && <span className="shrink-0 text-xs text-muted tabular-nums">{summaryLabel}</span>}
       </button>
 
       {isExpanded ? (
-        <div className="space-y-4 border-t border-hairline px-3 py-3.5">
+        <div id={id} className="space-y-3 pb-2">
           <p className="text-xs leading-5 text-muted">
             {t("devices.modal.advanced.restartNotice")}
           </p>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
             {showMacField ? (
               <FormField
                 htmlFor="device-adv-mac"
@@ -196,6 +202,7 @@ export function DeviceAdvancedDhcpSection({
             <FormField
               htmlFor="device-dns-hostname"
               label={t("devices.modal.advanced.dnsHostname")}
+              error={errors.dnsHostname}
             >
               <Input
                 id="device-dns-hostname"
@@ -203,6 +210,8 @@ export function DeviceAdvancedDhcpSection({
                 onChange={(event) => onChange({ dnsHostname: event.target.value })}
                 placeholder={t("devices.modal.advanced.dnsHostnamePlaceholder")}
                 disabled={disabled}
+                aria-invalid={Boolean(errors.dnsHostname)}
+                aria-describedby={errors.dnsHostname ? "device-dns-hostname-error" : undefined}
                 className="font-mono"
               />
             </FormField>
@@ -246,9 +255,9 @@ export function DeviceAdvancedDhcpSection({
           />
 
           <div className="space-y-2 border-t border-hairline pt-3">
-            <span className="block text-xs font-medium text-ink">
+            <label htmlFor="device-dhcp-filter-code" className="block text-[13px] font-medium text-ink">
               {t("devices.modal.advanced.filterOptions")}
-            </span>
+            </label>
             {draft.filterOptions.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 {draft.filterOptions.map((code) => (
@@ -290,15 +299,15 @@ export function DeviceAdvancedDhcpSection({
                   }
                 }}
                 placeholder={t("devices.modal.advanced.filterOptionsPlaceholder")}
-                aria-label={t("devices.modal.advanced.filterOptions")}
                 aria-invalid={Boolean(effectiveFilterError)}
+                aria-describedby={effectiveFilterError ? "device-dhcp-filter-code-error" : undefined}
                 disabled={disabled}
                 className="flex-1 font-mono"
               />
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="lg"
                 data-action="add-dhcp-filter"
                 disabled={disabled}
                 onClick={handleAddFilterCode}
@@ -307,14 +316,14 @@ export function DeviceAdvancedDhcpSection({
                 <span>{t("devices.modal.advanced.filterOptionsAdd")}</span>
               </Button>
             </div>
-            {effectiveFilterError ? <FormError>{effectiveFilterError}</FormError> : null}
+            {effectiveFilterError ? <FormError id="device-dhcp-filter-code-error">{effectiveFilterError}</FormError> : null}
           </div>
 
           <div className="space-y-3 border-t border-hairline pt-3">
             <span className="block text-xs font-medium text-ink">
               {t("devices.modal.advanced.customOptions")}
             </span>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
               <FormField
                 htmlFor="device-dhcp-tftp"
                 label={t("devices.modal.advanced.tftpServer")}

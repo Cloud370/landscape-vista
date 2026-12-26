@@ -30,9 +30,11 @@
       "offline": "离线",
       "static": "已固定",
       "unnamed": "未命名",
-      "mismatch": "名称不一致"
+      "mismatch": "名称不一致",
+      "staticShort": "固定",
+      "guest": "访客"
     },
-    "searchPlaceholder": "搜索设备名、IP 或 MAC",
+    "searchPlaceholder": "搜索",
     "tokens": {
       "iface": "接口",
       "source": "来源",
@@ -65,28 +67,16 @@
       "tipPending": "已有 {{count}} 台设备速率排名变化，点击立即重排"
     },
     "stage": {
-      "ofTotal": "/ {{total}} 台在线",
-      "attributableLabel": "可归因速率",
       "rateCoverageTooltip": "已统计 {{measured}} / {{online}} 台在线设备的实时速率",
       "rateUnavailableTooltip": "当前未采集局域网设备的实时速率统计",
       "subnetRateCoverage": "该网段已统计 {{measured}} / {{online}} 台在线设备的实时速率",
       "subnetRateNoSamples": "该网段暂无可归因的实时速率读数",
       "colSubnetPulse": "网段与最近 24 次扫描",
-      "colDevices": "在线与已登记设备",
-      "colSubnetRate": "网段可归因速率",
-      "recentScansShort": "近 {{count}} 次扫描",
-      "pulseSlotShort": "第 {{slot}} 次 · {{active}}/{{tracked}}",
       "pulseSlotReadout": "第 {{slot}}/{{total}} 次扫描：{{active}} / {{tracked}} 台设备有响应",
       "pulseSlotNoSample": "第 {{slot}}/{{total}} 次扫描：该槽位无观测记录",
       "pulseSummaryTooltip": "最近 {{slots}} 次 ARP 扫描：峰值 {{peak}} / {{tracked}} 台响应，最近一次 {{latest}} / {{tracked}} 台",
       "pulseUnknownTooltip": "该网段暂无 ARP 扫描轨迹记录",
-      "overflowTooltip": "另有 {{count}} 台设备，点击筛选此网段查看全部",
-      "overflowWithOfflineTooltip": "另有 {{count}} 台设备（含 {{offline}} 台离线），点击筛选此网段",
-      "expandSubnets": "展开其余 {{count}} 个网段",
-      "collapseSubnets": "收起网段",
-      "attributableCoverage": "可归因设备",
-      "showDeviceChips": "显示设备",
-      "hideDeviceChips": "收起设备"
+      "noRateSamples": "暂无可归属的实时速率"
     },
     "columns": {
       "device": "设备身份",
@@ -221,7 +211,18 @@
         "tagColorLabel": "选择标签颜色",
         "tagDeleteConfirm": "删除标签「{{name}}」",
         "remark": "备注",
-        "remarkPlaceholder": "可选，例如所在房间或用途"
+        "remarkPlaceholder": "可选，例如所在房间或用途",
+        "editTag": "编辑标签「{{name}}」",
+        "tagColors": {
+          "blue": "蓝色",
+          "teal": "青色",
+          "green": "绿色",
+          "amber": "琥珀色",
+          "indigo": "靛色",
+          "red": "红色",
+          "gray": "灰色",
+          "custom": "自定义颜色"
+        }
       },
       "advanced": {
         "title": "高级 DHCP 与标识选项",
@@ -278,7 +279,10 @@
         "deleteFailed": "移除设备登记失败，请稍后重试。",
         "tagFailed": "标签操作失败，请稍后重试。",
         "tagConflict": "标签已在其他位置更新或名称冲突，请刷新后重试。",
-        "tagNameRequired": "请输入标签名称。"
+        "tagNameRequired": "请输入标签名称。",
+        "reloadFailed": "无法重新加载设备设置。",
+        "macExists": "此 MAC 地址已登记。",
+        "ipExists": "此 IPv4 地址已在该网段中保留。"
       },
       "actions": {
         "save": "保存更改",
@@ -319,6 +323,13 @@
       "appliance": "家电",
       "printer": "打印机",
       "gamepad": "游戏机"
-    }
+    },
+    "scope": {
+      "label": "网段",
+      "all": "全部网段",
+      "multiple": "{{count}} 个网段"
+    },
+    "rowActions": "设备操作",
+    "inspect": "查看设备"
   }
 }

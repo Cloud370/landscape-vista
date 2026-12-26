@@ -30,9 +30,11 @@
       "offline": "Offline",
       "static": "Static IP",
       "unnamed": "Unnamed",
-      "mismatch": "Name mismatch"
+      "mismatch": "Name mismatch",
+      "staticShort": "Static",
+      "guest": "Guests"
     },
-    "searchPlaceholder": "Search device, IP, or MAC",
+    "searchPlaceholder": "Search",
     "tokens": {
       "iface": "Interface",
       "source": "Source",
@@ -65,28 +67,16 @@
       "tipPending": "{{count}} devices changed rank. Click to re-sort now."
     },
     "stage": {
-      "ofTotal": "/ {{total}} online",
-      "attributableLabel": "Attributable",
       "rateCoverageTooltip": "Live rates observed on {{measured}} of {{online}} online devices",
       "rateUnavailableTooltip": "Live LAN device rate telemetry is unavailable",
       "subnetRateCoverage": "Live rates observed on {{measured}} of {{online}} online devices in this subnet",
       "subnetRateNoSamples": "No attributable live rate readings in this subnet",
       "colSubnetPulse": "Subnet & recent 24 scans",
-      "colDevices": "Devices",
-      "colSubnetRate": "Subnet rate",
-      "recentScansShort": "{{count}} scans",
-      "pulseSlotShort": "#{{slot}} · {{active}}/{{tracked}}",
       "pulseSlotReadout": "Scan {{slot}}/{{total}}: {{active}} of {{tracked}} devices responded",
       "pulseSlotNoSample": "Scan {{slot}}/{{total}}: no observation recorded",
       "pulseSummaryTooltip": "Recent {{slots}} ARP scans: peak {{peak}} of {{tracked}} responded, latest {{latest}} of {{tracked}}",
       "pulseUnknownTooltip": "No ARP scan trail recorded for this subnet yet",
-      "overflowTooltip": "{{count}} more devices. Click to filter this subnet",
-      "overflowWithOfflineTooltip": "{{count}} more devices ({{offline}} offline). Click to filter this subnet",
-      "expandSubnets": "Show {{count}} more subnets",
-      "collapseSubnets": "Show fewer subnets",
-      "attributableCoverage": "Attributable devices",
-      "showDeviceChips": "Show subnet devices",
-      "hideDeviceChips": "Hide subnet devices"
+      "noRateSamples": "No attributable live rates"
     },
     "columns": {
       "device": "Device",
@@ -221,7 +211,18 @@
         "tagColorLabel": "Choose tag color",
         "tagDeleteConfirm": "Delete tag \"{{name}}\"",
         "remark": "Remark",
-        "remarkPlaceholder": "Optional location or purpose"
+        "remarkPlaceholder": "Optional location or purpose",
+        "editTag": "Edit tag “{{name}}”",
+        "tagColors": {
+          "blue": "Blue",
+          "teal": "Teal",
+          "green": "Green",
+          "amber": "Amber",
+          "indigo": "Indigo",
+          "red": "Red",
+          "gray": "Gray",
+          "custom": "Custom color"
+        }
       },
       "advanced": {
         "title": "Advanced DHCP & identity",
@@ -278,7 +279,10 @@
         "deleteFailed": "Could not remove device registration. Try again later.",
         "tagFailed": "Tag update failed. Try again later.",
         "tagConflict": "Tag changed elsewhere or name already exists. Refresh and try again.",
-        "tagNameRequired": "Enter a tag name."
+        "tagNameRequired": "Enter a tag name.",
+        "reloadFailed": "Could not reload device settings.",
+        "macExists": "This MAC address is already registered.",
+        "ipExists": "This IPv4 address is already reserved on this network."
       },
       "actions": {
         "save": "Save changes",
@@ -319,6 +323,13 @@
       "appliance": "Appliance",
       "printer": "Printer",
       "gamepad": "Console"
-    }
+    },
+    "scope": {
+      "label": "Subnet",
+      "all": "All subnets",
+      "multiple": "{{count}} subnets"
+    },
+    "rowActions": "Device actions",
+    "inspect": "Inspect device"
   }
 }

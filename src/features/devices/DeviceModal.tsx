@@ -88,6 +88,8 @@ export function DeviceModal({
   const { notify } = useToast();
   const formId = useId();
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusInvalidField = useRef(false);
 
   const isCreate = mode === "create" || !row;
   const needsPrimaryMacField = isCreate || !row?.mac;
@@ -141,6 +143,7 @@ export function DeviceModal({
       setIpCheck("idle");
       setSaving(false);
       setDeleting(false);
+      setReloading(false);
     }
   }, [initKey, isCreate, row]);
 
@@ -155,6 +158,17 @@ export function DeviceModal({
     }, 60);
     return () => window.clearTimeout(timer);
   }, [open, autoFocusName, initKey]);
+
+  useEffect(() => {
+    if (!focusInvalidField.current) return;
+    focusInvalidField.current = false;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [fieldErrors]);
+
+  const showFieldErrors = (errors: Partial<Record<string, string>>) => {
+    focusInvalidField.current = Object.keys(errors).length > 0;
+    setFieldErrors(errors);
+  };
 
   const trimmedIpv4 = draft.ipv4.trim();
   const unchangedOriginalIp =
@@ -260,6 +274,10 @@ export function DeviceModal({
       await onReload();
       if (sessionRef.current !== callSession) return;
       setReloadNonce((prev) => prev + 1);
+    } catch {
+      if (sessionRef.current === callSession) {
+        setSubmitError({ kind: "stale", message: t("devices.modal.errors.reloadFailed") });
+      }
     } finally {
       if (sessionRef.current === callSession) {
         setReloading(false);
@@ -269,7 +287,7 @@ export function DeviceModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || deleting) return;
+    if (saving || deleting || reloading) return;
     setFieldErrors({});
     setSubmitError(null);
 
@@ -283,7 +301,12 @@ export function DeviceModal({
           defaultValue: t("devices.modal.errors.validationFailed"),
         });
       }
-      setFieldErrors(nextErrors);
+      showFieldErrors(nextErrors);
+      return;
+    }
+
+    if (ipCheck === "invalid") {
+      showFieldErrors({ ipv4: t("devices.modal.form.ipInvalid") });
       return;
     }
 
@@ -346,16 +369,13 @@ export function DeviceModal({
         nextErrors.vendorExtensions = t("devices.modal.validation.vendorHex");
       } else if (errObj?.errorId === "dhcp.disallowed_filter_option") {
         nextErrors.filterOptions = t("devices.modal.validation.filterCode");
+      } else if (errObj?.errorId === "enrolled_device.empty_hostname" || errObj?.errorId === "enrolled_device.invalid_hostname") {
+        nextErrors.dnsHostname = t("devices.modal.errors.invalidHostname");
       }
-      setFieldErrors(nextErrors);
+      showFieldErrors(nextErrors);
 
       if (issues.includes("version")) {
         setSubmitError({ kind: "stale", message: t("devices.modal.validation.version") });
-      } else if (
-        errObj?.errorId === "enrolled_device.empty_hostname"
-        || errObj?.errorId === "enrolled_device.invalid_hostname"
-      ) {
-        setSubmitError({ kind: "error", message: t("devices.modal.errors.invalidHostname") });
       } else if (Object.keys(nextErrors).length === 0) {
         setSubmitError({ kind: "error", message: t("devices.modal.errors.validationFailed") });
       }
@@ -365,14 +385,21 @@ export function DeviceModal({
     if (result.kind === "stale") {
       setSubmitError({ kind: "stale", message: t("devices.modal.errors.stale") });
     } else if (result.kind === "conflict") {
-      setSubmitError({ kind: "conflict", message: t("devices.modal.errors.conflict") });
+      const error = result.error as { errorId?: string } | undefined;
+      if (error?.errorId === "device.mac_exists") {
+        showFieldErrors({ mac: t("devices.modal.errors.macExists") });
+      } else if (error?.errorId === "device.ip_exists") {
+        showFieldErrors({ ipv4: t("devices.modal.errors.ipExists") });
+      } else {
+        setSubmitError({ kind: "conflict", message: t("devices.modal.errors.conflict") });
+      }
     } else {
       setSubmitError({ kind: "error", message: t("devices.modal.errors.saveFailed") });
     }
   };
 
   const handleDelete = async () => {
-    if (!snapshotBinding?.id || deleting) return;
+    if (!snapshotBinding?.id || deleting || saving || reloading) return;
     const callSession = sessionRef.current;
     const deletedName = snapshotBinding.name;
     setDeleting(true);
@@ -443,56 +470,19 @@ export function DeviceModal({
     </span>
   );
 
-  const deleteTrigger = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      data-action="delete-device"
-      disabled={saving || deleting}
-    >
-      <Trash2 className="size-3.5 text-danger" strokeWidth={1.7} aria-hidden="true" />
-      <span className="text-danger">
-        {t(deleting ? "devices.modal.actions.deleting" : "devices.modal.actions.delete")}
-      </span>
-    </Button>
-  );
-
+  const submitLabel = saving ? "devices.modal.actions.saving"
+    : isCreate ? "devices.modal.actions.createSave"
+    : isRegistered ? "devices.modal.actions.save" : "devices.modal.actions.registerSave";
+  const busy = saving || deleting || reloading;
   const footer = (
-    <div className="flex w-full flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={saving || deleting}
-        onClick={() => onOpenChange(false)}
-      >
+    <div className="flex w-full items-center justify-between gap-2">
+      <Button type="button" variant="secondary" size="sm" disabled={busy}
+        onClick={() => onOpenChange(false)}>
         {t("forms.cancel")}
       </Button>
-      {isRegistered ? (
-        <ConfirmDialog
-          trigger={deleteTrigger}
-          title={t("devices.modal.actions.deleteConfirmTitle")}
-          description={t("devices.modal.actions.deleteConfirmDesc")}
-          confirmLabel={t("devices.modal.actions.deleteConfirmAction")}
-          onConfirm={() => void handleDelete()}
-        />
-      ) : null}
-      <Button
-        type="submit"
-        form={formId}
-        variant="primary"
-        size="sm"
-        data-action="save-device"
-        disabled={saving || deleting}
-      >
-        {saving
-          ? t("devices.modal.actions.saving")
-          : isCreate
-            ? t("devices.modal.actions.createSave")
-            : isRegistered
-              ? t("devices.modal.actions.save")
-              : t("devices.modal.actions.registerSave")}
+      <Button type="submit" form={formId} variant="primary" size="sm"
+        data-action="save-device" disabled={busy}>
+        {t(submitLabel)}
       </Button>
     </div>
   );
@@ -500,7 +490,7 @@ export function DeviceModal({
   return (
     <ModalDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(nextOpen) => { if (!busy) onOpenChange(nextOpen); }}
       size="wide"
       title={headerTitle}
       description={headerDescription}
@@ -520,7 +510,7 @@ export function DeviceModal({
           />
         ) : null}
 
-        <form id={formId} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+        <form ref={formRef} id={formId} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
           <DeviceModalFormFields
             sessionId={sessionId}
             draft={draft}
@@ -532,7 +522,7 @@ export function DeviceModal({
             fieldErrors={fieldErrors}
             submitError={submitError}
             ipCheck={ipCheck}
-            disabled={saving || deleting}
+            disabled={busy}
             reloading={reloading}
             onChangeDraft={setDraft}
             onToggleTag={handleToggleTag}
@@ -547,6 +537,24 @@ export function DeviceModal({
             onReloadFresh={() => void handleReloadFresh()}
           />
         </form>
+        {isRegistered && (
+          <div className="border-t border-hairline pt-2">
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="ghost" size="sm" data-action="delete-device" disabled={busy}>
+                  <Trash2 className="size-3.5 text-danger" aria-hidden="true" />
+                  <span className="text-danger">
+                    {t(deleting ? "devices.modal.actions.deleting" : "devices.modal.actions.delete")}
+                  </span>
+                </Button>
+              }
+              title={t("devices.modal.actions.deleteConfirmTitle")}
+              description={t("devices.modal.actions.deleteConfirmDesc")}
+              confirmLabel={t("devices.modal.actions.deleteConfirmAction")}
+              onConfirm={() => void handleDelete()}
+            />
+          </div>
+        )}
       </div>
     </ModalDialog>
   );
