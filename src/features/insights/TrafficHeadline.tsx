@@ -8,7 +8,6 @@ import { formatBitRate, formatCompactBytes, formatNumber } from "@/lib/utils";
 
 interface TrafficHeadlineProps {
   isLiveMode: boolean;
-  livePaused: boolean;
   isSwitchingWindow: boolean;
   pageTitle: string;
   totalDownload: number | null;
@@ -23,7 +22,6 @@ interface TrafficHeadlineProps {
  */
 export function TrafficHeadline({
   isLiveMode,
-  livePaused,
   isSwitchingWindow,
   pageTitle,
   totalDownload,
@@ -45,6 +43,7 @@ export function TrafficHeadline({
   const guideFacts = [
     { label: t("overview.download"), value: `${dlFormatted.value}${dlFormatted.unit ? ` ${dlFormatted.unit}` : ""}` },
     { label: t("overview.upload"), value: `${ulFormatted.value}${ulFormatted.unit ? ` ${ulFormatted.unit}` : ""}` },
+    ...(!isLiveMode ? [{ label: t("insights.traffic.windowLabel"), value: t("insights.traffic.historyScopeNote") }] : []),
     ...(!isLiveMode && totalConnectCount !== null
       ? [{ label: t("insights.traffic.table.colConnections"), value: formatNumber(totalConnectCount) }]
       : []),
@@ -53,15 +52,11 @@ export function TrafficHeadline({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
       <div className="flex items-center gap-2">
-        {isLiveMode ? <StatusDot tone={livePaused ? "hint" : "healthy"} size="md" /> : null}
         <h2 className="text-sm font-semibold text-ink">
           <GuideHoverCard topic="trafficAttribution" facts={guideFacts}>
             {pageTitle}
           </GuideHoverCard>
         </h2>
-        {isLiveMode && livePaused ? (
-          <Badge variant="neutral">{t("insights.traffic.pausedBadge")}</Badge>
-        ) : null}
         {!isLiveMode && isSwitchingWindow ? (
           <Badge variant="neutral">{t("insights.traffic.switchingWindow")}</Badge>
         ) : null}

@@ -8,6 +8,7 @@ import {
   Filter,
   Globe,
 } from "lucide-react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { FlowChip, FlowDotCluster } from "@/components/ui/cells/flow-chip";
@@ -194,6 +195,15 @@ export function TrafficFlowExitCell({
         }
       />
       {exitNode}
+      {row.flowId !== undefined && !row.isUnattributed && (
+        <Tooltip content={t("insights.traffic.table.openFlows")}>
+          <Link to="/network/flows" aria-label={t("insights.traffic.table.openFlows")}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-control text-hint hover:bg-surface-subtle hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            onClick={(event) => event.stopPropagation()}>
+            <ArrowUpRight className="size-3" aria-hidden="true" />
+          </Link>
+        </Tooltip>
+      )}
       {showFilterAction ? (
         <Tooltip content={t("insights.traffic.table.filterOnlyFlow")}>
           <button

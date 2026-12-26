@@ -1,19 +1,22 @@
-import { useCallback, useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Database } from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Database, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
-import { DataToolbar, type ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
-import { DataView } from "@/components/ui/data-view/data-view";
+import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { LiveLock } from "@/components/ui/data-view/live-lock";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { DataTable } from "@/components/ui/data-view/table";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import { WorkbenchBar } from "@/components/ui/workbench-bar";
 import {
   matchesIp,
   matchesText,
+  removeQueryToken,
+  upsertQueryToken,
   type EmptyRecoveryHint,
   type FacetSpec,
   type SortDirection,
@@ -21,6 +24,9 @@ import {
 } from "@/lib/domain/collection";
 import { useCollectionView, type ExternalCollectionFilter } from "@/lib/hooks/useCollectionView";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { InsightsFilters } from "../InsightsFilters";
+import { InsightsLedger } from "../InsightsLedger";
+import { InsightToolbarAction } from "../InsightToolbarAction";
 import { formatProtoLabel } from "./ConnectionDetailModal";
 import { ConnectionsScatterStage } from "./ConnectionsScatterStage";
 import { buildLiveConnectionColumns, LiveConnectionMobileRow } from "./LiveConnectionCells";
@@ -40,8 +46,9 @@ import {
 
 const INITIAL_PAGE_SIZE = 30;
 const PAGE_STEP = 50;
-const TOKEN_KEYS = ["proto", "flow", "src", "dst", "port", "status"] as const;
-const EXTERNAL_URL_TOKENS = ["src", "dst", "flow", "proto"] as const;
+const TOKEN_KEYS = ["proto", "flow", "src", "dst", "port", "status", "iface"] as const;
+const EXTERNAL_URL_TOKENS = ["src", "dst", "flow", "proto", "iface"] as const;
+const TOKEN_KEY_SET = new Set<string>(TOKEN_KEYS);
 const DEFAULT_SORT: SortSpec = { key: "ingress", dir: "desc" };
 const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
   ingress: "desc",
@@ -53,6 +60,9 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface LiveConnectionsViewProps {
+  views: ReactNode;
+  actions: ReactNode;
+  warning: ReactNode;
   rows: readonly LiveConnectionRow[];
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   isLoading: boolean;
@@ -63,6 +73,9 @@ interface LiveConnectionsViewProps {
 }
 
 export function LiveConnectionsView({
+  views,
+  actions,
+  warning,
   rows,
   flows,
   isLoading,
@@ -73,9 +86,7 @@ export function LiveConnectionsView({
 }: LiveConnectionsViewProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
-  const [scatterExpanded, setScatterExpanded] = useState<boolean | null>(null);
-  const showScatter = scatterExpanded ?? !constrained;
+  const [showScatter, setShowScatter] = useState(false);
 
   const [regionFilter, setRegionFilter] = useState<ScatterRegionId | null>(null);
   const [durationBucket, setDurationBucket] = useState<MobileDurationBucketId | null>(null);
@@ -146,6 +157,7 @@ export function LiveConnectionsView({
         dst: t("connections.live.tokenDst"),
         port: t("connections.live.tokenPort"),
         status: t("connections.live.tokenStatus"),
+        iface: t("connections.detail.iface"),
       },
       tokenMatchers: {
         proto: (row: LiveConnectionRow, val: string) => {
@@ -155,6 +167,8 @@ export function LiveConnectionsView({
         },
         flow: (row: LiveConnectionRow, val: string) =>
           String(row.flowId) === val.trim() || matchesText(row.flowLabel, val),
+        iface: (row: LiveConnectionRow, val: string) =>
+          String(row.ifindex) === val.trim() || matchesText(row.ifaceName, val),
         src: (row: LiveConnectionRow, val: string) =>
           matchesIp(row.srcIp, val) || (row.srcDeviceName ? matchesText(row.srcDeviceName, val) : false),
         dst: (row: LiveConnectionRow, val: string) => matchesIp(row.dstIp, val),
@@ -172,6 +186,7 @@ export function LiveConnectionsView({
           const id = Number(val);
           if (Number.isInteger(id)) return flows.get(id)?.label ?? val;
         }
+        if (key === "iface") return rows.find((row) => String(row.ifindex) === val)?.ifaceName ?? val;
         if (key === "proto") {
           const num = parseL4ProtoInput(val);
           if (num !== undefined) return formatProtoLabel(t, num);
@@ -183,7 +198,7 @@ export function LiveConnectionsView({
       },
       textConditionLabel: t("collection.searchLabel"),
     }),
-    [flows, t],
+    [flows, rows, t],
   );
 
   const externalFilters = useMemo<ExternalCollectionFilter<LiveConnectionRow>[]>(() => {
@@ -343,53 +358,88 @@ export function LiveConnectionsView({
     [view],
   );
 
-  if (isLoading) {
-    return <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
-  }
-
-  if (isUnavailable) {
-    return (
-      <div
-        data-slot="connections-live-unavailable"
-        role="status"
-        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
-      >
-        <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
-        <p className="text-sm font-medium text-ink">{t("connections.live.unavailableTitle")}</p>
-        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.live.unavailableDesc")}</p>
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
-        <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>
-        <p>{t("connections.loadErrorDesc")}</p>
-        <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
-      </div>
-    );
-  }
+  const scopeToken = view.parsedQuery.tokens.find(({ key }) => key === "flow" || key === "iface");
+  const { observedFlows, scopeOptions } = useMemo(() => {
+    const interfaces = new Map(rows.map((row) => [row.ifindex, row.ifaceName]));
+    const observedFlows = new Map(rows.map((row) => [row.flowId, { label: row.flowLabel, color: row.flowColor }]));
+    for (const [id, flow] of flows) observedFlows.set(id, flow);
+    const scopeOptions = [
+      ...[...observedFlows].sort(([a], [b]) => a - b).map(([id, flow]) => ({
+        value: `flow:${id}`, label: flow.label, code: `#${id}`, searchText: t("connections.live.facetFlow"),
+      })),
+      ...[...interfaces].map(([id, label]) => ({
+        value: `iface:${id}`, label, searchText: t("connections.detail.iface"),
+      })),
+    ];
+    return { observedFlows, scopeOptions };
+  }, [rows, flows, t]);
+  const scopeValue = scopeToken ? `${scopeToken.key}:${scopeToken.value}` : "all";
+  const setScope = (next: string) => {
+    const cleared = view.parsedQuery.tokens
+      .filter(({ key }) => key === "flow" || key === "iface")
+      .reduce((query, { key, value }) => removeQueryToken(query, key, value, TOKEN_KEY_SET), view.rawQuery);
+    const [key, value] = next.split(":");
+    view.setQuery(key && value ? upsertQueryToken(cleared, key, value, TOKEN_KEY_SET) : cleared);
+  };
+  const selectedFlow = scopeToken?.key === "flow" ? observedFlows.get(Number(scopeToken.value)) : undefined;
+  const available = !isLoading && !isUnavailable && !isError;
 
   return (
     <>
-      <div className="flex justify-end border-t border-hairline px-4 py-1 sm:px-5 lg:px-6">
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-expanded={showScatter}
-          aria-controls="connections-scatter"
-          onClick={() => {
-            setScatterExpanded(!showScatter);
-            setHoveredScatterRowIds(null);
-          }}
-        >
-          {showScatter ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-          {t(showScatter ? "connections.scatter.hide" : "connections.scatter.show")}
-        </Button>
-      </div>
+      <WorkbenchBar
+        views={views}
+        scope={available && (
+          <div className="flex min-w-0 items-center gap-1.5 @min-[44rem]/workbench-bar:w-32">
+            {selectedFlow && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: selectedFlow.color }} />}
+            <ScopePicker label={t("connections.live.scopeLabel")} value={scopeValue} onChange={setScope}
+              all={{ value: "all", label: t("connections.live.scopeAll") }} options={scopeOptions} />
+          </div>
+        )}
+        search={available && (
+          <div className="flex min-w-0 items-center gap-1">
+            <QuerySearch
+              value={view.rawQuery}
+              onChange={view.setQuery}
+              placeholder={t("connections.live.searchPlaceholder")}
+              clearLabel={t("collection.searchClear")}
+              suggestionsLabel={t("collection.suggestionsLabel")}
+              suggestions={suggestionGroups}
+              onSelectToken={view.upsertToken}
+              onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
+              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden"
+            />
+            <InsightsFilters facets={view.computedFacets}
+              toggleFacetValue={view.toggleFacetValue} clearFacet={view.clearFacet}
+              sort={view.sort} sortOptions={sortOptions} toggleSort={view.toggleSort}
+              onOpenChange={(open) => view.liveLock.setAutoLock("popover", open)} />
+          </div>
+        )}
+        liveLock={available && (
+          <LiveLock
+            isFrozen={view.liveLock.isFrozen}
+            manualPaused={view.liveLock.manualPaused}
+            pendingReorderCount={view.liveLock.pendingReorderCount}
+            liveLabel={t("collection.live")}
+            frozenLabel={t("connections.live.orderLocked")}
+            pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
+            tooltip={liveLockTooltip}
+            onToggleManual={view.liveLock.toggleManualLock}
+            onApplyOrder={view.liveLock.applyPendingOrder}
+          />
+        )}
+        actions={
+          <>
+            {available && <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")}
+              data-action="toggle-connection-analysis" aria-expanded={showScatter} aria-controls="connections-scatter"
+              onClick={() => {
+                setShowScatter(!showScatter);
+                setHoveredScatterRowIds(null);
+              }} />}
+            {actions}
+          </>
+        }
+      />
+      {warning}
       <div id="connections-scatter" hidden={!showScatter}>
         {showScatter ? (
           <ConnectionsScatterStage
@@ -408,58 +458,9 @@ export function LiveConnectionsView({
         ) : null}
       </div>
 
-      <DataView
-        variant="embedded"
-        dataSlot="connections-live-view"
-        toolbar={
-          <DataToolbar
-            search={
-              <QuerySearch
-                value={view.rawQuery}
-                onChange={view.setQuery}
-                placeholder={t("connections.live.searchPlaceholder")}
-                clearLabel={t("collection.searchClear")}
-                suggestionsLabel={t("collection.suggestionsLabel")}
-                suggestions={suggestionGroups}
-                onSelectToken={view.upsertToken}
-                onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
-              />
-            }
-            facets={view.computedFacets}
-            onToggleFacet={view.toggleFacetValue}
-            onClearFacet={view.clearFacet}
-            onClearAllFacets={view.clearAllFacets}
-            onPopoverOpenChange={(open) => view.liveLock.setAutoLock("popover", open)}
-            sort={view.sort}
-            sortOptions={sortOptions}
-            onToggleSort={view.toggleSort}
-            trailing={
-              <LiveLock
-                isFrozen={view.liveLock.isFrozen}
-                manualPaused={view.liveLock.manualPaused}
-                pendingReorderCount={view.liveLock.pendingReorderCount}
-                liveLabel={t("collection.live")}
-                frozenLabel={t("connections.live.orderLocked")}
-                pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-                tooltip={liveLockTooltip}
-                onToggleManual={view.liveLock.toggleManualLock}
-                onApplyOrder={view.liveLock.applyPendingOrder}
-              />
-            }
-            labels={{
-              facetSearchPlaceholder: t("collection.facetSearch"),
-              facetClear: t("collection.facetClear"),
-              facetEmpty: t("collection.facetEmpty"),
-              mobileFilterButton: t("collection.filterAndSort"),
-              mobileDrawerTitle: t("collection.mobileDrawerTitle"),
-              mobileDrawerClose: t("collection.mobileDrawerClose"),
-              mobileSortTitle: t("collection.mobileSortTitle"),
-              mobileClearAll: t("collection.mobileClearAll"),
-              mobileDone: t("collection.mobileDone"),
-            }}
-          />
-        }
-        activeFilters={
+      <div data-slot="connections-live-view">
+        {view.activeConditions.length > 0 && (
+          <div className="py-1.5">
           <ActiveFilterBar
             conditions={view.activeConditions}
             resultSummary={t("collection.resultCount", { count: view.totalMatchedCount })}
@@ -468,26 +469,25 @@ export function LiveConnectionsView({
             onRemove={view.removeCondition}
             onClearAll={view.clearAllFilters}
           />
-        }
-        footer={
-          <LoadMoreBar
-            summary={t("collection.showingSummary", {
-              shown: view.visibleItems.length,
-              total: view.totalMatchedCount,
-            })}
-            remainingCount={view.remainingCount}
-            canCollapse={view.visibleItems.length > INITIAL_PAGE_SIZE}
-            loadMoreLabel={t("connections.live.showMoreBatch", {
-              next: view.nextBatchCount,
-              total: view.totalMatchedCount,
-            })}
-            collapseLabel={t("connections.live.showLess")}
-            onLoadMore={view.loadMore}
-            onCollapse={view.resetPagination}
-          />
-        }
-      >
-        {view.visibleItems.length === 0 ? (
+          </div>
+        )}
+        <InsightsLedger label={t("connections.tabs.live")}>
+          {isLoading ? (
+            <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+          ) : isUnavailable ? (
+            <div data-slot="connections-live-unavailable" role="status"
+              className="flex flex-col items-center gap-2 px-5 py-12 text-center">
+              <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
+              <p className="text-sm font-medium text-ink">{t("connections.live.unavailableTitle")}</p>
+              <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.live.unavailableDesc")}</p>
+            </div>
+          ) : isError ? (
+            <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
+              <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>
+              <p>{t("connections.loadErrorDesc")}</p>
+              <Button type="button" variant="secondary" size="xs" onClick={onRetry}>{t("common.retry")}</Button>
+            </div>
+          ) : view.visibleItems.length === 0 ? (
           <EmptyResult
             kind={view.activeConditions.length > 0 ? "filtered" : "empty"}
             title={t(view.activeConditions.length > 0 ? "connections.live.emptyFiltered" : "connections.live.empty")}
@@ -518,7 +518,25 @@ export function LiveConnectionsView({
             renderItem={(row) => <LiveConnectionMobileRow row={row} t={t} onSelect={onSelectRow} />}
           />
         )}
-      </DataView>
+        </InsightsLedger>
+        {available && (
+          <LoadMoreBar
+            summary={t("collection.showingSummary", {
+              shown: view.visibleItems.length,
+              total: view.totalMatchedCount,
+            })}
+            remainingCount={view.remainingCount}
+            canCollapse={view.visibleItems.length > INITIAL_PAGE_SIZE}
+            loadMoreLabel={t("connections.live.showMoreBatch", {
+              next: view.nextBatchCount,
+              total: view.totalMatchedCount,
+            })}
+            collapseLabel={t("connections.live.showLess")}
+            onLoadMore={view.loadMore}
+            onCollapse={view.resetPagination}
+          />
+        )}
+      </div>
     </>
   );
 }

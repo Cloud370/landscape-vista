@@ -1,12 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Compass, CornerDownRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RateStack } from "@/components/ui/cells/rate-stack";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
-import { DataToolbar, type ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
-import { DataView } from "@/components/ui/data-view/data-view";
+import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { LiveLock } from "@/components/ui/data-view/live-lock";
@@ -18,6 +16,7 @@ import {
   type DataTableGroup,
 } from "@/components/ui/data-view/table";
 import { ViewPresets, type ViewPresetItem } from "@/components/ui/data-view/view-presets";
+import { ScopePicker } from "@/components/ui/scope-picker";
 import { formatFlowLabel } from "@/features/overview/useOverviewMotion";
 import type { FocusTarget, WatershedFilter } from "@/features/overview/WatershedFlow";
 import {
@@ -34,6 +33,7 @@ import {
   type SortDirection,
   type SortSpec,
 } from "@/lib/domain/collection";
+import { flowColorForId } from "@/lib/domain/flow-colors";
 import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
 import type { TopDeviceSummary, WanLinkSummary } from "@/lib/domain/overview";
 import type { TrafficAttributionRow } from "@/lib/domain/traffic-flow";
@@ -41,6 +41,7 @@ import type {
   TrafficDirection,
   TrafficSourceKind,
   TrafficUnitMode,
+  WatershedModel,
 } from "@/lib/domain/watershed";
 import { useLiveOrderFreeze } from "@/lib/hooks/collection-live-lock";
 import {
@@ -50,6 +51,9 @@ import {
 } from "@/lib/hooks/useCollectionView";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatBytesInline, formatNumber } from "@/lib/utils";
+import { InsightsFilters } from "./InsightsFilters";
+import { InsightsLedger } from "./InsightsLedger";
+import { projectTrafficDiagram } from "./traffic-diagram-model";
 import {
   formatShareText,
   MetricCell,
@@ -92,8 +96,11 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface TrafficAttributionTableProps {
-  variant?: "card" | "embedded";
-  scopeLabel?: string;
+  renderBar: (controls: { scope: ReactNode; search: ReactNode; liveLock: ReactNode }) => ReactNode;
+  renderStage: (filteredModel: WatershedModel | null, focus: FocusTarget | null) => ReactNode;
+  diagramModel: WatershedModel;
+  onToggleLivePause: () => void;
+  livePaused: boolean;
   rows: readonly TrafficAttributionRow[];
   unitMode: TrafficUnitMode;
   direction: TrafficDirection;
@@ -103,15 +110,18 @@ interface TrafficAttributionTableProps {
   collapsedDeviceIds: ReadonlySet<string>;
   collapsedRouteIds: ReadonlySet<string>;
   onClearFilter: () => void;
-  onHoverFocus?: (focus: FocusTarget | null) => void;
+  onChangeFilter: (filter: WatershedFilter | null) => void;
   onSelectDevice: (device: TopDeviceSummary) => void;
   onSelectWan: (link: WanLinkSummary) => void;
   onTraceRoute: (domain: string, device: TopDeviceSummary | null, flowId?: number) => void;
 }
 
 export function TrafficAttributionTable({
-  variant = "card",
-  scopeLabel,
+  renderBar,
+  renderStage,
+  diagramModel,
+  onToggleLivePause,
+  livePaused,
   rows,
   unitMode,
   direction,
@@ -121,7 +131,7 @@ export function TrafficAttributionTable({
   collapsedDeviceIds,
   collapsedRouteIds,
   onClearFilter,
-  onHoverFocus,
+  onChangeFilter,
   onSelectDevice,
   onSelectWan,
   onTraceRoute,
@@ -372,6 +382,7 @@ export function TrafficAttributionTable({
     defaultSortDirByKey: DEFAULT_SORT_DIR,
     live: {
       enabled: isLiveMode,
+      defaultFrozen: livePaused,
       hysteresisRatio: 1.15,
       getHysteresisMetric: getTrafficHysteresisMetric,
     },
@@ -534,17 +545,6 @@ export function TrafficAttributionTable({
       setSubRowFocus(null);
     }
   }, [subRowFocus, activeSubRowFocus]);
-
-  const effectiveFocus = activeSubRowFocus ?? parentFocus;
-  useEffect(() => {
-    onHoverFocus?.(effectiveFocus);
-  }, [effectiveFocus, onHoverFocus]);
-
-  useEffect(() => {
-    return () => {
-      onHoverFocus?.(null);
-    };
-  }, [onHoverFocus]);
 
   const handleSearchFocusChange = useCallback((focused: boolean) => setAutoLock("search", focused), [setAutoLock]);
   const handlePopoverOpenChange = useCallback((open: boolean) => setAutoLock("popover", open), [setAutoLock]);
@@ -835,21 +835,6 @@ export function TrafficAttributionTable({
     [t],
   );
 
-  const toolbarLabels = useMemo(
-    () => ({
-      facetSearchPlaceholder: t("collection.facetSearch"),
-      facetClear: t("collection.facetClear"),
-      facetEmpty: t("collection.facetEmpty"),
-      mobileFilterButton: t("collection.filterAndSort"),
-      mobileDrawerTitle: t("collection.mobileDrawerTitle"),
-      mobileDrawerClose: t("collection.mobileDrawerClose"),
-      mobileSortTitle: t("collection.mobileSortTitle"),
-      mobileClearAll: t("collection.mobileClearAll"),
-      mobileDone: t("collection.mobileDone"),
-    }),
-    [t],
-  );
-
   const extraFilterActions = selectedFilter ? (
     <>
       {selectedFilter.kind === "device" && selectedFilter.device ? (
@@ -877,81 +862,81 @@ export function TrafficAttributionTable({
   const isEmptyFiltered =
     !isEmptyDataset && mainRows.length === 0 && bottomGroups.every((g) => g.rows.length === 0);
 
+  const scopes = useMemo(() => {
+    const options = new Map<string, WatershedFilter>();
+    for (const group of allGroups) {
+      const row = group.primary;
+      options.set(group.deviceId, { kind: "device", id: group.deviceId,
+        label: group.sourceKind === "router" ? routerSelfLabel : row.deviceDisplayName, device: row.device });
+      for (const route of group.rows) {
+        if (!options.has(route.routeId)) {
+          options.set(route.routeId, { kind: "route", id: route.routeId, label: formatRowFlow(route),
+            flowId: route.flowId, sampleDomain: route.sampleDomain });
+        }
+      }
+    }
+    if (selectedFilter && !options.has(selectedFilter.id)) options.set(selectedFilter.id, selectedFilter);
+    return options;
+  }, [allGroups, routerSelfLabel, formatRowFlow, selectedFilter]);
+  const flowId = selectedFilter?.kind === "route" ? selectedFilter.flowId : undefined;
+  const hasFilters = collection.activeConditions.length > 0;
+  const filteredModel = useMemo(() => hasFilters ? projectTrafficDiagram(
+    diagramModel, collection.allMatchedItems.flatMap((group) => group.rows), collapsedDeviceIds, collapsedRouteIds,
+  ) : null, [hasFilters, diagramModel, collection.allMatchedItems, collapsedDeviceIds, collapsedRouteIds]);
+
   return (
-    <DataView
-      variant={variant}
-      dataSlot="traffic-attribution-table"
-      header={
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-ink">{t("insights.traffic.table.title")}</h3>
-            {scopeLabel ? (
-              <Badge variant="neutral" size="sm">
-                {scopeLabel}
-              </Badge>
-            ) : null}
-            <span className="text-xs text-hint tabular-nums">
-              {t("insights.traffic.table.entriesCount", { count: totalDisplayedCount })}
-            </span>
+    <div data-slot="traffic-attribution-table">
+      {renderBar({
+        scope: (
+          <div className="flex min-w-0 items-center gap-1.5 @min-[44rem]/workbench-bar:w-36">
+            {flowId !== undefined && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: flowColorForId(flowId) }} />}
+            <ScopePicker label={t("insights.traffic.table.scopeLabel")} value={selectedFilter?.id ?? "all"}
+              onChange={(id) => onChangeFilter(scopes.get(id) ?? null)}
+              all={{ value: "all", label: t("insights.traffic.table.scopeAll") }}
+              options={[...scopes.values()].map((item) => ({
+                value: item.id, label: item.label,
+                code: item.kind === "route" && item.flowId !== undefined ? `#${item.flowId}` : undefined,
+                searchText: t(item.kind === "route" ? "insights.traffic.table.facetFlow" : "insights.traffic.table.diagramFilterDevice"),
+              }))} />
           </div>
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <ViewPresets
-              items={presetItems}
-              value={collection.effectivePreset}
-              onChange={collection.setPreset}
-              ariaLabel={t("insights.traffic.table.presetsLabel")}
-            />
-            {isLiveMode ? (
-              <LiveLock
-                isFrozen={collection.liveLock.isFrozen}
-                manualPaused={collection.liveLock.manualPaused}
-                pendingReorderCount={totalPendingReorders}
-                liveLabel={t("collection.live")}
-                frozenLabel={t("collection.frozen")}
-                pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-                tooltip={liveLockTooltip}
-                onToggleManual={collection.liveLock.toggleManualLock}
-                onApplyOrder={handleApplyAllPendingOrder}
-              />
-            ) : null}
+        ),
+        search: (
+          <div className="flex min-w-0 items-center gap-1">
+            <QuerySearch value={collection.rawQuery} onChange={collection.setQuery}
+              placeholder={t("insights.traffic.table.searchPlaceholder")} clearLabel={t("collection.searchClear")}
+              suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
+              onSelectToken={collection.upsertToken} onFocusChange={handleSearchFocusChange}
+              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
+            <InsightsFilters facets={collection.computedFacets}
+              toggleFacetValue={collection.toggleFacetValue} clearFacet={collection.clearFacet}
+              clearAllFacets={collection.clearAllFacets}
+              sort={collection.sort} sortOptions={sortOptions} toggleSort={collection.toggleSort}
+              onOpenChange={handlePopoverOpenChange}>
+              <ViewPresets items={presetItems} value={collection.effectivePreset} onChange={collection.setPreset}
+                ariaLabel={t("insights.traffic.table.presetsLabel")} />
+            </InsightsFilters>
           </div>
-        </>
-      }
-      toolbar={
-        !isEmptyDataset ? (
-          <DataToolbar
-            search={
-              <QuerySearch
-                value={collection.rawQuery}
-                onChange={collection.setQuery}
-                placeholder={t("insights.traffic.table.searchPlaceholder")}
-                clearLabel={t("collection.searchClear")}
-                suggestionsLabel={t("collection.suggestionsLabel")}
-                suggestions={suggestionGroups}
-                onSelectToken={collection.upsertToken}
-                onFocusChange={handleSearchFocusChange}
-              />
-            }
-            facets={collection.computedFacets}
-            onToggleFacet={collection.toggleFacetValue}
-            onClearFacet={collection.clearFacet}
-            onClearAllFacets={collection.clearAllFacets}
-            onPopoverOpenChange={handlePopoverOpenChange}
-            sort={collection.sort}
-            sortOptions={sortOptions}
-            onToggleSort={collection.toggleSort}
-            trailing={
-              isDesktop && !selectedFilter ? (
-                <span className="hidden text-xs text-hint lg:inline">
-                  {t("insights.traffic.table.diagramHint")}
-                </span>
-              ) : undefined
-            }
-            labels={toolbarLabels}
+        ),
+        liveLock: isLiveMode && (
+          <LiveLock
+            isFrozen={collection.liveLock.isFrozen}
+            manualPaused={collection.liveLock.manualPaused}
+            pendingReorderCount={totalPendingReorders}
+            liveLabel={t("collection.live")}
+            frozenLabel={t("collection.frozen")}
+            pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
+            tooltip={liveLockTooltip}
+            onToggleManual={() => {
+              collection.liveLock.toggleManualLock();
+              onToggleLivePause();
+            }}
+            onApplyOrder={handleApplyAllPendingOrder}
           />
-        ) : null
-      }
-      activeFilters={
+        ),
+      })}
+      {renderStage(filteredModel, activeSubRowFocus ?? parentFocus)}
+      {collection.activeConditions.length > 0 && (
+        <div className="py-1.5">
         <ActiveFilterBar
           conditions={collection.activeConditions}
           resultSummary={t("collection.resultCount", { count: totalDisplayedCount })}
@@ -961,24 +946,9 @@ export function TrafficAttributionTable({
           onRemove={collection.removeCondition}
           onClearAll={collection.clearAllFilters}
         />
-      }
-      footer={
-        !isEmptyDataset && !isEmptyFiltered ? (
-          <LoadMoreBar
-            summary={t("collection.showingSummary", { shown: mainRows.length, total: allMainCount })}
-            remainingCount={remainingMain}
-            canCollapse={collection.visibleCount > INITIAL_PAGE_SIZE && allMainCount > INITIAL_PAGE_SIZE}
-            loadMoreLabel={t("insights.traffic.table.showMoreBatch", {
-              next: nextBatchMain,
-              total: allMainCount,
-            })}
-            collapseLabel={t("insights.traffic.table.showLess")}
-            onLoadMore={collection.loadMore}
-            onCollapse={collection.resetPagination}
-          />
-        ) : null
-      }
-    >
+        </div>
+      )}
+      <InsightsLedger label={t("insights.traffic.table.title")}>
       {isEmptyDataset ? (
         <EmptyResult kind="empty" title={t("insights.traffic.table.empty")} />
       ) : isEmptyFiltered ? (
@@ -1180,6 +1150,23 @@ export function TrafficAttributionTable({
           }}
         />
       )}
-    </DataView>
+      </InsightsLedger>
+      {
+        !isEmptyDataset && !isEmptyFiltered ? (
+          <LoadMoreBar
+            summary={t("collection.showingSummary", { shown: mainRows.length, total: allMainCount })}
+            remainingCount={remainingMain}
+            canCollapse={collection.visibleCount > INITIAL_PAGE_SIZE && allMainCount > INITIAL_PAGE_SIZE}
+            loadMoreLabel={t("insights.traffic.table.showMoreBatch", {
+              next: nextBatchMain,
+              total: allMainCount,
+            })}
+            collapseLabel={t("insights.traffic.table.showLess")}
+            onLoadMore={collection.loadMore}
+            onCollapse={collection.resetPagination}
+          />
+        ) : null
+      }
+    </div>
   );
 }

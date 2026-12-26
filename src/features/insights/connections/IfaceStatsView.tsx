@@ -1,15 +1,18 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
-import { DataView } from "@/components/ui/data-view/data-view";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { MetricValue } from "@/components/ui/metric-value";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import type { WorkbenchBar } from "@/components/ui/workbench-bar";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { IfaceDirectoryEntry, IfaceRealtimeStat } from "@/lib/api/insights-meta";
 import { formatCompactBitRate, formatNumber } from "@/lib/utils";
 
 interface IfaceStatsViewProps {
+  renderBar: (controls?: ComponentProps<typeof WorkbenchBar>) => ReactNode;
+  warning: ReactNode;
   stats: readonly IfaceRealtimeStat[] | null;
   ifaces: Readonly<Record<number, IfaceDirectoryEntry>>;
   isLoading: boolean;
@@ -36,11 +39,12 @@ interface IfaceMetricRow {
   uploadPeakPct: number;
 }
 
-export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isError }: IfaceStatsViewProps) {
+export function IfaceStatsView({ renderBar, warning, stats, ifaces, isLoading, isUnavailable, isError }: IfaceStatsViewProps) {
   const { t, i18n } = useTranslation();
   const [sortKey, setSortKey] = useState<IfaceSortKey>("total");
+  const [ifaceScope, setIfaceScope] = useState("all");
 
-  const sortOptions = useMemo<SegmentedOption<IfaceSortKey>[]>(
+  const sortOptions = useMemo<{ value: IfaceSortKey; label: string }[]>(
     () => [
       { value: "total", label: t("connections.iface.sortTotal") },
       { value: "ingress", label: t("connections.iface.colDownload") },
@@ -98,37 +102,34 @@ export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isErro
 
   const peakFormatted = peakBps > 0 ? formatCompactBitRate(peakBps) : null;
 
-  return (
-    <DataView
-      variant="embedded"
-      dataSlot="connections-iface-view"
-      header={
-        <>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
-            <span className="font-medium text-ink">
-              {t("connections.iface.totalSummary", {
-                count: formatNumber(rows.length),
-                conns: formatNumber(totalConns),
-              })}
-            </span>
-            <span className="text-hint">
-              {peakFormatted
-                ? t("connections.iface.relativePeakCaption", {
-                    peak: `${peakFormatted.value} ${peakFormatted.unit}`,
-                  })
-                : t("connections.iface.relativePeakLabel")}
-            </span>
-          </div>
+  const visibleRows = ifaceScope === "all" ? rows : rows.filter((row) => row.id === ifaceScope);
 
-          <SegmentedControl
-            options={sortOptions}
-            value={sortKey}
-            onChange={setSortKey}
-            ariaLabel={t("connections.iface.sortLabel")}
-          />
-        </>
-      }
-    >
+  return (
+    <>
+      {renderBar({
+        scope: (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <ScopePicker label={t("connections.detail.iface")} value={ifaceScope} onChange={setIfaceScope}
+              all={{ value: "all", label: t("connections.iface.all") }}
+              options={rows.map((row) => ({ value: row.id, label: row.name, code: `#${row.ifindex}` }))} />
+            <ScopePicker label={t("connections.iface.sortLabel")} value={sortKey} options={sortOptions} onChange={setSortKey} />
+          </div>
+        ),
+      })}
+      {warning}
+      <div data-slot="connections-iface-view">
+        <LedgerFrame label={t("connections.tabs.iface")}
+          headerClassName="flex justify-between gap-2 px-3"
+          header={rows.length > 0 && (
+            <>
+              <span className="truncate">{t("connections.iface.totalSummary", {
+                count: formatNumber(rows.length), conns: formatNumber(totalConns),
+              })}</span>
+              <span className="hidden truncate sm:inline">{peakFormatted
+                ? t("connections.iface.relativePeakCaption", { peak: `${peakFormatted.value} ${peakFormatted.unit}` })
+                : t("connections.iface.relativePeakLabel")}</span>
+            </>
+          )}>
       {isLoading ? (
         <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
       ) : isUnavailable ? (
@@ -138,14 +139,14 @@ export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isErro
           <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>
           <p className="mt-1">{t("connections.loadErrorDesc")}</p>
         </div>
-      ) : rows.length === 0 ? (
+      ) : visibleRows.length === 0 ? (
         <EmptyResult kind="empty" title={t("connections.iface.empty")} />
       ) : (
         <div
           data-slot="iface-pressure-pipes"
           className="divide-y divide-hairline border-t border-hairline tabular-nums"
         >
-          {rows.map((row) => {
+          {visibleRows.map((row) => {
             const dl = formatCompactBitRate(row.ingressBps);
             const ul = formatCompactBitRate(row.egressBps);
             const isIdle = row.totalBps <= 0;
@@ -164,7 +165,8 @@ export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isErro
             return (
               <div
                 key={row.id}
-                className="flex flex-col gap-2.5 px-4 py-3.5 transition-colors hover:bg-surface-subtle/40 sm:px-5 lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)_17rem] lg:items-center lg:gap-5 lg:px-6"
+                data-ledger-row=""
+                className="flex flex-col gap-2.5 px-4 py-3.5 transition-colors hover:bg-surface-subtle/40 sm:px-5 lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)_17rem] lg:items-center lg:gap-5 lg:px-6 lg:py-2"
               >
                 {/* Left: Interface identity, zone & active connections */}
                 <div className="flex items-center justify-between gap-2 lg:block">
@@ -245,6 +247,8 @@ export function IfaceStatsView({ stats, ifaces, isLoading, isUnavailable, isErro
           })}
         </div>
       )}
-    </DataView>
+        </LedgerFrame>
+      </div>
+    </>
   );
 }

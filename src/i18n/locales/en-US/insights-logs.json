@@ -21,6 +21,10 @@
   },
   "connections": {
     "title": "Connections",
+    "tabsCompact": {
+      "live": "Live",
+      "history": "History"
+    },
     "tabsLabel": "Connection views",
     "tabs": {
       "live": "Live",
@@ -103,11 +107,14 @@
       "tooltipClusterTitle": "{{count}} clustered sessions",
       "tooltipZeroTitle": "{{count}} zero-rate sessions",
       "tooltipZeroHint": "Click bottom band to filter 0 bps sessions",
+      "analysis": "Analysis",
       "show": "Show connection plot",
       "hide": "Hide connection plot"
     },
     "live": {
-      "searchPlaceholder": "IP, device, proto: or flow:",
+      "searchPlaceholder": "IP, device, flow",
+      "scopeLabel": "Flow or interface",
+      "scopeAll": "All connections",
       "orderLocked": "Order locked",
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
@@ -213,6 +220,7 @@
       "totalSummary": "{{count}} IPs · {{conns}} connections"
     },
     "iface": {
+      "all": "All interfaces",
       "sortLabel": "Sort interfaces",
       "sortTotal": "Total",
       "relativePeakLabel": "Scaled relative to busiest interface",
@@ -258,6 +266,7 @@
       "traceId": "Trace ID",
       "copyEndpoint": "Copy {{value}}",
       "filterBySrc": "Filter by source IP",
+      "deviceLink": "Open device",
       "openDeviceTraffic": "Inspect device traffic"
     },
     "duration": {
@@ -277,6 +286,8 @@
       "6h": "6h",
       "24h": "24h"
     },
+    "liveLockLive": "DNS logs update automatically. Select to pause.",
+    "liveLockFrozen": "DNS log updates are paused while you inspect rows or until you resume.",
     "refresh": "Refresh",
     "partialCollectorWarning": "Another router metric collector reported an error. DNS metrics remain available.",
     "collectorDisabledTitle": "DNS metrics are disabled",
@@ -289,6 +300,8 @@
     "loadErrorDesc": "Check the router connection and refresh to try again.",
     "summary": {
       "unavailable": "This router didn’t expose the DNS summary endpoint for this window.",
+      "windowTitle": "Window summary · {{window}}",
+      "windowScope": "All outcomes in the selected window and flow.",
       "totalQueries": "Total queries",
       "effectiveQueries": "Effective {{count}}",
       "effectiveDenom": "{{count}} effective",
@@ -338,6 +351,7 @@
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
       "quickScopeNote": "Window summary · separate from log filters",
+      "chartsAndTopHits": "Charts & top hits",
       "showCharts": "Show charts",
       "hideCharts": "Hide charts"
     },
@@ -384,6 +398,7 @@
       "offsetCapped": "Browsing capped at first {{max}} results; refine filters to narrow",
       "prevPage": "Previous",
       "nextPage": "Next",
+      "filteredResults": "Log results · {{count}}",
       "jumpPage": "Go to page, {{total}} pages total",
       "jumpGo": "Go"
     },

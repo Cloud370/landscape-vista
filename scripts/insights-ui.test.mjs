@@ -8,6 +8,7 @@ import {
 } from "../src/features/insights/connections/guards.ts";
 import {
   buildDeviceNameByIp,
+  buildDeviceTargetByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
   buildIfaceDirectory,
@@ -24,8 +25,10 @@ import {
   parseConnectionsTab,
   parseL4ProtoInput,
   readInitialHistoryFiltersFromParams,
+  readHistoryAnchorFromParams,
   statusKeyToCode,
   summarizeLiveConnections,
+  writeHistoryLink,
 } from "../src/features/insights/connections/model.ts";
 import {
   buildConnectionsScatterModel,
@@ -272,6 +275,29 @@ test("live and history connection mapping preserves 64-bit IDs, computes global 
   assert.equal(query.status, 1);
   assert.equal(query.limit, 50);
   assert.equal(query.offset, 100);
+});
+
+test("connections history deep link round-trips the selected IP direction and exact anchor", () => {
+  const filters = { ...EMPTY_HISTORY_FILTERS, range: "6h", dstIp: "2001:db8::30" };
+  const anchor = 1_750_000_000_123;
+  const original = new URLSearchParams("tab=ip&src=192.0.2.30&proto=tcp");
+  const params = writeHistoryLink(original, filters, anchor);
+  assert.equal(params.get("tab"), "history");
+  assert.equal(params.has("src"), false);
+  assert.equal(params.has("proto"), false);
+  assert.equal(params.get("dst"), filters.dstIp);
+  assert.deepEqual(readInitialHistoryFiltersFromParams(params), filters);
+  assert.equal(readHistoryAnchorFromParams(params), anchor);
+  assert.equal(readHistoryAnchorFromParams(new URLSearchParams("end=123.5"), 1000), 1000);
+  assert.equal(readHistoryAnchorFromParams(new URLSearchParams("end=Infinity"), 1000), 1000);
+
+  const targets = buildDeviceTargetByIp({ topDevices: [
+    { entryId: "dev-alpha", deviceId: "alpha", ip: "192.0.2.20", ipv6: "2001:db8::1" },
+    { entryId: "dev-beta", deviceId: null, ip: "192.0.2.20", ipv6: "2001:db8::2" },
+  ] });
+  assert.equal(targets.has("192.0.2.20"), false);
+  assert.equal(targets.get("2001:db8::1"), "alpha");
+  assert.equal(targets.get("2001:db8::2"), "dev-beta");
 });
 
 test("DNS URL codec, filter parsing, server params, and honest composition metrics", () => {

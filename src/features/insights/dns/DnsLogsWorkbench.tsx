@@ -1,10 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CircleAlert, Database } from "lucide-react";
+import { AlertTriangle, ChartNoAxesCombined, CircleAlert, Database, RefreshCw } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
-import type { QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
-import type { ViewPresetItem } from "@/components/ui/data-view/view-presets";
+import { LiveLock } from "@/components/ui/data-view/live-lock";
+import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import { WorkbenchBar } from "@/components/ui/workbench-bar";
 import type { DnsLogItem, DnsSortKey, SortOrder } from "@/lib/api/insights-meta";
 import {
   removeQueryText,
@@ -15,11 +19,15 @@ import {
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import type { LoggedDnsQuery } from "@/lib/domain/trace";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
+import { formatNumber } from "@/lib/utils";
+import type { VistaSectionMeta } from "@/router/routes";
+import { InsightToolbarAction } from "../InsightToolbarAction";
 import { DnsLogDetailModal } from "./DnsLogDetailModal";
 import { DnsLogsTable } from "./DnsLogsTable";
 import { DnsSummaryStrip } from "./DnsSummaryStrip";
 import {
   DNS_PRESETS,
+  DNS_WINDOWS,
   DNS_QUERY_TYPES,
   DNS_TOKEN_KEY_SET,
   extractManagedDnsSearchSlice,
@@ -39,7 +47,7 @@ const DomainTraceDrawer = lazy(() =>
 const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 250;
 
-export function DnsLogsWorkbench() {
+export function DnsLogsWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -55,7 +63,9 @@ export function DnsLogsWorkbench() {
   const [offset, setOffset] = useState(0);
   const [windowAnchorMs, setWindowAnchorMs] = useState(() => Date.now());
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
-  const [rowFocusLocked, setRowFocusLocked] = useState(false);
+  const [autoLocks, setAutoLocks] = useState({ focus: false, hover: false });
+  const [manualPaused, setManualPaused] = useState(false);
+  const [showCharts, setShowCharts] = useState(false);
   const [traceTarget, setTraceTarget] = useState<{ query: LoggedDnsQuery; device: TopDeviceSummary | null } | null>(null);
 
   const searchParamsRef = useRef(searchParams);
@@ -90,7 +100,7 @@ export function DnsLogsWorkbench() {
     setRawQuery(incoming.rawQuery);
     setDebouncedQuery(incoming.rawQuery);
     setOffset(0);
-    setWindowAnchorMs(Date.now());
+    if (incoming.window === "5m" || incoming.window !== stateRef.current.windowKey) setWindowAnchorMs(Date.now());
   }, [managedSlice]);
 
   // Debounce local search input without mutating the draft text or losing spaces mid-typing.
@@ -100,7 +110,7 @@ export function DnsLogsWorkbench() {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(trimmed);
       setOffset(0);
-      setWindowAnchorMs(Date.now());
+      if (stateRef.current.windowKey === "5m") setWindowAnchorMs(Date.now());
       commitUrl({
         window: stateRef.current.windowKey,
         preset: stateRef.current.preset,
@@ -110,6 +120,7 @@ export function DnsLogsWorkbench() {
     return () => window.clearTimeout(timer);
   }, [rawQuery, commitUrl]);
 
+  const frozen = manualPaused || autoLocks.focus || autoLocks.hover || selectedLog !== null || traceTarget !== null;
   const vm = useDnsLogsData({
     window: windowKey,
     preset,
@@ -118,15 +129,15 @@ export function DnsLogsWorkbench() {
     offset,
     pageSize: PAGE_SIZE,
     windowAnchorMs,
-    pauseLiveLogs: rowFocusLocked || selectedLog !== null || traceTarget !== null,
+    pauseLiveLogs: frozen,
     onLivePollTimestamp: (ms) => {
       livePollAnchorRef.current = ms;
     },
   });
 
-  const handleRowFocusLockChange = (locked: boolean) => {
+  const setAutoLock = (reason: "focus" | "hover", locked: boolean) => {
     if (locked) vm.cancelLiveRefresh();
-    setRowFocusLocked(locked);
+    setAutoLocks((previous) => previous[reason] === locked ? previous : { ...previous, [reason]: locked });
   };
 
   const handleSelectLog = (item: DnsLogItem) => {
@@ -153,7 +164,7 @@ export function DnsLogsWorkbench() {
     setRawQuery(nextQuery);
     setDebouncedQuery(trimmed);
     setOffset(0);
-    setWindowAnchorMs(Date.now());
+    if (windowKey === "5m") setWindowAnchorMs(Date.now());
     commitUrl({ window: windowKey, preset: nextPreset, rawQuery: trimmed });
   };
 
@@ -183,7 +194,7 @@ export function DnsLogsWorkbench() {
       setRawQuery(nextQuery);
       setDebouncedQuery(trimmed);
       setOffset(0);
-      setWindowAnchorMs(Date.now());
+      if (cur.windowKey === "5m") setWindowAnchorMs(Date.now());
       commitUrl({ window: cur.windowKey, preset: nextPreset, rawQuery: trimmed });
     },
     [commitUrl],
@@ -194,7 +205,7 @@ export function DnsLogsWorkbench() {
     setRawQuery("");
     setDebouncedQuery("");
     setOffset(0);
-    setWindowAnchorMs(Date.now());
+    if (windowKey === "5m") setWindowAnchorMs(Date.now());
     commitUrl({ window: windowKey, preset: "all", rawQuery: "" });
   };
 
@@ -217,10 +228,9 @@ export function DnsLogsWorkbench() {
   };
 
   // Label-only presets: never show 5m-summary totals next to the server-paginated log table count.
-  const presetItems = useMemo<ViewPresetItem[]>(
-    () => DNS_PRESETS.map((id) => ({ id, label: t(`dnsLogs.presets.${id}`) })),
-    [t],
-  );
+  const presetOptions = DNS_PRESETS.map((value) => ({ value, label: t(`dnsLogs.presets.${value}`) }));
+  const windows = (vm.dnsHistoryAvailable ? DNS_WINDOWS : [vm.effectiveWindow])
+    .map((value) => ({ value, label: t(`dnsLogs.windows.${value}`) }));
 
   const suggestionGroups = useMemo<QuerySuggestionGroup[]>(() => {
     const flowEntries = [...vm.flows.values()].sort((a, b) => a.flowId - b.flowId);
@@ -295,7 +305,7 @@ export function DnsLogsWorkbench() {
     setRawQuery(nextQuery);
     setDebouncedQuery(trimmed);
     setOffset(0);
-    setWindowAnchorMs(Date.now());
+    if (windowKey === "5m") setWindowAnchorMs(Date.now());
     commitUrl({ window: windowKey, preset, rawQuery: trimmed });
   };
 
@@ -306,13 +316,59 @@ export function DnsLogsWorkbench() {
     setTraceTarget({ query, device });
   };
 
+  const logsAvailable = vm.historyState === "available";
+  const hasLiveLock = logsAvailable && vm.effectiveWindow === "5m" && offset === 0;
+  const chartPanelOpen = showCharts || !logsAvailable;
+
   return (
-    <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
-      <section
-        data-slot="dns-logs-workbench"
-        aria-busy={vm.isFetching}
-        className="rounded-card border border-hairline bg-surface shadow-card"
-      >
+    <section data-slot="dns-logs-workbench" aria-busy={vm.isFetching}>
+      <WorkspaceFrame section={section} bar={
+        <WorkbenchBar
+          views={
+            <ScopePicker label={t("dnsLogs.windowLabel")} value={vm.effectiveWindow}
+              options={windows} onChange={handleWindowChange} />
+          }
+          scope={logsAvailable && (
+            <ScopePicker label={t("dnsLogs.presetsLabel")} value={preset} options={presetOptions} onChange={handlePresetChange} />
+          )}
+          search={logsAvailable && (
+            <QuerySearch value={rawQuery} onChange={handleQueryChange}
+              placeholder={t("dnsLogs.searchPlaceholder")} clearLabel={t("collection.searchClear")}
+              suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
+              onSelectToken={handleSelectToken}
+              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
+          )}
+          meta={vm.logsPage && !vm.logsPlaceholder && (
+            <span data-slot="dns-filtered-result-count">
+              {t("dnsLogs.table.filteredResults", { count: formatNumber(vm.logsPage.total) })}
+            </span>
+          )}
+          liveLock={hasLiveLock && (
+            <LiveLock isFrozen={frozen} manualPaused={manualPaused} pendingReorderCount={0}
+              liveLabel={t("collection.live")} frozenLabel={t("collection.frozen")}
+              pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
+              tooltip={t(frozen ? "dnsLogs.liveLockFrozen" : "dnsLogs.liveLockLive")}
+              onToggleManual={() => {
+                if (!manualPaused) vm.cancelLiveRefresh();
+                setManualPaused(!manualPaused);
+              }}
+              onApplyOrder={() => vm.refreshAll()} />
+          )}
+          actions={
+            <>
+              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
+                data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
+                onClick={() => setShowCharts(!showCharts)} />}
+              <InsightToolbarAction icon={RefreshCw} label={t("dnsLogs.refresh")} data-action="refresh-dns"
+                disabled={vm.isFetching} spinning={vm.isFetching} onClick={() => {
+                  setWindowAnchorMs(Date.now());
+                  setOffset(0);
+                  vm.refreshAll();
+                }} />
+            </>
+          }
+        />
+      }>
         {vm.collectorDisabled ? (
           <div
             data-slot="dns-collector-disabled"
@@ -325,35 +381,33 @@ export function DnsLogsWorkbench() {
           </div>
         ) : (
           <>
-            <DnsSummaryStrip
-              summary={vm.summary}
-              liveMinutes={vm.liveMinutes}
-              liveLatencyBuckets={vm.liveLatencyBuckets}
-              window={vm.effectiveWindow}
-              historyAvailable={vm.dnsHistoryAvailable}
-              activePreset={preset}
-              activeStatusToken={vm.parsedFilters.status}
-              activeDomainFilter={vm.parsedFilters.domain}
-              activeClientFilter={vm.parsedFilters.srcIp}
-              deviceByIp={vm.deviceByIp}
-              isLoading={vm.summaryLoading}
-              isUnavailable={vm.summaryUnavailable}
-              isFetching={vm.isFetching}
-              isError={vm.summaryError}
-              onWindowChange={handleWindowChange}
-              onSelectPreset={handlePresetChange}
-              onSelectToken={handleSelectToken}
-              onRefresh={() => {
-                setWindowAnchorMs(Date.now());
-                vm.refreshAll();
-              }}
-            />
+            <div id="dns-summary-panel" hidden={!chartPanelOpen}>
+              {chartPanelOpen && (
+                <DnsSummaryStrip
+                  summary={vm.summary}
+                  liveMinutes={vm.liveMinutes}
+                  liveLatencyBuckets={vm.liveLatencyBuckets}
+                  window={vm.effectiveWindow}
+                  showCharts={showCharts}
+                  activePreset={preset}
+                  activeStatusToken={vm.parsedFilters.status}
+                  activeDomainFilter={vm.parsedFilters.domain}
+                  activeClientFilter={vm.parsedFilters.srcIp}
+                  deviceByIp={vm.deviceByIp}
+                  isLoading={vm.summaryLoading}
+                  isUnavailable={vm.summaryUnavailable}
+                  isError={vm.summaryError}
+                  onSelectPreset={handlePresetChange}
+                  onSelectToken={handleSelectToken}
+                />
+              )}
+            </div>
 
             {vm.partialCollectorWarning ? (
               <div
                 data-slot="metric-status-warning"
                 role="status"
-                className="mx-4 mb-3 flex items-start gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn sm:mx-5 lg:mx-6"
+                className="flex items-start gap-2 border-b border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn"
               >
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
                 <span>{t("dnsLogs.partialCollectorWarning")}</span>
@@ -361,7 +415,7 @@ export function DnsLogsWorkbench() {
             ) : null}
 
             {vm.historyState === "pending" ? (
-              <p className="border-t border-hairline py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+              <LedgerFrame label={t("dnsLogs.title")} state={{ kind: "loading", message: t("common.loading") }} />
             ) : vm.historyState === "probe_error" ? (
               <div
                 data-slot="dns-history-probe-error"
@@ -391,19 +445,14 @@ export function DnsLogsWorkbench() {
                 total={vm.logsPage?.total ?? 0}
                 offset={offset}
                 pageSize={PAGE_SIZE}
-                preset={preset}
-                presetItems={presetItems}
-                rawQuery={rawQuery}
-                suggestionGroups={suggestionGroups}
                 activeConditions={activeConditions}
                 sort={sort}
                 flows={vm.flows}
                 deviceByIp={vm.deviceByIp}
                 isLoading={vm.logsLoading}
                 isFetching={vm.logsFetching}
+                isPlaceholder={vm.logsPlaceholder}
                 isError={vm.logsError}
-                onPresetChange={handlePresetChange}
-                onQueryChange={handleQueryChange}
                 onSelectToken={handleSelectToken}
                 onRemoveCondition={handleRemoveCondition}
                 onClearAll={handleClearAll}
@@ -411,12 +460,12 @@ export function DnsLogsWorkbench() {
                 onChangeOffset={handleChangeOffset}
                 onRetry={vm.refreshAll}
                 onSelectRow={handleSelectLog}
-                onRowFocusLockChange={handleRowFocusLockChange}
+                setAutoLock={setAutoLock}
               />
             )}
           </>
         )}
-      </section>
+      </WorkspaceFrame>
 
       <DnsLogDetailModal
         item={selectedLog}
@@ -439,6 +488,6 @@ export function DnsLogsWorkbench() {
           />
         </Suspense>
       ) : null}
-    </div>
+    </section>
   );
 }

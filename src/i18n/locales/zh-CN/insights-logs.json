@@ -21,12 +21,16 @@
   },
   "connections": {
     "title": "连接观测",
+    "tabsCompact": {
+      "live": "实时",
+      "history": "历史"
+    },
     "tabsLabel": "连接视图",
     "tabs": {
       "live": "实时连接",
       "history": "历史连接",
-      "ip": "IP 排行",
-      "iface": "接口指标"
+      "ip": "源/目标 IP",
+      "iface": "接口流量"
     },
     "refresh": "刷新",
     "partialCollectorWarning": "路由器部分指标采集器上报异常，当前连接数据仍正常读取。",
@@ -103,11 +107,14 @@
       "tooltipClusterTitle": "{{count}} 条连接聚合",
       "tooltipZeroTitle": "{{count}} 条零速率连接",
       "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接",
+      "analysis": "分析",
       "show": "展开连接分布图",
       "hide": "收起连接分布图"
     },
     "live": {
-      "searchPlaceholder": "IP、设备、proto: 或 flow:",
+      "searchPlaceholder": "搜索连接",
+      "scopeLabel": "流规则或接口",
+      "scopeAll": "全部连接",
       "orderLocked": "顺序已锁定",
       "unavailableTitle": "实时连接接口不可用",
       "unavailableDesc": "路由器未提供实时连接指标接口，无法读取当前活跃会话。",
@@ -213,6 +220,7 @@
       "totalSummary": "共 {{count}} 个 IP · {{conns}} 条连接"
     },
     "iface": {
+      "all": "全部接口",
       "sortLabel": "接口排序",
       "sortTotal": "总吞吐",
       "relativePeakLabel": "按当前最高接口相对比例绘制",
@@ -258,6 +266,7 @@
       "traceId": "连接追踪 ID",
       "copyEndpoint": "复制 {{value}}",
       "filterBySrc": "搜此源 IP 连接",
+      "deviceLink": "打开设备",
       "openDeviceTraffic": "查设备流量"
     },
     "duration": {
@@ -277,6 +286,8 @@
       "6h": "6h",
       "24h": "24h"
     },
+    "liveLockLive": "DNS 日志自动更新。点击可暂停。",
+    "liveLockFrozen": "查看日志行时暂停更新，也可以手动恢复。",
     "refresh": "刷新",
     "partialCollectorWarning": "路由器部分指标采集器上报异常，当前 DNS 数据仍正常读取。",
     "collectorDisabledTitle": "DNS 指标采集未启用",
@@ -289,6 +300,8 @@
     "loadErrorDesc": "检查路由器连接后点击刷新重试。",
     "summary": {
       "unavailable": "路由器未提供当前窗口的 DNS 汇总接口。",
+      "windowTitle": "窗口汇总 · {{window}}",
+      "windowScope": "包含所选时间窗口和流规则内的所有查询结果。",
       "totalQueries": "总查询数",
       "effectiveQueries": "有效 {{count}}",
       "effectiveDenom": "有效查询 {{count}}",
@@ -338,6 +351,7 @@
       "topDomainsTab": "热门域名",
       "topClientsTab": "活跃客户端",
       "quickScopeNote": "窗口摘要 · 独立于下方日志筛选",
+      "chartsAndTopHits": "图表和热门记录",
       "showCharts": "展开统计图",
       "hideCharts": "收起统计图"
     },
@@ -384,6 +398,7 @@
       "offsetCapped": "最多翻阅前 {{max}} 条，请加筛选条件缩小范围",
       "prevPage": "上一页",
       "nextPage": "下一页",
+      "filteredResults": "日志结果 · {{count}}",
       "jumpPage": "跳转页码，共 {{total}} 页",
       "jumpGo": "跳转"
     },

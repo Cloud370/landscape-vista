@@ -1,4 +1,5 @@
 import { ArrowUpRight, Filter } from "lucide-react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,8 @@ import { decomposeDuration, formatEndpoint, type ConnectionDetailItem } from "./
 
 interface ConnectionDetailModalProps {
   item: ConnectionDetailItem | null;
+  deviceTarget?: string;
+  destinationDeviceTarget?: string;
   endedFromLive?: boolean;
   onClose: () => void;
   onFilterBySource: (srcIp: string) => void;
@@ -45,8 +48,22 @@ function formatTimestamp(ms: number, locale: string): string {
   return `${date.toLocaleDateString(locale)} ${date.toLocaleTimeString(locale, { hour12: false })}`;
 }
 
+function EndpointValues({ ip, port, protocol }: { ip: string; port: number; protocol: number }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <CopyChip value={ip} size="sm" copyLabel={t("collection.copyValue", { value: ip })} copiedLabel={t("collection.copied")} />
+      {protocol !== 1 && protocol !== 58 && port > 0 && (
+        <CopyChip value={String(port)} size="sm" copyLabel={t("collection.copyValue", { value: port })} copiedLabel={t("collection.copied")} />
+      )}
+    </>
+  );
+}
+
 export function ConnectionDetailModal({
   item,
+  deviceTarget,
+  destinationDeviceTarget,
   endedFromLive = false,
   onClose,
   onFilterBySource,
@@ -81,7 +98,7 @@ export function ConnectionDetailModal({
         </span>
       }
       description={
-        <span className="font-mono text-xs text-muted">
+        <span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">
           {`${srcEndpoint} → ${dstEndpoint}`}
         </span>
       }
@@ -123,44 +140,27 @@ export function ConnectionDetailModal({
           {t("connections.detail.lastObservedNote")}
         </p>
       ) : null}
-      <dl className="divide-y divide-hairline text-xs">
+      <dl className="divide-y divide-hairline text-sm">
         <KeyValueRow label={t("connections.detail.source")} variant="status">
-          {item.srcDeviceName ? (
-            <span className="font-sans font-medium text-ink">{item.srcDeviceName}</span>
-          ) : null}
-          <CopyChip
-            value={srcEndpoint}
-            size="sm"
-            copyLabel={t("connections.detail.copyEndpoint", { value: srcEndpoint })}
-            copiedLabel={t("collection.copied")}
-          />
-          {item.srcPort > 0 ? (
-            <CopyChip
-              value={item.srcIp}
-              display={item.srcIp}
-              size="xs"
-              copyLabel={t("collection.copyValue", { value: item.srcIp })}
-              copiedLabel={t("collection.copied")}
-            />
-          ) : null}
+          {deviceTarget ? (
+            <Link to={`/devices?device=${encodeURIComponent(deviceTarget)}`} onClick={onClose}
+              className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+              {item.srcDeviceName ?? t("connections.detail.deviceLink")}
+              <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+            </Link>
+          ) : item.srcDeviceName}
+          <EndpointValues ip={item.srcIp} port={item.srcPort} protocol={item.l4Proto} />
         </KeyValueRow>
 
         <KeyValueRow label={t("connections.detail.destination")} variant="status">
-          <CopyChip
-            value={dstEndpoint}
-            size="sm"
-            copyLabel={t("connections.detail.copyEndpoint", { value: dstEndpoint })}
-            copiedLabel={t("collection.copied")}
-          />
-          {item.dstPort > 0 ? (
-            <CopyChip
-              value={item.dstIp}
-              display={item.dstIp}
-              size="xs"
-              copyLabel={t("collection.copyValue", { value: item.dstIp })}
-              copiedLabel={t("collection.copied")}
-            />
-          ) : null}
+          {destinationDeviceTarget && (
+            <Link to={`/devices?device=${encodeURIComponent(destinationDeviceTarget)}`} onClick={onClose}
+              className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+              {t("connections.detail.deviceLink")}
+              <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+            </Link>
+          )}
+          <EndpointValues ip={item.dstIp} port={item.dstPort} protocol={item.l4Proto} />
         </KeyValueRow>
 
         <KeyValueRow label={t("connections.detail.protocol")}>
@@ -168,7 +168,10 @@ export function ConnectionDetailModal({
         </KeyValueRow>
 
         <KeyValueRow label={t("connections.detail.flow")} variant="status">
-          <FlowChip label={item.flowLabel} color={item.flowColor} />
+          <Link to="/network/flows" onClick={onClose} className="inline-flex items-center gap-1 text-accent hover:underline">
+            <FlowChip label={item.flowLabel} color={item.flowColor} />
+            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+          </Link>
           <span className="font-mono text-hint">{`#${item.flowId}`}</span>
         </KeyValueRow>
 
