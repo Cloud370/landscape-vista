@@ -108,6 +108,18 @@
       "detail": "Live view: Tracks active LAN devices in real time while keeping zero-rate silent sessions in the ledger.\nHistory view: Sums lifetime bytes of active sessions in the window, separating router and external sources from LAN clients.",
       "tip": "Click any device or flow in the diagram to filter the table; right-hand exits remain live in history mode."
     },
+    "gatewayReverseProxy": {
+      "title": "Reverse proxy routes",
+      "description": "Landscape sends public hostnames to the upstream services you configure.",
+      "detail": "Host rules terminate TLS on the router. SNI passthrough forwards the encrypted connection to the selected upstream.\nHost rules can send individual path prefixes to different upstreams and preserve or strip the prefix.\nCertificate coverage shows assignments in Domains. A live TLS handshake requires a separate check.",
+      "tip": "For a missing match, open Domains and assign a certificate that covers the public host."
+    },
+    "gatewayLegacyPrefix": {
+      "title": "Legacy path-prefix rules",
+      "description": "Legacy path-prefix rules are read-only.",
+      "detail": "Inspect the prefix and upstreams before migrating a rule. The existing rule stays active while enabled.",
+      "tip": "Recreate the prefix under a Host rule, verify the route, then delete the legacy rule."
+    },
     "copyLink": "Copy guide link",
     "copied": "Copied",
     "copyManually": "Select and copy link",

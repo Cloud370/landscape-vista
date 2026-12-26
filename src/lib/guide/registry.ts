@@ -164,6 +164,14 @@ const topics = {
     route: "/services/containers", category: "concept", docsUrl: docs,
     keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
   },
+  gatewayReverseProxy: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["反向代理", "证书覆盖", "路径分流", "reverse proxy", "TLS termination", "SNI", "path prefix"],
+  },
+  gatewayLegacyPrefix: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["旧版路径", "路径前缀", "legacy prefix", "host rule"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

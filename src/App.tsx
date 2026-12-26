@@ -21,6 +21,7 @@ const pageLoaders = new Map<string, SectionPageLoader>([
   ["services-domains", () => import("@/features/services/DomainsPage").then((m) => m.DomainsPage)],
   ["network-security", () => import("@/features/network/SecurityPage").then((m) => m.SecurityPage)],
   ["services-containers", () => import("@/features/services/ContainersPage").then((m) => m.ContainersPage)],
+  ["services-gateway", () => import("@/features/services/GatewayPage").then((m) => m.GatewayPage)],
   ["insights-traffic", () => import("@/features/insights/TrafficInsightsPage").then((m) => m.TrafficInsightsPage)],
   ["insights-connections", () => import("@/features/insights/ConnectionsPage").then((m) => m.ConnectionsPage)],
   ["insights-dns", () => import("@/features/insights/DnsLogsPage").then((m) => m.DnsLogsPage)],

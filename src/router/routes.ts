@@ -287,7 +287,7 @@ export const TOP_ROUTES = [
         descriptionKey: "placeholder.sub.servicesGatewayDesc",
         icon: ArrowLeftRight,
         capability: "gateway",
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["gateway", "reverse proxy", "https", "proxy", "web", "反向代理", "网关", "反代"],
       },
     ],

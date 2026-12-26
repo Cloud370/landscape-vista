@@ -98,6 +98,8 @@ export async function fetchCertificateInfo(id: string, signal?: AbortSignal) {
 
 export const fetchGatewayRule = (id: string, signal?: AbortSignal): Promise<HttpUpstreamRuleConfig | null> =>
   getGatewayRule(pathSegment(id), { signal });
+export const fetchGatewayLastError = async (signal: AbortSignal) =>
+  (await getGatewayStatus({ signal }))?.last_error ?? null;
 export const saveGatewayRule = (...edit: ConfigEdit<HttpUpstreamRuleConfig>) =>
   saveConfig(prepareGatewayRule(...edit), createGatewayRule, updateGatewayRule, invalidationKeys.gateway);
 export const deleteGatewayRule = (id: string) =>
