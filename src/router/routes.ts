@@ -143,7 +143,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkFlows",
         descriptionKey: "placeholder.sub.networkFlowsDesc",
         icon: GitBranch,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "flow",
           "smart route",

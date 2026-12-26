@@ -2,8 +2,8 @@ import {
   addDstIpRules, addManyDstIpRules, delDstIpRule, getDstIpRules, getFlowDstIpRules, modifyDstIpRules,
 } from "@landscape-router/types/api/destination-ip-rules/destination-ip-rules.ts";
 import { addFlowRule, delFlowRule, getFlowRules, updateFlowRule } from "@landscape-router/types/api/flow-rules/flow-rules.ts";
-import { getRoutingStatus, resetCache, traceVerdict } from "@landscape-router/types/api/route/route.ts";
-import type { ApiFlowConfig, FlowVerdictRequest, WanIpRuleConfig, WanLinkShaperConfig } from "@landscape-router/types/api/schemas/index.ts";
+import { getRoutingStatus, resetCache, traceFlowMatch, traceVerdict } from "@landscape-router/types/api/route/route.ts";
+import type { ApiFlowConfig, FlowMatchRequest, FlowVerdictRequest, WanIpRuleConfig, WanLinkShaperConfig } from "@landscape-router/types/api/schemas/index.ts";
 import {
   createWanShaper, deleteWanShaper as removeWanShaper, listWanShapers, updateWanShaper,
 } from "@landscape-router/types/api/wan-shaper/wan-shaper.ts";
@@ -39,5 +39,6 @@ export const saveWanShaper = (...edit: ConfigEdit<WanLinkShaperConfig>) =>
   saveConfig(prepareWanShaper(...edit), createWanShaper, updateWanShaper, keys);
 export const deleteWanShaper = (id: string) => executeOptimisticWrite(() => removeWanShaper(id), keys);
 
+export const traceFlowEntryMatch = (request: FlowMatchRequest, signal?: AbortSignal) => traceFlowMatch(request, { signal });
 export const traceFlowVerdict = (request: FlowVerdictRequest, signal?: AbortSignal) => traceVerdict(request, { signal });
 export const resetRouteCache = () => executeOptimisticWrite(() => resetCache(), keys);
