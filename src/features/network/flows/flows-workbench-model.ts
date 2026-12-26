@@ -29,7 +29,7 @@ export type WanShaperConfig = NonNullable<FlowsBundle["shapers"]>[number];
 export type DiffservModeKind = NonNullable<WanShaperConfig["diffserv"]>;
 
 export type FlowMatchRequestInput = Parameters<typeof traceFlowEntryMatch>[0];
-export type FlowMatchResponse = Awaited<ReturnType<typeof traceFlowEntryMatch>>;
+type FlowMatchResponse = Awaited<ReturnType<typeof traceFlowEntryMatch>>;
 export type FlowVerdictResponse = Awaited<ReturnType<typeof traceFlowVerdict>>;
 export type SingleVerdict = FlowVerdictResponse["verdicts"][number];
 

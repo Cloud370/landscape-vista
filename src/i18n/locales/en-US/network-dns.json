@@ -232,7 +232,7 @@
     },
     "sourceBuilder": {
       "title": "Match sources",
-      "emptyRuleHint": "Matches all domains in this Flow.",
+      "emptyRuleHint": "Matches all domains in this Smart Route.",
       "emptyRedirectHint": "An enabled redirect requires at least one match source.",
       "kindDomain": "Domain pattern",
       "kindGeo": "GeoSite list",

@@ -1,0 +1,32 @@
+/* Reserve space only while the floating panel is open. Keep the rest of
+   the workspace interactive, including the column directly beside it. */
+@media (min-width: 64rem) {
+  [data-flows-open], [data-slot="flow-panel"] {
+    --flow-panel-width: clamp(520px, 38vw, 620px);
+  }
+  [data-flows-open="true"] {
+    padding-right: var(--flow-panel-width);
+  }
+  [data-slot="flow-panel"] {
+    width: var(--flow-panel-width);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="flow-panel"] {
+    transition: translate 180ms ease-out, opacity 140ms ease;
+    @starting-style {
+      opacity: 0;
+      translate: 0 1.5rem;
+      @media (min-width: 64rem) {
+        translate: 2rem 0;
+      }
+    }
+  }
+  [data-slot="flow-panel"] > [data-active="true"] {
+    transition: translate 140ms ease-out, opacity 120ms ease;
+    @starting-style {
+      opacity: 0;
+      translate: .5rem 0;
+    }
+  }
+}

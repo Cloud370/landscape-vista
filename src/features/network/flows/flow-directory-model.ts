@@ -5,17 +5,9 @@ import {
   type RedirectHighlightGraph,
 } from "./flows-workbench-model.ts";
 
-export type FlowTab = "dns" | "destination" | "source" | "exit";
 export type FlowDnsRule = FlowLane["dnsRules"][number];
 export type DnsRead = "ready" | "error" | "loading";
 
-export interface FlowLocation {
-  laneKey: string;
-  flowId: number;
-  tab: FlowTab;
-  ruleKey?: string;
-  focusVerdict?: boolean;
-}
 
 export function flowLaneKey(lane: FlowLane) {
   return lane.flow?.id ?? `flow-${lane.flowId}`;
@@ -39,7 +31,7 @@ export function laneIncoming(lane: FlowLane, graph: RedirectHighlightGraph, incl
   return (graph.incomingByFlowId.get(lane.flowId) ?? []).filter((ref) => includeDns || ref.kind !== "dns");
 }
 
-export function laneExits(lane: FlowLane, exits: ReadonlyMap<string, CrossbarExitItem>, defaults: readonly CrossbarExitItem[]) {
+function laneExits(lane: FlowLane, exits: ReadonlyMap<string, CrossbarExitItem>, defaults: readonly CrossbarExitItem[]) {
   const mode = resolveBalanceMode(lane.flow);
   const allocations = computeExitAllocations(lane.targets, mode, exits);
   const active = allocations.filter((exit) => !exit.excluded);
@@ -50,13 +42,34 @@ export function laneExits(lane: FlowLane, exits: ReadonlyMap<string, CrossbarExi
 }
 
 export interface FlowDirectoryContext {
+  lanes: readonly FlowLane[];
+  shapersRead: boolean;
   names: ReadonlyMap<number, string>;
+  references: ReadonlyMap<number, string>;
   graph: RedirectHighlightGraph;
   dnsRead: DnsRead;
   dnsStatusUnavailable: boolean;
   exits: ReadonlyMap<string, CrossbarExitItem>;
   defaultExits: readonly CrossbarExitItem[];
   routingRead: boolean;
+}
+
+// IDs remain the stored value and a search keyword. Only surface them when
+// a name would not uniquely identify the referenced Smart Route.
+export function routeReferences(lanes: readonly FlowLane[], names: ReadonlyMap<number, string>) {
+  const counts = new Map<string, number>();
+  const key = (name: string) => name.trim().toLowerCase();
+  for (const name of names.values()) counts.set(key(name), (counts.get(key(name)) ?? 0) + 1);
+  return new Map(lanes.map(({ flowId, flow }) => {
+    const name = names.get(flowId)?.trim();
+    const named = flowId === 0 || !!flow?.name?.trim();
+    const unique = name && named && counts.get(key(name)) === 1;
+    return [flowId, !name ? `#${flowId}` : unique ? name : `${name} #${flowId}`];
+  }));
+}
+
+export function routeOptions(references: ReadonlyMap<number, string>) {
+  return Array.from(references, ([id, label]) => ({ value: String(id), label, searchText: `#${id}` }));
 }
 
 export function flowStateLabel(lane: FlowLane, dnsRead: DnsRead, t: TFunction) {
@@ -88,4 +101,85 @@ export function ipRuleMatch(rule: DstIpRuleConfig, t: TFunction) {
 export function dnsRuleMatch(rule: FlowDnsRule, t: TFunction) {
   return rule.source.map((source) => source.t === "geo_key" ? source.name ? `${source.name} / ${source.key}` : source.key : source.value)
     .join(` ${t("networkFlows.lanes.or")} `) || t("networkFlows.detail.allDomains");
+}
+
+export type RuleTab = "dns" | "destination" | "priority";
+export interface RuleScope {
+  id: number;
+  tab: RuleTab;
+  target?: number;
+  incoming?: boolean;
+  enabled?: boolean;
+  candidates?: string[];
+}
+
+export function routeRules(lane: FlowLane) {
+  return [
+    ...lane.dnsRules.map((rule) => ({ kind: "dns" as const, rule, key: dnsFlowRuleKey(rule) })),
+    ...lane.destinations.map((rule) => ({ kind: "destination" as const, rule, key: dstRuleKey(rule) })),
+  ];
+}
+export type RouteRule = ReturnType<typeof routeRules>[number];
+
+export function matchingRules(lanes: readonly FlowLane[], scope: RuleScope) {
+  const unique = new Map(lanes.map((lane) => [lane.flowId, lane]));
+  const source = unique.get(scope.id);
+  const rules = scope.incoming
+    ? [...unique.values()].filter((lane) => lane.flowId !== scope.id).flatMap(routeRules)
+    : source ? routeRules(source) : [];
+  const target = scope.incoming ? scope.id : scope.target;
+  return rules.filter(({ rule, key }) =>
+    (target === undefined || (rule.mark.action.t === "redirect" && rule.mark.flow_id === target))
+    && (scope.enabled === undefined || scope.enabled === rule.enable)
+    && (!scope.candidates || scope.candidates.includes(key))
+  ).sort((a, b) => a.rule.index - b.rule.index || tieRank(a) - tieRank(b));
+}
+
+function tieRank(item: RouteRule) {
+  return item.kind === "dns" ? 1 : item.rule.source.some((source) => source.t === "port") ? 0 : 2;
+}
+
+export function exitName(exit: CrossbarExitItem) {
+  return exit.kind === "interface" ? exit.ifaceName || exit.label : exit.label;
+}
+
+export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFunction) {
+  const { effective, mode } = laneExits(lane, context.exits, context.defaultExits);
+  const exits = effective.flatMap(({ exitKey }) => context.exits.get(exitKey) ?? []);
+  const first = exits[0];
+  const label = !first ? t(lane.state === "default" ? context.routingRead ? "networkFlows.ui.noDefault" : "networkFlows.ui.unread"
+    : lane.flow ? "networkFlows.workbench.noExits" : "networkFlows.inspector.unconfigured")
+    : exits.length === 1 ? exitName(first)
+    : lane.state === "default" ? exits.map(exitName).join(" · ")
+    : t("networkFlows.ui.multi", { count: exits.length, mode: flowBalanceLabel(mode, t) });
+  const families = ["ipv4Route", "ipv6Route"] as const;
+  const family = families.find((key) => exits.some((exit) => {
+    const route = exit[key];
+    return route.state === "observed" && route.health === "unhealthy";
+  }));
+  const absent = families.find((key) => exits.length && exits.every((exit) => exit[key].state === "not_observed"));
+  const status = lane.state === "blocked" ? t("networkFlows.ui.blocked")
+    : !context.routingRead ? t("networkFlows.ui.unread")
+    : family ? t("networkFlows.ui.failure", { family: family === "ipv4Route" ? "IPv4" : "IPv6" })
+    : !first ? t(lane.state === "default" ? "networkFlows.ui.noDefault" : "networkFlows.ui.noRoute")
+    : exits.some((exit) => families.some((key) => exit[key].state === "missing")) ? t("networkFlows.ui.unread")
+    : exits.every((exit) => families.every((key) => exit[key].state === "not_observed")) ? t("networkFlows.ui.noRoute")
+    : absent ? t("networkFlows.ui.absent", { family: absent === "ipv4Route" ? "IPv4" : "IPv6" })
+    : exits.every((exit) => families.every((key) => exit[key].state === "observed"))
+      ? t(first.kind === "netns" && exits.length === 1 ? "networkFlows.ui.container" : "networkFlows.ui.dual")
+      : t("networkFlows.ui.partial");
+  const kind = lane.state === "blocked" ? "blocked" as const : exits.length > 1 ? "multiple" as const : first?.kind;
+  return { label, status, kind, single: exits.length === 1 ? first : undefined, fault: Boolean(family) };
+}
+
+export function redirectLabel(id: number, context: FlowDirectoryContext, t: TFunction, compact = false) {
+  const lane = context.lanes.find((item) => item.flowId === id);
+  const route = context.references.get(id) ?? `#${id}`;
+  if (!lane || (id && !lane.flow)) return route;
+  if (lane.state === "disabled") return `${route} · ${t("networkFlows.detail.disabled")}`;
+  const { effective, mode } = laneExits(lane, context.exits, context.defaultExits);
+  const multiple = effective.length > 1 && lane.flow;
+  const name = multiple ? flowBalanceLabel(mode, t) : routeExit(lane, context, t).label;
+  if (compact) return `${route} · ${name}`;
+  return t(multiple ? "networkFlows.ui.targets" : "networkFlows.ui.target", { route, name });
 }

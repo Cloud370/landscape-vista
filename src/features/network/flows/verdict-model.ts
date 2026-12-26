@@ -1,0 +1,54 @@
+import { routeRules } from "./flow-directory-model.ts";
+import { resolveVerdictEgress, type FlowLane, type SingleVerdict } from "./flows-workbench-model.ts";
+
+export interface TraceReading {
+  entry: number;
+  verdict: SingleVerdict;
+  source?: string;
+}
+
+export function traceFacts({ entry, verdict, source }: TraceReading) {
+  const egress = resolveVerdictEgress(verdict);
+  const local = egress.kind === "lan";
+  const mark = verdict.effective_mark;
+  const target = local || mark.action.t === "drop" ? undefined : verdict.egress?.target_flow_id ??
+    (mark.action.t === "redirect" ? mark.flow_id : mark.action.t === "direct" ? 0 : entry);
+  const ip = local ? null : verdict.ip_rule_match;
+  const dns = local ? null : verdict.dns_rule_match;
+  // Only the kernel knows whether the IP match used a port. At a tie,
+  // a winning IP match implies a port (port > DNS > ordinary IP).
+  const tie = !!ip && !!dns && ip.priority === dns.priority;
+  const winner: "dns" | "destination" | null = local ? null : verdict.effective_rule_source === "ip_rule" ? "destination"
+    : verdict.effective_rule_source === "dns_rule" ? "dns" : null;
+  const match = winner === "dns" ? dns : winner === "destination" ? ip : null;
+  const checked = source && source.includes(":") === verdict.dst_ip.includes(":");
+  const cache = !checked ? "cacheUnchecked" : !verdict.cache_consistent ? "cacheDrift" : verdict.has_cache ? "cacheHit" : "cacheMiss";
+  return { egress, target, winner, match, tie, ip, dns, cache };
+}
+
+export function traceCandidates(lane: FlowLane | undefined, reading: TraceReading) {
+  const { winner, match } = traceFacts(reading);
+  if (!match || !lane || lane.flowId !== reading.entry) return [];
+  return routeRules(lane).filter(({ kind, rule }) => kind === winner && rule.enable && rule.index === match.priority
+    && rule.mark.action.t === match.mark.action.t
+    && (rule.mark.action.t !== "redirect" || rule.mark.flow_id === match.mark.flow_id)
+    && rule.mark.allow_reuse_port === match.mark.allow_reuse_port);
+}
+
+export function compareTrace(previous: TraceReading, current: TraceReading) {
+  if (previous.verdict.dst_ip !== current.verdict.dst_ip) return "addressChanged";
+  const before = traceFacts(previous);
+  const after = traceFacts(current);
+  if (before.egress.kind !== "selected" || after.egress.kind !== "selected") return "compared";
+  const left = before.egress.target;
+  const right = after.egress.target;
+  if (left.ifindex !== right.ifindex || left.iface_name !== right.iface_name) return "exitChanged";
+  return before.target !== after.target ? "redirectChanged" : "compared";
+}
+
+export function priorityScale(values: number[]) {
+  const raw = Math.max(1, Math.max(...values) / 3);
+  const unit = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.ceil(raw / unit) * unit;
+  return { max: step * 4, step };
+}

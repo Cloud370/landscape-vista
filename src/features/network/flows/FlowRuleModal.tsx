@@ -3,7 +3,7 @@ import { AlertTriangle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { ModalDialog } from "@/components/ui/dialog";
+import { FlowPage } from "./FlowStack";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -28,6 +28,8 @@ import {
 import { saveFlowRuleConfig } from "./useFlowsData";
 
 interface FlowRuleModalProps {
+  tools?: React.ReactNode;
+  onSaved: () => void;
   open: boolean;
   flow: FlowRuleConfig | null;
   initialFlowId?: number | null;
@@ -130,7 +132,7 @@ function buildInitialDraft(
 }
 
 export function FlowRuleModal({
-  open,
+  open, tools, onSaved,
   flow,
   initialFlowId,
   directoryIncomplete,
@@ -390,14 +392,14 @@ export function FlowRuleModal({
     setSaving(false);
 
     if (result.kind === "success") {
-      const displayName = payload.name || payload.remark || `Flow #${payload.flow_id}`;
+      const displayName = payload.name || payload.remark || `#${payload.flow_id}`;
       notify(
         t(isEdit ? "networkFlows.flowModal.savedToast" : "networkFlows.flowModal.createdToast", {
           name: displayName,
         }),
         "success",
       );
-      onOpenChange(false);
+      onSaved();
       return;
     }
 
@@ -439,11 +441,7 @@ export function FlowRuleModal({
   };
 
   return (
-    <ModalDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      size="wide"
-      closeLabel={t("forms.cancel")}
+    <FlowPage tools={tools}
       title={
         isEdit && snapshot
           ? t("networkFlows.flowModal.editTitle", { id: snapshot.flow_id })
@@ -494,7 +492,7 @@ export function FlowRuleModal({
             error={fieldErrors.flowId}
           >
             {isEdit ? (
-              <Input id={`${formId}-flow-id`} type="number" value={draft.flowId} readOnly
+              <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-flow-id`} type="number" value={draft.flowId} readOnly
                 aria-describedby={`${formId}-locked-flow`} aria-invalid={Boolean(fieldErrors.flowId)} />
             ) : (
               <SelectMenu id={`${formId}-flow-id`} variant="field" searchable label={t("networkFlows.flowModal.flowId")}
@@ -510,13 +508,13 @@ export function FlowRuleModal({
           </FormField>
 
           <FormField htmlFor={`${formId}-name`} label={t("networkFlows.flowModal.name")}>
-            <Input id={`${formId}-name`} value={draft.name}
+            <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-name`} value={draft.name}
               placeholder={t("networkFlows.flowModal.namePlaceholder")}
               onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} />
           </FormField>
           <div className="sm:col-span-2">
             <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.flowModal.remark")}>
-              <Input
+              <Input autoCapitalize="none" autoCorrect="off"
                 id={`${formId}-remark`}
                 type="text"
                 value={draft.remark}
@@ -669,7 +667,7 @@ export function FlowRuleModal({
                         disabled={saving} invalid={invalid} describedBy={describedBy} />
                     </FormField>
                     <FormField htmlFor={`${id}-weight`} label={weightLabel}>
-                      <Input id={`${id}-weight`} type="number" min={0} value={row.weight}
+                      <Input autoCapitalize="none" autoCorrect="off" id={`${id}-weight`} type="number" min={0} value={row.weight}
                         disabled={saving} aria-invalid={invalid} aria-describedby={describedBy}
                         onChange={(event) => update({ weight: event.target.value })} />
                     </FormField>
@@ -691,6 +689,6 @@ export function FlowRuleModal({
           {fieldErrors.targets ? <FormError>{fieldErrors.targets}</FormError> : null}
         </div>
       </form>
-    </ModalDialog>
+    </FlowPage>
   );
 }

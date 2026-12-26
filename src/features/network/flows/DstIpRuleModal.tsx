@@ -3,11 +3,11 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { ModalDialog } from "@/components/ui/dialog";
+import { routeOptions } from "./flow-directory-model";
+import { FlowPage } from "./FlowStack";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { flowColorForId } from "@/lib/domain/flow-colors";
 import { GeoSourceFields } from "../dns/PolicyCatalogField";
 import { parsePrefixLength } from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
@@ -25,6 +25,10 @@ import {
 import { saveDstIpRuleConfig } from "./useFlowsData";
 
 interface DstIpRuleModalProps {
+  references: ReadonlyMap<number, string>;
+  target?: number;
+  onExit: (id: number) => void;
+  onSaved: () => void;
   open: boolean;
   rule: DstIpRuleConfig | null;
   defaultFlowId: number;
@@ -114,6 +118,7 @@ function buildInitialDraft(
   rule: DstIpRuleConfig | null,
   defaultFlowId: number,
   lanes: readonly FlowLane[],
+  target?: number,
 ): DstFormDraft {
   if (rule) {
     return {
@@ -136,15 +141,15 @@ function buildInitialDraft(
     remark: "",
     enable: true,
     qos: "none",
-    markAction: "direct",
-    markFlowId: String(firstRedirectTarget),
+    markAction: target !== undefined ? "redirect" : "direct",
+    markFlowId: String(target ?? firstRedirectTarget),
     allowReusePort: false,
     sources: [],
   };
 }
 
 export function DstIpRuleModal({
-  open,
+  open, target, onExit, onSaved, references,
   rule,
   defaultFlowId,
   lanes,
@@ -158,7 +163,7 @@ export function DstIpRuleModal({
 
   const [snapshot, setSnapshot] = useState<DstIpRuleConfig | null>(rule);
   const [draft, setDraft] = useState<DstFormDraft>(() =>
-    buildInitialDraft(rule, defaultFlowId, lanes),
+    buildInitialDraft(rule, defaultFlowId, lanes, target),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
@@ -174,25 +179,14 @@ export function DstIpRuleModal({
     initialized.current = openKey;
     if (!openKey) return;
     setSnapshot(rule);
-    setDraft(buildInitialDraft(rule, defaultFlowId, lanes));
+    setDraft(buildInitialDraft(rule, defaultFlowId, lanes, target));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
     setReloading(false);
-  }, [openKey, rule, defaultFlowId, lanes]);
+  }, [openKey, rule, defaultFlowId, lanes, target]);
 
-  const flowMenuOptions = useMemo(
-    () =>
-      lanes.map((lane) => ({
-        value: String(lane.flowId),
-        label:
-          lane.flowId === 0
-            ? `#0 ${t("networkFlows.lanes.defaultFlowName")}`
-            : `#${lane.flowId} · ${lane.flow?.name?.trim() || lane.flow?.remark.trim() || t("networkFlows.workbench.unnamedFlow")}`,
-        icon: <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: flowColorForId(lane.flowId) }} aria-hidden="true" />,
-      })),
-    [lanes, t],
-  );
+  const flowMenuOptions = routeOptions(references);
 
   const markActionOptions = useMemo<SegmentedOption<FlowMarkActionKind>[]>(
     () => [
@@ -376,7 +370,7 @@ export function DstIpRuleModal({
         }),
         "success",
       );
-      onOpenChange(false);
+      onSaved();
       return;
     }
 
@@ -412,11 +406,7 @@ export function DstIpRuleModal({
   };
 
   return (
-    <ModalDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      size="wide"
-      closeLabel={t("forms.cancel")}
+    <FlowPage
       title={t(isEdit ? "networkFlows.dstModal.editTitle" : "networkFlows.dstModal.createTitle")}
       description={t("networkFlows.dstModal.desc")}
       footer={
@@ -478,7 +468,7 @@ export function DstIpRuleModal({
             label={t("networkFlows.dstModal.index")}
             error={fieldErrors.index}
           >
-            <Input
+            <Input autoCapitalize="none" autoCorrect="off"
               id={`${formId}-index`}
               type="number"
               min={0}
@@ -494,7 +484,7 @@ export function DstIpRuleModal({
         </div>
 
         <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.dstModal.remark")}>
-          <Input
+          <Input autoCapitalize="none" autoCorrect="off"
             id={`${formId}-remark`}
             type="text"
             value={draft.remark}
@@ -528,6 +518,7 @@ export function DstIpRuleModal({
                   aria-invalid={Boolean(fieldErrors.markFlowId)} aria-describedby={fieldErrors.markFlowId ? `${formId}-mark-flow-error` : undefined}
                   onChange={(markFlowId) => setDraft((prev) => ({ ...prev, markFlowId }))} />
               </FormField>
+              <Button type="button" size="sm" onClick={() => onExit(Number(draft.markFlowId))}>{t("networkFlows.ui.viewExit")}</Button>
             </div>
           ) : null}
 
@@ -642,6 +633,6 @@ export function DstIpRuleModal({
           {fieldErrors.sources ? <FormError>{fieldErrors.sources}</FormError> : null}
         </div>
       </form>
-    </ModalDialog>
+    </FlowPage>
   );
 }

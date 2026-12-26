@@ -1,465 +1,227 @@
-import { useMemo, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Ban,
-  CheckCircle2,
-  Search,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Ban, Cable, CircleHelp, History, Laptop, Pencil, RotateCw, ScanLine } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
+import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
-import {
-  resolveVerdictEgress,
-  type FlowDeviceContext,
-  type FlowLane,
-  type FlowMatchResponse,
-  type FlowVerdictResponse,
-  type SingleVerdict,
-} from "./flows-workbench-model";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { fetchDomainTrace } from "@/lib/api/trace";
+import { looksLikeDomain, normalizeDomainInput } from "@/lib/domain/overview";
+import { ipAddress } from "@/lib/domain/policy";
+import { FlowPage, type OpenView } from "./FlowStack";
+import { PriorityRuler } from "./PriorityRuler";
+import { traceFlowEntryMatch, traceFlowVerdict } from "./useFlowsData";
+import { parseDstIpList, type FlowDeviceContext, type FlowMatchRequestInput } from "./flows-workbench-model";
+import { compareTrace, traceCandidates, traceFacts, type TraceReading } from "./verdict-model";
+import type { FlowDirectoryContext } from "./flow-directory-model";
 
-export type ProbeEntryMode = "source" | "flow";
-export type ProbeProtocolOption = "any" | "tcp" | "udp" | "icmp";
+type TraceRun = {
+  key: string;
+  readings: TraceReading[];
+  domain?: string;
+  policy?: Awaited<ReturnType<typeof fetchDomainTrace>>["policy"];
+  revision: number;
+};
 
-export interface FlowProbeState {
-  status: "idle" | "loading" | "invalid_ip" | "invalid_port" | "error" | "done";
-  entryFlowId: number | null;
-  flowMatch: FlowMatchResponse | null;
-  verdict: FlowVerdictResponse | null;
-  checkedCache?: { ipv4: boolean; ipv6: boolean };
+function exitText(reading: TraceReading, t: TFunction) {
+  const { egress } = traceFacts(reading);
+  if (egress.kind === "lan") return egress.route.iface_name || `if#${egress.route.ifindex}`;
+  if (egress.kind === "selected") return egress.target.iface_name || `if#${egress.target.ifindex}`;
+  if (egress.kind === "drop") return t(reading.verdict.effective_mark.action.t === "drop" ? "networkFlows.ui.dropped" : "networkFlows.ui.noCandidates");
+  return t(egress.kind === "unknown" ? "networkFlows.probe.egressUnknown" : "networkFlows.ui.undetermined");
 }
 
-interface VerdictProbeBarProps {
-  lanes: readonly FlowLane[];
-  devices: readonly FlowDeviceContext[];
-  entryMode: ProbeEntryMode;
-  selectedDeviceId: string;
-  customSource: string;
-  selectedFlowId: number;
-  dstIpInput: string;
-  dstPortInput: string;
-  protocol: ProbeProtocolOption;
-  probe: FlowProbeState;
-  onChangeEntryMode: (mode: ProbeEntryMode) => void;
-  onChangeDeviceId: (id: string) => void;
-  onChangeCustomSource: (value: string) => void;
-  onChangeFlowId: (flowId: number) => void;
-  onChangeDstIp: (value: string) => void;
-  onChangeDstPort: (value: string) => void;
-  onChangeProtocol: (proto: ProbeProtocolOption) => void;
-  onSubmitProbe: (overrides?: {
-    dstIp?: string;
-    dstPort?: string;
-    protocol?: ProbeProtocolOption;
-    flowId?: number;
-    entryMode?: ProbeEntryMode;
-  }) => void;
-  onClearProbe: () => void;
-}
-
-const SAMPLE_PROBES: readonly {
-  label: string;
-  dstIp: string;
-  dstPort: string;
-  protocol: ProbeProtocolOption;
-}[] = [
-  { label: "203.0.113.27:443", dstIp: "203.0.113.27", dstPort: "443", protocol: "tcp" },
-  { label: "198.51.100.44:443", dstIp: "198.51.100.44", dstPort: "443", protocol: "tcp" },
-  { label: "203.0.113.70:22", dstIp: "203.0.113.70", dstPort: "22", protocol: "tcp" },
-];
-
-export function VerdictProbeBar({
-  lanes,
-  devices,
-  entryMode,
-  selectedDeviceId,
-  customSource,
-  selectedFlowId,
-  dstIpInput,
-  dstPortInput,
-  protocol,
-  probe,
-  onChangeEntryMode,
-  onChangeDeviceId,
-  onChangeCustomSource,
-  onChangeFlowId,
-  onChangeDstIp,
-  onChangeDstPort,
-  onChangeProtocol,
-  onSubmitProbe,
-  onClearProbe,
-}: VerdictProbeBarProps) {
+export function VerdictProbeBar({ id, devices, context, revision, push, highlight, reset }: {
+  id?: number; devices: readonly FlowDeviceContext[]; context: FlowDirectoryContext;
+  revision: number; push: OpenView; highlight: (ids?: ReadonlySet<number>) => void; reset: () => void;
+}) {
   const { t } = useTranslation();
+  const reference = (n: number) => context.references.get(n) ?? `#${n}`;
+  const [selection, setSelection] = useState(`route:${id ?? 0}`);
+  const [custom, setCustom] = useState("");
+  const [input, setInput] = useState("");
+  const [family, setFamily] = useState<"A" | "AAAA">("A");
+  const [proto, setProto] = useState("tcp");
+  const [port, setPort] = useState("");
+  const [result, setResult] = useState<TraceRun>();
+  const [last, setLast] = useState<TraceReading>();
+  const [address, setAddress] = useState("");
+  const [error, setError] = useState("");
+  const [running, setRunning] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const reading = result?.readings.find(({ verdict }) => verdict.dst_ip === address) ?? result?.readings[0];
+  const previous = last;
+  useEffect(() => () => { request.current?.abort(); highlight(); }, [highlight]);
+  useEffect(() => {
+    if (!reading) { highlight(); return; }
+    const { target } = traceFacts(reading);
+    highlight(new Set(target === undefined ? [reading.entry] : [reading.entry, target]));
+  }, [reading, highlight]);
 
-  const entryModeOptions = useMemo<SegmentedOption<ProbeEntryMode>[]>(
-    () => [
-      { value: "source", label: t("networkFlows.probe.modeSource") },
-      { value: "flow", label: t("networkFlows.probe.modeFlow") },
-    ],
-    [t],
-  );
-
-  const protoOptions = useMemo<SegmentedOption<ProbeProtocolOption>[]>(
-    () => [
-      { value: "any", label: t("networkFlows.probe.protoAny") },
-      { value: "tcp", label: t("networkFlows.probe.protoTcp") },
-      { value: "udp", label: t("networkFlows.probe.protoUdp") },
-      { value: "icmp", label: t("networkFlows.probe.protoIcmp") },
-    ],
-    [t],
-  );
-
-  const flowOptions = useMemo(
-    () =>
-      lanes.map((lane) => ({
-        value: String(lane.flowId),
-        label:
-          lane.flowId === 0
-            ? t("networkFlows.lanes.defaultFlowName")
-            : `#${lane.flowId} · ${lane.flow?.name?.trim() || lane.flow?.remark.trim() || t("networkFlows.lanes.customFlowFallback", { id: lane.flowId })}`,
-      })),
-    [lanes, t],
-  );
-
-  const deviceOptions = useMemo(
-    () => [
-      {
-        value: "__custom__",
-        label: t("networkFlows.probe.deviceCustom"),
-      },
-      ...devices.map((dev) => ({
-        value: dev.id,
-        label: dev.name,
-        meta: dev.ipv4 ?? dev.mac,
-      })),
-    ],
-    [devices, t],
-  );
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    onSubmitProbe();
-  };
-
-  const formatSourceLabel = (src?: string) => {
-    if (src === "ipv4") return t("networkFlows.probe.sourceIpv4");
-    if (src === "ipv6") return t("networkFlows.probe.sourceIpv6");
-    if (src === "mac") return t("networkFlows.probe.sourceMac");
-    return t("networkFlows.probe.sourceDefault");
-  };
-
-  const renderMarkBadge = (verdict: SingleVerdict) => {
+  async function run() {
+    const raw = input.trim();
+    let ips = parseDstIpList(raw);
+    const valid = (ip: string) => ipAddress.safeParse(ip).success;
+    const domain = !ips.every(valid) && looksLikeDomain(raw) && !/^[\d.]+$/.test(raw) ? normalizeDomainInput(raw) : undefined;
+    if (!domain && (!ips.length || !ips.every(valid))) return setError(t("networkFlows.probe.invalidDstIp"));
+    const number = port ? Number(port) : undefined;
+    if (number !== undefined && (!Number.isInteger(number) || number < 1 || number > 65535)) return setError(t("networkFlows.probe.invalidPort"));
+    const source: FlowMatchRequestInput = {};
+    if (selection === "custom") {
+      const value = custom.trim();
+      if (/^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(value)) source.src_mac = value.replaceAll("-", ":");
+      else if (!valid(value)) return setError(t("networkFlows.ui.invalidSource"));
+      else if (value.includes(":")) source.src_ipv6 = value;
+      else source.src_ipv4 = value;
+    } else if (selection.startsWith("device:")) {
+      const device = devices.find((item) => item.id === selection.slice(7));
+      if (device?.ipv4) source.src_ipv4 = device.ipv4;
+      if (device?.ipv6) source.src_ipv6 = device.ipv6;
+      if (device?.mac) source.src_mac = device.mac;
+      if (!Object.keys(source).length) return setError(t("networkFlows.ui.invalidSource"));
+    }
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setRunning(true);
+    setError("");
+    try {
+      const match = selection.startsWith("route:") ? null : await traceFlowEntryMatch(source, signal);
+      const entry = (v6: boolean) => match ? v6 ? match.effective_flow_id_v6 : match.effective_flow_id_v4 : Number(selection.slice(6));
+      const key = JSON.stringify([selection, source, raw, proto, number, domain && family]);
+      let policy: TraceRun["policy"];
+      if (domain) {
+        ({ policy } = await fetchDomainTrace(domain, [], signal, entry(family === "AAAA"), family));
+        ips = [...new Set(policy?.records.filter((r) => r.rr_type === family && valid(r.data) && r.data.includes(":") === (family === "AAAA")).map((r) => r.data))];
+      }
+      const groups = await Promise.all([false, true].map(async (v6) => {
+        const dst = ips.filter((ip) => ip.includes(":") === v6);
+        if (!dst.length) return [];
+        const response = await traceFlowVerdict({
+          flow_id: entry(v6), dst_ips: dst, dst_port: number,
+          l4_proto: proto === "icmp" ? v6 ? 58 : 1 : proto === "tcp" ? 6 : proto === "udp" ? 17 : undefined,
+          src_ipv4: v6 ? undefined : source.src_ipv4, src_ipv6: v6 ? source.src_ipv6 : undefined,
+        }, signal);
+        return response.verdicts.map((verdict) => ({ verdict, entry: entry(v6), source: v6 ? source.src_ipv6 : source.src_ipv4 }));
+      }));
+      if (signal.aborted) return;
+      setLast(result?.key === key ? reading : undefined);
+      setResult({ key, domain, policy, readings: groups.flat(), revision });
+    } catch {
+      if (!signal.aborted) setError(t("networkFlows.probe.failed"));
+    } finally {
+      if (!signal.aborted) setRunning(false);
+    }
+  }
+  const tech = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false };
+  const stale = result && revision !== result.revision;
+  function display(item: TraceReading) {
+    const { verdict, entry } = item;
+    const { egress, target, winner, tie, match, ip, dns, cache } = traceFacts(item);
+    const lane = context.lanes.find((lane) => lane.flowId === entry);
+    const candidates = traceCandidates(lane, item);
+    const local = egress.kind === "lan";
+    const Exit = local ? Laptop : egress.kind === "drop" ? Ban : egress.kind === "selected" ? Cable : CircleHelp;
+    const winnerLabel = t(winner === "dns" ? "networkFlows.detail.dns" : tie ? "networkFlows.ui.port" : "networkFlows.detail.destination");
+    const why = tie ? t("networkFlows.ui.tie", { winner: winnerLabel }) : ip && dns ? t("networkFlows.ui.competition", { winner: winnerLabel })
+      : t(result?.domain ? "networkFlows.ui.resolved" : "networkFlows.ui.single", { winner: winnerLabel });
     const action = verdict.effective_mark.action.t;
-    if (action === "drop") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-badge border border-dns-block/30 bg-dns-block/10 px-1.5 py-0.5 text-[0.6875rem] font-medium text-dns-block">
-          <Ban className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span>{t("networkFlows.lanes.markDrop")}</span>
-        </span>
-      );
+    const describe = (value: TraceReading) => {
+      const facts = traceFacts(value);
+      return [facts.target !== undefined && reference(facts.target), exitText(value, t), facts.match &&
+        `${t(facts.winner === "dns" ? "networkFlows.detail.dns" : "networkFlows.detail.destination")} ${facts.match.priority}`].filter(Boolean).join("  ·  ");
+    };
+    function openCandidates() {
+      const [item] = candidates;
+      if (candidates.length === 1 && item) {
+        if (item.kind === "dns") push({ view: "dns", id: entry, rule: item.rule });
+        else push({ view: "destination", id: entry, rule: item.rule });
+      } else push({ view: "rules", scope: { id: entry, tab: winner ?? "priority", candidates: candidates.map(({ key }) => key) } });
     }
-    if (action === "redirect") {
-      return (
-        <Badge variant="accent" size="sm">
-          {t("networkFlows.lanes.markRedirect", { id: verdict.effective_mark.flow_id })}
-        </Badge>
-      );
-    }
-    if (action === "direct") {
-      return (
-        <Badge variant="neutral" size="sm">
-          {t("networkFlows.lanes.markDirect")}
-        </Badge>
-      );
-    }
-    return (
-      <Badge variant="neutral" size="sm">
-        {t("networkFlows.lanes.markKeepGoing")}
-      </Badge>
-    );
-  };
-
-  const renderRuleSource = (verdict: SingleVerdict) => {
-    const priority =
-      verdict.effective_rule_source === "ip_rule"
-        ? verdict.ip_rule_match?.priority ?? null
-        : verdict.effective_rule_source === "dns_rule"
-          ? verdict.dns_rule_match?.priority ?? null
-          : null;
-
-    const sourceLabel =
-      verdict.effective_rule_source === "ip_rule"
-        ? t("networkFlows.probe.ruleSourceIp")
-        : verdict.effective_rule_source === "dns_rule"
-          ? t("networkFlows.probe.ruleSourceDns")
-          : t("networkFlows.probe.ruleSourceDefault");
-
-    return (
-      <span className="inline-flex items-center gap-1 rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] text-muted">
-        <span>{sourceLabel}</span>
-        {priority !== null ? (
-          <span className="font-mono font-medium text-ink">
-            {t("networkFlows.probe.priorityTag", { priority })}
-          </span>
-        ) : null}
-      </span>
-    );
-  };
-
-  const renderEgress = (verdict: SingleVerdict) => {
-    const egress = resolveVerdictEgress(verdict);
-    if (egress.kind === "lan") {
-      const iface = egress.route.iface_name ?? `if#${egress.route.ifindex}`;
-      return <span className="text-ink">{t(egress.route.kind === "local_host"
-        ? "networkFlows.probe.egressLocal" : "networkFlows.probe.egressLan", { iface })}</span>;
-    }
-    if (egress.kind === "drop") return <span className="text-dns-block">{t("networkFlows.probe.egressNone")}</span>;
-    if (egress.kind === "unknown") return <span className="text-muted">{t("networkFlows.probe.egressUnknown")}</span>;
-    if (egress.kind === "selected") return <strong className="font-mono">{egress.target.iface_name ?? `if#${egress.target.ifindex}`}</strong>;
-    return (
-      <span className="min-w-0 text-muted" data-slot="verdict-undetermined-target">
-        {t("networkFlows.probe.noDeterministicTarget")}
-        <span className="ml-1 font-mono [overflow-wrap:anywhere]">
-          {egress.candidates.map((candidate) => candidate.iface_name ?? `if#${candidate.ifindex}`).join(" · ")}
-        </span>
-      </span>
-    );
-  };
-
-  const renderCache = (item: SingleVerdict, family: "ipv4" | "ipv6") => {
-    if (!probe.checkedCache?.[family]) return <span className="text-muted">{t("networkFlows.probe.cacheUnchecked")}</span>;
-    if (!item.cache) return <span className="text-muted">{t(item.cache_consistent
-      ? (item.has_cache ? "networkFlows.probe.cacheHit" : "networkFlows.probe.cacheMiss")
-      : "networkFlows.probe.cacheDrift")}</span>;
-    const entries = item.cache.entries;
-    const truncated = item.cache.total_entries > entries.length;
-    return (
-      <span data-slot="verdict-cache-layers" className="flex flex-wrap gap-x-2 text-muted">
-        {([["l1", "L1"], ["l2", "L2"], ["wan_pin", "WanPin"]] as const).map(([layer, label]) => {
-          const matches = entries.filter((entry) => entry.layer === layer);
-          const consistent = layer === "wan_pin" || matches.every((entry) => entry.consistent);
-          return <span key={layer} className={consistent ? undefined : "text-warn"}>{label} {matches.length}{truncated ? "+" : ""}</span>;
-        })}
-        {!item.cache_consistent ? <span className="text-warn">{t("networkFlows.probe.cacheDrift")}</span> : null}
-      </span>
-    );
-  };
-
-  const hasResultStrip = probe.status !== "idle";
-
-  return (
-    <section aria-label={t("networkFlows.probe.label")} data-slot="flow-verdict-probe-bar"
-      className="border-b border-hairline bg-surface-subtle/35 p-2.5">
-      <form onSubmit={handleSubmit} className="mt-2 flex flex-wrap items-center gap-2">
-        {/* Entry mode toggle */}
-        <SegmentedControl
-          ariaLabel={t("networkFlows.probe.modeLabel")}
-          options={entryModeOptions}
-          value={entryMode}
-          onChange={onChangeEntryMode}
-        />
-
-        {/* Source device / custom IP-MAC OR Flow picker */}
-        {entryMode === "source" ? (
-          <>
-            <SelectMenu
-              searchable
-              label={t("networkFlows.probe.deviceLabel")}
-              value={selectedDeviceId}
-              options={deviceOptions}
-              onChange={onChangeDeviceId}
-            />
-            {selectedDeviceId === "__custom__" ? (
-              <input
-                type="text"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={customSource}
-                onChange={(e) => onChangeCustomSource(e.target.value)}
-                placeholder={t("networkFlows.probe.sourceInputPlaceholder")}
-                aria-label={t("networkFlows.probe.deviceCustom")}
-                className="h-8 min-w-[10.5rem] flex-1 rounded-control border border-hairline bg-surface px-2.5 font-mono text-base text-ink shadow-card outline-none transition-colors placeholder:font-sans placeholder:text-xs placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-2 focus:ring-accent/15 sm:max-w-[14rem] md:text-xs"
-              />
-            ) : null}
-          </>
-        ) : (
-          <SelectMenu
-            label={t("networkFlows.probe.flowLabel")}
-            value={String(selectedFlowId)}
-            options={flowOptions}
-            onChange={(val) => onChangeFlowId(Number(val))}
-          />
-        )}
-
-        {/* Destination IP(s) */}
-        <div className="relative min-w-[11rem] flex-1 sm:max-w-[16rem]">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-hint"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          />
-          <input
-            id="flow-probe-dst-ip"
-            type="text"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={dstIpInput}
-            onChange={(e) => onChangeDstIp(e.target.value)}
-            placeholder={t("networkFlows.probe.dstIpPlaceholder")}
-            aria-label={t("networkFlows.probe.dstIpLabel")}
-            className="h-8 w-full min-w-0 rounded-control border border-hairline bg-surface pr-2.5 pl-8 font-mono text-base text-ink shadow-card outline-none transition-colors placeholder:font-sans placeholder:text-xs placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-2 focus:ring-accent/15 md:text-xs"
-          />
+    const compare = previous && compareTrace(previous, item);
+    return <div data-slot="flow-verdict-banner" data-family={verdict.dst_ip.includes(":") ? "ipv6" : "ipv4"} className="space-y-4">
+      {stale && <p role="status" className="text-sm text-warn">{t("networkFlows.ui.updated")}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-2 text-xs text-muted">
+            <span className="rounded-badge bg-accent-soft px-1.5 py-0.5 font-mono font-medium text-accent">{reference(entry)}</span>
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />{t("networkFlows.ui.result")}
+          </p>
+          <h3 className="my-1 flex items-center gap-2 font-mono text-[28px] leading-9 font-semibold tracking-tight">
+            <Exit className="size-5 shrink-0 text-muted" strokeWidth={1.7} aria-hidden="true" />{exitText(item, t)}
+          </h3>
+          <p className="text-sm text-muted">{local ? t(`networkFlows.ui.${egress.route.kind}`)
+            : egress.kind === "drop" ? null
+            : action === "redirect" ? t("networkFlows.ui.redirected", { route: reference(target ?? verdict.effective_mark.flow_id) })
+            : action === "direct" ? t("networkFlows.lanes.markDirect") : action === "drop" ? null
+            : t("networkFlows.ui.keep", { route: reference(entry) })}</p>
+          {egress.kind === "undetermined" && <p data-slot="verdict-undetermined-target" className="text-xs text-muted">
+            {egress.candidates.map((c) => c.iface_name ?? `if#${c.ifindex}`).join(" · ")}</p>}
         </div>
-
-        {/* Optional Port */}
-        <input
-          type="text"
-          inputMode="numeric"
-          value={dstPortInput}
-          onChange={(e) => onChangeDstPort(e.target.value)}
-          placeholder={t("networkFlows.probe.dstPortPlaceholder")}
-          aria-label={t("networkFlows.probe.dstPortPlaceholder")}
-          className="h-8 w-[4.5rem] shrink-0 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink shadow-card outline-none transition-colors placeholder:font-sans placeholder:text-xs placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-2 focus:ring-accent/15 md:text-xs"
-        />
-
-        {/* Protocol */}
-        <SegmentedControl
-          ariaLabel={t("networkFlows.probe.protocolLabel")}
-          options={protoOptions}
-          value={protocol}
-          onChange={onChangeProtocol}
-        />
-
-        <Button
-          type="submit"
-          variant="primary"
-          size="xs"
-          data-action="run-flow-verdict"
-          disabled={probe.status === "loading"}
-        >
-          <span>
-            {t(probe.status === "loading" ? "networkFlows.probe.running" : "networkFlows.probe.run")}
-          </span>
-        </Button>
-
-        {/* Quick Sample Pills on wide screens */}
-        <div className="hidden min-w-0 items-center gap-1 2xl:ml-auto 2xl:flex">
-          <span className="text-[0.6875rem] text-hint">{t("networkFlows.probe.samples")}</span>
-          {SAMPLE_PROBES.map((sample) => (
-            <button
-              key={sample.label}
-              type="button"
-              onClick={() => {
-                onChangeDstIp(sample.dstIp);
-                onChangeDstPort(sample.dstPort);
-                onChangeProtocol(sample.protocol);
-                onSubmitProbe({
-                  dstIp: sample.dstIp,
-                  dstPort: sample.dstPort,
-                  protocol: sample.protocol,
-                });
-              }}
-              className="cursor-pointer rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted transition-colors hover:border-accent/40 hover:bg-accent-soft/50 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              {sample.label}
-            </button>
-          ))}
+        <SelectMenu label={t("networkFlows.ui.address")} value={verdict.dst_ip} onChange={setAddress}
+          options={result?.readings.map(({ verdict: v }) => ({ value: v.dst_ip, label: `${v.dst_ip.includes(":") ? "IPv6" : "IPv4"} · ${v.dst_ip}` })) ?? []} />
+      </div>
+      {!local && <div className="rounded-card border border-hairline bg-surface/70 px-4 py-3 md:px-6">
+        <PriorityRuler reading={item} previous={compare !== "addressChanged" ? previous : undefined} />
+        {match && <p className="mt-2 border-t border-hairline pt-3 text-[13px]">{why}</p>}
+      </div>}
+      {previous && compare && <div data-slot="trace-comparison" className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 rounded-card bg-surface-subtle px-4 py-3 text-[13px] motion-safe:transition-colors motion-safe:duration-200">
+        <strong className="col-span-2 mb-1 flex items-center gap-2"><History className="size-3.5 text-muted" aria-hidden="true" />{t(`networkFlows.ui.${compare}`, { name: exitText(item,t) })}</strong>
+        {compare !== "addressChanged" ? <>
+          <span className="text-muted">{t("networkFlows.ui.previous")}</span><span className="font-mono text-muted">{describe(previous)}</span>
+          <span>{t("networkFlows.ui.current")}</span><span className="font-mono">{describe(item)}</span>
+        </> : <span className="col-span-2 font-mono">{`${previous.verdict.dst_ip} → ${verdict.dst_ip}`}</span>}
+      </div>}
+      <div className="flex flex-wrap items-center gap-3">
+        {!!candidates.length && !stale && <Button size="sm" data-action="inspect-verdict" onClick={openCandidates}>
+          <Pencil className="size-3.5" aria-hidden="true" />{t(candidates.length === 1 ? "networkFlows.ui.corresponding" : "networkFlows.ui.candidates", { count: candidates.length })}</Button>}
+        {target !== undefined && <Button size="sm" onClick={() => push({ view: "exit", id: target })}><Cable className="size-3.5" aria-hidden="true" />{t("networkFlows.ui.viewExit")}</Button>}
+        {!local && !match && <Button size="sm" onClick={() => push({ view: "rules", scope: { id: entry, tab: "priority" } })}>{t("networkFlows.lanes.addDstRule")}</Button>}
+        <span className={cache === "cacheDrift" ? "text-xs text-warn" : "text-xs text-muted"}>{t(`networkFlows.probe.${cache}`)}</span>
+        {cache === "cacheDrift" && <Button size="sm" onClick={reset}>{t("networkFlows.actions.resetCache")}</Button>}
+      </div>
+      <details className="space-y-2 text-xs text-muted">
+        <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("networkFlows.ui.details")}</summary>
+        <p>{t("networkFlows.probe.entryResolved")} · { `#${entry} ${context.names.get(entry) ?? ""}` }</p>
+        {result?.domain && <p>{result.domain} · {result.policy?.records.map((record) => record.data).join(", ")} · {result.policy?.upstream}</p>}
+        {result?.domain && <p>{t("networkFlows.ui.configRule")} · {result.policy?.rule ?? result.policy?.ruleId ?? result.policy?.redirect ?? t("networkFlows.ui.miss")}</p>}
+        {!local && <p>{t("networkFlows.ui.runtime")} · {dns?.priority ?? t("networkFlows.ui.noMark")}</p>}
+        {verdict.cache && cache !== "cacheUnchecked" && <p data-slot="verdict-cache-layers">{(["l1", "l2", "wan_pin"] as const).map((layer, i) =>
+          `${["L1","L2","WanPin"][i]} ${verdict.cache!.entries.filter((entry) => entry.layer === layer).length}${verdict.cache!.total_entries > verdict.cache!.entries.length ? "+" : ""}`).join(" · ")}</p>}
+      </details>
+    </div>;
+  }
+  return <FlowPage title={t("networkFlows.workbench.verdictProbe")}>
+    <section data-slot="flow-verdict-probe-bar" className="space-y-5">
+      <form className="space-y-3 border-b border-hairline pb-4" onSubmit={(event) => { event.preventDefault(); void run(); }}>
+        <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
+          <SelectMenu variant="field" searchable label={t("networkFlows.probe.flowLabel")} value={selection} onChange={setSelection}
+            options={[...Array.from(context.references, ([id, label]) => ({ value: `route:${id}`, label, searchText: `#${id}` })),
+              { value: "custom", label: t("networkFlows.probe.deviceCustom") },
+              ...devices.map((d) => ({ value: `device:${d.id}`, label: d.name, meta: d.ipv4 ?? d.mac ?? undefined }))]} />
+          <Input {...tech} aria-label={t("networkFlows.probe.dstIpLabel")} value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("networkFlows.probe.dstIpLabel")} />
+          <Button type="submit" size="lg" variant="primary" disabled={running} data-action="run-flow-verdict">
+            {result ? <RotateCw className="size-3.5" aria-hidden="true" /> : <ScanLine className="size-3.5" aria-hidden="true" />}
+            {t(running ? "networkFlows.probe.running" : result ? "networkFlows.ui.retest" : "networkFlows.ui.test")}
+          </Button>
+        </div>
+        {selection === "custom" && <Input {...tech} aria-label={t("networkFlows.probe.sourceInputPlaceholder")} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={t("networkFlows.probe.sourceInputPlaceholder")} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <SelectMenu label={t("networkFlows.ui.family")} value={family} onChange={setFamily}
+            options={[{ value: "A", label: "IPv4 · A" }, { value: "AAAA", label: "IPv6 · AAAA" }]} />
+          <SelectMenu label={t("networkFlows.probe.protocolLabel")} value={proto} onChange={setProto}
+            options={["tcp","udp","icmp","any"].map((value) => ({ value, label: value === "any" ? t("networkFlows.probe.protoAny") : value.toUpperCase() }))} />
+          <div className="w-24"><Input type="number" min={1} max={65535} aria-label={t("networkFlows.probe.dstPortPlaceholder")} placeholder={t("networkFlows.probe.dstPortPlaceholder")} value={port} onChange={(e) => setPort(e.target.value)} /></div>
+          <span className="ml-auto text-xs text-muted"><GuideHoverCard topic="flowSwimlanes" facts={[]}>{t("networkFlows.probe.readOnly")}</GuideHoverCard></span>
         </div>
       </form>
-
-      {/* Honest Verdict Result Banner */}
-      {hasResultStrip ? (
-        <div
-          data-slot="flow-verdict-banner"
-          aria-live="polite"
-          className="mt-2 space-y-2 rounded-control border border-hairline bg-surface px-3 py-2 text-xs tabular-nums"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
-              {probe.status === "loading" ? (
-                <span className="text-muted">{t("networkFlows.probe.running")}</span>
-              ) : probe.status === "invalid_ip" ? (
-                <span className="text-warn">{t("networkFlows.probe.invalidDstIp")}</span>
-              ) : probe.status === "invalid_port" ? (
-                <span className="text-warn">{t("networkFlows.probe.invalidPort")}</span>
-              ) : probe.status === "error" ? (
-                <span className="text-danger">{t("networkFlows.probe.failed")}</span>
-              ) : (
-                <>
-                  <CheckCircle2
-                    className="size-3.5 shrink-0 text-accent"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span className="font-medium text-muted">
-                    {t("networkFlows.probe.entryResolved")}
-                  </span>
-                  {probe.flowMatch ? (
-                    <>
-                      <Badge variant="accent" size="sm">
-                        {t("networkFlows.probe.entryV4", { id: probe.flowMatch.effective_flow_id_v4 })}
-                        <span aria-hidden="true">·</span>
-                        <span>{formatSourceLabel(probe.flowMatch.effective_flow_source_v4)}</span>
-                      </Badge>
-                      {probe.verdict?.verdicts.some((item) => item.dst_ip.includes(":")) ? (
-                        <Badge variant="neutral" size="sm">
-                          {t("networkFlows.probe.entryV6", { id: probe.flowMatch.effective_flow_id_v6 })}
-                          <span aria-hidden="true">·</span>
-                          <span>{formatSourceLabel(probe.flowMatch.effective_flow_source_v6)}</span>
-                        </Badge>
-                      ) : null}
-                    </>
-                  ) : (
-                    <Badge variant="accent" size="sm">
-                      {`Flow #${probe.entryFlowId ?? 0}`}
-                    </Badge>
-                  )}
-                  <span className="text-[0.6875rem] text-hint">
-                    {t("networkFlows.probe.noRuleUuidNote")}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={onClearProbe}
-              aria-label={t("networkFlows.probe.clear")}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-badge px-1.5 py-0.5 text-[0.6875rem] text-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <X className="size-3" strokeWidth={2} aria-hidden="true" />
-              <span>{t("networkFlows.probe.clear")}</span>
-            </button>
-          </div>
-
-          {probe.status === "done" && probe.verdict && probe.verdict.verdicts.length > 0 ? (
-            <div className="space-y-2 border-t border-hairline pt-1.5">
-              {(["ipv4", "ipv6"] as const).map((family) => {
-                const rows = probe.verdict?.verdicts.filter((item) => item.dst_ip.includes(":") === (family === "ipv6")) ?? [];
-                if (!rows.length) return null;
-                return (
-                  <section key={family} data-family={family} className="divide-y divide-hairline">
-                    <h3 className="py-1 font-mono text-muted">{family === "ipv4" ? "IPv4" : "IPv6"}</h3>
-                    {rows.map((item) => (
-                      <div key={item.dst_ip} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-1.5">
-                        <strong className="font-mono font-semibold text-ink [overflow-wrap:anywhere]">{item.dst_ip}</strong>
-                        <ArrowRight className="size-3 shrink-0 text-muted" aria-hidden="true" />
-                        {item.lan_route ? null : <>{renderRuleSource(item)}{renderMarkBadge(item)}</>}
-                        {renderEgress(item)}
-                        <span className="w-full text-[0.6875rem]">{renderCache(item, family)}</span>
-                      </div>
-                    ))}
-                  </section>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {!error && (reading ? display(reading) : <div className="space-y-2 text-sm text-muted">
+        <p>{t(result ? "networkFlows.ui.noAddress" : "networkFlows.probe.readOnlyTip")}</p>
+        {result?.domain && <p>{result.domain} · {t("networkFlows.ui.configRule")} · {result.policy?.rule ?? result.policy?.ruleId ?? result.policy?.redirect ?? t("networkFlows.ui.miss")}</p>}
+      </div>)}
     </section>
-  );
+  </FlowPage>;
 }

@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, IntersectionObserver, window */
+/* global document, getComputedStyle, window */
 import assert from "node:assert/strict";
 import { inspectPageInvariants } from "./invariants.mjs";
 
@@ -368,11 +368,11 @@ function assertFlowPath(page) {
   assert.equal(new URL(page.url()).hash.split("?")[0], "#/network/flows");
 }
 
-const flowInspector = (page) => page.locator('[data-slot="flow-inspector"]');
+const flowPanelRoot = (page) => page.locator('[data-slot="flow-panel"][data-flow-view]');
 
-async function closeFlowInspector(page, copy) {
-  await page.getByRole("button", { name: copy.inspector.close, exact: true }).click();
-  await flowInspector(page).waitFor({ state: "hidden" });
+async function closeFlowPanel(page, copy) {
+  await flowPanelRoot(page).getByRole("button", { name: copy.inspector.dismiss, exact: true }).click();
+  await flowPanelRoot(page).waitFor({ state: "hidden" });
 }
 
 export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
@@ -403,13 +403,90 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await flow(102).waitFor();
   await search.clear();
   const collapsed = await flow(102).boundingBox();
-  assert.equal(collapsed.height, viewport.width < 640 ? 84 : 56);
+  assert.ok(collapsed.height >= 110 && collapsed.height <= 200);
+  assert.equal(await page.locator('[data-slot="workspace-inspector"]').count(), 0);
+  const link = flow(102).locator('[data-target-flow-id="104"]');
+  assert.match(await link.innerText(), /Work & Dev/);
+  assert.doesNotMatch(await link.innerText(), /#104/);
+  await link.focus();
+  await flow(104).locator('[data-action="inspect-exit"][data-highlighted="true"]').waitFor();
+  await flow(104).locator('[data-action="incoming"][data-highlighted="true"]').waitFor();
+  assert.equal((await flow(102).boundingBox()).height, collapsed.height);
+  await link.click();
+  await flowPanelRoot(page).locator('[data-flow-tab="priority"] [data-target-flow-id="104"]').first().waitFor();
+  if (viewport.width >= 1024) {
+    const shell = await flowPanelRoot(page).elementHandle();
+    const fromCard = async (id, action, view) => {
+      const control = flow(id).locator(`[data-action="${action}"]`);
+      const panel = await flowPanelRoot(page).boundingBox();
+      const box = await control.boundingBox();
+      assert.ok(box.x + box.width <= panel.x, "The open panel must not cover the next route control");
+      await control.click();
+      await page.locator(`[data-slot="flow-panel"][data-flow-view="${view}"]`).waitFor();
+      assert.equal(await shell.evaluate((node) => node.isConnected), true, "Changing Smart Routes must keep the same shell");
+    };
+    await fromCard(104, "inspect-dns", "rules");
+    await flowPanelRoot(page).locator('[data-flow-tab="dns"]').waitFor();
+    await flowPanelRoot(page).getByRole("heading", { name: "Work & Dev", exact: true }).waitFor();
+    await fromCard(102, "inspect-destination", "rules");
+    await flowPanelRoot(page).locator('[data-flow-tab="destination"]').waitFor();
+    await fromCard(104, "inspect-exit", "exit");
+    await fromCard(102, "probe-flow", "probe");
+    await fromCard(104, "edit-flow", "config");
+    await flowPanelRoot(page).getByRole("heading", { name: /104/ }).waitFor();
+    await shell.dispose();
+  }
+  await closeFlowPanel(page, c);
+  const tabs = page.locator('[data-slot="workbench-bar"] [data-slot="workbench-view-tabs"]');
+  await tabs.getByText(c.ui.redirects, { exact: true }).click();
+  const table = page.locator('[data-slot="flow-redirects"]');
+  const header = table.locator('[data-redirect-column="104"]');
+  assert.match(await header.innerText(), /Work & Dev/);
+  await header.click();
+  assert.equal(await header.getAttribute("aria-pressed"), "true");
+  await table.locator('[data-flow-id="102"] [data-redirect-target="104"]').click();
+  await flowPanelRoot(page).locator('[data-flow-tab="priority"]').waitFor();
+  await closeFlowPanel(page, c);
+  if (viewport.width === 1366) {
+    await table.locator('[data-flow-id="106"] [data-redirect-target="104"]').click();
+    const editor = flowPanelRoot(page);
+    await editor.getByRole("button", { name: c.dstModal.targetFlowId }).getByText("Work & Dev", { exact: true }).waitFor();
+    const field = editor.getByRole("textbox", { name: copy.networkDns.ruleModal.name, exact: true });
+    await field.fill("Draft with a redirect");
+    await editor.getByRole("button", { name: c.ui.viewExit }).click();
+    await editor.locator('[data-family="ipv4"]').first().waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await field.inputValue(), "Draft with a redirect");
+    await closeFlowPanel(page, c);
+  }
+  await tabs.getByText(c.lanes.sectionTitle, { exact: true }).click();
   const ipTrigger = flow(102).locator('[data-action="inspect-destination"]');
   if (viewport.width < 640) assert.ok((await ipTrigger.boundingBox()).height >= 44);
   await ipTrigger.click();
-  const inspector = flowInspector(page);
+  const inspector = flowPanelRoot(page);
   const rows = inspector.locator('[data-slot="dst-ip-rule-row"]');
   await checkLedgerRows(rows);
+  await checkDialogLayout(inspector, viewport);
+  const bounds = await inspector.boundingBox();
+  if (viewport.width >= 1024) {
+    assert.ok(bounds.width >= 520 && bounds.width <= 620);
+    assert.ok(bounds.x >= viewport.width - bounds.width - 20);
+    assert.equal(await page.locator('[data-slot="dialog-overlay"]').count(), 0);
+  }
+  assert.ok(bounds.height >= viewport.height * .82);
+  const edit = rows.filter({ hasText: "RTC Voice" }).locator('[data-action="edit-flow-ip-rule"]');
+  await edit.click();
+  const remark = inspector.getByRole("textbox", { name: c.dstModal.remark, exact: true });
+  await remark.fill("Unsaved draft");
+  const exitLink = inspector.getByRole("button", { name: c.ui.viewExit });
+  await exitLink.click();
+  await inspector.locator('[data-family="ipv4"]').first().waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 1);
+  await inspector.locator('[data-action="flow-back"]:visible').click();
+  assert.equal(await remark.inputValue(), "Unsaved draft");
+  await exitLink.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await edit.and(page.locator(":focus")).waitFor();
   assert.equal((await flow(102).boundingBox()).height, collapsed.height);
   assertFlowPath(page);
   if (viewport.width === 390) {
@@ -435,7 +512,7 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await checkDialogLayout(ruleDialog, viewport);
   await page.keyboard.press("Escape");
   await ruleDialog.waitFor({ state: "hidden" });
-  await closeFlowInspector(page, c);
+  await closeFlowPanel(page, c);
   await ipTrigger.and(page.locator(":focus")).waitFor();
 
   if (viewport.width === 1024) {
@@ -455,10 +532,18 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await probeBar.getByRole("textbox", { name: c.probe.dstIpLabel }).fill("203.0.113.27, 2001:db8::27");
   await probeBar.locator('[data-action="run-flow-verdict"]').click();
   await probeBar.locator('[data-family="ipv4"] [data-slot="verdict-undetermined-target"]').waitFor();
+  await probeBar.getByRole("button", { name: new RegExp(c.ui.address) }).click();
+  await page.getByRole("option", { name: /2001:db8/ }).click();
   await probeBar.locator('[data-family="ipv6"]').waitFor();
-  assert.equal(await probeBar.getByText(c.probe.cacheUnchecked, { exact: true }).count(), 2);
-  await page.getByRole("dialog", { name: c.inspector.auxiliary, exact: true })
-    .getByRole("button", { name: c.inspector.dismiss, exact: true }).click();
+  await probeBar.getByText(c.probe.cacheUnchecked, { exact: true }).waitFor();
+  await probeBar.getByRole("textbox", { name: c.probe.dstIpLabel }).fill("media.example.org");
+  await probeBar.locator('[data-action="run-flow-verdict"]').click();
+  await probeBar.locator('[data-family="ipv4"] [data-slot="priority-ruler"]').waitFor();
+  await probeBar.getByText(c.ui.noMark, { exact: true }).waitFor();
+  assert.equal(await probeBar.locator("[data-priority]").count(), 1);
+  await probeBar.locator("summary").click();
+  await probeBar.getByText(/media\.example\.org/).waitFor();
+  await closeFlowPanel(page, c);
 
   // Probe semantics and cascade deletion use the same endpoints at all widths.
   if (viewport.width !== 390 && viewport.width !== 1366) return;
@@ -486,12 +571,16 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     return replies.map(({ data }) => data.filter((rule) => rule.flow_id === 102).length);
   });
   assert.ok(rowsBefore.every((count) => count > 0));
-  await flow(102).getByRole("button", { name: c.lanes.flowActions, exact: true }).click();
+  await flow(102).locator('[data-action="edit-flow"]').click();
+  await flowPanelRoot(page).getByRole("button", { name: c.lanes.flowActions, exact: true }).click();
   await page.getByRole("menuitem", { name: c.lanes.deleteFlow, exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: c.lanes.deleteFlowTitle, exact: true });
-  const description = c.lanes.deleteFlowDesc.replace("{{name}}", "Media Stream")
+  const description = c.lanes.deleteFlowDesc.replace("{{total}}", rowsBefore[0] + rowsBefore[1])
     .replace("{{dns}}", rowsBefore[0]).replace("{{destinations}}", rowsBefore[1]);
   await confirmation.getByText(description, { exact: true }).waitFor();
+  await confirmation.getByRole("button", { name: c.ui.related, exact: true }).click();
+  await flowPanelRoot(page).locator('[data-slot="flow-rulebook"] [data-target-flow-id="102"]').first().waitFor();
+  await page.keyboard.press("Escape");
   await confirmation.getByRole("button", { name: c.lanes.deleteFlowConfirm, exact: true }).click();
   await flow(102).and(page.locator('[data-lane-state="referenced_only"]')).waitFor();
   const remaining = await page.evaluate(async () => {
@@ -512,7 +601,7 @@ async function checkIncompleteFlowDirectory(page, baseUrl, copy, localeCopy) {
   await page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first()
     .getByRole("button", { name: localeCopy.preview.home, exact: true }).click();
   const channel = (id) => page.locator(`[data-slot="flow-ledger-row"][data-flow-id="${id}"]`);
-  const inspector = flowInspector(page);
+  const inspector = flowPanelRoot(page);
   const reference = channel(112).and(page.locator('[data-lane-state="referenced_only"]'));
   await reference.waitFor();
   await channel(110).and(page.locator('[data-lane-state="rules_only"]')).waitFor();
@@ -520,27 +609,19 @@ async function checkIncompleteFlowDirectory(page, baseUrl, copy, localeCopy) {
   assert.equal(await channel(0).locator(rowMenuTrigger).count(), 0);
   await channel(0).locator('[data-action="inspect-dns"]').click();
   const source = inspector.locator('[data-slot="flow-dns-rule-row"]').filter({ has: page.locator('[data-target-flow-id="102"]') });
-  const sourceKey = await source.getAttribute("data-rule-key");
-  await source.locator('[data-target-flow-id="102"]').click();
-  await channel(102).and(page.locator('[data-selected="true"]')).waitFor();
-  await inspector.getByRole("button", { name: copy.detail.exitLabel, exact: true }).click();
-  await inspector.locator('[data-slot="lane-single-exit"] [data-family="ipv4"][data-route-state="observed"]').waitFor();
-  await inspector.locator('[data-slot="lane-single-exit"] [data-family="ipv6"][data-route-state="not_observed"]').waitFor();
-  await inspector.getByRole("button", { name: new RegExp(copy.inspector.targetIp.split("{{count}}")[0]) }).click();
-  await inspector.locator('[data-slot="dst-ip-rule-row"] [data-target-flow-id="112"]').click();
-  await reference.and(page.locator('[data-selected="true"]')).waitFor();
-  assert.equal(await inspector.locator('[data-action="locate-redirect-source"]').count(), 2);
-  await page.locator('[data-action="return-redirect-source"]').click();
-  await inspector.locator('[data-slot="dst-ip-rule-row"][data-located="true"]').waitFor();
-  await page.locator('[data-action="return-redirect-source"]').click();
-  await source.and(page.locator(`[data-rule-key="${sourceKey}"][data-located="true"]`)).waitFor();
+  const target = source.locator('[data-target-flow-id="102"]');
+  await target.click();
+  await inspector.locator('[data-family="ipv4"][data-route-state="observed"]').waitFor();
+  await inspector.locator('[data-family="ipv6"][data-route-state="not_observed"]').waitFor();
+  await inspector.locator('[data-action="flow-back"]:visible').click();
+  await target.and(page.locator(":focus")).waitFor();
   await source.locator('[data-action="edit-flow-dns-rule"]').click();
   const editor = page.getByRole("dialog", { name: localeCopy.networkDns.ruleModal.editTitle, exact: true });
   await editor.waitFor();
   assertFlowPath(page);
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "hidden" });
-  await closeFlowInspector(page, copy);
+  await closeFlowPanel(page, copy);
   await reference.locator('[data-action="adopt-flow"]').click();
   const adoption = page.getByRole("dialog", { name: copy.flowModal.createTitle, exact: true });
   await adoption.getByRole("button", { name: copy.flowModal.flowId }).getByText(/#112/).waitFor();
@@ -638,15 +719,14 @@ async function checkPolicyBar(page, row, dns) {
     return ledger ? ledger.scrollWidth - ledger.clientWidth : 0;
   });
   if (!dns) {
-    const alignment = await row.evaluate((element) => {
-      const header = element.parentElement.querySelector("[data-ledger-header]");
-      const lefts = (root) => [...root.children].slice(0, -1).map((cell) => cell.getBoundingClientRect().left);
-      return { sameTracks: getComputedStyle(header).gridTemplateColumns === getComputedStyle(element).gridTemplateColumns,
-        header: lefts(header), row: lefts(element), height: element.getBoundingClientRect().height };
+    const layout = await row.evaluate((element) => {
+      const grid = element.closest('[data-slot="flows-workbench"]').querySelector('[data-slot="flow-card-grid"]');
+      return { columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+        heights: new Set([...grid.children].map((child) => child.getBoundingClientRect().height)).size };
     });
-    assert.ok(alignment.sameTracks, JSON.stringify(alignment));
-    assert.ok(alignment.header.every((x, index) => Math.abs(x - alignment.row[index]) <= 1), JSON.stringify(alignment));
-    assert.equal(alignment.height, 56);
+    const width = page.viewportSize().width;
+    assert.equal(layout.columns, width >= 1280 ? 3 : width >= 768 ? 2 : 1);
+    if (width >= 768) assert.equal(layout.heights, 1);
   }
   assert.ok(ledgerOverflow <= 0, `Policy ledger includes ${ledgerOverflow}px of horizontal overflow`);
   assert.ok(bounds.buttonClipping.every((amount) => amount < 0.01), JSON.stringify(bounds));
@@ -673,7 +753,7 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     await match.waitFor();
     assert.equal(await cards.count(), count);
     const flowMeasure = await checkPolicyBar(page, cards.first(), false);
-    assert.equal(await match.locator('[data-action="inspect-flow"]').getAttribute("aria-expanded"), "false");
+    assert.equal(await flowPanelRoot(page).count(), 0);
 
     await page.goto(`${baseUrl}/#/network/dns`);
     await page.getByRole("button", { name: dns.workbench.more, exact: true }).click();
@@ -737,17 +817,17 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     await page.locator('[data-slot="flow-ledger-row"][data-flow-id="102"]').waitFor();
     assert.equal(await cards.count(), 1);
     await page.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: flows.filters.clear, exact: true }).click();
-    const flowSearch = page.getByRole("searchbox", { name: flows.filters.search, exact: true });
+    const flowSearch = page.getByRole("searchbox", { name: flows.filters.search, exact: true, includeHidden: true });
     await flowSearch.fill("policy-scale");
     await match.locator('[data-action="inspect-dns"]').click();
-    const flowPanel = flowInspector(page);
+    const flowPanel = flowPanelRoot(page);
     await flowPanel.getByText(`Scale-only DNS rule ${last}`, { exact: true }).waitFor();
     assert.equal(await flowSearch.inputValue(), "policy-scale");
     assertFlowPath(page);
     if (editors && count === sizes.at(-1)) {
       await checkInPlaceFlowEdits(page, copy, match, last);
     }
-    await closeFlowInspector(page, flows);
+    await closeFlowPanel(page, flows);
     await flowSearch.clear();
     if (count === sizes.at(-1)) {
       const dnsCount = match.locator('[data-action="inspect-dns"]');
@@ -755,13 +835,13 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
       const scroll = await page.evaluate(() => window.scrollY);
       await dnsCount.click();
       await flowPanel.locator('[data-slot="flow-dns-rule-row"]').first().waitFor();
-      await closeFlowInspector(page, flows);
+      await closeFlowPanel(page, flows);
       await dnsCount.and(page.locator(":focus")).waitFor();
       assert.ok(Math.abs(await page.evaluate(() => window.scrollY) - scroll) <= 1);
     }
     await page.getByRole("button", { name: flows.workbench.verdictProbe, exact: true }).click();
     const probe = page.locator('[data-slot="flow-verdict-probe-bar"]');
-    await probe.getByRole("radio", { name: flows.probe.modeFlow, exact: true }).click();
+
     await probe.getByRole("button", { name: flows.probe.flowLabel }).click();
     await menu.getByRole("combobox").fill(`#${last}`);
     await menu.getByRole("option").click();
@@ -769,26 +849,16 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     await probe.locator('[data-action="run-flow-verdict"]').click();
     await probe.locator('[data-slot="flow-verdict-banner"]').waitFor();
     await page.locator('[data-action="inspect-verdict"]').click();
-    const matchedRule = flowInspector(page).locator('[data-slot="dst-ip-rule-row"][data-verdict-rule-hit="true"]');
-    await matchedRule.waitFor();
-    assert.equal(await match.locator('[data-action="inspect-flow"]').getAttribute("aria-expanded"), "true");
+    const editor = flowPanelRoot(page);
+    await editor.and(page.locator('[data-flow-view="destination"]')).waitFor();
     await page.locator('[data-slot="flow-ledger-row"][data-flow-id="104"][data-verdict-hit="true"]').waitFor();
-    assert.equal(await flowInspector(page).count(), 1);
+    await editor.getByRole("textbox", { name: flows.dstModal.remark, exact: true }).fill("Scale verdict updated");
+    await editor.getByRole("button", { name: flows.dstModal.save, exact: true }).click();
+    await probe.getByText(flows.ui.updated).waitFor();
+    await probe.locator('[data-action="run-flow-verdict"]').click();
+    await probe.locator('[data-slot="trace-comparison"]').waitFor();
     assertFlowPath(page);
-    await matchedRule.evaluate((element) => new Promise((resolve, reject) => {
-      const observer = new IntersectionObserver(([entry]) => {
-        if (entry.intersectionRatio < 0.5) return;
-        observer.disconnect();
-        clearTimeout(timeout);
-        resolve();
-      }, { threshold: 0.5 });
-      const timeout = setTimeout(() => {
-        observer.disconnect();
-        reject(new Error("Matched rule did not scroll into view"));
-      }, 2500);
-      observer.observe(element);
-    }));
-    await closeFlowInspector(page, flows);
+    await closeFlowPanel(page, flows);
     if (editors && count === sizes.at(-1)) await checkPolicyEditors(page, baseUrl, viewport, copy, last);
   }
   return measurements;
@@ -797,8 +867,9 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
 async function checkInPlaceFlowEdits(page, copy, channel, id) {
   const flows = copy.networkFlows;
   const dns = copy.networkDns;
-  const panel = flowInspector(page);
-  const search = page.getByRole("searchbox", { name: flows.filters.search, exact: true });
+  const panel = flowPanelRoot(page);
+  await closeFlowPanel(page, flows);
+  const search = page.getByRole("searchbox", { name: flows.filters.search, exact: true, includeHidden: true });
   await page.locator('[data-action="open-flow-filters"]').click();
   const filters = page.locator('[data-slot="workbench-popover"]:popover-open');
   await filters.getByRole("button", { name: new RegExp(flows.detail.ruleStatus) }).click();
@@ -806,6 +877,7 @@ async function checkInPlaceFlowEdits(page, copy, channel, id) {
   await page.keyboard.press("Escape");
   const activeStatus = page.locator('[data-slot="active-filter-chip"]').filter({ hasText: flows.detail.enabled });
   await activeStatus.waitFor();
+  await channel.locator('[data-action="inspect-dns"]').click();
   const original = panel.locator('[data-slot="flow-dns-rule-row"]').filter({ hasText: `Scale-only DNS rule ${id}` });
 
   async function toggleWithUndo(row) {
@@ -838,26 +910,26 @@ async function checkInPlaceFlowEdits(page, copy, channel, id) {
   await toggleWithUndo(original);
   await panel.locator('[data-action="add-flow-dns-rule"]').click();
   const dnsCreate = page.getByRole("dialog", { name: dns.ruleModal.createTitle, exact: true });
-  await dnsCreate.getByRole("button", { name: dns.ruleModal.flowId }).getByText(new RegExp(`#${id}`)).waitFor();
+  await dnsCreate.getByRole("button", { name: flows.dstModal.flowId }).getByText(`Policy scale ${id}`, { exact: true }).waitFor();
   await nameField(dnsCreate).fill("Temporary routing DNS");
   assert.ok(Number(await dnsCreate.getByRole("spinbutton", { name: dns.ruleModal.index, exact: true }).inputValue()) > 40);
   await dnsCreate.getByRole("button", { name: dns.ruleModal.create, exact: true }).click();
   await dnsCreate.waitFor({ state: "hidden" });
   await deleteRule(panel.locator('[data-slot="flow-dns-rule-row"]').filter({ hasText: "Temporary routing DNS" }), flows.inspector.deleteDnsTitle);
 
-  await channel.locator('[data-action="inspect-destination"]').click();
+  await panel.locator('[data-slot="workbench-view-tabs"] button').nth(1).click();
   const redirect = panel.locator('[data-slot="dst-ip-rule-row"]').filter({ hasText: "Scale verdict rule" });
-  const key = await redirect.getAttribute("data-rule-key");
-  await redirect.locator('[data-target-flow-id="104"]').click();
-  await panel.and(page.locator('[data-flow-tab="source"]')).getByText(/#104/, { exact: true }).first().waitFor();
+  const follow = redirect.locator('[data-target-flow-id="104"]');
+  await follow.click();
+  await panel.and(page.locator('[data-flow-view="exit"]')).waitFor();
   assert.equal(await search.inputValue(), "policy-scale");
-  await page.locator('[data-action="return-redirect-source"]').click();
-  await redirect.and(page.locator(`[data-rule-key="${key}"][data-located="true"]:focus`)).waitFor();
+  await page.locator('[data-action="flow-back"]:visible').click();
+  await follow.and(page.locator(":focus")).waitFor();
   assertFlowPath(page);
 
   await panel.locator('[data-action="add-flow-ip-rule"]').click();
   const ipCreate = page.getByRole("dialog", { name: flows.dstModal.createTitle, exact: true });
-  await ipCreate.getByRole("button", { name: flows.dstModal.flowId }).getByText(new RegExp(`#${id}`)).waitFor();
+  await ipCreate.getByRole("button", { name: flows.dstModal.flowId }).getByText(`Policy scale ${id}`, { exact: true }).waitFor();
   await ipCreate.getByRole("textbox", { name: flows.dstModal.remark, exact: true }).fill("Temporary routing IP");
   await ipCreate.getByRole("button", { name: flows.dstModal.addCidr, exact: true }).click();
   await ipCreate.getByRole("textbox", { name: flows.dstModal.cidrIpPlaceholder }).fill("203.0.113.101");
@@ -874,17 +946,19 @@ async function checkInPlaceFlowEdits(page, copy, channel, id) {
   await toggleWithUndo(ipRow);
   await deleteRule(ipRow, flows.lanes.deleteRuleTitle);
 
+  await closeFlowPanel(page, flows);
   await channel.locator('[data-action="edit-flow"]').click();
   const editor = page.getByRole("dialog", { name: flows.flowModal.editTitle.replace("{{id}}", id), exact: true });
   await editor.getByRole("textbox", { name: flows.flowModal.remark, exact: true }).fill("Kept within the routing workspace");
   await editor.getByRole("button", { name: flows.flowModal.save, exact: true }).click();
   await editor.waitFor({ state: "hidden" });
-  await redirect.waitFor();
   await activeStatus.waitFor();
   assert.equal(await search.inputValue(), "policy-scale");
   assertFlowPath(page);
   await page.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: flows.filters.clear, exact: true }).click();
   assert.equal(await search.inputValue(), "policy-scale");
+  await channel.locator('[data-action="inspect-destination"]').click();
+  await redirect.waitFor();
 }
 
 async function checkPolicyEditors(page, baseUrl, viewport, copy, last) {
@@ -955,18 +1029,18 @@ async function checkPolicyEditors(page, baseUrl, viewport, copy, last) {
   await close(flow, flows.flowModal.create);
 
   await page.locator(`[data-slot="flow-ledger-row"][data-flow-id="${last}"] [data-action="inspect-destination"]`).click();
-  await flowInspector(page).locator('[data-action="add-flow-ip-rule"]').click();
+  await flowPanelRoot(page).locator('[data-action="add-flow-ip-rule"]').click();
   const destination = page.getByRole("dialog", { name: flows.dstModal.createTitle, exact: true });
-  await destination.getByRole("button", { name: flows.dstModal.flowId }).getByText(new RegExp(`#${last}`)).waitFor();
+  await destination.getByRole("button", { name: flows.dstModal.flowId }).getByText(`Policy scale ${last}`, { exact: true }).waitFor();
   await destination.getByRole("button", { name: flows.dstModal.addGeo, exact: true }).click();
   await destination.getByRole("button", { name: flows.dstModal.geoNamePlaceholder }).waitFor();
   await destination.getByRole("button", { name: flows.dstModal.addPort, exact: true }).click();
   await close(destination, flows.dstModal.create);
 
   const flow104 = page.locator('[data-slot="flow-ledger-row"][data-flow-id="104"]');
-  await closeFlowInspector(page, flows);
+  await closeFlowPanel(page, flows);
   await flow104.locator('[data-action="inspect-exit"]').click();
-  await flowInspector(page).getByRole("button", { name: flows.crossbar.shaperConfigure, exact: true }).first().click();
+  await flowPanelRoot(page).getByRole("button", { name: flows.crossbar.shaperConfigure, exact: true }).first().click();
   const shaper = page.getByRole("dialog", { name: flows.shaperModal.title.split("{{name}}")[0] });
   await shaper.getByRole("switch").first().waitFor();
   await close(shaper);

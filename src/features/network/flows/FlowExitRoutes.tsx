@@ -1,27 +1,78 @@
+import { ExitIcon } from "./FlowVisuals";
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { cn } from "@/lib/utils";
-import type { CrossbarExitItem } from "./flows-workbench-model";
+import { computeExitAllocations, formatKbpsRate, resolveBalanceMode, type CrossbarExitItem } from "./flows-workbench-model";
+import { exitName, flowBalanceLabel, type FlowDirectoryContext } from "./flow-directory-model";
+import { FlowPage, type OpenView } from "./FlowStack";
 
-export function FlowExitRoutes({ exit, compact = false }: { exit: CrossbarExitItem; compact?: boolean }) {
+function Reading({ route, family }: { route: CrossbarExitItem["ipv4Route"]; family: "ipv4" | "ipv6" }) {
   const { t } = useTranslation();
-  return (
-    <span data-slot="exit-route-observations" className={cn("flex items-center text-xs text-muted", compact ? "shrink-0 gap-1" : "flex-wrap gap-x-3 gap-y-1")}>
-      {([["ipv4", exit.ipv4Route], ["ipv6", exit.ipv6Route]] as const).map(([family, route]) => {
-        const observed = route.state === "observed";
-        const unhealthy = observed && route.health === "unhealthy";
-        const fault = route.state === "read_failed" || route.state === "missing";
-        const label = `${t(`networkFlows.detail.${family}`)} ${t(`networkFlows.detail.route.${observed && route.isDefault ? "defaultObserved" : route.state}`)}${unhealthy ? ` · ${t("networkFlows.detail.route.unhealthy")}` : ""}`;
-        const color = unhealthy ? "text-danger" : fault ? "text-warn" : observed && route.health === "healthy" ? "text-healthy" : "text-hint";
-        const mark = (
-          <span key={family} data-family={family} data-route-state={route.state} aria-label={compact ? label : undefined}
-            className={cn(color, compact && "grid size-4 place-items-center rounded-badge border border-current/30 font-mono text-[10px] leading-none",
-              compact && observed && route.isDefault && "bg-surface-subtle font-semibold")}>
-            {compact ? family === "ipv4" ? "4" : "6" : label}
-          </span>
-        );
-        return compact ? <Tooltip key={family} content={label}>{mark}</Tooltip> : mark;
-      })}
-    </span>
-  );
+  const observed = route.state === "observed";
+  return <div data-family={family} data-route-state={route.state} className="text-xs leading-5">
+    <span className="text-muted md:hidden">{t(`networkFlows.detail.${family}`)} · </span>
+    {t(`networkFlows.detail.route.${observed && route.isDefault ? "defaultObserved" : route.state}`)}
+    {observed && <div className={cn("text-muted", route.health === "unhealthy" && "text-danger")}>
+      {t(route.health === "unhealthy" ? "networkFlows.detail.route.unhealthy" : route.health === "healthy" ? "networkFlows.ui.healthy" : "networkFlows.ui.unprobed")}
+    </div>}
+  </div>;
+}
+
+const tracks = "grid items-center gap-3 px-3 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]";
+
+export function FlowExitRoutes({ id, context, push, filter }: {
+  id?: number; context: FlowDirectoryContext; push: OpenView; filter: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  const lanes = context.lanes.filter((lane) => lane.flowId === id);
+  const lane = lanes.length === 1 ? lanes[0] : undefined;
+  const mode = resolveBalanceMode(lane?.flow ?? null);
+  const allocations = computeExitAllocations(lane?.targets ?? null, mode, context.exits);
+  const total = allocations.reduce((sum, a) => sum + a.weight, 0);
+  const exits = id === undefined ? [...context.exits.values()] : id === 0 ? context.defaultExits
+    : allocations.flatMap((item) => context.exits.get(item.exitKey) ?? []);
+  return <FlowPage title={id === undefined ? t("networkFlows.detail.exitManagement") : `${context.references.get(id) ?? `#${id}`} · ${t("networkFlows.ui.exit")}`}
+    footer={lane && !!id && <Button onClick={() => push({ view: "config", flow: lane.flow, id })}>{t(lane.flow ? "networkFlows.lanes.editFlow" : "networkFlows.ui.adopt")}</Button>}>
+    <div className="space-y-4">
+      {id === 0 && <p className="text-sm text-muted">{t("networkFlows.ui.defaultHint")}</p>}
+      {lane?.state === "disabled" && <p>{t("networkFlows.detail.disabled")}</p>}
+      {allocations.length > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+        {flowBalanceLabel(mode, t)}
+        {mode === "failover" && <span className="text-xs text-muted">{t("networkFlows.lanes.failoverHint")}</span>}
+      </div>}
+      {!exits.length ? <p className="text-sm text-muted">{lanes.length > 1 ? t("networkFlows.inspector.selectDuplicate", { id }) :
+        t(lane?.state === "blocked" ? "networkFlows.ui.blocked" : !context.routingRead ? "networkFlows.ui.unread" : id === undefined ? "networkFlows.crossbar.empty" : id === 0 ? "networkFlows.ui.noDefault" : "networkFlows.inspector.unconfigured")}</p> :
+        <div className="divide-y divide-hairline rounded-card border border-hairline">
+          <div className={cn(tracks, "hidden bg-surface-subtle py-3 text-xs text-muted md:grid")}>
+            <span>{t("networkFlows.ui.exit")}</span><span>{t("networkFlows.detail.ipv4")}</span><span>{t("networkFlows.detail.ipv6")}</span>
+            <GuideHoverCard topic="cakeEgressShaper" facts={[]}>{t("networkFlows.ui.cake")}</GuideHoverCard>
+          </div>
+          {exits.map((exit, index) => {
+            const allocation = allocations[index];
+            return <div key={`${exit.exitKey}-${index}`} className={cn(tracks, "grid-cols-2 py-4")}>
+              <div className="space-y-1 max-md:col-span-2">
+                <div className="flex items-center gap-1.5 font-mono text-base font-semibold"><ExitIcon kind={exit.kind} />{exitName(exit)}</div>
+                <div className="text-xs text-muted">{exit.label !== exitName(exit) ? exit.label : t(exit.kind === "netns" ? "networkFlows.crossbar.netnsKind" : "networkFlows.crossbar.wanKind")}</div>
+                {allocation && <div className="flex items-center gap-2 text-xs tabular-nums">
+                  {mode !== "failover" && <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hairline">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${total ? allocation.weight / total * 100 : 0}%` }} />
+                  </div>}
+                  {t(mode === "failover" ? "networkFlows.detail.exitPriority" : "networkFlows.inspector.exitWeight", { rank: allocation.weight, weight: allocation.weight })}
+                  {allocation.excluded && t("networkFlows.ui.excluded")}
+                </div>}
+                {id === undefined && <Button size="xs" variant="subtle" onClick={() => filter(exit.exitKey)}>{t("networkFlows.filters.exit")}</Button>}
+              </div>
+              <Reading family="ipv4" route={exit.ipv4Route} /><Reading family="ipv6" route={exit.ipv6Route} />
+              <div className="space-y-1 text-xs text-muted max-md:col-span-2">
+                {exit.kind === "interface" ? <>
+                  <div>{!context.shapersRead ? t("networkFlows.ui.unread") : exit.shaper?.enable ? formatKbpsRate(exit.shaper.egress_kbps) : t("networkFlows.ui.cakeOff")}</div>
+                  <Button size="xs" disabled={!context.shapersRead} onClick={() => push({ view: "cake", exitKey: exit.exitKey })}>{t("networkFlows.crossbar.shaperConfigure")}</Button>
+                </> : t("networkFlows.crossbar.netnsNoShaper")}
+              </div>
+            </div>;
+          })}
+        </div>}
+    </div>
+  </FlowPage>;
 }

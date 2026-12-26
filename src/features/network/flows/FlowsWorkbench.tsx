@@ -1,52 +1,41 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Network, Plus, Radar, RefreshCw, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { GuideNavigation } from "@/components/ui/guide-navigation";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { FlowStack, FlowPage, useFlowStack, type FlowView } from "./FlowStack";
+import { FlowRulebook } from "./FlowRulebook";
+import { FlowExitRoutes } from "./FlowExitRoutes";
+import { VerdictProbeBar } from "./VerdictProbeBar";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
-import { ScopePicker } from "@/components/ui/scope-picker";
 import { WorkbenchPopover } from "@/components/ui/workbench-popover";
 import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import type { ActiveCondition } from "@/lib/domain/collection";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useTranslation } from "react-i18next";
-import { ipAddress, ipMatchesPrefix } from "@/lib/domain/policy";
+import { ipMatchesPrefix } from "@/lib/domain/policy";
 import { fetchFlowDeleteCounts } from "@/lib/api/flows";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { ExitCrossbarStrip } from "./ExitCrossbarStrip";
-import { FlowDirectory, type FlowControls } from "./FlowDirectory";
-import { FlowInspector } from "./FlowInspector";
+import { FlowDirectory } from "./FlowDirectory";
 import { useDnsRuleActions } from "../dns/useDnsRules";
-import { flowLaneKey, type FlowDnsRule, type FlowLocation, type FlowTab } from "./flow-directory-model";
-import {
-  VerdictProbeBar,
-  type FlowProbeState,
-  type ProbeEntryMode,
-  type ProbeProtocolOption,
-} from "./VerdictProbeBar";
+import { routeReferences, type RouteRule } from "./flow-directory-model";
 import {
   buildExitCrossbar,
   buildRedirectGraph,
   flowMatchLabel,
   laneMatchesExitFilter,
-  parseDstIpList,
-  resolveVerdictHighlight,
   resolveFlowExitScope,
-  type CrossbarExitItem,
   type DstIpRuleConfig,
-  type FlowMatchRequestInput,
-  type FlowMatchResponse,
   type FlowRuleConfig,
-  type FlowLane,
   type FlowMarkActionKind,
 } from "./flows-workbench-model";
 import {
@@ -55,8 +44,6 @@ import {
   resetRouteCache,
   saveDstIpRuleConfig,
   saveFlowRuleConfig,
-  traceFlowEntryMatch,
-  traceFlowVerdict,
   useFlowsData,
 } from "./useFlowsData";
 
@@ -65,24 +52,10 @@ const DstIpRuleModal = lazy(() => import("./DstIpRuleModal").then(({ DstIpRuleMo
 const FlowDnsEditor = lazy(() => import("./FlowDnsEditor").then(({ FlowDnsEditor }) => ({ default: FlowDnsEditor })));
 const CakeShaperModal = lazy(() => import("./CakeShaperModal").then(({ CakeShaperModal }) => ({ default: CakeShaperModal })));
 
-const IDLE_PROBE: FlowProbeState = {
-  status: "idle",
-  entryFlowId: null,
-  flowMatch: null,
-  verdict: null,
-};
-
-const MAC_RE = /^(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/;
-
-function l4ProtoNumber(proto: ProbeProtocolOption): number | undefined {
-  if (proto === "tcp") return 6;
-  if (proto === "udp") return 17;
-  if (proto === "icmp") return 1;
-  return undefined;
-}
-
 export function FlowsWorkbench() {
   const { t } = useTranslation();
+  const compact = useMediaQuery("(max-width: 639px)");
+  const narrow = useMediaQuery("(max-width: 1200px)");
   const { notify } = useToast();
 
   const {
@@ -99,113 +72,32 @@ export function FlowsWorkbench() {
   } = useFlowsData();
 
   const [params, setParams] = useSearchParams();
-  const desktopBar = useMediaQuery("(min-width: 768px)");
-  const [auxiliary, setAuxiliary] = useState<"probe" | "exits" | null>(null);
-  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
-  const [workspaceWidth, setWorkspaceWidth] = useState(0);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const auxiliaryOpener = useRef<HTMLElement | null>(null);
-  const showVerdictRules = useRef(false);
+  const navigation = useFlowStack();
+  const { open, push, back, close, stack } = navigation;
+  const root = stack[0];
+  const selectedId = root?.view === "rules" ? root.scope.id : root?.view === "config" ? root.flow?.flow_id ?? root.id
+    : root && "id" in root ? root.id : undefined;
+  const shortLabels = compact || (narrow && !!root);
+  const guide = params.get("guide");
+  const [view, setView] = useState<"routes" | "redirects">("routes");
+  const [verdictIds, setVerdictIds] = useState<ReadonlySet<number>>();
+  const [revision, setRevision] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
-  const ledgerRef = useRef<HTMLDivElement>(null);
-
+  const [ruleStatus, setRuleStatus] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [deviceFilter, setDeviceFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   useSearchShortcut(searchRef, Boolean(bundle));
-  const [deleteRequest, setDeleteRequest] = useState<{
-    flow: FlowRuleConfig;
-    counts: Awaited<ReturnType<typeof fetchFlowDeleteCounts>>;
-  } | null>(null);
-  const [locationTrail, setLocationTrail] = useState<FlowLocation[]>([]);
-  const selected = locationTrail.at(-1);
-  const [ruleStatus, setRuleStatus] = useState("");
-
-  useEffect(() => {
-    if (!workspace) return;
-    const measure = () => setWorkspaceWidth(workspace.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(workspace);
-    return () => observer.disconnect();
-  }, [workspace]);
-
-  const restoreFocus = () => {
-    const opener = openerRef.current;
-    requestAnimationFrame(() => {
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-      else searchRef.current?.focus({ preventScroll: true });
-    });
-  };
-
-  const closeInspector = () => {
-    setLocationTrail([]);
-    restoreFocus();
-  };
-
-  function inspectFlow(lane: FlowLane, tab: FlowTab, trigger: HTMLElement) {
-    openerRef.current = trigger;
-    setLocationTrail([{ laneKey: flowLaneKey(lane), flowId: lane.flowId, tab }]);
-  }
-
-  function locateFlow(flowId: number, from: FlowLocation, target?: { tab: FlowTab; ruleKey: string }) {
-    const matches = bundle?.lanes.filter((lane) => lane.flowId === flowId);
-    if (!matches?.length) return;
-    const currentLane = from.flowId === flowId ? matches.find((lane) => flowLaneKey(lane) === from.laneKey) : null;
-    const match = currentLane ?? (matches.length === 1 ? matches[0] : null);
-    if (!match) {
-      notify(t("networkFlows.inspector.selectDuplicate", { id: flowId }), "info");
-      return;
-    }
-    if (!selected) {
-      const row = ledgerRef.current?.querySelector<HTMLElement>(`[data-flow-key="${CSS.escape(from.laneKey)}"]`);
-      openerRef.current = row?.querySelector<HTMLElement>('[data-action="inspect-flow"]') ?? null;
-    }
-    const to = { tab: "source" as FlowTab, ...target, laneKey: flowLaneKey(match), flowId };
-    setLocationTrail((previous) => [
-      ...(previous.at(-1)?.laneKey === from.laneKey ? previous.slice(0, -1) : []), from, to,
-    ]);
-  }
-
-  // End-to-end verdict probe state
-  const [probeEntryMode, setProbeEntryMode] = useState<ProbeEntryMode>("source");
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>("__custom__");
-  const [customSource, setCustomSource] = useState("");
-  const [probeFlowId, setProbeFlowId] = useState<number>(0);
-  const [dstIpInput, setDstIpInput] = useState("");
-  const [dstPortInput, setDstPortInput] = useState("");
-  const [probeProtocol, setProbeProtocol] = useState<ProbeProtocolOption>("tcp");
-  const [probe, setProbe] = useState<FlowProbeState>(IDLE_PROBE);
-  const probeAbortRef = useRef<AbortController | null>(null);
-
   // Action busy flags
   const [resettingCache, setResettingCache] = useState(false);
   const busyWrites = useRef(new Set<string>());
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const dnsActions = useDnsRuleActions();
-  const [ruleToDelete, setRuleToDelete] = useState<{ kind: "dns"; rule: FlowDnsRule } | { kind: "destination"; rule: DstIpRuleConfig } | null>(null);
-  const [dnsModal, setDnsModal] = useState<{ rule: FlowDnsRule | null; flowId: number } | null>(null);
-
-  // Modals
-  const [flowModal, setFlowModal] = useState<{
-    open: boolean;
-    flow: FlowRuleConfig | null;
-    initialFlowId: number | null;
-  }>({ open: false, flow: null, initialFlowId: null });
-
-  const [dstModal, setDstModal] = useState<{
-    open: boolean;
-    rule: DstIpRuleConfig | null;
-    defaultFlowId: number;
-  }>({ open: false, rule: null, defaultFlowId: 0 });
-
-  const [shaperModalExitId, setShaperModalExitId] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => probeAbortRef.current?.abort();
-  }, []);
-
+  const [deletion, setDeletion] = useState<{ page: FlowView; flow: FlowRuleConfig; dns: number; destinations: number }>();
+  const currentPage = useRef<FlowView | undefined>(undefined);
+  useLayoutEffect(() => { currentPage.current = stack.at(-1); }, [stack]);
+  const [ruleToDelete, setRuleToDelete] = useState<RouteRule | null>(null);
   const crossbarExits = useMemo(
     () => (bundle ? buildExitCrossbar(bundle, contextIndex) : []),
     [bundle, contextIndex],
@@ -236,44 +128,12 @@ export function FlowsWorkbench() {
     }, { replace: true, preventScrollReset: true });
   }, [setParams]);
 
-  const activeShaperExit = useMemo<CrossbarExitItem | null>(() => {
-    if (!shaperModalExitId) return null;
-    return crossbarExits.find((exit) => exit.kind === "interface" && exit.id === shaperModalExitId) ?? null;
-  }, [crossbarExits, shaperModalExitId]);
-
-  const verdictHighlight = useMemo(() => {
-    if (probe.status !== "done" || probe.entryFlowId === null) return null;
-    return resolveVerdictHighlight(probe.entryFlowId, probe.verdict, probe.flowMatch);
-  }, [probe]);
-
-  function locateVerdict() {
-    if (!verdictHighlight || !bundle) return;
-    const { entryFlowId, matchedPrioritiesByFlowId, matchedDnsPrioritiesByFlowId } = verdictHighlight;
-    const flowId = [entryFlowId, ...verdictHighlight.entryFlowIds].find((id) =>
-      matchedPrioritiesByFlowId.has(id) || matchedDnsPrioritiesByFlowId.has(id)) ?? entryFlowId;
-    const matches = bundle.lanes.filter((lane) => lane.flowId === flowId);
-    if (matches.length !== 1) {
-      if (matches.length > 1) notify(t("networkFlows.inspector.selectDuplicate", { id: flowId }), "info");
-      return;
-    }
-    showVerdictRules.current = true;
-    const lane = matches[0]!;
-    const row = ledgerRef.current?.querySelector<HTMLElement>(`[data-flow-key="${CSS.escape(flowLaneKey(lane))}"]`);
-    const trigger = row?.querySelector<HTMLElement>('[data-action="inspect-flow"]');
-    if (trigger) {
-      const tab = matchedPrioritiesByFlowId.has(flowId) ? "destination" : matchedDnsPrioritiesByFlowId.has(flowId) ? "dns" : "exit";
-      row?.scrollIntoView({ block: "nearest" });
-      openerRef.current = trigger;
-      setLocationTrail([{ laneKey: flowLaneKey(lane), flowId, tab, focusVerdict: true }]);
-    }
-    setAuxiliary(null);
-  }
-
   const flowNames = useMemo(() => new Map(bundle?.lanes.map((lane) => [lane.flowId, lane.flowId === 0
     ? t("networkFlows.lanes.defaultFlowName")
     : lane.flow?.name?.trim() || lane.flow?.remark.trim()
       || t(lane.flow ? "networkFlows.workbench.unnamedFlow" : "networkFlows.inspector.unconfigured"),
   ])), [bundle?.lanes, t]);
+  const references = useMemo(() => routeReferences(bundle?.lanes ?? [], flowNames), [bundle?.lanes, flowNames]);
   const actions = [
     ["keep_going", t("networkFlows.lanes.markKeepGoing")],
     ["direct", t("networkFlows.lanes.markDirect")],
@@ -285,7 +145,6 @@ export function FlowsWorkbench() {
     const query = search.trim().toLocaleLowerCase();
     const device = devices.find(({ id }) => id === deviceFilter);
     return (bundle?.lanes ?? []).filter((lane) => {
-      if (verdictHighlight?.highlightedFlowIds.has(lane.flowId)) return true;
       if (!laneMatchesExitFilter(lane, effectiveSelectedExitKey, crossbarByKey)) return false;
       if ((actionFilter || ruleStatus) && ![...lane.destinations, ...lane.dnsRules].some((rule) =>
         (!actionFilter || rule.mark.action.t === actionFilter)
@@ -305,10 +164,10 @@ export function FlowsWorkbench() {
         ]),
         ...lane.dnsRules.flatMap((rule) => [rule.name, ...rule.source.map((source) => source.t === "geo_key" ? source.key : source.value)]),
         ...[...crossbarByKey.values()].filter((exit) =>
-          laneMatchesExitFilter(lane, exit.exitKey, crossbarByKey)).map((exit) => exit.label),
+          laneMatchesExitFilter(lane, exit.exitKey, crossbarByKey)).flatMap((exit) => [exit.label, exit.ifaceName]),
       ].some((value) => value?.toLocaleLowerCase().includes(query));
     });
-  }, [bundle?.lanes, effectiveSelectedExitKey, crossbarByKey, search, actionFilter, deviceFilter, devices, flowNames, contextIndex, verdictHighlight, ruleStatus]);
+  }, [bundle?.lanes, effectiveSelectedExitKey, crossbarByKey, search, actionFilter, deviceFilter, devices, flowNames, contextIndex, ruleStatus]);
 
   const clearFilters = () => {
     setSelectedExitKey(null);
@@ -323,7 +182,6 @@ export function FlowsWorkbench() {
 
   const handleResetCache = useCallback(async () => {
     setResettingCache(true);
-    setResettingCache(true);
     const result = await resetRouteCache();
     setResettingCache(false);
     if (result.kind === "success") {
@@ -332,131 +190,6 @@ export function FlowsWorkbench() {
       notify(t("networkFlows.actions.resetCacheFailed"), "error");
     }
   }, [notify, t]);
-
-  const handleRunProbe = useCallback(
-    async (overrides?: {
-      dstIp?: string;
-      dstPort?: string;
-      protocol?: ProbeProtocolOption;
-      flowId?: number;
-      entryMode?: ProbeEntryMode;
-    }) => {
-      probeAbortRef.current?.abort();
-
-      const rawDst = overrides?.dstIp ?? dstIpInput;
-      const rawPort = overrides?.dstPort ?? dstPortInput;
-      const proto = overrides?.protocol ?? probeProtocol;
-      const mode = overrides?.entryMode ?? probeEntryMode;
-
-      const dstIps = parseDstIpList(rawDst);
-      if (dstIps.length === 0 || !dstIps.every((ip) => ipAddress.safeParse(ip).success)) {
-        setProbe({ status: "invalid_ip", entryFlowId: null, flowMatch: null, verdict: null });
-        return;
-      }
-
-      let dstPort: number | undefined;
-      if (rawPort.trim() !== "") {
-        const parsedPort = Number(rawPort.trim());
-        if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-          setProbe({ status: "invalid_port", entryFlowId: null, flowMatch: null, verdict: null });
-          return;
-        }
-        dstPort = parsedPort;
-      }
-
-      const controller = new AbortController();
-      probeAbortRef.current = controller;
-      setProbe({ status: "loading", entryFlowId: null, flowMatch: null, verdict: null });
-
-      try {
-        let entryFlowId = overrides?.flowId ?? probeFlowId;
-        let flowMatch: FlowMatchResponse | null = null;
-        let srcIpv4: string | undefined;
-        let srcIpv6: string | undefined;
-
-        if (mode === "source") {
-          const matchReq: FlowMatchRequestInput = {};
-          if (selectedDeviceId !== "__custom__") {
-            const dev = devices.find((d) => d.id === selectedDeviceId);
-            if (dev?.ipv4) {
-              matchReq.src_ipv4 = dev.ipv4;
-              srcIpv4 = dev.ipv4;
-            }
-            if (dev?.ipv6) {
-              matchReq.src_ipv6 = dev.ipv6;
-              srcIpv6 = dev.ipv6;
-            }
-            if (dev?.mac) matchReq.src_mac = dev.mac;
-          } else {
-            const src = customSource.trim();
-            if (src) {
-              if (MAC_RE.test(src)) {
-                matchReq.src_mac = src;
-              } else if (src.includes(":")) {
-                matchReq.src_ipv6 = src;
-                srcIpv6 = src;
-              } else {
-                matchReq.src_ipv4 = src;
-                srcIpv4 = src;
-              }
-            }
-          }
-
-          if (matchReq.src_ipv4 || matchReq.src_ipv6 || matchReq.src_mac) {
-            flowMatch = await traceFlowEntryMatch(matchReq, controller.signal);
-            if (controller.signal.aborted) return;
-            const wantsV6 = dstIps.every((ip) => ip.includes(":"));
-            entryFlowId = wantsV6 ? flowMatch.effective_flow_id_v6 : flowMatch.effective_flow_id_v4;
-          } else {
-            entryFlowId = 0;
-          }
-        }
-
-        const groups = [false, true].flatMap((ipv6) => {
-          const ips = dstIps.filter((ip) => ip.includes(":") === ipv6);
-          if (!ips.length) return [];
-          const flowId = flowMatch
-            ? (ipv6 ? flowMatch.effective_flow_id_v6 : flowMatch.effective_flow_id_v4)
-            : entryFlowId;
-          const source = ipv6 ? srcIpv6 : srcIpv4;
-          return [{ ipv6, ips, flowId, source }];
-        });
-        const results = await Promise.all(groups.map(({ ipv6, ips, flowId, source }) =>
-          traceFlowVerdict({
-            flow_id: flowId,
-            dst_ips: ips,
-            dst_port: dstPort,
-            l4_proto: proto === "icmp" && ipv6 ? 58 : l4ProtoNumber(proto),
-            src_ipv4: ipv6 ? undefined : source,
-            src_ipv6: ipv6 ? source : undefined,
-          }, controller.signal),
-        ));
-        const verdict = { verdicts: results.flatMap((result) => result.verdicts) };
-        if (controller.signal.aborted) return;
-
-        setProbe({
-          status: "done",
-          entryFlowId,
-          flowMatch,
-          verdict,
-          checkedCache: { ipv4: Boolean(srcIpv4), ipv6: Boolean(srcIpv6) },
-        });
-      } catch {
-        if (controller.signal.aborted) return;
-        setProbe({ status: "error", entryFlowId: null, flowMatch: null, verdict: null });
-      }
-    },
-    [
-      customSource,
-      devices,
-      dstIpInput,
-      dstPortInput,
-      probeEntryMode,
-      probeFlowId,
-      probeProtocol,
-      selectedDeviceId,
-    ],
-  );
 
   async function runWrite(key: string, action: () => Promise<void>) {
     if (busyWrites.current.has(key)) return;
@@ -484,23 +217,24 @@ export function FlowsWorkbench() {
     });
   }
 
-  function requestDeleteFlow(flow: FlowRuleConfig) {
+  function requestDeleteFlow(flow: FlowRuleConfig, page: FlowView) {
     return runWrite(flow.id ?? `flow-${flow.flow_id}`, async () => {
       try {
-        setDeleteRequest({ flow, counts: await fetchFlowDeleteCounts(flow.flow_id) });
+        const result = await fetchFlowDeleteCounts(flow.flow_id);
+        if (currentPage.current === page) setDeletion({ page, flow, ...result });
       } catch {
         notify(t("networkFlows.lanes.deleteCountsError"), "error");
       }
     });
   }
 
-  async function handleDeleteFlow(flow: FlowRuleConfig) {
+  async function handleDeleteFlow(flow: FlowRuleConfig, page: FlowView) {
     if (!flow.id) return;
     return runWrite(flow.id, async () => {
       const result = await deleteFlowRule(flow.id!);
       if (result.kind === "success") {
         const name = flow.name?.trim() || flow.remark.trim() || `#${flow.flow_id}`;
-        setLocationTrail((trail) => trail.filter((location) => location.laneKey !== flow.id));
+        if (currentPage.current === page) close();
         notify(t("networkFlows.lanes.flowDeletedToast", { name }), "success");
       } else {
         notify(t("networkFlows.lanes.deleteFailed"), "error");
@@ -535,11 +269,6 @@ export function FlowsWorkbench() {
     });
   }
 
-  function openAuxiliary(panel: "probe" | "exits", trigger: HTMLElement) {
-    auxiliaryOpener.current = trigger;
-    setAuxiliary(panel);
-  }
-
   if ((!bundle && isLoading) || (bundle && dnsRead === "loading")) return <WorkspaceLoading />;
 
   if (!bundle) {
@@ -554,31 +283,16 @@ export function FlowsWorkbench() {
     );
   }
 
-  const selectedLane = selected && (bundle.lanes.find((lane) => flowLaneKey(lane) === selected.laneKey)
-    ?? (selected.laneKey === `flow-${selected.flowId}` ? bundle.lanes.find((lane) => lane.flowId === selected.flowId) : undefined));
-  const docked = workspaceWidth >= 1040;
   const context = {
-    names: flowNames, graph: redirectGraph, dnsRead, dnsStatusUnavailable,
-    exits: crossbarByKey, defaultExits, routingRead: bundle.routing !== null,
+    lanes: bundle.lanes, names: flowNames, references, graph: redirectGraph, dnsRead, dnsStatusUnavailable,
+    exits: crossbarByKey, defaultExits, routingRead: bundle.routing !== null, shapersRead: bundle.shapers !== null,
   };
-  const controls: FlowControls = {
-    busyFlowKeys: busyKeys,
-    onToggleFlow: (flow) => void handleToggleFlow(flow),
-    onEditFlow: (flow) => setFlowModal({ open: true, flow, initialFlowId: null }),
-    onDeleteFlow: (flow) => void requestDeleteFlow(flow),
-    onAdoptFlow: (flowId) => setFlowModal({ open: true, flow: null, initialFlowId: flowId }),
-  };
-  const configuredCount = new Set(bundle.lanes.filter((lane) => lane.flowId !== 0 && lane.flow).map(({ flowId }) => flowId)).size;
-  const incompleteCount = bundle.lanes.filter((lane) => lane.flowId !== 0 && !lane.flow).length;
   const selectedDevice = devices.find((device) => device.id === deviceFilter);
   const exitOptions = [
     ...(effectiveSelectedExitKey && !crossbarByKey.has(effectiveSelectedExitKey)
       ? [{ value: effectiveSelectedExitKey, label: effectiveSelectedExitKey }] : []),
     ...crossbarExits.map((exit) => ({ value: exit.exitKey, label: exit.label })),
   ];
-  const exitScope = <ScopePicker label={t("networkFlows.filters.exit")} value={effectiveSelectedExitKey ?? ""}
-    all={{ value: "", label: t("networkFlows.filters.allExits") }} options={exitOptions}
-    onChange={(value) => setSelectedExitKey(value || null)} />;
   const activeConditions: ActiveCondition[] = [
     { id: "device", label: t("networkFlows.filters.device"), value: deviceFilter, valueLabel: selectedDevice?.name ?? deviceFilter },
     { id: "exit", label: t("networkFlows.filters.exit"), value: effectiveSelectedExitKey ?? "",
@@ -596,11 +310,11 @@ export function FlowsWorkbench() {
           { value: "", label: t("networkFlows.filters.allDevices") },
           ...devices.map((device) => ({ value: device.id, label: device.name, meta: device.ipv4 ?? device.mac ?? undefined })),
         ]} />
-      {!desktopBar && <SelectMenu variant="field" value={effectiveSelectedExitKey ?? ""}
+      <SelectMenu variant="field" value={effectiveSelectedExitKey ?? ""}
         onChange={(value) => setSelectedExitKey(value || null)}
         label={t("networkFlows.filters.exit")} options={[
           { value: "", label: t("networkFlows.filters.allExits") }, ...exitOptions,
-        ]} />}
+        ]} />
       <SelectMenu variant="field" value={actionFilter} onChange={setActionFilter}
         label={t("networkFlows.filters.action")} options={[
           { value: "", label: t("networkFlows.filters.allActions") },
@@ -618,71 +332,84 @@ export function FlowsWorkbench() {
   const flowSearch = (
     <Input ref={searchRef} type="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder={t("networkFlows.filters.searchPlaceholder")} aria-label={t("networkFlows.filters.search")}
-        leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
+        trailing={<kbd className="hidden text-xs text-hint md:block">/</kbd>} leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
   );
 
-  const inspector = selected && selectedLane && (
-    <FlowInspector lane={selectedLane} location={selected} docked={docked}
-    returnFlowId={locationTrail.at(-2)?.flowId} context={context} contextIndex={contextIndex} controls={controls}
-    dnsPriorities={verdictHighlight?.matchedDnsPrioritiesByFlowId.get(selected.flowId)}
-    ipPriorities={verdictHighlight?.matchedPrioritiesByFlowId.get(selected.flowId)}
-    onSelectTab={(tab) => setLocationTrail((trail) => [...trail.slice(0, -1), { ...selected, ruleKey: undefined, focusVerdict: false, tab }])}
-    onBack={() => setLocationTrail((trail) => trail.slice(0, -1))} onClose={closeInspector}
-    onFollow={locateFlow} onRetryDns={() => void retryDns()} onEditShaper={setShaperModalExitId}
-    rules={{
-      busyDnsIds: dnsActions.busyRuleIds, busyIpKeys: busyKeys,
-      onDnsEdit: (rule) => setDnsModal({ rule, flowId: selected.flowId }),
-      onIpEdit: (rule) => setDstModal({ open: true, rule, defaultFlowId: selected.flowId }),
-      onDnsToggle: (rule) => void dnsActions.toggleRule(rule),
-      onIpToggle: (rule) => void handleToggleDstRule(rule),
-      onDnsDelete: (rule) => setRuleToDelete({ kind: "dns", rule }),
-      onIpDelete: (rule) => setRuleToDelete({ kind: "destination", rule }),
-    }} />
-  );
+  function saved() {
+    setRevision((value) => value + 1);
+    const probe = stack.findIndex((page) => page.view === "probe");
+    if (probe >= 0) navigation.pop(probe + 1);
+    else back();
+  }
+  const editor = { open: true, onReload: handleReload, onOpenChange: (open: boolean) => { if (!open) back(); } };
+  const onExit = (id: number) => push({ view: "exit", id });
+  function renderPage(page: FlowView) {
+    switch (page.view) {
+      case "rules":
+        return <FlowRulebook initial={page.scope} context={context} push={push} retry={() => void retryDns()}
+          busy={new Set([...busyKeys, ...dnsActions.busyRuleIds])} remove={setRuleToDelete}
+          toggle={(item) => item.kind === "dns" ? void dnsActions.toggleRule(item.rule) : void handleToggleDstRule(item.rule)} />;
+      case "exit":
+      case "exits":
+        return <FlowExitRoutes context={context} id={page.view === "exit" ? page.id : undefined} push={push}
+          filter={(key) => { setSelectedExitKey(key); close(); }} />;
+      case "probe":
+        return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push} revision={revision}
+          highlight={setVerdictIds} reset={() => setConfirmReset(true)} />;
+      case "cake": {
+        const exit = crossbarByKey.get(page.exitKey);
+        return exit && <CakeShaperModal {...editor} references={references} exit={exit} />;
+      }
+      case "config": {
+        const flow = page.flow;
+        return <FlowRuleModal {...editor} onSaved={saved} flow={flow} initialFlowId={flow ? null : page.id}
+          directoryIncomplete={dnsRead !== "ready" || dnsStatusUnavailable}
+          lanes={context.lanes} enrolledDevices={enrolledDevices} crossbarExits={crossbarExits}
+          tools={flow && <RowActionMenu label={t("networkFlows.lanes.flowActions")} disabled={busyKeys.has(flow.id ?? "")}
+            items={[
+              { id: "toggle", label: t(flow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable"),
+                onSelect: () => { void handleToggleFlow(flow); back(); } },
+              { id: "delete", tone: "danger", label: t("networkFlows.lanes.deleteFlow"), onSelect: () => void requestDeleteFlow(flow, page) },
+            ]} />} />;
+      }
+      case "dns":
+        return <FlowDnsEditor {...page} names={references} onClose={back} onExit={onExit} onSaved={saved} />;
+      case "destination":
+        return <DstIpRuleModal {...editor} references={references} rule={page.rule ?? null} defaultFlowId={page.id} target={page.target}
+          lanes={context.lanes} onExit={onExit} onSaved={saved} />;
+
+    }
+  }
 
   return (
-    <WorkspaceFrame bodyRef={setWorkspace} inspector={docked ? inspector : undefined}
-      inspectorLayout={workspaceWidth >= 1280 ? "fluid" : "wide"} bar={
-      <>
-        <WorkbenchBar compact
-          heading={
-            <h1 className="text-sm font-semibold text-ink">
-              <GuideHoverCard topic="flowSwimlanes" facts={[]}>{t("networkFlows.lanes.sectionTitle")}</GuideHoverCard>
-            </h1>
-          }
-          headingMeta={
-            <span data-slot="flow-directory-summary" className="text-xs tabular-nums text-muted">
-              {t("networkFlows.detail.directorySummary", { configured: configuredCount, incomplete: incompleteCount })}
-            </span>
-          }
-          scope={desktopBar ? exitScope : undefined}
-          search={flowSearch}
-          tools={<>
-            <WorkbenchPopover label={t("networkFlows.filters.title")} trigger={{
-              "data-action": "open-flow-filters",
-              variant: activeConditions.length ? "subtle" : "secondary",
-              children: <><SlidersHorizontal className="size-3.5" aria-hidden="true" />{t("networkFlows.filters.title")}</>,
-            }}>{filterFields}</WorkbenchPopover>
-            <Button type="button" size="sm" variant="ghost" aria-expanded={auxiliary === "exits"}
-              onClick={(event) => openAuxiliary("exits", event.currentTarget)}>
-              <Network className="size-3.5" aria-hidden="true" />{t("networkFlows.detail.exitManagement")}
-            </Button>
-            <Button type="button" size="sm" variant={verdictHighlight ? "subtle" : "ghost"} aria-expanded={auxiliary === "probe"}
-              onClick={(event) => openAuxiliary("probe", event.currentTarget)}>
-              <Radar className="size-3.5" aria-hidden="true" />{t("networkFlows.workbench.verdictProbe")}
-            </Button>
-          </>}
-          actions={<>
-            <Button type="button" size="sm" variant="primary" data-action="create-flow" onClick={() => setFlowModal({ open: true, flow: null, initialFlowId: null })}>
-              <Plus className="size-3.5" aria-hidden="true" />{t("networkFlows.actions.newFlow")}
-            </Button>
-            <RowActionMenu label={t("networkFlows.actions.more")} items={[
-              { id: "refresh-flows", icon: RefreshCw, label: t("networkFlows.refresh"), onSelect: () => void refetch() },
-              { id: "reset-route-cache", icon: RotateCcw, label: t("networkFlows.actions.resetCache"),
-                disabled: resettingCache, onSelect: () => setConfirmReset(true) },
-            ]} />
-          </>}
-        />
+    <div data-flows-open={!!root}>
+    <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
+      {(guide === "flowSwimlanes" || guide === "cakeEgressShaper" || guide === "flowRedirect") &&
+        <div className="px-4 pt-2 text-xs text-muted"><GuideHoverCard topic={guide} facts={[]}>{t(`guide.${guide}.title`)}</GuideHoverCard></div>}
+      <WorkbenchBar compact heading={<WorkbenchViewTabs label={t("networkFlows.title")} value={view} onChange={setView}
+        items={[{ value: "routes", label: t("networkFlows.lanes.sectionTitle") }, { value: "redirects", label: t("networkFlows.ui.redirects") }]} />}
+        search={flowSearch}
+        tools={<>
+          <WorkbenchPopover label={t("networkFlows.filters.title")} trigger={{
+            "data-action": "open-flow-filters", variant: activeConditions.length ? "subtle" : "secondary",
+            children: <><SlidersHorizontal className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">{t("networkFlows.filters.title")}</span></>,
+            "aria-label": t("networkFlows.filters.title"),
+          }}>{filterFields}</WorkbenchPopover>
+          <Button size="sm" variant="secondary" aria-label={t("networkFlows.workbench.verdictProbe")} onClick={() => open({ view: "probe" })}>
+            <Radar className="size-3.5" aria-hidden="true" />{t(shortLabels ? "networkFlows.ui.testShort" : "networkFlows.workbench.verdictProbe")}
+          </Button>
+        </>}
+        actions={<>
+          <Button size="sm" variant="primary" data-action="create-flow" aria-label={t("networkFlows.actions.newFlow")} onClick={() => open({ view: "config", flow: null })}>
+            <Plus className="size-3.5" aria-hidden="true" />{t(shortLabels ? "networkFlows.ui.newShort" : "networkFlows.actions.newFlow")}
+          </Button>
+          <RowActionMenu label={t("networkFlows.actions.more")} items={[
+            { id: "exits", icon: Network, label: t("networkFlows.detail.exitManagement"), onSelect: () => open({ view: "exits" }) },
+            { id: "refresh-flows", icon: RefreshCw, label: t("networkFlows.refresh"), onSelect: () => void refetch() },
+            { id: "reset-route-cache", icon: RotateCcw, label: t("networkFlows.actions.resetCache"),
+              disabled: resettingCache, onSelect: () => setConfirmReset(true) },
+          ]} />
+        </>} />
         {activeConditions.length > 0 && <div className="border-b border-hairline px-3 py-2 sm:px-5">
           <ActiveFilterBar conditions={activeConditions}
             resultSummary={t("collection.resultCount", { count: visibleLanes.length })}
@@ -696,87 +423,34 @@ export function FlowsWorkbench() {
             }}
             onClearAll={clearFilters} />
         </div>}
-      </>
-    }>
-      <FlowDirectory wide={workspaceWidth >= 1040} lanes={visibleLanes} ledgerRef={ledgerRef} context={context} contextIndex={contextIndex}
-        controls={controls} selected={selected} verdictIds={verdictHighlight?.highlightedFlowIds}
-        onSelect={inspectFlow} onFollow={locateFlow}
-        empty={visibleLanes.length ? undefined : {
-          kind: "filteredEmpty", message: t("networkFlows.lanes.filteredEmptyDesc"),
-          action: activeConditions.length > 0
-            ? <Button type="button" size="xs" onClick={clearFilters}>{t("networkFlows.filters.clear")}</Button>
-            : search && <Button type="button" size="xs" onClick={() => setSearch("")}>{t("collection.searchClear")}</Button>,
-        }} />
-      {!docked && inspector}
 
-      <ResponsiveDrawer earlySide open={auxiliary !== null} onOpenChange={(open) => { if (!open) setAuxiliary(null); }}
-        title={t("networkFlows.inspector.auxiliary")} closeLabel={t("networkFlows.inspector.dismiss")}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (showVerdictRules.current) {
-            showVerdictRules.current = false;
-            requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="flow-inspector"] [data-verdict-rule-hit]')?.focus({ preventScroll: true }));
-          } else auxiliaryOpener.current?.focus({ preventScroll: true });
-        }}>
-        {auxiliary && <>
-          <WorkbenchViewTabs<"probe" | "exits"> label={t("networkFlows.inspector.auxiliary")} value={auxiliary} onChange={setAuxiliary} items={[
-            { value: "probe", label: t("networkFlows.workbench.verdictProbe") },
-            { value: "exits", label: t("networkFlows.detail.exitManagement") },
-          ]} />
-          {auxiliary === "probe" ? <>
-        <VerdictProbeBar
-          lanes={bundle.lanes}
-          devices={devices}
-          entryMode={probeEntryMode}
-          selectedDeviceId={selectedDeviceId}
-          customSource={customSource}
-          selectedFlowId={probeFlowId}
-          dstIpInput={dstIpInput}
-          dstPortInput={dstPortInput}
-          protocol={probeProtocol}
-          probe={probe}
-          onChangeEntryMode={setProbeEntryMode}
-          onChangeDeviceId={setSelectedDeviceId}
-          onChangeCustomSource={setCustomSource}
-          onChangeFlowId={setProbeFlowId}
-          onChangeDstIp={setDstIpInput}
-          onChangeDstPort={setDstPortInput}
-          onChangeProtocol={setProbeProtocol}
-          onSubmitProbe={(overrides) => void handleRunProbe(overrides)}
-          onClearProbe={() => {
-            probeAbortRef.current?.abort();
-            setProbe(IDLE_PROBE);
-          }}
-        />
-            {verdictHighlight && <div className="flex justify-end px-2 py-2">
-              <Button type="button" size="sm" variant="secondary" data-action="inspect-verdict" onClick={locateVerdict}>
-                {t("networkFlows.inspector.showProbeHit")}
-              </Button>
-            </div>}
-          </> : <ExitCrossbarStrip exits={crossbarExits} selectedExitKey={effectiveSelectedExitKey}
-            verdictSelectedIfaces={verdictHighlight?.selectedExitIfaces ?? new Set()}
-            onToggleExitFilter={(key) => {
-              setSelectedExitKey(effectiveSelectedExitKey === key ? null : key);
-              setAuxiliary(null);
-            }} onClearExitFilter={() => setSelectedExitKey(null)}
-            onEditShaper={(exit) => setShaperModalExitId(exit.id)} />}
-        </>}
-      </ResponsiveDrawer>
-
+      {(dnsRead !== "ready" || dnsStatusUnavailable) && <div className="flex items-center gap-3 px-4 py-2 text-xs text-warn">
+        {t(dnsRead !== "ready" ? "networkFlows.ui.incomplete" : "networkFlows.detail.runtimeUnavailable")}
+        <Button size="xs" onClick={() => void retryDns()}>{t("common.retry")}</Button>
+      </div>}
+    </div>}>
+      <GuideNavigation.Provider value={null}>
+      <div data-slot="flows-workbench">
+        {visibleLanes.length ? <FlowDirectory lanes={visibleLanes} context={context} contextIndex={contextIndex} push={open} selectedId={selectedId}
+          redirects={view === "redirects"} disabled={ruleStatus === "disabled"} verdictIds={verdictIds} /> :
+          <p className="p-8 text-center text-sm text-muted">{t("networkFlows.lanes.filteredEmptyDesc")}</p>}
+      </div>
+      </GuideNavigation.Provider>
+      <FlowStack navigation={navigation}>{(page) =>
+        <Suspense fallback={<FlowPage title={t("common.loading")}>{t("common.loading")}</FlowPage>}>{renderPage(page)}</Suspense>}
+      </FlowStack>
+      {deletion && deletion.page === stack.at(-1) && <ConfirmDialog open onOpenChange={(visible) => { if (!visible) setDeletion(undefined); }}
+        title={t("networkFlows.lanes.deleteFlowTitle")}
+        description={t("networkFlows.lanes.deleteFlowDesc", { total: deletion.dns + deletion.destinations, dns: deletion.dns, destinations: deletion.destinations })}
+        confirmLabel={t("networkFlows.lanes.deleteFlowConfirm")} onConfirm={() => void handleDeleteFlow(deletion.flow, deletion.page)}>
+        <strong>{`#${deletion.flow.flow_id}  ${flowNames.get(deletion.flow.flow_id)}`}</strong>
+        <p className="text-sm">{t(dnsRead === "ready" ? "networkFlows.ui.remaining" : "networkFlows.ui.incomplete",
+          { count: redirectGraph.incomingByFlowId.get(deletion.flow.flow_id)?.length ?? 0 })}</p>
+        <Button onClick={() => push({ view: "rules", scope: { id: deletion.flow.flow_id, tab: "priority", incoming: true } })}>{t("networkFlows.ui.related")}</Button>
+      </ConfirmDialog>}
       <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset}
         title={t("networkFlows.actions.resetCacheTitle")} description={t("networkFlows.actions.resetCacheDesc")}
         confirmLabel={t("networkFlows.actions.resetCacheConfirm")} onConfirm={() => void handleResetCache()} />
-
-      <ConfirmDialog open={deleteRequest !== null}
-        onOpenChange={(open) => { if (!open) setDeleteRequest(null); }}
-        title={t("networkFlows.lanes.deleteFlowTitle")}
-        description={t("networkFlows.lanes.deleteFlowDesc", {
-          name: deleteRequest ? flowNames.get(deleteRequest.flow.flow_id) : "",
-          dns: deleteRequest?.counts.dns,
-          destinations: deleteRequest?.counts.destinations,
-        })}
-        confirmLabel={t("networkFlows.lanes.deleteFlowConfirm")}
-        onConfirm={() => { if (deleteRequest) void handleDeleteFlow(deleteRequest.flow); }} />
 
       <ConfirmDialog open={ruleToDelete !== null} onOpenChange={(open) => { if (!open) setRuleToDelete(null); }}
         title={t(ruleToDelete?.kind === "dns" ? "networkFlows.inspector.deleteDnsTitle" : "networkFlows.lanes.deleteRuleTitle")}
@@ -788,35 +462,7 @@ export function FlowsWorkbench() {
           else if (ruleToDelete) void handleDeleteDstRule(ruleToDelete.rule);
         }} />
 
-      <Suspense fallback={null}>
-        {dnsModal && <FlowDnsEditor flowId={dnsModal.flowId} rule={dnsModal.rule} names={flowNames}
-          onClose={() => setDnsModal(null)} onReload={handleReload} />}
-        {flowModal.open && <FlowRuleModal
-          open
-          flow={flowModal.flow}
-          initialFlowId={flowModal.initialFlowId}
-          directoryIncomplete={dnsRead !== "ready" || dnsStatusUnavailable}
-          lanes={bundle.lanes}
-          enrolledDevices={enrolledDevices}
-          crossbarExits={crossbarExits}
-          onOpenChange={(open) => setFlowModal((prev) => ({ ...prev, open }))}
-          onReload={handleReload}
-        />}
-        {dstModal.open && <DstIpRuleModal
-          open
-          rule={dstModal.rule}
-          defaultFlowId={dstModal.defaultFlowId}
-          lanes={bundle.lanes}
-          onOpenChange={(open) => setDstModal((prev) => ({ ...prev, open }))}
-          onReload={handleReload}
-        />}
-        {activeShaperExit && <CakeShaperModal
-          open
-          exit={activeShaperExit}
-          onOpenChange={(open) => { if (!open) setShaperModalExitId(null); }}
-          onReload={handleReload}
-        />}
-      </Suspense>
     </WorkspaceFrame>
+    </div>
   );
 }

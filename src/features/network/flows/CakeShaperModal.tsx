@@ -3,7 +3,8 @@ import { AlertTriangle, Info, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog, ModalDialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { FlowPage } from "./FlowStack";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
@@ -18,6 +19,7 @@ import {
 import { deleteWanShaper, saveWanShaperConfig } from "./useFlowsData";
 
 interface CakeShaperModalProps {
+  references: ReadonlyMap<number, string>;
   open: boolean;
   exit: CrossbarExitItem | null;
   onOpenChange: (open: boolean) => void;
@@ -62,6 +64,7 @@ function buildInitialDraft(shaper: WanShaperConfig | null): ShaperDraft {
 
 export function CakeShaperModal({
   open,
+  references,
   exit,
   onOpenChange,
   onReload,
@@ -112,7 +115,7 @@ export function CakeShaperModal({
 
   if (!exit) return null;
 
-  const sharedFlowsText = exit.sharedFlowIds.map((id) => `Flow #${id}`).join(", ");
+  const sharedFlowsText = exit.sharedFlowIds.map((id) => references.get(id) ?? `#${id}`).join(", ");
 
   const handleReload = async () => {
     const session = sessionRef.current;
@@ -237,11 +240,7 @@ export function CakeShaperModal({
   };
 
   return (
-    <ModalDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      size="wide"
-      closeLabel={t("forms.cancel")}
+    <FlowPage
       title={t("networkFlows.shaperModal.title", { name: exit.label })}
       description={t("networkFlows.shaperModal.desc")}
       footer={
@@ -342,7 +341,7 @@ export function CakeShaperModal({
           label={t("networkFlows.shaperModal.bandwidthMbps")}
           error={fieldErrors.egressMbps}
         >
-          <Input
+          <Input autoCapitalize="none" autoCorrect="off"
             id={`${formId}-egress`}
             type="number"
             min={0}
@@ -402,7 +401,7 @@ export function CakeShaperModal({
               label={t("networkFlows.shaperModal.overhead")}
               error={fieldErrors.overhead}
             >
-              <Input
+              <Input autoCapitalize="none" autoCorrect="off"
                 id={`${formId}-overhead`}
                 type="number"
                 min={-64}
@@ -420,7 +419,7 @@ export function CakeShaperModal({
               label={t("networkFlows.shaperModal.mpu")}
               error={fieldErrors.mpu}
             >
-              <Input
+              <Input autoCapitalize="none" autoCorrect="off"
                 id={`${formId}-mpu`}
                 type="number"
                 min={0}
@@ -449,6 +448,6 @@ export function CakeShaperModal({
           </div>
         </div>
       </form>
-    </ModalDialog>
+    </FlowPage>
   );
 }

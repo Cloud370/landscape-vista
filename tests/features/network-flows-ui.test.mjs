@@ -1,3 +1,4 @@
+import { Root } from "@radix-ui/react-dialog";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
@@ -22,7 +23,8 @@ import {
   suggestNextFlowId,
   summarizeFlowsWorkbench,
 } from "../../src/features/network/flows/flows-workbench-model.ts";
-import { flowLaneKey, laneIncoming, laneOutgoing } from "../../src/features/network/flows/flow-directory-model.ts";
+import { flowLaneKey, laneIncoming, laneOutgoing, matchingRules, routeOptions, routeReferences } from "../../src/features/network/flows/flow-directory-model.ts";
+import { compareTrace, priorityScale, traceCandidates, traceFacts } from "../../src/features/network/flows/verdict-model.ts";
 import { parsePrefixLength } from "../../src/lib/domain/policy.ts";
 import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../../src/lib/domain/flows.ts";
 
@@ -592,61 +594,152 @@ test("smart routes never link to the separate DNS workspace", async () => {
   }
 });
 
-test("the directory and inspector keep family health and unavailable DNS readings independent", async () => {
+test("cards and exit details separate DNS availability, route presence and probe evidence", async () => {
   const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
   try {
     const { setAppLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
     const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
     const { FlowDirectory } = await server.ssrLoadModule("/src/features/network/flows/FlowDirectory.tsx");
-    const { FlowInspector } = await server.ssrLoadModule("/src/features/network/flows/FlowInspector.tsx");
+    const { FlowExitRoutes } = await server.ssrLoadModule("/src/features/network/flows/FlowExitRoutes.tsx");
     const bundle = makeFlowDirectory();
-    const routing = {
-      ...SAMPLE_ROUTING,
-      ipv6_wan: [{ ...SAMPLE_ROUTING.ipv4_wan[0], health: "unhealthy" }],
-    };
+    const routing = { ...SAMPLE_ROUTING, ipv6_wan: [{ ...SAMPLE_ROUTING.ipv4_wan[0], health: "unhealthy" }] };
     const contextIndex = buildFlowsContextIndex([]);
     const exits = buildExitCrossbar({ ...bundle, routing }, contextIndex);
-    const controls = { busyFlowKeys: new Set() };
-    const rules = { busyDnsIds: new Set(), busyIpKeys: new Set() };
-    const noOp = () => {};
-    const render = (Component, lane, dnsRead, tab = "source") => renderToStaticMarkup(createElement(MemoryRouter, null,
-      createElement(TooltipProvider, null, createElement(Component, {
-        lane, lanes: [lane], docked: true, controls, rules, onClose: noOp, onRetryDns: noOp,
-        location: { laneKey: flowLaneKey(lane), flowId: lane.flowId, tab },
-        contextIndex,
+    const render = (Component, id, dnsRead = "ready", disabled = false) => renderToStaticMarkup(createElement(MemoryRouter, null,
+      createElement(TooltipProvider, null, createElement(Root, { open: true }, createElement(Component, {
+        id, disabled, lanes: bundle.lanes.filter((lane) => lane.flowId === id), contextIndex,
         context: {
-          names: new Map([[0, "Default"]]),
-          graph: buildRedirectGraph(bundle.lanes),
-          dnsRead, dnsStatusUnavailable: false,
-          exits: new Map(exits.map((exit) => [exit.exitKey, exit])),
-          defaultExits: exits.filter((exit) => exit.isDefaultRoute),
-          routingRead: true,
+          references: routeReferences(bundle.lanes, new Map(bundle.lanes.map(lane => [lane.flowId, lane.flow?.name || (lane.flowId === 0 ? "Default" : "")]))),
+          lanes: bundle.lanes, names: new Map([[0, "Default"]]), graph: buildRedirectGraph(bundle.lanes),
+          dnsRead, dnsStatusUnavailable: false, exits: new Map(exits.map((exit) => [exit.exitKey, exit])),
+          defaultExits: exits.filter((exit) => exit.isDefaultRoute), routingRead: true,
         },
-      })),
+      }))),
     ));
-    const channel = (flowId) => bundle.lanes.find((lane) => lane.flowId === flowId);
-    const runtime = buildFlowsBundle(
-      { flows: [], destinations: [], shapers: null, routing: null },
-      { rules: null, flowStatuses: [{ flow_id: 215, status: { t: "running" } }] },
-    ).lanes.find(({ flowId }) => flowId === 215);
-
     setAppLocale("en-US");
-    const healthy = render(FlowInspector, channel(0), "ready", "exit");
-    assert.match(healthy, /data-family="ipv4" data-route-state="observed"[^>]*>IPv4 default route<\/span>/);
-    assert.match(healthy, /data-family="ipv6" data-route-state="observed" class="text-danger"[^>]*>IPv6 default route · Unhealthy<\/span>/);
-    assert.doesNotMatch(healthy, /type="button" role="switch"/);
-    const unavailable = render(FlowDirectory, channel(102), "error");
-    assert.match(unavailable, /DNS \?/);
-    assert.match(unavailable, /IP 2/);
-    assert.doesNotMatch(unavailable, /DNS 0/);
-    assert.match(render(FlowInspector, channel(102), "error"), /Incoming DNS redirects unknown/);
-    assert.match(render(FlowInspector, channel(102), "error", "dns"), /DNS rules could not be read/);
-    assert.match(render(FlowDirectory, runtime, "error"), /DNS status · rules unknown/);
-
+    assert.match(render(FlowDirectory, 0), /IPv6 probe failed/);
+    assert.match(render(FlowExitRoutes, 0), /Probe failed/);
+    assert.match(render(FlowExitRoutes, 0), /Probe passed/);
+    const unavailable = render(FlowDirectory, 102, "error");
+    assert.match(unavailable, /inspect-dns[^>]*>.*?DNS<\/span><strong[^>]*>\?<\/strong>/);
+    assert.match(unavailable, /inspect-destination[^>]*>.*?Dest. IP<\/span><strong[^>]*>2<\/strong>/);
+    assert.doesNotMatch(unavailable, /#222/);
+    assert.match(unavailable, /data-target-flow-id="104"/);
+    const disabled = render(FlowDirectory, 102, "ready", true);
+    assert.match(disabled, /data-target-flow-id="222"/);
+    assert.doesNotMatch(disabled, /data-target-flow-id="104"/);
     setAppLocale("zh-CN");
-    assert.match(render(FlowInspector, channel(0), "ready", "exit"), /IPv6 默认路由 · 状态异常/);
-    assert.match(render(FlowInspector, channel(106), "error"), /DNS 转入未知/);
-    assert.match(render(FlowDirectory, runtime, "error"), /有 DNS 状态 · 规则未知/);
+    assert.match(render(FlowDirectory, 0), /IPv6 探测异常/);
+    assert.match(render(FlowDirectory, 106), /禁止外网/);
+    assert.match(render(FlowDirectory, 222), /补建/);
+    assert.doesNotMatch(render(FlowDirectory, 106), /text-danger/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("route names disambiguate duplicates and unconfigured IDs without requiring a number for unique names", () => {
+  const names = new Map([[0, "Default"], [1, "Home"], [10, "Fiber"], [20, "fiber"], [13, "Unconfigured"], [15, "No name"]]);
+  const lanes = Array.from(names, ([flowId, name]) => ({
+    flowId, flow: flowId === 0 || flowId === 13 ? null : { name: flowId === 15 ? "" : name },
+  }));
+  const references = routeReferences(lanes, names);
+  assert.deepEqual([...references.values()], ["Default", "Home", "Fiber #10", "fiber #20", "Unconfigured #13", "No name #15"]);
+  assert.deepEqual(routeOptions(references)[1], { value: "1", label: "Home", searchText: "#1" });
+});
+
+test("redirect subsets retain disabled rules separately and never duplicate shared IDs", () => {
+  const { lanes } = makeFlowDirectory();
+  const source = lanes.find((lane) => lane.flowId === 102);
+  const scope = { id: 102, tab: "priority" };
+  assert.equal(matchingRules(lanes, scope).length, 2);
+  assert.equal(matchingRules(lanes, { ...scope, enabled: true, target: 222 }).length, 0);
+  assert.equal(matchingRules(lanes, { ...scope, enabled: false, target: 222 }).length, 1);
+  assert.deepEqual(matchingRules([...lanes, source], { id: 104, incoming: true }).map(({ key }) => key), ["d-102-20"]);
+  assert.deepEqual(matchingRules(lanes, { ...scope, candidates: ["d-102-20"] }).map(({ key }) => key), ["d-102-20"]);
+});
+
+const mark = { action: { t: "redirect" }, flow_id: 104, allow_reuse_port: false };
+const matched = { priority: 20, mark };
+const selected = { iface_name: "ppp1", ifindex: 2 };
+const trace = (overrides = {}) => ({
+  entry: 102, verdict: { dst_ip: "203.0.113.1", effective_rule_source: "ip_rule", effective_mark: mark,
+    ip_rule_match: matched, dns_rule_match: matched, cache_consistent: true, has_cache: true,
+    egress: { target_flow_id: 104, candidates: [selected], selected_target: selected }, ...overrides },
+});
+
+test("the runtime source resolves equal priorities, including port precedence, and zero is a real reading", () => {
+  assert.equal(traceFacts(trace()).winner, "destination");
+  assert.equal(traceFacts(trace({ effective_rule_source: "dns_rule" })).winner, "dns");
+  assert.equal(traceFacts(trace()).tie, true);
+  const single = traceFacts(trace({ dns_rule_match: null, ip_rule_match: { ...matched, priority: 0 } }));
+  assert.equal(single.match.priority, 0);
+  assert.equal(single.dns, null);
+  assert.deepEqual(priorityScale([3, 9]), { step: 3, max: 12 });
+  assert.ok(priorityScale([65535]).max > 65535);
+  const none = traceFacts(trace({ effective_rule_source: "default", effective_mark: { action: { t: "keep_going" } },
+    ip_rule_match: null, dns_rule_match: null, egress: null }));
+  assert.equal(none.target, 102);
+  assert.equal(none.match, null);
+});
+
+test("LAN outcomes short-circuit WAN competition, even with both matches present", () => {
+  for (const kind of ["local_host", "lan_direct", "lan_next_hop"]) {
+    const facts = traceFacts(trace({ lan_route: { kind, ifindex: 3 } }));
+    assert.equal(facts.egress.route.kind, kind);
+    assert.equal(facts.match, null);
+    assert.equal(facts.target, undefined);
+    assert.equal(facts.ip, null);
+    assert.equal(facts.dns, null);
+  }
+});
+
+test("selected, absent, dropped and indeterminate exits stay distinct, cache checks require a same-family source", () => {
+  assert.equal(traceFacts(trace({ effective_mark: { action: { t: "drop" } } })).target, undefined);
+  assert.equal(traceFacts(trace({ egress: { candidates: [] } })).egress.kind, "drop");
+  assert.equal(traceFacts(trace({ egress: null })).egress.kind, "unknown");
+  assert.equal(traceFacts(trace({ egress: { candidates: [selected] } })).egress.kind, "undetermined");
+  assert.equal(traceFacts(trace()).cache, "cacheUnchecked");
+  assert.equal(traceFacts({ ...trace(), source: "2001:db8::2" }).cache, "cacheUnchecked");
+  assert.equal(traceFacts({ ...trace(), source: "192.0.2.2" }).cache, "cacheHit");
+  assert.equal(traceFacts({ ...trace({ cache_consistent: false }), source: "192.0.2.2" }).cache, "cacheDrift");
+});
+
+test("trace candidates require kind, priority, action, redirect target and enabled configuration", () => {
+  const lane = makeFlowDirectory().lanes.find((lane) => lane.flowId === 102);
+  const rule = lane.destinations[0];
+  assert.equal(traceCandidates(lane, trace()).length, 1);
+  const variants = [{ enable: false }, { index: 21 }, { mark: { ...mark, flow_id: 108 } },
+    { mark: { ...mark, action: { t: "direct" } } }, { id: "second" }];
+  const destinations = [rule, ...variants.map((patch) => ({ ...rule, ...patch }))];
+  assert.deepEqual(traceCandidates({ ...lane, destinations }, trace()).map(({ key }) => key), [rule.id, "second"]);
+  assert.equal(traceCandidates(lane, trace({ effective_rule_source: "dns_rule" })).length, 0);
+});
+
+test("retesting distinguishes DNS address changes, changed redirects and physical exit changes", () => {
+  const current = trace();
+  assert.equal(compareTrace(current, trace({ dst_ip: "203.0.113.2" })), "addressChanged");
+  assert.equal(compareTrace(current, trace({ egress: { ...current.verdict.egress, target_flow_id: 20 } })), "redirectChanged");
+  assert.equal(compareTrace(current, trace({ egress: { ...current.verdict.egress, selected_target: { ...selected, ifindex: 3 } } })), "exitChanged");
+  assert.equal(compareTrace(current, current), "compared");
+});
+
+test("the priority ruler plots only observed matches and omits the axis for a miss", async () => {
+  const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
+  try {
+    const { setAppLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
+    const { PriorityRuler } = await server.ssrLoadModule("/src/features/network/flows/PriorityRuler.tsx");
+    setAppLocale("zh-CN");
+    const render = (verdict) => renderToStaticMarkup(createElement(PriorityRuler, { reading: trace(verdict) }));
+    const tied = render({});
+    assert.equal(tied.match(/data-priority="20"/g)?.length, 2);
+    assert.match(tied, /端口/);
+    assert.doesNotMatch(tied, /preserveAspectRatio="none"/);
+    const single = render({ dns_rule_match: null });
+    assert.equal(single.match(/data-priority=/g)?.length, 1);
+    assert.match(single, /未读到路由标记/);
+    const miss = render({ effective_rule_source: "default", ip_rule_match: null, dns_rule_match: null });
+    assert.doesNotMatch(miss, /priority-ruler|data-priority=/);
   } finally {
     await server.close();
   }

@@ -124,10 +124,10 @@
     "copied": "Copied",
     "copyManually": "Select and copy link",
     "flowSwimlanes": {
-      "title": "Routing channels",
-      "description": "A routing channel groups entry matches, DNS and destination IP rules, and configured exits.",
-      "detail": "Evaluation order: Sources enter a flow first, destination rules match by lowest index, then traffic leaves via configured exits.\nPrecedence & redirect: Equal priorities resolve Port > DNS > IP; Redirect sends traffic straight to the target flow's exits without re-running its rules.\nDelete & empty exits: Deleting a flow cascades its DNS and destination IP rules; a custom flow with no exits explicitly drops traffic.",
-      "tip": "Choose Test routing to check which rule and exit a client or destination would use."
+      "title": "Smart Routes",
+      "description": "Entry rules assign a Smart Route. DNS and destination IP rules determine its routing action.",
+      "detail": "Rules: Lower priorities win. Ties favor ports, then DNS, then ordinary destination IP.\nFailover: Higher positive priorities win. Zero is excluded.",
+      "tip": "Test routing simulates a decision without testing connectivity."
     },
     "cakeEgressShaper": {
       "title": "CAKE egress shaper",
@@ -175,6 +175,12 @@
       "description": "See when the router’s certificates are due to expire.",
       "detail": "Time: Positions use the saved expiry timestamp, with remaining days rounded up in labels.\nRenewal: Auto-renew shows a setting. Check the order state for actual issuance progress.",
       "tip": "Choose an expiry range, then check the matching certificate orders."
+    },
+    "flowRedirect": {
+      "title": "Redirects",
+      "description": "Matching traffic uses the selected Smart Route’s exit.",
+      "detail": "Rule scope: The target’s DNS and destination IP rules are skipped.",
+      "tip": "Changing that exit also affects these redirects."
     }
   }
 }
