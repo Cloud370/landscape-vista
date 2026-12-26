@@ -7,7 +7,6 @@ import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { Input } from "@/components/ui/input";
 import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
-import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -431,15 +430,16 @@ export function GeoWorkbench() {
           value={kindFilter} onChange={setKindFilter} />}
         scope={<ScopePicker label={t("geo.toolbar.scope.label")} value={scope} options={scopeOptions} onChange={setScope}
           all={{ value: "all", label: t("geo.toolbar.scope.all") }} />}
-        search={<Input ref={catalogSearchRef} id="geo-catalog-search" type="search" aria-label={searchLabel}
+        search={<Input size="sm" ref={catalogSearchRef} id="geo-catalog-search" type="search" aria-label={searchLabel}
           value={catalogQuery} placeholder={searchLabel} onChange={(event) => setCatalogQuery(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
-        heading={<h1 className="text-sm font-semibold text-ink">
+        heading={<h1 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <GuideHoverCard topic="geoRulesets" facts={[
             { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
             { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
           ]}>{t("geo.title")}</GuideHoverCard>
+          <GuideHoverCard topic="geoLibrarySync" facts={[]} />
         </h1>}
         headingMeta={data && <div className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("geo.stage.activeSources")} {stageSummary.enabledSources}/{stageSummary.totalSources}</span>
@@ -457,13 +457,11 @@ export function GeoWorkbench() {
           </Button>
         </>}
         actions={<>
-          <Tooltip content={t("geo.stage.refreshAll")}>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.stage.refreshAll")}
-              disabled={refreshingSites || refreshingIps}
-              onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          <Button type="button" variant="secondary" size="sm" data-action="sync-geo-libraries"
+            disabled={refreshingSites || refreshingIps}
+            onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />{t("geo.stage.refreshAll")}
+          </Button>
           <Button type="button" variant="primary" size="sm"
             onClick={() => setEditorModal({ open: true, kind: kindFilter, sourceId: null })}>
             <Plus className="size-3.5" aria-hidden="true" />{createLabel}

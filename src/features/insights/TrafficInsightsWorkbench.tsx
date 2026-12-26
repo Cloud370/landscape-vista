@@ -108,7 +108,7 @@ export function TrafficInsightsWorkbench() {
             label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
             data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
             onClick={() => setShowDiagram(!showDiagram)} />}
-          {vm.isLiveMode && <Button type="button" size="xs" variant={vm.livePaused ? "subtle" : "ghost"}
+          {vm.isLiveMode && <Button type="button" size="sm" variant={vm.livePaused ? "subtle" : "ghost"}
             data-action="pause-traffic-live" onClick={vm.handleTogglePause}>
             {t(vm.livePaused ? "collection.resumeLive" : "collection.pauseLive")}
           </Button>}

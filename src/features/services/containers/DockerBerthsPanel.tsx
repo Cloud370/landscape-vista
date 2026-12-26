@@ -11,7 +11,7 @@ import { KeyValueRow } from "@/components/ui/key-value-row";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
+import { containerLedgerRow, ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
 import { formatCreatedTimestamp, isDockerContainerRunning, lookupDockerExit, type DockerContainerItem, type DockerExitLookup, type DockerStateBundle } from "./containers-workbench-model";
 
 function dockerState(raw: string | null) {
@@ -83,7 +83,7 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
           return (
             <div key={item.id ?? name ?? index} role="row" data-ledger-row="" data-slot="docker-ledger-row"
               data-registered-exit={exit.registered ?? "unknown"}
-              className="container-ledger-row cursor-pointer text-[13px] hover:bg-surface-subtle"
+              className={`${containerLedgerRow} cursor-pointer`}
               onClick={(event) => {
                 if (!(event.target instanceof Element) || event.target.closest("button, a, [role=menu]")) return;
                 inspect(event.currentTarget.querySelector<HTMLButtonElement>("[data-action=inspect-docker]"));

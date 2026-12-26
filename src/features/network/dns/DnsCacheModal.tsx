@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -189,6 +190,7 @@ export function DnsCacheModal({
         >
           <Input
             id={`${baseId}-domain`}
+            trailing={<GuideHoverCard topic="dnsRecordCache" facts={[]} triggerSlot="field-hint" />}
             type="text"
             autoCapitalize="none"
             autoCorrect="off"

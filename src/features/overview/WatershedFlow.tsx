@@ -97,7 +97,9 @@ export function WatershedFlow({
     if (!primary) return [];
     return [
       { label: t("overview.linkName"), value: primary.name },
-      { label: t("overview.wanDrawer.session"), value: `${primary.session.kind} · ${primary.ifaceName}` },
+      { label: t("overview.wanDrawer.session"), kind: "tags" as const, chips: [
+        { text: primary.session.kind }, { text: primary.ifaceName },
+      ] },
       { label: t("overview.wanDrawer.iface"), value: primary.session.physicalIface },
       { label: t("overview.probeLabel"), value: t(`status.${primary.services.healthCheck}`) },
     ];

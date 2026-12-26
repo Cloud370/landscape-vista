@@ -1,9 +1,10 @@
+import { ledgerText } from "@/components/ui/table";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FlowChip } from "@/components/ui/cells/flow-chip";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
@@ -16,7 +17,7 @@ import {
   type DnsUpstreamIndexItem,
 } from "./dns-workbench-model";
 
-const ruleGrid = "grid min-w-0 grid-cols-[2rem_2.25rem_minmax(0,1fr)_minmax(0,0.95fr)_3.5rem] items-center gap-x-2 px-3 @min-[40rem]/dns-rules:grid-cols-[2rem_3rem_minmax(10rem,1.65fr)_minmax(5.5rem,0.75fr)_minmax(7rem,1fr)_3.5rem] @min-[40rem]/dns-rules:gap-x-3 sm:px-4";
+const ruleGrid = "grid min-w-0 grid-cols-[2rem_2.25rem_minmax(0,1fr)_minmax(0,0.95fr)_3.5rem] items-center gap-x-2 @min-[40rem]/dns-rules:grid-cols-[2rem_3rem_minmax(10rem,1.65fr)_minmax(5.5rem,0.75fr)_minmax(7rem,1fr)_3.5rem] @min-[40rem]/dns-rules:gap-x-3";
 
 interface DnsRulePipelineProps {
   rules: readonly DnsPipelineRule[];
@@ -66,7 +67,7 @@ export function DnsRulePipeline({
           message: t(filtered ? "networkDns.pipeline.noResults" : "networkDns.pipeline.emptyTitle"),
         }}
       >
-        <ol ref={list} className="divide-y divide-hairline">
+        <ol ref={list}>
           {rules.map((rule) => {
             const ruleName = rule.config.name.trim() || t(rule.matchesAll ? "networkDns.pipeline.catchAllRule" : "networkDns.pipeline.unnamedRule");
             const upstream = upstreamById.get(rule.config.upstream_id);
@@ -79,20 +80,20 @@ export function DnsRulePipeline({
                 data-ledger-row="" data-slot="dns-rule-step" data-flow-id={rule.flowId} data-rule-id={rule.id} data-shadowed={shadow ? "true" : undefined}
                 data-probed={isProbed ? "true" : undefined} data-enabled={rule.config.enable}
                 className={cn(
-                  ruleGrid, "scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] min-h-14 gap-y-0.5 py-1.5 text-xs outline-accent focus:outline-2 focus:-outline-offset-2",
-                  isProbed || selectedRuleId === rule.id ? "bg-accent-soft/45" : "hover:bg-surface-subtle/45",
+                  ruleGrid, ledgerGridRow, "scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] gap-y-0.5 py-1.5 text-xs outline-accent focus:outline-2 focus:-outline-offset-2",
+                  (isProbed || selectedRuleId === rule.id) && "bg-accent-soft/45",
                 )}>
                 <Switch size="sm" data-action="toggle-dns-rule"
                   checked={rule.config.enable} disabled={busy}
                   aria-label={`${t(rule.config.enable ? "networkDns.pipeline.toggleDisable" : "networkDns.pipeline.toggleEnable")} · ${ruleName}`}
                   onCheckedChange={() => onToggleRule(rule)} />
-                <span className="font-mono font-medium text-muted tabular-nums">{`#${rule.index}`}</span>
+                <span className={ledgerText.secondaryReading}>{`#${rule.index}`}</span>
                 <div className="col-span-2 min-w-0 leading-tight @min-[40rem]/dns-rules:col-span-1">
                   <div className="flex min-w-0 items-center gap-1">
                     <Tooltip content={ruleName}>
                       <button type="button" data-action="inspect-dns-rule" aria-pressed={selectedRuleId === rule.id}
                         onClick={() => onSelectRule(rule.id)}
-                        className={cn("min-w-0 cursor-pointer truncate text-left text-[13px] font-semibold outline-accent hover:text-accent focus-visible:outline-2", !rule.config.enable && "text-muted")}>{ruleName}</button>
+                        className={cn("min-w-0 cursor-pointer truncate text-left outline-accent hover:text-accent focus-visible:outline-2", ledgerText.name, !rule.config.enable && "text-muted")}>{ruleName}</button>
                     </Tooltip>
                     {allFlows && <FlowChip label={`#${rule.flowId}`} color={flowColorForId(rule.flowId)} />}
                     {shadow ? (

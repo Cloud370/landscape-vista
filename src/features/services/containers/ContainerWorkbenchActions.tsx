@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Power, RefreshCw, Square } from "lucide-react";
+import { Power, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { TerminalEntry } from "@/features/terminal/TerminalEntry";
 import type { ShipyardStageSummary } from "./containers-workbench-model";
@@ -10,7 +11,7 @@ export function ContainerWorkbenchActions({ summary, isFetching, dockerServiceBu
   summary: ShipyardStageSummary;
   isFetching: boolean;
   dockerServiceBusy: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   onStartDocker: () => void;
   onStopDocker: () => void;
 }) {
@@ -20,8 +21,8 @@ export function ContainerWorkbenchActions({ summary, isFetching, dockerServiceBu
   return (
     <>
       <TerminalEntry location="containers" />
-      <RowActionMenu label={t("containers.stage.actions")} items={[
-        { id: "refresh", label: t("containers.stage.refresh"), icon: RefreshCw, disabled: isFetching, onSelect: onRefresh },
+      <RefreshButton label={t("containers.stage.refresh")} disabled={isFetching} onRefresh={onRefresh} />
+      <RowActionMenu toolbar label={t("containers.stage.actions")} items={[
         ...(summary.dockerState === "unknown" ? [] : [{
           id: running ? "stop" : "start",
           label: t(running ? "containers.stage.stopDocker" : "containers.stage.startDocker"),

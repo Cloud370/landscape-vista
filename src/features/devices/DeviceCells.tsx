@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
@@ -74,7 +75,7 @@ export function DeviceIdentityCell({
               event.stopPropagation();
               onOpen(row);
             }}
-            className="flex min-w-0 cursor-pointer items-center text-left text-[0.8125rem] leading-tight transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            className={`${ledgerText.name} flex min-w-0 cursor-pointer items-center text-left leading-tight transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent`}
           >
             {row.identityKind === "unnamed" ? (
               <span className="truncate font-medium text-muted">

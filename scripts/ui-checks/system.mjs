@@ -56,7 +56,8 @@ async function checkSettingsFrame(page, route) {
     'main [data-slot="appearance-basics"] [data-slot="segmented-control"]',
     'main [data-slot="appearance-custom-colors"] [data-slot="segmented-control"]',
   ].join(", ")).evaluateAll((elements) => {
-    const expected = parseFloat(window.getComputedStyle(document.documentElement).fontSize) * 2.5;
+    const expected = parseFloat(window.getComputedStyle(document.documentElement).fontSize) *
+      (window.matchMedia("(min-width: 48rem)").matches ? 2.25 : 2.5);
     return elements.filter((el) => el.checkVisibility()).map((el) => ({
       label: el.getAttribute("aria-label") ?? el.closest("[data-slot=form-field]")?.querySelector("label")?.textContent,
       height: el.getBoundingClientRect().height,

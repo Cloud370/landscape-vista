@@ -34,7 +34,7 @@ export function SegmentedControl<T extends string>({
       data-slot="segmented-control"
       className={cn(
         "inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] bg-surface-subtle p-0.5",
-        variant === "field" && "h-10 w-full items-stretch border border-hairline",
+        variant === "field" ? "h-9 w-full items-stretch border border-hairline max-md:h-10" : "h-8",
         className,
       )}
     >
@@ -51,7 +51,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => { if (!disabled) onChange(opt.value); }}
             className={cn(
               "rounded-[var(--radius-badge)] font-medium transition-colors",
-              variant === "field" ? "min-w-0 flex-1 px-1 text-xs [overflow-wrap:anywhere]" : "shrink-0 whitespace-nowrap",
+              variant === "field" ? "min-w-0 flex-1 px-1 text-sm max-md:text-base [overflow-wrap:anywhere]" : "shrink-0 whitespace-nowrap",
               disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
               variant === "compact" && (size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs"),
               active

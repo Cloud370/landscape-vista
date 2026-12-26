@@ -348,7 +348,7 @@ export function DnsLogsWorkbench() {
               {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t(showCharts ? "dnsLogs.stage.hideCharts" : "dnsLogs.stage.showCharts")}
                 data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
                 onClick={() => setShowCharts(!showCharts)} />}
-              {hasLiveFeed && <Button type="button" size="xs" variant={manualPaused ? "subtle" : "ghost"}
+              {hasLiveFeed && <Button type="button" size="sm" variant={manualPaused ? "subtle" : "ghost"}
                 data-action="pause-dns-live" onClick={() => {
                   if (!manualPaused) vm.cancelLiveRefresh();
                   setManualPaused(!manualPaused);

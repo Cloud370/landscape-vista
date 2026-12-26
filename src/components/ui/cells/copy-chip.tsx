@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ledgerText } from "../table";
 import { cn } from "@/lib/utils";
 
 interface CopyChipProps {
@@ -81,8 +82,8 @@ export function CopyChip({
         onClick={handleCopy}
         className={cn(
           "group/copy inline-flex max-w-full cursor-pointer items-center gap-1 rounded-badge font-mono transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent",
-          iconOnly ? "p-1" : track ? "w-full justify-between py-0.5 font-semibold" : "px-1 py-0.5",
-          track ? "text-xs text-ink" : size === "sm" ? "text-xs text-muted" : "text-[0.6875rem] leading-tight text-hint",
+          iconOnly ? "p-1" : track ? "w-full justify-between py-0.5" : "px-1 py-0.5",
+          track ? ledgerText.reading : size === "sm" ? "text-xs text-muted" : "text-[0.6875rem] leading-tight text-hint",
           className,
         )}
       >

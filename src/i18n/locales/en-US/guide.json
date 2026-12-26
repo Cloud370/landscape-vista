@@ -181,6 +181,42 @@
       "description": "Matching traffic uses the selected Smart Route’s exit.",
       "detail": "Rule scope: The target’s DNS and destination IP rules are skipped.",
       "tip": "Changing that exit also affects these redirects."
+    },
+    "routeCache": {
+      "title": "Route cache",
+      "description": "Flushing the cache makes new packets evaluate the current routing rules.",
+      "detail": "Scope: Refreshes both route cache levels and WAN pinning.",
+      "tip": "If traffic keeps using an old exit after an edit, flush the cache and run a route test."
+    },
+    "dnsRecordCache": {
+      "title": "DNS record cache",
+      "description": "Clear or refresh a cached record by route, hostname and record type.",
+      "detail": "Clear: Discards the selected cached record.\nRefresh: Resolves the hostname again and returns the current records.",
+      "tip": "Use the route and record type from the original query when comparing answers."
+    },
+    "geoLibrarySync": {
+      "title": "Rule library sync",
+      "description": "Sync updates the lists used by rules that reference a library.",
+      "detail": "Scope: Queues both domain and IP libraries.\nStatus: Download progress appears beside each source.",
+      "tip": "If a sync fails, check the source URL and its network path."
+    },
+    "firewallBlacklist": {
+      "title": "Firewall blacklist",
+      "description": "Blocks matching traffic by source network or region list.",
+      "detail": "Match: One rule can include several CIDR or GeoIP entries.",
+      "tip": "Check the source entries and enabled state when investigating a block."
+    },
+    "ipv6AllPorts": {
+      "title": "IPv6 all-port allow",
+      "description": "Allows external connections to every port for the selected protocols on the target.",
+      "detail": "Scope: Covers ports 1–65535.\nTarget: Router-local rules require specific ports.",
+      "tip": "Allow only the ports the service uses and recheck the target after saving."
+    },
+    "dynamicDns": {
+      "title": "Dynamic DNS",
+      "description": "A job updates hostname records with the configured DNS provider when addresses change.",
+      "detail": "Scope: IPv4 and IPv6 addresses and sync states are tracked separately.",
+      "tip": "If the hostname points to an old address, check the last update for that address family."
     }
   }
 }

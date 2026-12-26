@@ -113,8 +113,10 @@ export function TraceResult({ trace, compact = false }: {
             <Compass className="size-4 text-memory" />
             <GuideHoverCard topic="mark" facts={[
               { label: t("trace.policy"), value: mark },
-              { label: t("trace.route"), value: policy.flowName ?? t("trace.unknownExit") },
-              { label: t("trace.stepExit"), value: target },
+              { label: t("trace.stepExit"), kind: "path", chips: [
+                { text: policy.flowName ?? t("trace.unknownExit") },
+                { text: target, tone: policy.blocked ? "warn" : "accent" },
+              ] },
             ]}>{t("trace.stepFlow")}</GuideHoverCard>
           </h3>
         ) : null}

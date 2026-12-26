@@ -60,7 +60,9 @@ export function DevicesScanSummary({ lanes, selectedKeys, trafficAvailable, onTo
     <Card padding="sm" data-slot="devices-scan-summary">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
-          <h2 className="font-semibold text-ink">{t("devices.stage.scanTitle")}</h2>
+          <h2 className="font-semibold text-ink">
+            <GuideHoverCard topic="devicePresence" facts={[]}>{t("devices.stage.scanTitle")}</GuideHoverCard>
+          </h2>
           <span className="text-muted">{t("devices.stage.subnetCount", { count: subnetCount })}</span>
         </div>
         <WorkbenchPopover label={t("devices.stage.scanTitle")} width="wide" opaque trigger={{

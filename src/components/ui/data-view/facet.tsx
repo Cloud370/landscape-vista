@@ -109,7 +109,7 @@ export function FacetPopover({
         aria-controls={id}
         aria-expanded={open}
         className={cn(
-          "inline-flex h-8 max-w-[13rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+          "inline-flex h-8 max-w-[13rem] shrink-0 cursor-pointer items-center gap-2 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
           hasSelection
             ? "border-accent/25 bg-accent-soft text-accent"
             : "border-hairline bg-surface text-muted hover:bg-surface-subtle hover:text-ink",
@@ -148,7 +148,7 @@ export function FacetPopover({
         }}
       >
         {options.length > 6 ? (
-          <div className="flex items-center gap-1.5 border-b border-hairline px-2.5 py-2">
+          <div className="flex items-center gap-2 border-b border-hairline px-2.5 py-2">
             <Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.75} aria-hidden="true" />
             <input
               type="text"

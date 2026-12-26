@@ -168,6 +168,30 @@ const topics = {
     route: "/services/containers", category: "concept", docsUrl: docs,
     keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
   },
+  routeCache: {
+    route: "/network/flows", category: "routing",
+    keywords: ["路由缓存", "刷新缓存", "route cache", "flush route cache"],
+  },
+  dnsRecordCache: {
+    route: "/network/dns", category: "routing",
+    keywords: ["DNS缓存", "清除记录", "DNS cache", "invalidate", "refresh record"],
+  },
+  geoLibrarySync: {
+    route: "/network/geo", category: "routing",
+    keywords: ["规则库同步", "更新名单", "GeoSite", "GeoIP", "sync rule libraries", "refresh"],
+  },
+  firewallBlacklist: {
+    route: "/network/security", category: "concept",
+    keywords: ["防火墙黑名单", "源地址", "CIDR", "firewall blacklist", "source network", "GeoIP"],
+  },
+  ipv6AllPorts: {
+    route: "/network/security", category: "concept",
+    keywords: ["全端口放行", "IPv6 风险", "all ports", "inbound exposure"],
+  },
+  dynamicDns: {
+    route: "/services/domains", category: "routing",
+    keywords: ["动态域名", "地址更新", "DDNS", "dynamic dns", "dns provider"],
+  },
   gatewayReverseProxy: {
     route: "/services/gateway", category: "routing",
     keywords: ["反向代理", "证书覆盖", "路径分流", "reverse proxy", "TLS termination", "SNI", "path prefix"],

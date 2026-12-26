@@ -1,14 +1,67 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, BookOpen, Check, CircleHelp, Lightbulb, Link2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, Check, CircleHelp, Lightbulb, Link2 } from "lucide-react";
 import { showGuide, useGuideSpotlight } from "./guide-navigation";
 import { buildGuideLink, guides, type GuideTopic } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
 
-type Fact = { label: string; value: ReactNode };
+type FactChip = { text: string; tone?: "default" | "accent" | "muted" | "warn" };
+
+export type GuideFactData = { label: string } & (
+  | { kind?: "metric"; value: ReactNode }
+  | { kind: "tags"; chips: readonly FactChip[] }
+  | { kind: "path"; chips: readonly [FactChip, FactChip, ...FactChip[]]; context?: string }
+);
+
+const chipTone = {
+  default: "border-hairline bg-surface text-ink",
+  accent: "border-accent/20 bg-accent-soft text-accent",
+  muted: "border-hairline bg-surface-subtle text-muted",
+  warn: "border-warn/20 bg-warn/10 text-warn",
+};
+
+function GuideChip({ text, tone = "default" }: FactChip) {
+  return <span className={cn("min-w-0 max-w-full rounded-control border px-2 py-0.5 font-medium", chipTone[tone])}>{text}</span>;
+}
+
+function GuideFact({ fact }: { fact: GuideFactData }) {
+  if (fact.kind === "tags" || fact.kind === "path") {
+    const path = fact.kind === "path";
+    return (
+      <span data-guide-fact={fact.kind} className="block min-w-0">
+        <span className="block text-[11px] text-hint">{fact.label}</span>
+        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+          {fact.chips.map((chip, index) => path && index > 0 ? (
+            <span key={index} className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+              <ArrowRight className="size-3.5 shrink-0 text-hint" aria-hidden="true" />
+              <GuideChip {...chip} />
+            </span>
+          ) : (
+            <span key={index} className="contents">
+              <GuideChip {...chip} />
+              {path && fact.context ? <span className="whitespace-nowrap text-muted">{fact.context}</span> : null}
+            </span>
+          ))}
+        </span>
+      </span>
+    );
+  }
+
+  // A full-width character occupies roughly two Latin character cells.
+  const width = (value: string) => value.replace(/[^\u0020-\u007e]/g, "xx").length;
+  const short = (typeof fact.value === "number" || typeof fact.value === "string") &&
+    !String(fact.value).includes("\n") && width(String(fact.value)) <= 22 &&
+    width(fact.label) + width(String(fact.value)) <= 38;
+  return (
+    <span data-guide-fact={short ? "metric" : "stacked"} className={short ? "flex items-baseline justify-between gap-2" : "grid gap-0.5"}>
+      <span className={short ? "text-muted" : "text-[11px] text-hint"}>{fact.label}</span>
+      <span className={short ? "shrink-0 whitespace-nowrap text-right font-mono text-ink tabular-nums" : "min-w-0 text-ink"}>{fact.value}</span>
+    </span>
+  );
+}
 interface GuideProps {
   topic: GuideTopic;
-  facts: readonly Fact[];
+  facts: readonly GuideFactData[];
   children?: ReactNode;
   variant?: "label" | "region";
   tip?: ReactNode;
@@ -170,14 +223,7 @@ export function GuideHoverCard({ topic, facts, children, tip, triggerSlot, varia
         ) : null}
         {facts.length > 0 ? (
           <span className="my-3 block space-y-1.5 rounded-control border border-hairline/80 bg-surface/75 px-3 py-2">
-            {facts.map(({ label, value }, index) => (
-              <span key={label} className="flex items-baseline gap-2">
-                <span aria-hidden="true" className={cn("size-1.5 shrink-0 self-center rounded-full",
-                  ["bg-download", "bg-memory", "bg-upload", "bg-muted"][index % 4])} />
-                <span className="text-muted">{label}</span>
-                <span className="ml-auto min-w-0 text-right font-mono font-semibold text-ink tabular-nums">{value}</span>
-              </span>
-            ))}
+            {facts.map((fact) => <GuideFact key={fact.label} fact={fact} />)}
           </span>
         ) : null}
         <span className="mt-2.5 flex items-start gap-2 rounded-control border border-accent/20 bg-accent-soft/30 px-2.5 py-2 text-xs leading-relaxed text-ink/90">

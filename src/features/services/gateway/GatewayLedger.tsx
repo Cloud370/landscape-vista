@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import { Fragment, useId, useState, type MouseEvent } from "react";
 import { ChevronDown, Copy, LockKeyhole, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { isGatewayRuleEditable, targetAddress, toggleGatewayExpansion, type GatewayCertificate, type GatewayRule } from "./gateway-model";
 
 const desktopGrid = "@min-[44rem]/proxy:grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1fr)_8.5rem_3.5rem]";
-const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-4 lg:px-5";
+const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3";
 
 function domainsHref(domain: string, certificate?: GatewayCertificate | null) {
   const params = new URLSearchParams(certificate?.id ? { cert: certificate.id } : { domain });
@@ -53,7 +54,7 @@ function UpstreamCell({ targets }: Pick<Policy, "targets">) {
   return (
     <div className="grid min-w-0 justify-items-start gap-1 text-xs leading-tight">
       <div className="flex w-full min-w-0 items-center gap-1.5">
-        <span className="min-w-0 truncate font-mono">{targetAddress(target)}</span>
+        <span className={cn("min-w-0 truncate", ledgerText.reading)}>{targetAddress(target)}</span>
         {targets.length > 1 && <span className="shrink-0 text-muted">{t("servicesGateway.more", { count: targets.length - 1 })}</span>}
       </div>
       {(tls || weighted) && (
@@ -116,7 +117,7 @@ function TreeRows({ groups, id }: { groups: GatewayRule["pathGroups"]; id: strin
     <ul id={id} aria-label={t("servicesGateway.editor.pathGroups")} className="bg-surface-subtle/45">
       {groups.map((group, index) => (
         <li key={group.prefix} data-slot="proxy-path-row"
-          className={cn(rowGrid, desktopGrid, "relative min-h-10 border-t border-hairline")}>
+          className={cn(rowGrid, desktopGrid, ledgerGridRow, "relative")}>
           <span aria-hidden="true"
             className={cn("pointer-events-none absolute top-0 left-5 w-2.5 sm:left-6 lg:left-7 border-l border-b border-hairline",
               index === groups.length - 1 ? "h-1/2" : "h-full border-b-0 after:absolute after:top-1/2 after:left-0 after:w-2.5 after:border-t after:border-hairline")} />
@@ -162,14 +163,14 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
   return (
     <li>
       <div data-slot="proxy-rule-row" data-ledger-row=""
-        className={cn(rowGrid, desktopGrid, "cursor-pointer gap-y-2 py-2 hover:bg-surface-subtle/50 @min-[44rem]/proxy:py-0")}
+        className={cn(rowGrid, desktopGrid, ledgerGridRow, "cursor-pointer gap-y-2 py-2 @min-[44rem]/proxy:py-0")}
         onClick={inspectRow}>
         <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 @min-[44rem]/proxy:col-span-1">
           <div className="grid min-w-0 flex-1 justify-items-start leading-tight">
             <div className="flex min-w-0 max-w-full items-center gap-1 leading-tight">
               <button type="button" onClick={() => onInspect(rule)} aria-haspopup="dialog"
                 aria-label={rule.domains.length ? `${firstHost} · ${name}` : name}
-                className="max-w-full min-w-0 cursor-pointer truncate rounded-sm text-left text-[13px] font-medium outline-accent hover:text-accent focus-visible:-outline-offset-2 focus-visible:outline-2">
+                className={cn("max-w-full min-w-0 cursor-pointer truncate rounded-sm text-left outline-accent hover:text-accent focus-visible:-outline-offset-2 focus-visible:outline-2", ledgerText.name, !rule.enabled && "text-muted")}>
                 {rule.name || firstHost}
               </button>
               {rule.pathGroups.length > 0 && (
@@ -245,7 +246,7 @@ export function GatewayLedger({ rules, busy, ...rowProps }: RowProps & {
           </>
         }
       >
-        <ul data-slot="proxy-ledger" className="divide-y divide-hairline">
+        <ul data-slot="proxy-ledger">
           {rules.map((rule, index) => {
             const key = rule.id ?? `unidentified-${index}`;
             return (

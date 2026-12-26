@@ -87,7 +87,7 @@ async function checkNetworkLedgerRhythm(page, rows, viewport) {
     const first = await rows.first().boundingBox();
     assert.ok(heading.height >= 36 * scale, "Ledger headings need a distinct readable row");
     assert.ok(first.y >= heading.y + heading.height - 2, "The first result follows the heading");
-    assert.ok(first.height >= 56 * scale, "Two-line rows need enough height");
+    assert.ok(first.height >= 52 * scale, "Two-line rows need enough height");
 
   }
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
@@ -150,6 +150,10 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
   const rows = page.locator('[data-slot="security-workbench"] [data-ledger-row]');
   await checkLedgerRows(rows);
   await checkNetworkLedgerRhythm(page, rows, viewport);
+  if (viewport.width >= 1024) {
+    const columns = (locator) => locator.evaluate((row) => getComputedStyle(row).gridTemplateColumns);
+    assert.equal(await columns(rows.first()), await columns(page.locator('[data-slot="security-workbench"] [data-ledger-header]')));
+  }
 
   const create = page.locator('[data-action="primary-add-security"]');
   await create.click();
@@ -179,12 +183,16 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
 
   const scope = page.locator('[data-slot="scope-picker"] [aria-haspopup="listbox"]');
   await scope.click();
-  const allPorts = copy.networkSecurity.stage.natV6AllAlert.replace("{{count}}", "1");
-  await page.getByRole("option", { name: allPorts, exact: false }).click();
+  const targetPicker = page.locator('[data-control-popover]:popover-open');
+  await targetPicker.getByRole("combobox").waitFor();
+  await page.keyboard.press("Escape");
+  const quick = page.locator('[data-slot="security-quick-filters"]');
+  const risk = quick.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.quick.port.risk}`) });
+  await risk.click();
   await rows.and(page.locator('[data-port-mode="all"]')).first().waitFor();
-  assert.equal(await rows.count(), 1);
-  await scope.click();
-  await page.getByRole("option", { name: copy.networkSecurity.stage.clearTargetFilter, exact: true }).click();
+  assert.ok(await rows.count() > 0);
+  assert.equal(await rows.count(), await rows.and(page.locator('[data-port-mode="all"]')).count());
+  await quick.getByRole("button", { name: copy.networkSecurity.search.clearFilters }).click();
   const views = page.locator('[data-slot="workbench-view-tabs"]');
   await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.blacklist}`) }).click();
   await scope.waitFor({ state: "hidden" });
@@ -192,8 +200,18 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
 
   const row = page.locator('[data-slot="nat-v4-card"]').first();
   const name = await row.getByRole("heading").innerText();
-  await row.locator(rowMenuTrigger).click();
-  await page.getByRole("menuitem", { name: copy.networkSecurity.common.edit, exact: true }).click();
+  await page.getByRole("radio", { name: copy.networkSecurity.layout.grouped, exact: true }).click();
+  const group = page.locator('[data-slot="security-device-group"]').first();
+  const groupToggle = group.getByRole("button", { expanded: true }).first();
+  const groupRows = group.locator("[data-ledger-row]");
+  await groupRows.first().waitFor();
+  await groupToggle.click();
+  await groupRows.first().waitFor({ state: "hidden" });
+  await group.getByRole("button", { expanded: false }).first().click();
+  await groupRows.first().waitFor();
+  await page.getByRole("radio", { name: copy.networkSecurity.layout.list, exact: true }).click();
+
+  await row.locator('[data-action="edit-security-rule"]').click();
 
   const dialog = page.getByRole("dialog", { name: copy.networkSecurity.editor.editNat4Title, exact: true });
   const remark = dialog.getByRole("textbox", { name: copy.networkSecurity.editor.remarkLabel });
@@ -800,8 +818,7 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     const last = await seedPolicyFlows(page, count);
 
     // Reload reads through each workbench toolbar while preserving the isolated demo store.
-    await page.getByRole("button", { name: flows.actions.more, exact: true }).click();
-    await page.getByRole("menuitem", { name: flows.refresh, exact: true }).click();
+    await page.getByRole("button", { name: flows.refresh, exact: true }).click();
     const match = page.locator(`[data-slot="flow-ledger-row"][data-flow-id="${last}"]`);
     await match.waitFor();
     assert.equal(await cards.count(), count);
@@ -809,8 +826,7 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     assert.equal(await flowPanelRoot(page).count(), 0);
 
     await page.goto(`${baseUrl}/#/network/dns`);
-    await page.getByRole("button", { name: dns.workbench.more, exact: true }).click();
-    await page.getByRole("menuitem", { name: dns.refresh, exact: true }).click();
+    await page.getByRole("button", { name: dns.refresh, exact: true }).click();
     const rules = page.locator('[data-slot="dns-rule-step"]');
     const lastRule = page.locator(`[data-slot="dns-rule-step"][data-flow-id="${last}"]`);
     await lastRule.waitFor();

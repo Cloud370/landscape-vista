@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import type { TFunction } from "i18next";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ export function buildLiveConnectionColumns(
               className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-1.5 @min-[60rem]/dataview:grid-cols-[minmax(0,10rem)_4.5rem_minmax(0,1fr)] @min-[72rem]/dataview:grid-cols-[minmax(0,11rem)_4.5rem_minmax(0,1fr)] @min-[86rem]/dataview:grid-cols-[minmax(0,13rem)_4.5rem_minmax(0,1fr)]",
                 isHighlighted && "text-accent")}>
               <div className="flex min-w-0 flex-col items-start">
-                {row.srcDeviceName && <span className="max-w-full truncate pl-1 text-xs font-medium text-ink">{row.srcDeviceName}</span>}
+                {row.srcDeviceName && <span className={`${ledgerText.name} max-w-full truncate pl-1`}>{row.srcDeviceName}</span>}
                 <CopyChip value={srcEp} size="sm" copyLabel={t("collection.copyValue", { value: srcEp })}
                   copiedLabel={t("collection.copied")} />
               </div>
@@ -206,7 +207,7 @@ export function LiveConnectionMobileRow({
             {formatProtoLabel(t, row.l4Proto)}
           </Badge>
           {row.srcDeviceName ? (
-            <span className="truncate font-medium text-ink">{row.srcDeviceName}</span>
+            <span className={`${ledgerText.name} truncate`}>{row.srcDeviceName}</span>
           ) : (
             <TruncateMiddle value={srcEp} maxLen={22} mono tone="ink" />
           )}

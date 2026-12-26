@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ledgerGridRow } from "../ledger-frame";
 import type { DataTableGroup } from "./table";
 
 interface DataListProps<T> {
@@ -21,9 +22,9 @@ export function DataList<T>({
   return (
     <div data-slot="data-list" className={cn("border-t border-hairline tabular-nums", className)}>
       {rows.length > 0 ? (
-        <ul className="divide-y divide-hairline">
+        <ul >
           {rows.map((row) => (
-            <li key={getRowId(row)} className="px-4 py-2.5 sm:px-5">
+            <li key={getRowId(row)} data-ledger-row="" className={cn(ledgerGridRow, "py-2.5")}>
               {renderItem(row)}
             </li>
           ))}
@@ -54,9 +55,9 @@ export function DataList<T>({
           </button>
 
           {group.expanded ? (
-            <ul className="divide-y divide-hairline border-t border-hairline">
+            <ul className="border-t border-hairline">
               {group.rows.map((row) => (
-                <li key={getRowId(row)} className="px-4 py-2.5 sm:px-5">
+                <li key={getRowId(row)} data-ledger-row="" className={cn(ledgerGridRow, "py-2.5")}>
                   {renderItem(row)}
                 </li>
               ))}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { cn } from "@/lib/utils";
 import type { SortSpec } from "@/lib/domain/collection";
@@ -65,32 +66,31 @@ export function DevicesLedger({ rows, nowMs, desktop, sort, onSort, onOpen, onRe
       }}>
       <LedgerFrame label={t("devices.presetsLabel")}>
         {desktop ? (
-          <table className="w-full table-fixed border-collapse tabular-nums">
-            <thead>
+          <Table className="table-fixed">
+            <TableHeader>
               <tr data-ledger-header="">
                 {columns.map(({ key, label, width, right }) => {
                   const active = sort.key === key;
                   const direction = sort.dir === "asc" ? "ascending" : "descending";
                   const Icon = active ? (direction === "ascending" ? ArrowUp : ArrowDown) : ArrowUpDown;
                   return (
-                    <th key={key} scope="col" data-slot="sort-header" aria-sort={active ? direction : undefined}
-                      className={cn("px-2 whitespace-nowrap", width, right ? "text-right" : "text-left")}>
+                    <TableHead key={key} scope="col" data-slot="sort-header" aria-sort={active ? direction : undefined}
+                      className={cn(width, right ? "text-right" : "text-left")}>
                       <button type="button" onClick={() => onSort(key)}
                         className={cn("group inline-flex cursor-pointer items-center gap-1 rounded-control focus-visible:outline-2 focus-visible:outline-accent",
                           right && "flex-row-reverse", active && "text-accent")}>
                         {t(label)}
                         <Icon className={cn("size-3 shrink-0", !active && "text-hint")} aria-hidden="true" />
                       </button>
-                    </th>
+                    </TableHead>
                   );
                 })}
-                <th scope="col" className="w-11"><span className="sr-only">{t("devices.rowActions")}</span></th>
+                <TableHead scope="col" className="w-11"><span className="sr-only">{t("devices.rowActions")}</span></TableHead>
               </tr>
-            </thead>
-            <tbody>
+            </TableHeader>
+            <TableBody>
               {rows.map((row) => (
-                <tr key={row.id} data-ledger-row="" data-row-id={row.id} tabIndex={row.id === tabRow ? 0 : -1}
-                  className="cursor-pointer hover:bg-surface-subtle/65 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                <TableRow key={row.id} data-ledger-row="" data-row-id={row.id} tabIndex={row.id === tabRow ? 0 : -1}
                   onFocus={() => setFocusedRowId(row.id)}
                   onClick={(event) => {
                     if (event.target instanceof Element && event.target.closest("button, a")) return;
@@ -108,26 +108,26 @@ export function DevicesLedger({ rows, nowMs, desktop, sort, onSort, onOpen, onRe
                       if (next instanceof HTMLElement) next.focus();
                     }
                   }}>
-                  <td className="px-2"><DeviceIdentityCell row={row} onOpen={onOpen} onQuickName={onRename} /></td>
-                  <td className="px-2"><DeviceNetworkCell row={row} nowMs={nowMs} /></td>
-                  <td className="px-2 text-right"><DeviceRateCell row={row} /></td>
-                  <td className="hidden py-0 pr-2 pl-6 text-right @min-[55rem]/dataview:table-cell">
+                  <TableCell><DeviceIdentityCell row={row} onOpen={onOpen} onQuickName={onRename} /></TableCell>
+                  <TableCell><DeviceNetworkCell row={row} nowMs={nowMs} /></TableCell>
+                  <TableCell className="text-right"><DeviceRateCell row={row} /></TableCell>
+                  <TableCell className="hidden text-right @min-[55rem]/dataview:table-cell">
                     <DeviceActivityTrailCell row={row} nowMs={nowMs} />
-                  </td>
-                  <td data-ledger-actions="" className="px-2">
+                  </TableCell>
+                  <TableCell data-ledger-actions="">
                     <RowActionMenu label={t("devices.rowActions")} items={[
                       { id: "inspect", label: t("devices.inspect"), icon: Eye, onSelect: () => onOpen(row) },
                       { id: "rename", label: t("devices.modal.quickRename"), icon: Pencil, onSelect: () => onRename(row) },
                     ]} />
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         ) : (
           <ul data-slot="data-list" className="tabular-nums">
             {rows.map((row) => (
-              <li key={row.id} data-ledger-row="" className="flex items-center px-1 hover:bg-surface-subtle/65">
+              <li key={row.id} data-ledger-row="" className={cn(ledgerGridRow, "flex items-center")}>
                 <DeviceMobileRow row={row} nowMs={nowMs} onOpen={onOpen} />
               </li>
             ))}

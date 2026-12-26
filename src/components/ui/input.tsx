@@ -25,16 +25,18 @@ export function FormField({ htmlFor, label, children, error }: {
 }
 
 type InputProps = Omit<ComponentProps<"input">, "size"> & {
+  size?: "sm" | "md";
   leading?: ReactNode;
   trailing?: ReactNode;
 };
 
-export function Input({ className, leading, trailing, ...props }: InputProps) {
+export function Input({ className, leading, trailing, size = "md", ...props }: InputProps) {
   return (
     <div
       data-slot="input-group"
       className={cn(
-        "flex h-10 min-w-0 items-center gap-2 rounded-control border border-hairline bg-surface px-3 shadow-card",
+        "flex min-w-0 items-center gap-2 rounded-control border border-hairline bg-surface shadow-card",
+        size === "sm" ? "h-8 px-2.5 text-xs" : "h-9 px-3 text-sm max-md:h-10",
         "text-muted transition-[border-color,box-shadow,color] hover:border-muted/40",
         "focus-within:border-accent focus-within:text-accent focus-within:ring-3 focus-within:ring-accent/10",
         "has-[:disabled]:opacity-60 has-[[aria-invalid=true]]:border-danger/60 has-[[aria-invalid=true]]:ring-danger/10",
@@ -44,7 +46,7 @@ export function Input({ className, leading, trailing, ...props }: InputProps) {
       {leading}
       <input
         data-slot="input"
-        className="h-full w-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-hint disabled:cursor-not-allowed md:text-sm"
+        className="h-full w-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-hint disabled:cursor-not-allowed max-md:text-base"
         {...props}
       />
       {trailing}

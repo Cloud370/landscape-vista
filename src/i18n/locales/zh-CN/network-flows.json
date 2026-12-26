@@ -9,11 +9,11 @@
     "actions": {
       "newFlow": "新建通道",
       "newDstRule": "添加目标规则",
-      "resetCache": "重置路由缓存",
+      "resetCache": "刷新缓存",
       "resettingCache": "重置中...",
       "resetCacheTitle": "重置路由器分流缓存？",
       "resetCacheDesc": "此操作将清空内核 L1/L2 与 WAN 绑定路由缓存并按当前策略重新计算，不会改动任何已保存规则。",
-      "resetCacheConfirm": "确认重置",
+      "resetCacheConfirm": "刷新缓存",
       "resetCacheToast": "已重置路由缓存。",
       "resetCacheFailed": "重置路由缓存失败，请检查路由器连接。",
       "more": "更多"
@@ -491,7 +491,6 @@
       "test": "测试",
       "configured": "当前配置",
       "example_one": "{{from}} 的 {{count}} 条规则重定向至 {{target}}。",
-      "example": "{{from}} 的 {{count}} 条规则重定向至 {{target}}。",
       "to": "重定向至",
       "toExit": "至 {{route}} 的出口",
       "addTo": "为 {{route}} 添加重定向至 {{target}} 的规则",

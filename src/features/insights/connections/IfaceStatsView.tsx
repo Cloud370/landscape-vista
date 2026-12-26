@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { MetricValue } from "@/components/ui/metric-value";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ledgerText } from "@/components/ui/table";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import type { WorkbenchBar } from "@/components/ui/workbench-bar";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -166,12 +167,12 @@ export function IfaceStatsView({ renderBar, warning, stats, ifaces, isLoading, i
               <div
                 key={row.id}
                 data-ledger-row=""
-                className="flex flex-col gap-2.5 px-4 py-3.5 transition-colors hover:bg-surface-subtle/40 sm:px-5 lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)_17rem] lg:items-center lg:gap-5 lg:px-6 lg:py-2"
+                className={`${ledgerGridRow} flex flex-col gap-2.5 py-3.5 transition-colors lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)_17rem] lg:items-center lg:gap-5 lg:py-2`}
               >
                 {/* Left: Interface identity, zone & active connections */}
                 <div className="flex items-center justify-between gap-2 lg:block">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-ink">{row.name}</span>
+                    <span className={ledgerText.name}>{row.name}</span>
                     <Badge variant={row.role === "wan" ? "accent" : "neutral"} size="sm">
                       {roleLabel}
                     </Badge>

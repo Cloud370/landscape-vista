@@ -470,14 +470,14 @@ export function ContainersWorkbench() {
                   value, label: t(`containers.assets.scope.${value}`),
                 }))} />
             )}
-            search={<Input ref={searchInput} id="containers-search" type="search"
+            search={<Input size="sm" ref={searchInput} id="containers-search" type="search"
               leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
               trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
               aria-label={searchLabel} placeholder={searchLabel}
               value={search} onChange={(event) => setSearch(event.currentTarget.value)} />}
             actions={<>
               <ContainerWorkbenchActions summary={stageSummary} isFetching={query.isFetching} dockerServiceBusy={dockerServiceBusy}
-                onRefresh={() => void query.refetch()}
+                onRefresh={() => query.refetch()}
                 onStartDocker={() => void handleStartDockerService()} onStopDocker={() => void handleStopDockerService()} />
               {showPrimary && <Tooltip content={primaryLabel}>
                 <Button type="button" variant="primary" size="sm" disabled={primaryDisabled} aria-label={primaryLabel}

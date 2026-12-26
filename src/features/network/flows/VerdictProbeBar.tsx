@@ -215,6 +215,7 @@ export function VerdictProbeBar({ id, devices, context, revision, push, highligh
             options={["tcp","udp","icmp","any"].map((value) => ({ value, label: value === "any" ? t("networkFlows.probe.protoAny") : value.toUpperCase() }))} />
           <div className="w-24"><Input type="number" min={1} max={65535} aria-label={t("networkFlows.probe.dstPortPlaceholder")} placeholder={t("networkFlows.probe.dstPortPlaceholder")} value={port} onChange={(e) => setPort(e.target.value)} /></div>
           <span className="ml-auto text-xs text-muted"><GuideHoverCard topic="flowSwimlanes" facts={[]}>{t("networkFlows.probe.readOnly")}</GuideHoverCard></span>
+          <GuideHoverCard topic="routeCache" facts={[]} />
         </div>
       </form>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

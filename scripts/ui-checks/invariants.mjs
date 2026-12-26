@@ -266,6 +266,37 @@ export async function inspectPageInvariants(page, viewport) {
       }
     }
 
+    if (vpWidth >= 768) {
+      const bars = '[data-slot="workbench-bar"], [data-slot="data-toolbar"], [data-slot="data-view-toolbar"]';
+      const controls = [
+        '[data-slot="input-group"]',
+        '[data-slot="query-search-control"]',
+        '[data-slot="button"]',
+        '[data-slot="select-menu"] > button',
+        '[data-slot="workbench-view-tabs"] > button',
+        '[data-slot="view-presets"] button',
+        '[data-slot="facet-popover"]',
+        '[data-slot="segmented-control"]',
+      ].join(", ");
+      const expected = 2 * Number.parseFloat(window.getComputedStyle(doc).fontSize);
+      for (const bar of document.querySelectorAll(bars)) {
+        const items = [...bar.querySelectorAll(controls)].filter((el) =>
+          visible(el) && el.closest(bars) === bar && !el.closest('[popover], [role="listbox"]'));
+        const heights = items.map((el) => el.getBoundingClientRect().height);
+        for (const [index, height] of heights.entries()) {
+          if (Math.abs(height - expected) > 2) {
+            const control = items[index];
+            const label = control.getAttribute("aria-label") || control.querySelector("input")?.placeholder ||
+              control.textContent.trim() || control.dataset.slot;
+            issues.push(`Toolbar control "${label}" is ${height.toFixed(1)}px high, expected ${expected}px`);
+          }
+        }
+        if (heights.length > 1 && Math.max(...heights) - Math.min(...heights) > 2) {
+          issues.push(`Toolbar height mismatch in ${bar.dataset.slot}: ${heights.join(", ")}px`);
+        }
+      }
+    }
+
     return issues;
   }, viewport.width);
 }

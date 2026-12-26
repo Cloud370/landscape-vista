@@ -13,7 +13,7 @@ export function RefreshButton({ label, action, onRefresh, disabled = false }: {
   const [refreshing, setRefreshing] = useState(false);
   return (
     <Tooltip content={label}>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} data-action={action} disabled={disabled || refreshing}
+      <Button type="button" variant="ghost" size="icon" aria-label={label} data-action={action} disabled={disabled || refreshing}
         onClick={async () => {
           setRefreshing(true);
           try { await onRefresh(); }

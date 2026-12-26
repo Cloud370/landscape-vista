@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { MetricValue } from "@/components/ui/metric-value";
+import { ledgerText } from "../table";
 import type { TrafficDirection, TrafficUnitMode } from "@/lib/domain/watershed";
 import { cn, formatCompactBitRate, formatCompactBytes } from "@/lib/utils";
 
@@ -43,57 +43,21 @@ export function RateStack({
   const dlEmphasized = direction === "download" || direction === "total";
   const ulEmphasized = direction === "upload";
 
-  if (layout === "stacked") {
-    return (
-      <div
-        data-slot="rate-stack"
-        className={cn("inline-flex flex-col items-end gap-0.5 tabular-nums", className)}
-      >
-        <span className="inline-flex items-center gap-0.5">
-          <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2} aria-hidden="true" />
-          <MetricValue
-            value={dl.value}
-            unit={dl.unit}
-            tone={dlEmphasized ? "ink" : "muted"}
-            weight={dlEmphasized ? "semibold" : "medium"}
-          />
-        </span>
-        <span className="inline-flex items-center gap-0.5">
-          <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2} aria-hidden="true" />
-          <MetricValue
-            value={ul.value}
-            unit={ul.unit}
-            tone={ulEmphasized ? "ink" : "muted"}
-            weight={ulEmphasized ? "semibold" : "medium"}
-          />
-        </span>
-      </div>
-    );
-  }
-
   return (
     <span
       data-slot="rate-stack"
-      className={cn("inline-flex items-center gap-2 text-xs whitespace-nowrap text-muted tabular-nums", className)}
+      className={cn("inline-flex whitespace-nowrap", layout === "stacked" ? "flex-col items-end gap-0.5" : "items-center gap-2", className)}
     >
-      <span className="inline-flex items-center gap-0.5">
-        <ArrowDown className="size-3 shrink-0 text-download" strokeWidth={2} aria-hidden="true" />
-        <MetricValue
-          value={dl.value}
-          unit={dl.unit}
-          tone={dlEmphasized ? "ink" : "muted"}
-          weight={dlEmphasized ? "semibold" : "medium"}
-        />
-      </span>
-      <span className="inline-flex items-center gap-0.5">
-        <ArrowUp className="size-3 shrink-0 text-upload" strokeWidth={2} aria-hidden="true" />
-        <MetricValue
-          value={ul.value}
-          unit={ul.unit}
-          tone={ulEmphasized ? "ink" : "muted"}
-          weight={ulEmphasized ? "semibold" : "medium"}
-        />
-      </span>
+      {[
+        { key: "download", Icon: ArrowDown, reading: dl, emphasized: dlEmphasized, color: "text-download" },
+        { key: "upload", Icon: ArrowUp, reading: ul, emphasized: ulEmphasized, color: "text-upload" },
+      ].map(({ key, Icon, reading, emphasized, color }) => (
+        <span key={key} className="inline-flex items-baseline gap-0.5">
+          <Icon className={cn("size-3 shrink-0 self-center", color)} strokeWidth={1.75} aria-hidden="true" />
+          <span className={emphasized ? ledgerText.reading : ledgerText.secondaryReading}>{reading.value}</span>
+          {reading.unit && <span className="text-[11px] text-hint">{reading.unit}</span>}
+        </span>
+      ))}
     </span>
   );
 }

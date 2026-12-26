@@ -9,11 +9,11 @@
     "actions": {
       "newFlow": "New Smart Route",
       "newDstRule": "Add IP rule",
-      "resetCache": "Reset cache",
+      "resetCache": "Flush Cache",
       "resettingCache": "Resetting...",
       "resetCacheTitle": "Reset router route cache?",
       "resetCacheDesc": "Flushes kernel L1/L2 and WAN-pin route caches so packets re-evaluate current rules. Saved policies are unchanged.",
-      "resetCacheConfirm": "Reset cache",
+      "resetCacheConfirm": "Flush Cache",
       "resetCacheToast": "Route cache reset.",
       "resetCacheFailed": "Could not reset route cache. Check router connectivity.",
       "more": "More"
@@ -491,7 +491,6 @@
       "test": "Test",
       "configured": "Configuration",
       "example_one": "{{from}} redirects to {{target}} ({{count}} rule).",
-      "example": "{{from}} redirects to {{target}} ({{count}} rules).",
       "to": "Redirects to",
       "toExit": "To {{route}}’s exit",
       "addTo": "Add a redirect from {{route}} to {{target}}",

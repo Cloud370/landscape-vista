@@ -9,7 +9,7 @@ const action = (name) => `[data-action="${name}"]`;
 const dockSelector = slot("router-terminal-dock");
 
 async function checkRowGutters(rows, viewport) {
-  const expected = viewport.width >= 1024 ? 20 : viewport.width >= 640 ? 16 : 12;
+  const expected = viewport.width >= 640 ? 20 : 16;
   const padding = await rows.evaluateAll((elements) => elements.map((row) => {
     const { paddingLeft, paddingRight } = getComputedStyle(row);
     return [Number.parseFloat(paddingLeft), Number.parseFloat(paddingRight)];
@@ -29,7 +29,7 @@ async function checkLedgerGeometry(page, viewport, route) {
     assert.ok(headerBox.y >= barBox.y + barBox.height - 1, `${route} controls precede the ledger`);
     assert.ok(headerBox.height >= rem * 2.25, `${route} ledger heading height`);
     assert.equal(Math.round(rowBox.y), Math.round(headerBox.y + headerBox.height), `${route} first row follows the header`);
-    assert.ok(rowBox.height >= rem * 3.5, `${route} row height ${rowBox.height}`);
+    assert.ok(rowBox.height >= rem * 3.25, `${route} row height ${rowBox.height}`);
   }
 }
 
@@ -96,7 +96,7 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
       return { lines: range.getClientRects().length, fits: radio.scrollWidth <= radio.clientWidth };
     });
     const controls = [...bar.querySelectorAll('[data-slot="segmented-control"], [data-slot="input-group"]')];
-    return { height: bar.getBoundingClientRect().height, expectedHeight: rootFont * 2.5, radios,
+    return { height: bar.getBoundingClientRect().height, expectedHeight: rootFont * (window.matchMedia("(min-width: 48rem)").matches ? 2.25 : 2.5), radios,
       fieldHeights: controls.map((control) => control.getBoundingClientRect().height) };
   });
   assert.deepEqual(geometry.fieldHeights, [geometry.expectedHeight, geometry.expectedHeight]);

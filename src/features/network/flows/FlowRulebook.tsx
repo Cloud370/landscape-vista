@@ -62,7 +62,7 @@ export function FlowRulebook({ initial, context, push, busy, toggle, remove, ret
       </div>
       {unread && <div className="flex items-center gap-2 text-xs text-warn">{t("networkFlows.ui.incomplete")}<Button size="xs" onClick={retry}>{t("common.retry")}</Button></div>}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-40 flex-1"><Input type="search" value={search} autoCorrect="off" autoCapitalize="none"
+        <div className="min-w-40 flex-1"><Input size="sm" type="search" value={search} autoCorrect="off" autoCapitalize="none"
           placeholder={t("networkFlows.ui.searchRules")} aria-label={t("networkFlows.ui.searchRules")}
           leading={<Search className="size-4" />} onChange={(event) => setSearch(event.target.value)} /></div>
         {filter && <button type="button" className="flex min-h-11 cursor-pointer items-center gap-1 rounded-control bg-accent-soft md:min-h-8 px-2 py-2 text-xs text-accent"

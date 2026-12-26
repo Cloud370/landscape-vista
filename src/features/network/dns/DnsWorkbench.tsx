@@ -425,7 +425,7 @@ export function DnsWorkbench() {
           onView={(view) => { setActiveTab(view); setSelection(null); }}
           onScope={selectFlow} onSearch={setRuleSearch} onStart={() => void handleStartService()}
           onStop={() => void handleStopService()} onCache={() => setCacheModalOpen(true)}
-          onRefresh={() => { void dnsQuery.refetch(); void flowsQuery.refetch(); }} onCreate={createForView} />
+          onRefresh={() => Promise.all([dnsQuery.refetch(), flowsQuery.refetch()])} onCreate={createForView} />
         {probeOpen && (
           <DnsProbeBar inputDomain={probeInput} probeFlowId={probeFlowId} flowLanes={flowLanes}
             sampleDomains={sampleDomains} probe={probe}

@@ -379,7 +379,7 @@ export function BlacklistEditorModal({
             <Button
               type="button"
               variant="secondary"
-              size="lg"
+              size="md"
               data-action="add-blacklist-cidr"
               className="sm:mt-6"
               onClick={handleAddCidr}
@@ -431,7 +431,7 @@ export function BlacklistEditorModal({
             <Button
               type="button"
               variant="secondary"
-              size="lg"
+              size="md"
               data-action="add-blacklist-geo"
               className="sm:mt-6"
               onClick={handleAddGeo}

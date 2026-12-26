@@ -2,7 +2,7 @@ import { ArrowRight, Ban, Globe, Info, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
 import { Button } from "@/components/ui/button";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { GuideHoverCard, type GuideFactData } from "@/components/ui/guide-hover-card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Tooltip } from "@/components/ui/tooltip";
 import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
@@ -28,7 +28,6 @@ import {
   WATERSHED_GRID,
   type ActiveGraph,
   type FocusTarget,
-  type GuideFactItem,
   type WatershedFilter,
   type WatershedGeometry,
 } from "./watershed-shared";
@@ -45,8 +44,8 @@ interface WatershedDesktopCanvasProps {
   emptyTitleKey: string;
   emptyDescKey: string;
   scopeNote: string;
-  flowGuideFacts: readonly GuideFactItem[];
-  wanGuideFacts: readonly GuideFactItem[];
+  flowGuideFacts: readonly GuideFactData[];
+  wanGuideFacts: readonly GuideFactData[];
   routeById: ReadonlyMap<string, WatershedRouteNode>;
   exitById: ReadonlyMap<string, WatershedExitNode>;
   exitAnchorColor: ReadonlyMap<string, { color: string; hasIncoming: boolean }>;

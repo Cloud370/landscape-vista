@@ -27,6 +27,8 @@
   --palette-dns-miss: #cbd5e1;
   --palette-dns-filter: #9a5c04;
   --palette-dns-block: #5d6bc0;
+  --palette-tcp: #245f91;
+  --palette-udp: #74469c;
   --palette-flow-0: #3463e8;
   --palette-flow-1: #0f9eae;
   --palette-flow-2: #3fa2e6;
@@ -70,6 +72,8 @@
   --palette-dns-miss: #3e4d66;
   --palette-dns-filter: #e3a23a;
   --palette-dns-block: #8795e6;
+  --palette-tcp: #87c2ed;
+  --palette-udp: #c4a0e8;
   --palette-flow-0: #6691ff;
   --palette-flow-1: #33c2cf;
   --palette-flow-2: #64bcfa;
@@ -132,8 +136,8 @@
   --vista-dns-miss: var(--palette-dns-miss);
   --vista-dns-filter: var(--palette-dns-filter);
   --vista-dns-block: var(--palette-dns-block);
-  --vista-tcp: var(--vista-accent);
-  --vista-udp: var(--vista-upload);
+  --vista-tcp: var(--palette-tcp);
+  --vista-udp: var(--palette-udp);
   --vista-download-text: color-mix(in srgb, var(--vista-download), var(--palette-contrast) var(--palette-data-ink));
   --vista-upload-text: color-mix(in srgb, var(--vista-upload), var(--palette-contrast) var(--palette-data-ink));
   --vista-latency-text: color-mix(in srgb, var(--vista-latency), var(--palette-contrast) var(--palette-data-ink));
@@ -348,7 +352,6 @@
   .text-cache { color: var(--vista-cache-text); }
   .text-dns-filter { color: var(--vista-dns-filter-text); }
   .text-dns-block { color: var(--vista-dns-block-text); }
-  .text-udp { color: var(--vista-upload-text); }
 }
 
 /* Keep the fallback opaque on devices that cannot blur a moving background. */

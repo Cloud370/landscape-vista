@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { GuideHoverCard, type GuideFactData } from "@/components/ui/guide-hover-card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Tooltip } from "@/components/ui/tooltip";
 import { FLOW_COLOR_CSS } from "@/lib/domain/flow-identity";
@@ -29,7 +29,6 @@ import { formatFlowLabel } from "../useOverviewMotion";
 import {
   CompactMetric,
   ExitRowContent,
-  type GuideFactItem,
 } from "./watershed-shared";
 
 interface WatershedMobileListProps {
@@ -41,8 +40,8 @@ interface WatershedMobileListProps {
   emptyTitleKey: string;
   emptyDescKey: string;
   scopeNote: string;
-  flowGuideFacts: readonly GuideFactItem[];
-  wanGuideFacts: readonly GuideFactItem[];
+  flowGuideFacts: readonly GuideFactData[];
+  wanGuideFacts: readonly GuideFactData[];
   deviceById: ReadonlyMap<string, WatershedDeviceNode>;
   exitById: ReadonlyMap<string, WatershedExitNode>;
   onExpandIdleExits: () => void;

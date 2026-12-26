@@ -770,14 +770,14 @@ export function NatV4EditorModal({
             </FormField>
             <div className="flex flex-wrap gap-2 sm:mt-6">
               {editingWanPort !== null ? (
-                <Button type="button" variant="ghost" size="lg" onClick={clearSinglePair}>
+                <Button type="button" variant="ghost" size="md" onClick={clearSinglePair}>
                   {t("forms.cancel")}
                 </Button>
               ) : null}
               <Button
                 type="button"
                 variant="secondary"
-                size="lg"
+                size="md"
                 data-action="add-v4-pair"
                 onClick={handleAddSinglePair}
               >

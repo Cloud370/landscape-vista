@@ -1,3 +1,5 @@
+import { ledgerText } from "@/components/ui/table";
+import { ledgerGridRow } from "@/components/ui/ledger-frame";
 import { useRef, useState } from "react";
 import {
   AlertCircle,
@@ -27,7 +29,7 @@ import {
 } from "./geo-workbench-model";
 import { formatGeoScheduleTime } from "./useGeoWorkbench";
 
-export const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_minmax(5.25rem,0.8fr)] items-center gap-x-3 px-3 sm:px-4 @min-[650px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_5.25rem] @min-[900px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_7rem_5.25rem]";
+export const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_minmax(5.25rem,0.8fr)] items-center gap-x-3 @min-[650px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_5.25rem] @min-[900px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_7rem_5.25rem]";
 
 export function GeoLedgerColumns() {
   const { t } = useTranslation();
@@ -153,25 +155,25 @@ export function GeoSourceCard({
       data-matched={isMatched ? "true" : undefined}
       data-health={health}
       className={cn(
-        "min-w-0 scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] transition-colors",
-        isMatched ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
+        ledgerGridRow, "min-w-0 scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] transition-colors",
+        isMatched && "bg-accent-soft/35",
       )}
     >
-      <div className={cn(SOURCE_GRID, "min-h-14 gap-y-1 py-1 @min-[650px]/geo-ledger:py-1.5")}>
+      <div className={cn(SOURCE_GRID, "min-h-13 gap-y-1 py-1 @min-[650px]/geo-ledger:py-1.5")}>
         <div className="col-start-1 row-start-1 min-w-0 space-y-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className={cn("shrink-0 text-xs font-medium", entry.kind === "site" ? "text-accent" : "text-muted")}>
               {t(entry.kind === "site" ? "geo.kind.site" : "geo.kind.ip")}
             </span>
             <Tooltip content={entry.config.name}>
-              <h2 className="min-w-0 truncate text-[0.8125rem] leading-tight font-semibold text-ink">
+              <h2 className={cn("min-w-0 truncate leading-tight", ledgerText.name, !entry.config.enable && "text-muted")}>
                 {entry.config.name}
               </h2>
             </Tooltip>
           </div>
 
           <Tooltip content={`${sourceType} · ${sourceDetail} · ${nextSyncLabel}`}>
-            <p className="truncate text-[0.6875rem] leading-tight text-muted">
+            <p className={cn("truncate leading-tight", ledgerText.detail)}>
               <span className={cn(origin.url && "font-mono")}>{sourceDetail}</span>
             </p>
           </Tooltip>

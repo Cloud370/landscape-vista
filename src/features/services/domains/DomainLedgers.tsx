@@ -1,9 +1,10 @@
+import { ledgerText } from "@/components/ui/table";
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ChipOverflow } from "@/components/ui/chip-overflow";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { LedgerFrame, ledgerGridHeader, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
@@ -36,13 +37,13 @@ const certColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:g
 const settingsColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_1fr_6.5rem]";
 const providerColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_6.5rem]";
 const grid = "grid w-full min-w-0 items-center gap-x-3 px-4 sm:px-5";
-const row = "gap-y-1 py-1.5 text-[13px] @min-[44rem]:py-0";
+const row = cn(ledgerGridRow, "gap-y-1 py-1.5 text-xs @min-[44rem]:py-0");
 const wider = "hidden @min-[66rem]:block";
 const desktop = "hidden @min-[38rem]:block";
 
 function Heading({ columns, cells }: { columns: string; cells: readonly (ReactNode | [ReactNode, string])[] }) {
   return (
-    <div data-ledger-header="" className={cn(grid, columns, "hidden @min-[38rem]:grid")}>
+    <div data-ledger-header="" className={cn(grid, ledgerGridHeader, columns, "hidden @min-[38rem]:grid")}>
       {cells.map((cell, index) => Array.isArray(cell)
         ? <span key={index} data-ledger-actions={cell[1] === "text-right" ? "" : undefined} className={cell[1]}>{cell[0]}</span>
         : <span key={index} className="min-w-0">{cell}</span>)}
@@ -50,11 +51,11 @@ function Heading({ columns, cells }: { columns: string; cells: readonly (ReactNo
   );
 }
 
-function TextCell({ title, subtitle, mono = false }: { title: string; subtitle?: string; mono?: boolean }) {
+function TextCell({ title, subtitle, muted = false }: { title: string; subtitle?: string; muted?: boolean }) {
   return (
     <span className="block min-w-0">
-      <span className={cn("block truncate font-medium", mono && "font-mono text-xs")}>{title}</span>
-      {subtitle && <span className="block truncate text-xs text-muted">{subtitle}</span>}
+      <span className={cn("block truncate", ledgerText.name, muted && "text-muted")}>{title}</span>
+      {subtitle && <span className={cn("block truncate", ledgerText.detail)}>{subtitle}</span>}
     </span>
   );
 }
@@ -121,8 +122,8 @@ export function CoverageLedger({ rows, onInspect }: {
           rules?.length && t("domains.webGateway")].filter(Boolean).join(" · ");
         return (
           <button key={domain} type="button" data-ledger-row="" aria-label={domain} aria-haspopup="dialog" onClick={() => onInspect(domain)}
-            className={cn(grid, coverageColumns, "gap-y-0.5 py-1 text-[13px] @min-[44rem]:py-0", "cursor-pointer text-left outline-accent hover:bg-surface-subtle/50 focus-visible:-outline-offset-2 focus-visible:outline-2")}>
-            <span className="col-span-2 min-w-0 @min-[44rem]:col-span-1"><TextCell title={domain} subtitle={sources} mono /></span>
+            className={cn(grid, ledgerGridRow, coverageColumns, "gap-y-0.5 py-1 text-[13px] @min-[44rem]:py-0", "cursor-pointer text-left outline-accent hover:bg-surface-subtle/50 focus-visible:-outline-offset-2 focus-visible:outline-2")}>
+            <span className="col-span-2 min-w-0 @min-[44rem]:col-span-1"><TextCell title={domain} subtitle={sources} /></span>
             <span className="col-start-1 row-start-2 min-w-0 @min-[44rem]:col-start-2 @min-[44rem]:row-start-1">
               {families.map(([family, reading]) => {
                 const state = familyState(reading, paused, ddns.length > 0);
@@ -190,7 +191,7 @@ export function DdnsLedger({ jobs, providers, actions }: {
                 setExpanded(next);
               }} className="col-span-2 flex min-w-0 cursor-pointer items-center gap-1.5 rounded-control text-left outline-accent hover:text-accent focus-visible:outline-2 @min-[38rem]:col-span-1">
                 {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-                <TextCell title={name} subtitle={job.zone} />
+                <TextCell title={name} subtitle={job.zone} muted={!job.enabled} />
               </button>
               <span className={desktop}><TextCell title={providers.find(({ id }) => id === job.providerId)?.name ?? t("domains.value.unavailable")} /></span>
               <span className={ddnsIpv4}><FamilyCell family="IPv4" reading={aggregateFamily(job.records, "ipv4")} paused={!job.enabled} /></span>
@@ -218,7 +219,7 @@ export function DdnsLedger({ jobs, providers, actions }: {
             {open && <div className="bg-surface-subtle/45">
               {job.records.map((record) => (
                 <div key={record.domain} className={cn(grid, ddnsColumns, "min-h-10 grid-cols-2 gap-y-1 border-b border-hairline py-1")}>
-                  <span className="col-span-2 min-w-0 pl-3 @min-[38rem]:col-span-1"><TextCell title={record.domain} mono /></span>
+                  <span className="col-span-2 min-w-0 pl-3 @min-[38rem]:col-span-1"><TextCell title={record.domain} muted={!job.enabled || !record.enabled} /></span>
                   <span className={ddnsIpv4}><FamilyCell family="IPv4" reading={record.ipv4} paused={!job.enabled || !record.enabled} /></span>
                   <span className={ddnsIpv6}><FamilyCell family="IPv6" reading={record.ipv6} paused={!job.enabled || !record.enabled} /></span>
                 </div>

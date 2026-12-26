@@ -1,3 +1,4 @@
+import { ledgerText } from "@/components/ui/table";
 import { useState } from "react";
 import { AlertTriangle, Cpu, Pencil, Router, ShieldBan, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CellTextList } from "@/components/ui/cells/cell-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -100,20 +101,20 @@ export function DnsRedirectsStage({
             </span>
           ))}
           state={staticRedirects.length ? undefined : { kind: "unconfigured", message: t("networkDns.redirects.emptyTitle") }}>
-            <ul className="divide-y divide-hairline">
+            <ul>
               {staticRedirects.map((item) => {
                 const isProbed = probedRedirectId === item.id;
                 const busy = busyRedirectIds.has(item.id);
                 return (
                   <li key={item.id} data-ledger-row="" data-slot="dns-redirect-row" data-redirect-id={item.id}
                     data-verdict={item.verdict} data-probed={isProbed ? "true" : undefined}
-                    className={cn(redirectGrid, "min-h-14 gap-y-1 py-1.5 text-xs", isProbed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
+                    className={cn(redirectGrid, ledgerGridRow, "gap-y-1 py-1.5 text-xs", isProbed && "bg-accent-soft/55")}>
                     <Switch size="sm" data-action="toggle-redirect-enable" checked={item.config.enable} disabled={busy}
                       aria-label={`${t(item.config.enable ? "networkDns.redirects.toggleDisable" : "networkDns.redirects.toggleEnable")} · ${item.displayName}`}
                       onCheckedChange={() => onToggleRedirect(item)} />
                     <div className="col-span-2 min-w-0 leading-tight @min-[38rem]/redirects:col-span-1">
                       <Tooltip content={item.displayName}>
-                        <span className={cn("block truncate text-[13px] font-semibold", !item.config.enable && "text-muted")}>{item.displayName}</span>
+                        <span className={cn("block truncate", ledgerText.name, !item.config.enable && "text-muted")}>{item.displayName}</span>
                       </Tooltip>
                       <DnsSourcesCell sources={item.config.match_rules} empty={t("networkDns.sourceBuilder.emptyRedirectHint")} />
                     </div>

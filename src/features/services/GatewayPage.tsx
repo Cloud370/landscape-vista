@@ -82,7 +82,7 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
           />
         }
         search={
-          <Input ref={searchRef} type="search" aria-label={t("servicesGateway.search")} placeholder={t("servicesGateway.search")}
+          <Input size="sm" ref={searchRef} type="search" aria-label={t("servicesGateway.search")} placeholder={t("servicesGateway.search")}
             leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
             trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
             value={search} onChange={(event) => onSearch(event.target.value)} />
@@ -107,7 +107,7 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
             </span>
             {summary.hasError && (
               <Tooltip content={t("servicesGateway.lastError")}>
-                <Button variant={exposeError ? "subtle" : "ghost"} size="xs" type="button"
+                <Button variant={exposeError ? "subtle" : "ghost"} size="sm" type="button"
                   aria-label={t("servicesGateway.lastError")} aria-expanded={exposeError}
                   aria-controls={exposeError ? errorId : undefined} onClick={() => setErrorOpen((open) => !open)}>
                   <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" />

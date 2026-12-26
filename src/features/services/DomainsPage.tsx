@@ -7,6 +7,7 @@ import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -185,7 +186,9 @@ export function DomainsPage() {
   return (
     <WorkspaceFrame bar={
       <WorkbenchBar
-        heading={<h1 className="text-sm font-semibold text-ink">{label}</h1>}
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic={currentView === "ddns" || params.get("guide") === "dynamicDns" ? "dynamicDns" : "domainCoverageChain"} facts={[]}>{label}</GuideHoverCard>
+        </h1>}
         headingMeta={certificateReadings && <div data-slot="certificate-expiry-summary" className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("domains.expirySoon", { count: expiringSoon })}</span>
           {expired > 0 && <span className="font-medium text-warn">{t("domains.expiryExpired", { count: expired })}</span>}
@@ -198,7 +201,7 @@ export function DomainsPage() {
         scope={<ScopePicker<DomainScope> label={t("domains.scope.label")} value={linked ? "all" : scope}
           onChange={(value) => { clearLink(); setExpiry(null); setScope(value); }}
           options={scopeOptions.map(({ readings, ...option }) => ({ ...option, count: readings?.[currentView].length }))} />}
-        search={<Input ref={searchControl} type="search" value={linkedDomain ?? linkedCertificate ?? search}
+        search={<Input size="sm" ref={searchControl} type="search" value={linkedDomain ?? linkedCertificate ?? search}
           onChange={(event) => { clearLink(); setSearch(event.target.value); }}
           aria-label={t("domains.search")} placeholder={t("domains.search")}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
@@ -212,7 +215,7 @@ export function DomainsPage() {
             </Button>
           </Tooltip>
           <Tooltip content={t("domains.action.refresh")}>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label={t("domains.action.refresh")}
+            <Button type="button" size="icon" variant="ghost" aria-label={t("domains.action.refresh")}
               disabled={query.isFetching} onClick={() => void query.refetch()}>
               <RotateCw className="size-3.5" aria-hidden="true" />
             </Button>

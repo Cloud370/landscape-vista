@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Network, Plus, Radar, RefreshCw, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { Network, Plus, Radar, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { GuideNavigation } from "@/components/ui/guide-navigation";
@@ -9,6 +9,7 @@ import { FlowRulebook } from "./FlowRulebook";
 import { FlowExitRoutes } from "./FlowExitRoutes";
 import { VerdictProbeBar } from "./VerdictProbeBar";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { WorkbenchPopover } from "@/components/ui/workbench-popover";
@@ -330,7 +331,7 @@ export function FlowsWorkbench() {
   );
 
   const flowSearch = (
-    <Input ref={searchRef} type="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
+    <Input size="sm" ref={searchRef} type="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder={t("networkFlows.filters.searchPlaceholder")} aria-label={t("networkFlows.filters.search")}
         trailing={<kbd className="hidden text-xs text-hint md:block">/</kbd>} leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
   );
@@ -388,7 +389,7 @@ export function FlowsWorkbench() {
       }
     }}>
     <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
-      {(guide === "flowSwimlanes" || guide === "cakeEgressShaper" || guide === "flowRedirect") &&
+      {(guide === "flowSwimlanes" || guide === "cakeEgressShaper" || guide === "flowRedirect" || guide === "routeCache") &&
         <div className="px-4 pt-2 text-xs text-muted"><GuideHoverCard topic={guide} facts={[]}>{t(`guide.${guide}.title`)}</GuideHoverCard></div>}
       <WorkbenchBar compact heading={<WorkbenchViewTabs label={t("networkFlows.title")} value={view} onChange={setView}
         items={[{ value: "routes", label: t("networkFlows.lanes.sectionTitle") }, { value: "redirects", label: t("networkFlows.ui.redirects") }]} />}
@@ -402,16 +403,19 @@ export function FlowsWorkbench() {
           <Button size="sm" variant="secondary" aria-label={t("networkFlows.workbench.verdictProbe")} onClick={() => open({ view: "probe" })}>
             <Radar className="size-3.5" aria-hidden="true" />{t(shortLabels ? "networkFlows.ui.testShort" : "networkFlows.workbench.verdictProbe")}
           </Button>
+          <Button size="sm" variant="secondary" data-action="flush-route-cache" aria-label={t("networkFlows.actions.resetCache")}
+            disabled={resettingCache} onClick={() => setConfirmReset(true)}>
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{t("networkFlows.actions.resetCache")}</span>
+          </Button>
         </>}
         actions={<>
+          <RefreshButton label={t("networkFlows.refresh")} onRefresh={refetch} />
           <Button size="sm" variant="primary" data-action="create-flow" aria-label={t("networkFlows.actions.newFlow")} onClick={() => open({ view: "config", flow: null })}>
             <Plus className="size-3.5" aria-hidden="true" />{t(shortLabels ? "networkFlows.ui.newShort" : "networkFlows.actions.newFlow")}
           </Button>
-          <RowActionMenu label={t("networkFlows.actions.more")} items={[
+          <RowActionMenu toolbar label={t("networkFlows.actions.more")} items={[
             { id: "exits", icon: Network, label: t("networkFlows.detail.exitManagement"), onSelect: () => open({ view: "exits" }) },
-            { id: "refresh-flows", icon: RefreshCw, label: t("networkFlows.refresh"), onSelect: () => void refetch() },
-            { id: "reset-route-cache", icon: RotateCcw, label: t("networkFlows.actions.resetCache"),
-              disabled: resettingCache, onSelect: () => setConfirmReset(true) },
           ]} />
         </>} />
         {activeConditions.length > 0 && <div className="border-b border-hairline px-3 py-2 sm:px-5">

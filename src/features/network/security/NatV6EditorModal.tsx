@@ -706,7 +706,7 @@ export function NatV6EditorModal({
                 <Button
                   type="button"
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   data-action="add-v6-ports"
                   className="sm:mt-6"
                   onClick={handleAddPorts}

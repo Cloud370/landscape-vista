@@ -1,13 +1,15 @@
+import { ledgerText } from "@/components/ui/table";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  ChevronRight,
   DoorOpen,
   Plus,
-  RefreshCw,
   Search,
   ShieldBan,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
@@ -15,11 +17,13 @@ import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Input } from "@/components/ui/input";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
-import { Tooltip } from "@/components/ui/tooltip";
+import { RefreshButton } from "@/components/ui/refresh-button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { cn } from "@/lib/utils";
+import { SecurityFilters } from "./SecurityFilters";
 import { BlacklistEditorModal } from "./BlacklistEditorModal";
 import {
   BlacklistShieldCard,
@@ -42,6 +46,13 @@ import {
   buildExposureStageSummary,
   extractValidationIssues,
   filterSecurityBundle,
+  facetSecurityRules,
+  groupSecurityRules,
+  securityRules,
+  type SecurityProtocolFilter,
+  type SecurityStatusFilter,
+  type SecurityPortFilter,
+  type SecurityRule,
   SECURITY_TABS,
   type SecurityTabId,
 } from "./security-workbench-model";
@@ -64,7 +75,9 @@ type ActiveEditor =
 export function SecurityWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const [params] = useSearchParams();
+  const guide = params.get("guide");
+  const linkedGuide = guide === "staticNatExposure" || guide === "ipv6InboundAllow" || guide === "ipv6AllPorts" || guide === "firewallBlacklist" ? guide : null;
 
   const {
     bundle,
@@ -78,7 +91,11 @@ export function SecurityWorkbench() {
   } = useSecurityData();
 
   const sessionRef = useRef(0);
-  const [allPortsOnly, setAllPortsOnly] = useState(false);
+  const [protocol, setProtocol] = useState<SecurityProtocolFilter>("all");
+  const [status, setStatus] = useState<SecurityStatusFilter>("all");
+  const [port, setPort] = useState<SecurityPortFilter>("all");
+  const [view, setView] = useState<"list" | "grouped">("list");
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<SecurityTabId>("all");
   const [search, setSearch] = useState("");
   const [selectedTargetKey, setSelectedTargetKey] = useState<string | null>(null);
@@ -113,18 +130,12 @@ export function SecurityWorkbench() {
       : null;
   }, [selectedTargetKey, stageSummary]);
 
-  const filtered = useMemo(
-    () =>
-      bundle
-        ? filterSecurityBundle(bundle, contextIndex, {
-            tab: activeTab,
-            search,
-            targetKey: effectiveTargetKey,
-            activeAllPortsOnly: allPortsOnly,
-          })
-        : null,
-    [bundle, contextIndex, activeTab, search, effectiveTargetKey, allPortsOnly],
-  );
+  const matchingRules = useMemo(() => bundle ? securityRules(filterSecurityBundle(bundle, contextIndex, {
+    tab: activeTab, search, targetKey: effectiveTargetKey,
+  }), contextIndex) : [], [bundle, contextIndex, activeTab, search, effectiveTargetKey]);
+  const facets = useMemo(() => facetSecurityRules(matchingRules, { protocol, status, port }), [matchingRules, protocol, status, port]);
+  const groups = useMemo(() => view === "grouped" ? groupSecurityRules(facets.rows, effectiveTargetKey) : [],
+    [facets.rows, view, effectiveTargetKey]);
 
   const markBusy = useCallback((id: string, active: boolean) => {
     setBusyIds((prev) => {
@@ -136,15 +147,17 @@ export function SecurityWorkbench() {
   }, []);
 
   const handleToggleTarget = useCallback((targetKey: string) => {
-    setAllPortsOnly(false);
     setSelectedTargetKey((prev) => (prev === targetKey ? null : targetKey));
     setActiveTab((prev) => (prev === "blacklist" ? "all" : prev));
   }, []);
 
   const handleSelectTab = useCallback((tab: SecurityTabId) => {
-    setAllPortsOnly(false);
     setActiveTab(tab);
-    if (tab === "blacklist") setSelectedTargetKey(null);
+    if (tab === "blacklist") {
+      setSelectedTargetKey(null);
+      setProtocol("all");
+      setPort("all");
+    }
   }, []);
 
   const handleRefresh = useCallback(() => {
@@ -322,7 +335,7 @@ export function SecurityWorkbench() {
     [markBusy, notify, t],
   );
 
-  const hasActiveFilter = Boolean(search.trim() || effectiveTargetKey || allPortsOnly);
+  const hasActiveFilter = Boolean(search.trim() || effectiveTargetKey || protocol !== "all" || status !== "all" || port !== "all");
   const counts = {
     all: (stageSummary?.totalNatV4Rules ?? 0) + (stageSummary?.totalNatV6Rules ?? 0) + (stageSummary?.totalBlacklistRules ?? 0),
     nat4: stageSummary?.totalNatV4Rules ?? 0,
@@ -334,25 +347,27 @@ export function SecurityWorkbench() {
     value: target.key,
     label: target.kind === "local" ? t("networkSecurity.common.routerLocal")
       : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.deviceId?.slice(0, 8) }),
-    count: `v4 ${target.activeV4Count} · v6 ${target.activeV6Count}`,
-    statusTone: target.hasV6AllPorts ? "degraded" : undefined,
-    badge: target.hasV6AllPorts ? t(target.hasActiveV6AllPorts
-      ? "networkSecurity.stage.targetAllPortsTip" : "networkSecurity.stage.targetPausedAllPortsTip") : undefined,
-    searchText: target.address ?? target.deviceId ?? undefined,
+    count: target.totalRuleCount,
+    code: target.label ? target.address ?? undefined : undefined,
+    statusTone: target.hasActiveV6AllPorts ? "degraded" : undefined,
+    searchText: [target.address, target.deviceId].filter(Boolean).join(" "),
   }));
-  const allPortsCount = stageSummary?.activeV6AllPortsCount ?? 0;
-  if (allPortsCount || allPortsOnly) {
-    targetOptions.unshift({
-      value: "all-ports",
-      label: t("networkSecurity.stage.natV6AllAlert", { count: allPortsCount }),
-      statusTone: "degraded",
-    });
+
+  function resetFilters() {
+    setSearch("");
+    setSelectedTargetKey(null);
+    setProtocol("all");
+    setStatus("all");
+    setPort("all");
   }
 
-  function selectScope(value: string) {
-    setAllPortsOnly(value === "all-ports");
-    setSelectedTargetKey(value === "all" || value === "all-ports" ? null : value);
-    if (value === "all-ports") setActiveTab("nat6");
+  function toggleGroup(key: string) {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
 
   function createRule(kind: Exclude<SecurityTabId, "all">) {
@@ -365,103 +380,99 @@ export function SecurityWorkbench() {
     { kind: "blacklist", icon: ShieldBan, label: t("networkSecurity.stage.blacklistLabel") },
   ] as const;
   const createLabel = t("networkSecurity.addRule");
-  const activeRuleCount = stageSummary
-    ? stageSummary.activeNatV4Rules + stageSummary.activeNatV6Rules + stageSummary.activeBlacklistRules
-    : null;
-  const searchLabel = t("networkSecurity.search.placeholder");
+  const searchLabel = t("networkSecurity.search.label");
+
+  function renderRule(rule: SecurityRule, index: number, groupTargetKey?: string) {
+    const key = `${rule.kind}:${rule.entry.config.id ?? index}`;
+    const busy = busyIds.has(rule.entry.config.id ?? "");
+    const targetActions = {
+      context: contextIndex,
+      selectedTargetKey: effectiveTargetKey,
+      groupTargetKey,
+      onSelectTarget: handleToggleTarget,
+    };
+    switch (rule.kind) {
+      case "nat4":
+        return <NatV4ConduitCard key={key} entry={rule.entry} busy={busy} {...targetActions}
+          onToggleEnable={handleToggleNatV4} onDelete={handleDeleteNatV4}
+          onEdit={(item) => setEditor({ kind: "nat4", original: item.config })} />;
+      case "nat6":
+        return <NatV6ConduitCard key={key} entry={rule.entry} busy={busy} {...targetActions}
+          onToggleEnable={handleToggleNatV6} onDelete={handleDeleteNatV6}
+          onEdit={(item) => setEditor({ kind: "nat6", original: item.config })} />;
+      case "blacklist":
+        return <BlacklistShieldCard key={key} entry={rule.entry} busy={busy} mixedView={activeTab === "all"}
+          onToggleEnable={handleToggleBlacklist} onDelete={handleDeleteBlacklist}
+          onEdit={(item) => setEditor({ kind: "blacklist", original: item.config })} />;
+    }
+  }
 
   return (
-    <WorkspaceFrame bar={
-      <WorkbenchBar
+    <WorkspaceFrame bar={<>
+      <WorkbenchBar inline
         views={<WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
           items={SECURITY_TABS.map((value) => ({
-            value, label: desktop && bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
+            value, label: bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
           }))} />}
-        scope={activeTab !== "blacklist" && <ScopePicker label={t("networkSecurity.stage.targetsTitle")} value={allPortsOnly ? "all-ports" : effectiveTargetKey ?? "all"}
-          options={targetOptions} all={{ value: "all", label: t("networkSecurity.stage.clearTargetFilter") }}
-          onChange={selectScope} />}
-        search={<Input ref={searchInputRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
-          value={search} onChange={(event) => setSearch(event.target.value)}
+        search={<Input size="sm" ref={searchInputRef} type="search" aria-label={searchLabel} placeholder={t("networkSecurity.search.placeholder")}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
-        heading={<h1 className="text-sm font-semibold text-ink">
-          <GuideHoverCard topic="staticNatExposure" facts={[]}>{t("networkSecurity.title")}</GuideHoverCard>
-        </h1>}
-        headingMeta={activeRuleCount !== null && <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <span>{t("networkSecurity.stage.activeRules", { count: activeRuleCount })}</span>
-          {allPortsCount > 0 && <span className="font-medium text-warn">
-            {t("networkSecurity.stage.natV6AllAlert", { count: allPortsCount })}
-          </span>}
-        </div>}
-        actions={
-          <>
-            <Tooltip content={t("networkSecurity.refresh")}>
-              <Button type="button" variant="ghost" size="icon-sm" disabled={isFetching}
-                aria-label={t("networkSecurity.refresh")} onClick={handleRefresh}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-            <RowActionMenu label={createLabel} caption={createLabel} icon={Plus} primary
-              action="primary-add-security" disabled={!bundle}
-              items={createOptions.map(({ kind, icon, label }) => ({ id: kind, icon, label, onSelect: () => createRule(kind) }))} />
-          </>
-        }
+        scope={activeTab !== "blacklist" && <ScopePicker searchable
+          label={t("networkSecurity.stage.targetsTitle")} value={effectiveTargetKey ?? "all"}
+          options={targetOptions} all={{ value: "all", label: t("networkSecurity.stage.clearTargetFilter") }}
+          onChange={(value) => setSelectedTargetKey(value === "all" ? null : value)} />}
+        actions={<>
+          <SegmentedControl ariaLabel={t("networkSecurity.layout.label")} value={view} onChange={setView} options={[
+            { value: "list", label: t("networkSecurity.layout.list") },
+            { value: "grouped", label: t("networkSecurity.layout.grouped") },
+          ]} />
+          <RefreshButton label={t("networkSecurity.refresh")} disabled={isFetching} onRefresh={refetch} />
+          <RowActionMenu label={createLabel} caption={createLabel} icon={Plus} primary
+            action="primary-add-security" disabled={!bundle}
+            items={createOptions.map(({ kind, icon, label }) => ({ id: kind, icon, label, onSelect: () => createRule(kind) }))} />
+        </>}
       />
-    }>
+      {linkedGuide && <div className="border-b border-hairline px-4 py-2 text-xs text-muted sm:px-5">
+        <GuideHoverCard topic={linkedGuide} facts={[]}>{t(`guide.${linkedGuide}.title`)}</GuideHoverCard>
+      </div>}
+      {bundle && <SecurityFilters facets={facets} protocol={protocol} status={status} port={port}
+        onProtocol={setProtocol} onStatus={setStatus} onPort={setPort} onClear={hasActiveFilter ? resetFilters : undefined} />}
+    </>}>
       <div data-slot="security-workbench" className="@container/security min-w-0" aria-busy={isFetching}>
-        <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns blacklist={activeTab === "blacklist"} />}
+        <h1 className="sr-only">{t("networkSecurity.title")}</h1>
+        <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns tab={activeTab} />}
           headerClassName={`${SECURITY_GRID} hidden @min-[42rem]/security:grid`}
           state={isLoading && !bundle ? { kind: "loading", message: t("networkSecurity.loading") }
             : isError && !bundle ? { kind: "error", message: t("networkSecurity.errorTitle"),
                 action: <Button type="button" size="xs" onClick={handleRefresh}>{t("common.retry")}</Button> }
-            : !filtered?.totalMatched ? {
+            : !facets.rows.length ? {
                 kind: hasActiveFilter ? "filteredEmpty" : "unconfigured",
                 message: t(hasActiveFilter ? "networkSecurity.search.emptyFilteredTitle" : activeTab === "all"
                   ? "networkSecurity.sections.emptyAll" : activeTab === "nat4" ? "networkSecurity.sections.emptyNat4"
                   : activeTab === "nat6" ? "networkSecurity.sections.emptyNat6" : "networkSecurity.sections.emptyBlacklist"),
                 action: hasActiveFilter ? (
-                  <Button type="button" size="xs" onClick={() => { setSearch(""); selectScope("all"); }}>
-                    {t("networkSecurity.search.clearFilters")}
-                  </Button>
+                  <Button type="button" size="xs" onClick={resetFilters}>{t("networkSecurity.search.clearFilters")}</Button>
                 ) : undefined,
               } : undefined}>
-          {filtered?.nat4.map((entry, index) => (
-            <NatV4ConduitCard
-              key={entry.config.id ?? index}
-              entry={entry}
-              context={contextIndex}
-              selectedTargetKey={effectiveTargetKey}
-              onSelectTarget={handleToggleTarget}
-              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-              onToggleEnable={(item) => void handleToggleNatV4(item)}
-              onEdit={(item) => setEditor({ kind: "nat4", original: item.config })}
-              onDelete={(item) => void handleDeleteNatV4(item)}
-            />
-          ))}
-          {filtered?.nat6.map((entry, index) => (
-            <NatV6ConduitCard
-              key={entry.config.id ?? index}
-              entry={entry}
-              context={contextIndex}
-              selectedTargetKey={effectiveTargetKey}
-              onSelectTarget={handleToggleTarget}
-              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-              onToggleEnable={(item) => void handleToggleNatV6(item)}
-              onEdit={(item) => setEditor({ kind: "nat6", original: item.config })}
-              onDelete={(item) => void handleDeleteNatV6(item)}
-            />
-          ))}
-          {filtered?.blacklists.map((entry, index) => (
-            <BlacklistShieldCard
-              key={entry.config.id ?? index}
-              entry={entry}
-              mixedView={activeTab === "all"}
-              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-              onToggleEnable={(item) => void handleToggleBlacklist(item)}
-              onEdit={(item) => setEditor({ kind: "blacklist", original: item.config })}
-              onDelete={(item) => void handleDeleteBlacklist(item)}
-            />
-          ))}
+          {view === "list" ? facets.rows.map((rule, index) => renderRule(rule, index)) : groups.map(({ key, target, rows }) => {
+            const expanded = !collapsedGroups.has(key);
+            const name = !target ? t("networkSecurity.stage.blacklistLabel") : target.kind === "local" ? t("networkSecurity.common.routerLocal")
+              : target.kind === "unbound" ? t("networkSecurity.common.unboundTarget")
+              : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.unresolvedDeviceId?.slice(0, 8) });
+            return (
+              <section key={key} data-slot="security-device-group">
+                <button type="button" aria-expanded={expanded} onClick={() => toggleGroup(key)}
+                  className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 border-b border-hairline bg-surface-subtle/50 px-4 sm:px-5 text-left outline-accent hover:bg-surface-subtle focus-visible:-outline-offset-2 focus-visible:outline-2">
+                  <ChevronRight className={cn("size-3.5 shrink-0 text-hint transition-transform", expanded && "rotate-90")} aria-hidden="true" />
+                  <span className={cn("truncate", ledgerText.name)}>{name}</span>
+                  {target?.address && target.address !== name && <span className={cn("hidden truncate sm:block", ledgerText.secondaryReading)}>{target.address}</span>}
+                  <span className={cn("ml-auto shrink-0", ledgerText.detail)}>{t("networkSecurity.layout.ruleCount", { count: rows.length })}</span>
+                </button>
+                {expanded && rows.map((rule, index) => renderRule(rule, index, key))}
+              </section>
+            );
+          })}
         </LedgerFrame>
       </div>
 

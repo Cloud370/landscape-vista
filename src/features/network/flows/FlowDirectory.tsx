@@ -100,9 +100,11 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
       primary ? "content-center md:py-2.5" : "md:mr-2 md:flex-1 md:@max-[32rem]/routes:basis-full")}>
       <div className="flex items-center gap-1 whitespace-nowrap">
         <ArrowUpRight className="size-3" strokeWidth={1.75} aria-hidden="true" />
-        <GuideHoverCard topic="flowRedirect" facts={[{ label: t("networkFlows.ui.configured"), value: <span className="inline-block max-w-52 text-wrap">{t("networkFlows.ui.example", {
-          from: reference(id), target: redirectLabel(target, context, t), count: outbound.filter(({ rule }) => rule.mark.flow_id === target).length,
-        })}</span> }]}>{t("networkFlows.ui.to")}</GuideHoverCard>
+        <GuideHoverCard topic="flowRedirect" facts={[{
+          label: t("networkFlows.ui.configured"), kind: "path",
+          chips: [{ text: reference(id) }, { text: redirectLabel(target, context, t), tone: "accent" }],
+          context: t("networkFlows.detail.ruleCount", { count: outbound.filter(({ rule }) => rule.mark.flow_id === target).length }),
+        }]}>{t("networkFlows.ui.to")}</GuideHoverCard>
       </div>
       <div className="flex min-w-0 items-center gap-1">
         <button type="button" data-target-flow-id={target} className={cn(relationButton, link?.from === id && link.to === target && "text-accent")}
