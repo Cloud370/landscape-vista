@@ -133,7 +133,8 @@
       "shieldSummary": "{{cidr}} CIDR · {{geo}} GeoIP",
       "emptySources": "No block sources configured",
       "inversePrefix": "NOT",
-      "sharedTargets": "{{count}} targets total"
+      "sharedTargets": "{{count}} targets total",
+      "unsupportedInverse": "Includes unsupported inversion"
     },
     "confirmDelete": {
       "nat4Title": "Delete IPv4 port forward?",
@@ -152,7 +153,8 @@
       "disabled": "Rule disabled",
       "stale": "Configuration changed on the router. Reload and retry.",
       "conflict": "Conflict detected: port or target collides with an existing rule.",
-      "error": "Request failed. Check router connectivity and try again."
+      "error": "Request failed. Check router connectivity and try again.",
+      "clearGeoInverse": "Clear GeoIP inversion before enabling this rule."
     },
     "editor": {
       "updatePair": "Update",

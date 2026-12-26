@@ -22,7 +22,7 @@ export function WorkspaceLoading() {
   if (section.id === "system") {
     return (
       <SectionPage>
-        <div role="status" aria-label={label} className="grid gap-4">
+        <div data-slot="workspace-loading" role="status" aria-label={label} className="grid gap-4">
           {[0, 1, 2].map((card) => (
             <Card key={card} padding="md" className="grid gap-4">
               <Skeleton size="title" className="w-32" />

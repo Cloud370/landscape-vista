@@ -77,13 +77,23 @@ export function FlowStack({ navigation, sheet, covered, children }: {
     if (stack.length && !covered) ref.current?.focus({ preventScroll: true });
   }, [stack.length, session, covered]);
 
+  const modalSheet = sheet && !covered && stack.length > 0;
+  useLayoutEffect(() => {
+    if (!modalSheet) return;
+    const background = document.querySelector<HTMLElement>('[data-slot="terminal-workspace"]');
+    const wasInert = background?.inert ?? false;
+    if (background) background.inert = true;
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+    return () => { if (background) background.inert = wasInert; };
+  }, [modalSheet]);
+
   return <Dialog.Root modal={false} open={stack.length > 0} onOpenChange={(open) => { if (!open) close(); }}>
     <Dialog.Portal>
-      {sheet && !covered && stack.length > 0 &&
+      {modalSheet &&
         <div data-slot="dialog-overlay" aria-hidden="true" className="fixed inset-0 z-40 glass-veil" onClick={close} />}
       <Dialog.Content ref={(node) => { ref.current = node; return viewport(node); }}
         data-slot="flow-panel" data-flow-sheet={sheet} hidden={covered} inert={covered}
-        aria-modal={sheet && !covered ? true : undefined}
+        aria-modal={modalSheet || undefined}
         onInteractOutside={(event) => event.preventDefault()}
         data-flow-view={stack.at(-1)?.view}
         aria-describedby={undefined} onCloseAutoFocus={(event) => event.preventDefault()}

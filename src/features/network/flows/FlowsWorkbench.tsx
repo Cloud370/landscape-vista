@@ -63,10 +63,13 @@ export function FlowsWorkbench() {
   const { maximized, rightDocked } = useGlobalTerminal();
   const mobilePanel = !useMediaQuery("(min-width: 64rem)", false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const availableHeight = useRef<HTMLDivElement>(null);
+  const [shortWorkspace, setShortWorkspace] = useState(false);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
 
   const {
     bundle,
+    policyUpdatedAt,
     isLoading,
     isError,
     dnsRead,
@@ -90,13 +93,25 @@ export function FlowsWorkbench() {
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
     if (!rightDocked || !workspaceReady || !workspace) return;
-    const measure = () => setNarrowWorkspace(workspace.clientWidth < 920);
+    const measure = () => {
+      const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+      setNarrowWorkspace(workspace.clientWidth + scrollbar < 920);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(workspace);
     return () => observer.disconnect();
   }, [rightDocked, workspaceReady]);
-  const sheet = mobilePanel || (rightDocked && narrowWorkspace);
+  useLayoutEffect(() => {
+    const height = availableHeight.current;
+    if (!workspaceReady || !height) return;
+    const measure = () => setShortWorkspace(height.clientHeight < 320);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(height);
+    return () => observer.disconnect();
+  }, [workspaceReady]);
+  const sheet = mobilePanel || shortWorkspace || (rightDocked && narrowWorkspace);
   const [view, setView] = useState<"routes" | "redirects">("routes");
   const [verdictIds, setVerdictIds] = useState<ReadonlySet<number>>();
   const [revision, setRevision] = useState(0);
@@ -361,7 +376,7 @@ export function FlowsWorkbench() {
         return <FlowExitRoutes context={context} id={page.view === "exit" ? page.id : undefined} push={push}
           filter={(key) => { setSelectedExitKey(key); close(); }} />;
       case "probe":
-        return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push} revision={revision}
+        return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push} policyVersion={`${revision}:${policyUpdatedAt}`}
           highlight={setVerdictIds} reset={() => setConfirmReset(true)} />;
       case "cake": {
         const exit = crossbarByKey.get(page.exitKey);
@@ -404,6 +419,7 @@ export function FlowsWorkbench() {
         event.currentTarget.querySelector('[data-flow-selected="true"]')?.scrollIntoView({ block: "nearest" });
       }
     }}>
+    <div ref={availableHeight} aria-hidden="true" className="pointer-events-none invisible fixed top-0 h-[max(0px,var(--workspace-height))] w-0" />
     <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
       {(guide === "flowSwimlanes" || guide === "flowRedirect" || guide === "cakeEgressShaper" || guide === "routeCache"
         || guide === "defaultFlowZero" || guide === "flowExitBalance" || guide === "flowEntryMatch"

@@ -133,7 +133,8 @@
       "shieldSummary": "{{cidr}} 个网段 · {{geo}} 个 GeoIP",
       "emptySources": "未配置拦截来源",
       "inversePrefix": "反选",
-      "sharedTargets": "共 {{count}} 个目标"
+      "sharedTargets": "共 {{count}} 个目标",
+      "unsupportedInverse": "含未生效反选"
     },
     "confirmDelete": {
       "nat4Title": "删除 IPv4 端口映射？",
@@ -152,7 +153,8 @@
       "disabled": "已停用规则",
       "stale": "路由器上的配置已变更，请刷新后重试",
       "conflict": "保存冲突：端口或目标与现有规则冲突",
-      "error": "操作失败，请检查路由器连接后重试"
+      "error": "操作失败，请检查路由器连接后重试",
+      "clearGeoInverse": "启用前请先清除 GeoIP 反选。"
     },
     "editor": {
       "updatePair": "更新",

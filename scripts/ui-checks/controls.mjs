@@ -329,6 +329,12 @@ export async function checkGuideDestinations(page, baseUrl) {
   await page.goto(`${baseUrl}/#/services/containers`);
   await page.addStyleTag({ content: '[data-guide="routerHostPty"] { visibility: hidden !important; }' });
   await page.goto(`${baseUrl}/#/services/containers?guide=routerHostPty`);
+  await page.locator('[data-guide="routerHostPty"]').waitFor({ state: "attached" });
+  const main = page.locator("main");
+  await main.evaluate((node) => node.setAttribute("aria-busy", "true"));
+  await page.evaluate(() => new Promise((resolve) => globalThis.setTimeout(resolve, 4_200)));
+  assert.match(new URL(page.url()).hash, /guide=routerHostPty/);
+  await main.evaluate((node) => node.removeAttribute("aria-busy"));
   await page.waitForURL((url) => !url.hash.includes("guide="));
   const guide = page.locator('[data-guide="containerRuntimes"]');
   await guide.hover();

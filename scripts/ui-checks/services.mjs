@@ -417,6 +417,13 @@ export async function checkLiveRouterTerminal(browser) {
       assert.equal(connections.length, 2, "The second pane connects automatically");
       assert.equal(new URL(connections[1].url()).searchParams.get("shell"), "sh");
       await checkSplitGeometry(open, false);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await open.nth(1).waitFor({ state: "hidden" });
+      assert.equal(await dock.locator(slot("terminal-pane")).count(), 2);
+      assert.equal(connections.length, 2);
+      assert.deepEqual(disconnected, []);
+      await page.setViewportSize({ width: 1920, height: 920 });
+      await open.nth(1).waitFor();
       await open.nth(1).locator("textarea").press("a");
       await dock.locator(action("split-terminal")).click();
       assert.equal(await open.count(), 1);

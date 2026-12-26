@@ -76,10 +76,15 @@ export function SelectMenu<T extends string>({
     );
   }, [open, variant]);
 
+  useEffect(() => {
+    if (disabled && popover.current?.matches(":popover-open")) popover.current.hidePopover();
+  }, [disabled]);
+
   const selected = options.find((option) => option.value === value);
   const caption = triggerLabel ?? selected?.label ?? label;
 
   function select(option: SelectOption<T>) {
+    if (disabled) return;
     if (popover.current) closeControlPopover(popover.current);
     onChange(option.value);
   }

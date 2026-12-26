@@ -244,6 +244,8 @@ export function BlacklistEditorModal({
         const issues = extractValidationIssues(result.error);
         if (issues.some((issue) => /source\.\d+\.(ip|prefix)/.test(issue))) {
           setCidrError(t("networkSecurity.editor.validation.cidrInvalid"));
+        } else if (issues.includes("enable") && hasInverse) {
+          setValidationError(t("networkSecurity.toast.clearGeoInverse"));
         } else if (issues.some((issue) => /source\.\d+\.(name|key)/.test(issue))) {
           setGeoError(t("networkSecurity.editor.validation.geoInvalid"));
         } else setValidationError((errorId && message) || t("networkSecurity.editor.validation.generic"));

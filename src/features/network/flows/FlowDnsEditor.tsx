@@ -97,15 +97,15 @@ function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose,
       {error && <FormError>{error}</FormError>}
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <FormField htmlFor={form+"-name"} label={t("networkDns.ruleModal.name")}>
-          <Input id={form+"-name"} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input id={form+"-name"} value={name} disabled={saving} onChange={(e) => setName(e.target.value)} />
         </FormField>
         <FormField htmlFor={form+"-index"} label={t("networkDns.ruleModal.index")} error={indexError}>
-          <Input id={form+"-index"} type="number" min={0} max={RULE_PRIORITY_MAX} value={index} aria-invalid={!!indexError}
+          <Input id={form+"-index"} type="number" min={0} max={RULE_PRIORITY_MAX} value={index} disabled={saving} aria-invalid={!!indexError}
             aria-describedby={indexError ? form+"-index-error" : undefined} onChange={(e) => setIndex(e.target.value)} />
           {earlier && <p className="text-xs text-warn">{t("networkDns.ruleModal.shadowWarning", { index: earlier.index })}</p>}
         </FormField>
         <FormField htmlFor={form+"-source"} label={t("networkFlows.dstModal.flowId")}>
-          <SelectMenu variant="field" searchable id={form+"-source"} label={t("networkFlows.dstModal.flowId")} value={sourceId} options={options} disabled={!!snapshot}
+          <SelectMenu variant="field" searchable id={form+"-source"} label={t("networkFlows.dstModal.flowId")} value={sourceId} options={options} disabled={saving || !!snapshot}
             onChange={(value) => {
               if (Number(index) === suggestNextRuleIndex(rules(Number(sourceId)))) setIndex(String(suggestNextRuleIndex(rules(Number(value)))));
               setSourceId(value);
@@ -113,27 +113,27 @@ function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose,
         </FormField>
         <FormField htmlFor={form+"-upstream"} label={t("networkDns.ruleModal.upstream")}>
           {upstreams.length ? <SelectMenu variant="field" searchable={upstreams.length > 8} id={form+"-upstream"} label={t("networkDns.ruleModal.upstream")}
-            value={upstream} onChange={setUpstream} options={upstreams.map((item) => ({ value: item.id, label: item.displayName, description: item.endpointSummary }))} /> :
+            value={upstream} disabled={saving} onChange={setUpstream} options={upstreams.map((item) => ({ value: item.id, label: item.displayName, description: item.endpointSummary }))} /> :
             <FormError>{t("networkDns.ruleModal.upstreamEmpty")}</FormError>}
         </FormField>
         <FormField htmlFor={form+"-action"} label={t("networkDns.ruleModal.markAction")}>
-          <SelectMenu variant="field" id={form+"-action"} label={t("networkDns.ruleModal.markAction")} value={action} onChange={setAction}
+          <SelectMenu variant="field" id={form+"-action"} label={t("networkDns.ruleModal.markAction")} value={action} disabled={saving} onChange={setAction}
             options={[{ value: "keep_going", label: t("networkFlows.lanes.markKeepGoing") }, { value: "direct", label: t("networkFlows.lanes.markDirect") },
               { value: "redirect", label: t("networkFlows.lanes.redirectAction") }, { value: "drop", label: t("networkFlows.lanes.markDrop") }]} />
         </FormField>
         {action === "redirect" && <FormField htmlFor={form+"-target"} label={t("networkFlows.dstModal.targetFlowId")}>
-          <PolicyCatalogField id={form+"-target"} label={t("networkFlows.dstModal.targetFlowId")} options={options} value={redirect} onChange={setRedirect} />
+          <PolicyCatalogField id={form+"-target"} label={t("networkFlows.dstModal.targetFlowId")} options={options} value={redirect} disabled={saving} onChange={setRedirect} />
           <Button type="button" size="sm" disabled={parseDnsInteger(redirect,255) === null} onClick={() => onExit(Number(redirect))}>{t("networkFlows.ui.viewExit")}</Button>
         </FormField>}
         <FormField htmlFor={form+"-filter"} label={t("networkDns.ruleModal.filter")}>
-          <SelectMenu variant="field" id={form+"-filter"} label={t("networkDns.ruleModal.filter")} value={filter} onChange={setFilter}
+          <SelectMenu variant="field" id={form+"-filter"} label={t("networkDns.ruleModal.filter")} value={filter} disabled={saving} onChange={setFilter}
             options={[{ value: "unfilter", label: t("networkDns.pipeline.filterUnfilter") }, { value: "only_ipv4", label: t("networkDns.pipeline.filterIpv4") },
               { value: "only_ipv6", label: t("networkDns.pipeline.filterIpv6") }]} />
         </FormField>
       </div>
-      <SwitchRow label={t("networkDns.ruleModal.enable")} checked={enabled} onChange={setEnabled} />
-      <SwitchRow label={t("networkDns.ruleModal.markReusePort")} checked={reuse} onChange={setReuse} />
-      <DnsSourceBuilder text={text} onTextChange={(next) => { setText(next); setPending(null); }} pendingError={pending}
+      <SwitchRow label={t("networkDns.ruleModal.enable")} checked={enabled} disabled={saving} onChange={setEnabled} />
+      <SwitchRow label={t("networkDns.ruleModal.markReusePort")} checked={reuse} disabled={saving} onChange={setReuse} />
+      <DnsSourceBuilder disabled={saving} text={text} onTextChange={(next) => { setText(next); setPending(null); }} pendingError={pending}
         sources={source} onChange={setSource} emptyHintKey="networkDns.sourceBuilder.emptyRuleHint" />
     </form>
   </FlowPage>;

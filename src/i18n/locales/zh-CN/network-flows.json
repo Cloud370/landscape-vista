@@ -42,7 +42,7 @@
       "dstPortPlaceholder": "端口",
       "srcPortPlaceholder": "源端口（可选）",
       "invalidSrcPort": "源端口必须是 1 至 65535 之间的整数。",
-      "sourcePortDefault": "未填源端口，本次按 0 模拟五元组哈希，真实连接端口可能不同。",
+      "sourcePortDefault": "五元组推演将留空的端口按 0 模拟，真实连接的端口和出口可能不同。",
       "inputChanged": "测试条件已变更。此结果对应上一次输入，请重新测试。",
       "protocolLabel": "传输协议",
       "protoAny": "不限",
@@ -77,7 +77,8 @@
       "cacheUnchecked": "缓存未检查（未提供同地址族的来源 IP）",
       "noDeterministicTarget": "未选定单一出口。候选：",
       "egressLocal": "路由器本机（{{iface}}）",
-      "egressUnknown": "未返回出口信息"
+      "egressUnknown": "未返回出口信息",
+      "cacheMissSimulated": "模拟组合未命中缓存"
     },
     "crossbar": {
       "title": "出口与限速",
@@ -556,7 +557,8 @@
       "noAddress": "未获得可测试的地址",
       "targets": "{{route}} 的出口 · {{name}}",
       "noRoute": "未观察到路由",
-      "disabledRedirects": "{{count}} 条已停用"
+      "disabledRedirects": "{{count}} 条已停用",
+      "existingRedirects": "已有规则"
     }
   }
 }

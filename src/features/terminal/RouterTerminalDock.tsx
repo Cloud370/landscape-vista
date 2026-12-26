@@ -42,7 +42,9 @@ export default function RouterTerminalDock({
   const [states, setStates] = useState<Record<number, TerminalState>>({});
   const [reconnect, setReconnect] = useState<Record<number, number>>({});
   const right = edge === "right";
-  const displayed = desktop && split ? split : [active];
+  const [shortViewport, setShortViewport] = useState(false);
+  const canSplit = desktop && !touch && !shortViewport;
+  const displayed = canSplit && split ? split : [active];
   const liveCount = sessions.filter((id) => states[id] === "open").length;
 
   useEffect(() => { onLiveCount(liveCount); }, [liveCount, onLiveCount]);
@@ -63,12 +65,13 @@ export default function RouterTerminalDock({
 
   useLayoutEffect(() => {
     const node = dock.current;
-    if (!touch || !visible || !node) return;
+    if (!visible || !node) return;
     const viewport = window.visualViewport;
 
     function followViewport() {
       if (!node) return;
       const height = viewport?.height ?? window.innerHeight;
+      setShortViewport(height < 500);
       const bottom = (viewport?.offsetTop ?? 0) + height;
       node.style.setProperty("--terminal-viewport-top", `${viewport?.offsetTop ?? 0}px`);
       node.style.setProperty("--terminal-viewport-height", `${height}px`);
@@ -222,7 +225,7 @@ export default function RouterTerminalDock({
           onClick={() => select(addSession())} />
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          {desktop && <DockTool icon={right ? Rows2 : Columns2} label={t(split ? "containers.terminal.unsplit" : "containers.terminal.split")}
+          {canSplit && <DockTool icon={right ? Rows2 : Columns2} label={t(split ? "containers.terminal.unsplit" : "containers.terminal.split")}
             action="split-terminal" pressed={Boolean(split)} onClick={toggleSplit} />}
           {desktop && <DockTool icon={right ? PanelBottom : PanelRight}
             label={t(right ? "containers.terminal.dockBottom" : "containers.terminal.dockRight")}
@@ -274,7 +277,7 @@ export default function RouterTerminalDock({
         {sessions.map((id) => (
           <RouterTerminalPane key={id} id={id} label={sessionLabel(id)} active={id === active}
             visible={visible && displayed.includes(id)} shown={displayed.includes(id)}
-            order={displayed.indexOf(id)} stacked={right} split={desktop && Boolean(split)} touch={touch}
+            order={displayed.indexOf(id)} stacked={right} split={canSplit && Boolean(split)} touch={touch}
             shell={shell} reconnect={reconnect[id] ?? 0} onReconnect={() => reconnectSession(id)}
             onFocus={() => select(id)} onState={(state) => recordState(id, state)} onOutput={onOutput} />
         ))}

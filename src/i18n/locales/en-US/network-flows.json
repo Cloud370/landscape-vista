@@ -42,7 +42,7 @@
       "dstPortPlaceholder": "Port",
       "srcPortPlaceholder": "Source port (optional)",
       "invalidSrcPort": "Enter a whole source port from 1 to 65535.",
-      "sourcePortDefault": "The five-tuple simulation used source port 0. A live connection may use a different port.",
+      "sourcePortDefault": "The five-tuple simulation uses port 0 for omitted ports. A live connection may use different ports and select a different exit.",
       "inputChanged": "Test inputs changed. This result is for the previous inputs. Run the test again.",
       "protocolLabel": "Protocol",
       "protoAny": "Any",
@@ -77,7 +77,8 @@
       "cacheUnchecked": "Cache unchecked (no source IP for this address family)",
       "noDeterministicTarget": "No single deterministic target selected. Candidates:",
       "egressLocal": "Router itself ({{iface}})",
-      "egressUnknown": "No exit information returned"
+      "egressUnknown": "No exit information returned",
+      "cacheMissSimulated": "Cache miss for the simulated tuple"
     },
     "crossbar": {
       "title": "Exits and rate limits",
@@ -556,7 +557,8 @@
       "noAddress": "No address available for testing",
       "targets": "{{route}}’s exits · {{name}}",
       "noRoute": "No route observed",
-      "disabledRedirects": "{{count}} disabled"
+      "disabledRedirects": "{{count}} disabled",
+      "existingRedirects": "Existing rules"
     }
   }
 }

@@ -26,6 +26,14 @@ export function retainTraceAddress(readings: TraceReading[], previous: TraceRead
   return { address, lastByIp, addressChangedFrom: retained ? undefined : lastByIp.get(selected) };
 }
 
+export function verdictPorts(protocol: string, source: string, destination: string) {
+  if (protocol === "any") return {};
+  return {
+    src_port: source ? Number(source) : undefined,
+    dst_port: destination ? Number(destination) : undefined,
+  };
+}
+
 export function traceFacts({ entry, verdict, source }: TraceReading) {
   const egress = resolveVerdictEgress(verdict);
   const local = egress.kind === "lan";

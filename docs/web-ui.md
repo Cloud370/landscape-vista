@@ -108,7 +108,8 @@ Mark new background output. Closing a tab, disconnecting or signing out releases
 appropriate sessions. Shell preferences apply to new sessions and reconnects. Demo sessions are read-only.
 Keep touch keys and visual viewport tracking on compact-height and coarse-pointer screens.
 Smart Routing keeps editor drafts mounted while switching between the docked panel and
-the drawer, and while a maximized terminal covers the workbench.
+the scroll-locked drawer, and while a maximized terminal covers the workbench. The drawer
+also takes over when the bottom terminal leaves too little height for a docked editor.
 
 Open useful DNS trends, connection analyses, IP rankings, traffic diagrams and certificate
 timelines as soon as data is available. A visible collapse control lets operators focus on the

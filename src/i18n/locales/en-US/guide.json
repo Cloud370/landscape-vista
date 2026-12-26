@@ -185,8 +185,8 @@
     },
     "routeCache": {
       "title": "Three-layer route cache and flush",
-      "description": "To forward at line rate, Landscape caches routing decisions in L1, L2, and WAN exit pinning (WanPin), so edits may lag on active destinations.",
-      "detail": "Cache layers: L1/L2 cache recent destination verdicts while WanPin pins multi-WAN exit choices so ongoing flows do not flap across links.\nWhy drift happens: After editing rules, weights, or failover priorities, recently seen destinations keep hitting cached exits until expiry.\nFlush effect: Clearing the cache resets all three layers so arriving packets immediately re-evaluate current rules and link health.\nConsistency check: Route Test compares L1 and L2 decisions. Use a live connection to verify the effect of WanPin.",
+      "description": "Landscape caches routing decisions in L1 and L2. WanPin remembers the return WAN for inbound connections.",
+      "detail": "Cache roles: L1 and L2 cache routing decisions. WanPin binds inbound replies to the WAN that received the connection. Outbound multi-exit five-tuple entries belong to L2.\nFlushing: Clearing the route cache removes these cached entries.\nConsistency check: Route Test compares L1 and L2 decisions. Verify a WanPin return path with a live connection.",
       "tip": "Flush the route cache whenever you edit rules or Route Test flags Cache drift, then re-test immediately."
     },
     "dnsRecordCache": {
@@ -276,7 +276,7 @@
     "flowVerdictTest": {
       "title": "Read-only routing test and cache drift",
       "description": "Runs Landscape's exact routing policy on the router without sending business traffic, then checks live route caches for drift.",
-      "detail": "Policy trace: A domain is first resolved using that route’s DNS rules. Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.\nCache consistency: The test compares L1 and L2 decisions. WanPin entries can appear in the details and are excluded from the consistency check.\nFive-tuple simulation: Supply the live connection’s source port for a closer match. Leaving it blank uses port 0 and may pick a different exit.\nRead-only scope: The test evaluates router forwarding without sending application traffic to the destination.",
+      "detail": "Policy trace: A domain is first resolved using that route’s DNS rules. Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.\nCache consistency: The test compares L1 and L2 decisions. WanPin entries can appear in the details and are excluded from the consistency check.\nFive-tuple simulation: Supply both connection ports for a closer match. Omitted ports use 0 in the simulation, which may change the exit and cache match.\nRead-only scope: The test evaluates router forwarding without sending application traffic to the destination.",
       "tip": "Whenever Cache drift shows up, flush the route cache and re-run the test to confirm live alignment."
     },
     "dnsRuleAction": {
@@ -318,7 +318,7 @@
     "dnsProviders": {
       "title": "Shared DNS provider API profiles",
       "description": "Stores DNS hosting API credentials once on the router to drive both DDNS record updates and ACME DNS-01 certificate challenges.",
-      "detail": "Dual reuse: DDNS updates A/AAAA records while ACME writes temporary _acme-challenge TXT records for wildcard issuance, all from one profile.\nDisplay and saving: The UI masks sensitive fields. Saving submits an update based on the existing configuration. Protect administrator sessions and backup files.\nLive token test: Validate queries the provider API directly so broken credentials surface immediately rather than during renewal.",
+      "detail": "Dual reuse: DDNS updates A/AAAA records while ACME writes temporary _acme-challenge TXT records for wildcard issuance, all from one profile.\nDisplay and saving: Single-line tokens and keys are masked by default. Multi-line JSON credentials are edited as plain text. Saving updates the existing configuration. Protect administrator sessions and backup files.\nLive token test: Validate queries the provider API directly so broken credentials surface immediately rather than during renewal.",
       "tip": "Restrict each API token to DNS record edits on the target zone only, then run Validate right after saving."
     },
     "gatewayPathForks": {

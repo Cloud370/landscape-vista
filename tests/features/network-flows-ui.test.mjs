@@ -24,7 +24,7 @@ import {
   summarizeFlowsWorkbench,
 } from "../../src/features/network/flows/flows-workbench-model.ts";
 import { dnsRuleMatch, ipRuleMatch, routeExit, flowLaneKey, laneIncoming, laneOutgoing, isDefaultDnsRule, matchingRules, routeOptions, routeReferences } from "../../src/features/network/flows/flow-directory-model.ts";
-import { compareTrace, retainTraceAddress, priorityScale, traceCandidates, traceFacts } from "../../src/features/network/flows/verdict-model.ts";
+import { compareTrace, retainTraceAddress, verdictPorts, priorityScale, traceCandidates, traceFacts } from "../../src/features/network/flows/verdict-model.ts";
 import { parsePrefixLength } from "../../src/lib/domain/policy.ts";
 import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../../src/lib/domain/flows.ts";
 
@@ -624,6 +624,12 @@ test("cards and exit details separate DNS availability, route presence and probe
     const dualStack = [SAMPLE_ROUTING.ipv4_wan[0]];
     const healthy = buildExitCrossbar({ ...bundle, routing: { ...routing, ipv4_wan: dualStack, ipv6_wan: dualStack } });
     assert.match(render(FlowDirectory, 0, "ready", "", healthy), /data-slot="flow-exit-health"[^>]*bg-healthy/);
+    const partial = buildExitCrossbar({ ...bundle, routing: { ...routing, ipv4_wan: dualStack, ipv6_wan: [] } });
+    assert.match(render(FlowDirectory, 0, "ready", "", partial), /data-slot="flow-exit-health"[^>]*border-hint/);
+    const partiallyObserved = buildExitCrossbar({
+      ...bundle, routing: { ...routing, ipv4_wan: [dualStack[0], SAMPLE_ROUTING.ipv4_wan[2]], ipv6_wan: dualStack },
+    });
+    assert.doesNotMatch(render(FlowDirectory, 102, "ready", "", partiallyObserved), /data-slot="flow-exit-health"[^>]*bg-healthy/);
     const unknown = dualStack.map((route) => ({ ...route, health: "unknown" }));
     const unprobed = buildExitCrossbar({ ...bundle, routing: { ...routing, ipv4_wan: unknown, ipv6_wan: unknown } });
     assert.match(render(FlowDirectory, 0, "ready", "", unprobed), /data-slot="flow-exit-health"[^>]*border-hint/);
@@ -820,4 +826,10 @@ test("the priority ruler plots only observed matches and omits the axis for a mi
   } finally {
     await server.close();
   }
+});
+
+test("verdict ports are omitted for an unspecified protocol even when inputs retain values", () => {
+  assert.deepEqual(verdictPorts("any", "1234", "443"), {});
+  assert.deepEqual(verdictPorts("tcp", "", "443"), { src_port: undefined, dst_port: 443 });
+  assert.deepEqual(verdictPorts("udp", "1234", ""), { src_port: 1234, dst_port: undefined });
 });

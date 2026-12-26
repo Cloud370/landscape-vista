@@ -48,7 +48,7 @@ export function RedirectTable({ lanes, context, push, verdictIds, ruleStatus, se
     const showDisabled = disabledCount > 0 && (enabled === undefined || !rules.length);
     const dns = rules.filter((rule) => rule.kind === "dns").length;
     const ip = rules.length - dns;
-    const create = !rules.length && !disabledCount && !unknown;
+    const create = !allRules.length && !unknown;
     const counts = [dns ? t("networkFlows.inspector.dnsCount", { count: dns }) : "",
       ip ? t("networkFlows.inspector.targetIp", { count: ip }) : ""].filter(Boolean).join(" · ");
     const column = cn("flex items-center justify-center border-l border-hairline/60", active === target && "bg-accent/5");
@@ -59,7 +59,7 @@ export function RedirectTable({ lanes, context, push, verdictIds, ruleStatus, se
       <button type="button" data-redirect-target={target}
         aria-label={create ? t("networkFlows.ui.addTo", { route: reference(id), target: reference(target) }) : undefined}
         onClick={() => create ? push({ view: "dns", id, target })
-          : push({ view: "rules", scope: { id, target, tab: "priority", enabled: !rules.length && disabledCount > 0 ? false : enabled } })}
+          : push({ view: "rules", scope: { id, target, tab: "priority", enabled: rules.length ? enabled : undefined } })}
         className={cn("group flex min-h-11 w-full cursor-pointer items-center gap-1 px-2 text-xs font-medium transition-colors",
           mobile ? "justify-between text-left hover:bg-accent/5" : "h-full flex-col justify-center hover:bg-accent/5",
           !mobile && rules.length > 0 && "bg-accent/10 hover:bg-accent/16 hover:text-accent")}>
@@ -69,6 +69,7 @@ export function RedirectTable({ lanes, context, push, verdictIds, ruleStatus, se
           {counts}
           {showDisabled && <span className="block text-[11px] font-normal text-muted">{t("networkFlows.ui.disabledRedirects", { count: disabledCount })}</span>}
         </span>}
+        {!rules.length && allRules.length > 0 && !showDisabled && <span className="text-hint">{t("networkFlows.ui.existingRedirects")}</span>}
         {unknown && <span className="text-warn">{t("networkFlows.ui.incomplete")}</span>}
         {create && <span className="flex items-center gap-1 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
           <Plus className="size-3" />{t("networkFlows.ui.add")}

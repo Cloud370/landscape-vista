@@ -44,6 +44,10 @@ test("GeoIP blacklist writes can preserve or clear legacy inversion and reject n
   assert.equal(prepareBlacklist(blacklist, { source: [positive] }).data.source[0].inverse, false);
   assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, { ...geo, key: "US" }] }).error.issues, ["source.1.inverse"]);
   assert.deepEqual(prepareBlacklist(blacklist, { source: [geo, geo] }).error.issues, ["source.1.inverse"]);
+  const disabled = { ...blacklist, enable: false };
+  assert.deepEqual(prepareBlacklist(disabled, { enable: true }).error.issues, ["enable"]);
+  assert.equal(prepareBlacklist(disabled, { enable: true, source: [positive] }).kind, "update");
+  assert.equal(prepareBlacklist(blacklist, { enable: false }).kind, "update");
 });
 
 test("IPv4 validates inclusive ranges, translated end ports, duplicate WAN ports, protocol and LAN targets", () => {

@@ -467,6 +467,7 @@ async function checkVerdictCancellation(probe, copy) {
   await field.fill(second);
   await page.waitForFunction(() => window.vistaVerdictRequest.aborted);
   await probe.getByRole("spinbutton", { name: copy.probe.srcPortPlaceholder }).fill("4242");
+  await probe.getByRole("spinbutton", { name: copy.probe.dstPortPlaceholder, exact: true }).fill("443");
   const request = page.waitForRequest((req) => req.url().includes("/trace/verdict") && req.postDataJSON()?.dst_ips?.includes(second));
   await run.click();
   assert.equal((await request).postDataJSON().src_port, 4242);
@@ -474,6 +475,24 @@ async function checkVerdictCancellation(probe, copy) {
   await address.getByText(`IPv4 · ${second}`, { exact: true }).waitFor();
   await page.evaluate(() => window.vistaVerdictRequest.deliver?.());
   assert.match(await address.innerText(), new RegExp(second));
+
+  await probe.getByRole("button", { name: copy.ui.viewExit, exact: true }).waitFor();
+  await page.getByRole("button", { name: copy.refresh, exact: true }).click();
+  await probe.getByText(copy.ui.updated, { exact: true }).waitFor();
+  assert.equal(await probe.getByRole("button", { name: copy.ui.viewExit, exact: true }).count(), 0);
+  assert.equal(await probe.getByRole("button", { name: copy.lanes.addDstRule, exact: true }).count(), 0);
+  await probe.getByRole("button", { name: copy.probe.clear, exact: true }).click();
+  await probe.locator('[data-slot="flow-verdict-banner"]').waitFor({ state: "hidden" });
+
+  await probe.getByRole("button", { name: new RegExp(copy.probe.protocolLabel) }).click();
+  await page.getByRole("option", { name: copy.probe.protoAny, exact: true }).click();
+  for (const name of [copy.probe.srcPortPlaceholder, copy.probe.dstPortPlaceholder]) {
+    assert.equal(await probe.getByRole("spinbutton", { name, exact: true }).isDisabled(), true);
+  }
+  const unspecified = page.waitForRequest((req) => req.url().includes("/trace/verdict"));
+  await run.click();
+  const body = (await unspecified).postDataJSON();
+  assert.equal("src_port" in body || "dst_port" in body, false);
 }
 
 export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
@@ -566,15 +585,25 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     await page.keyboard.press("Escape");
     assert.equal(await field.inputValue(), "Draft with a redirect");
 
-    const exit = await editor.getByRole("button", { name: c.ui.viewExit }).elementHandle();
-    try {
-      await editor.locator('[data-action="submit-dns-rule"]').evaluate((submit, inspect) => {
-        submit.click();
-        inspect.click();
-      }, exit);
-    } finally {
-      await exit.dispose();
-    }
+    await page.evaluate(() => {
+      const send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function (body) {
+        if (typeof body === "string" && body.includes('"name":"Draft with a redirect"')) {
+          XMLHttpRequest.prototype.send = send;
+          const loaded = this.onloadend;
+          this.onloadend = (event) => { window.vistaFinishDnsSave = () => loaded.call(this, event); };
+        }
+        return send.call(this, body);
+      };
+    });
+    await editor.locator('[data-action="submit-dns-rule"]').click();
+    await page.waitForFunction(() => typeof window.vistaFinishDnsSave === "function");
+    assert.equal(await field.isDisabled(), true);
+    assert.equal(await editor.getByRole("spinbutton", { name: copy.networkDns.ruleModal.index }).isDisabled(), true);
+    assert.equal(await editor.getByRole("button", { name: new RegExp(`^${c.dstModal.flowId} ·`) }).isDisabled(), true);
+    assert.equal(await editor.getByRole("button", { name: c.dstModal.targetFlowId }).isDisabled(), true);
+    await editor.getByRole("button", { name: c.ui.viewExit }).click();
+    await page.evaluate(() => window.vistaFinishDnsSave());
     await page.getByText(copy.networkDns.ruleModal.createdToast.replace("{{name}}", "Draft with a redirect"), { exact: true }).waitFor();
     await editor.and(page.locator('[data-flow-view="exit"]')).waitFor();
     await page.keyboard.press("Escape");
@@ -646,6 +675,9 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     await page.setViewportSize({ width: 1023, height: viewport.height });
     await editor.and(page.locator('[data-flow-sheet="true"]')).waitFor();
     assert.equal(await draft.inputValue(), "Editor draft across widths");
+    assert.equal(await editor.getAttribute("aria-modal"), "true");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), "hidden");
+    assert.equal(await page.locator('[data-slot="terminal-workspace"]').getAttribute("inert"), "");
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await editor.and(page.locator('[data-flow-sheet="false"]')).waitFor();
     assert.equal(await draft.inputValue(), "Editor draft across widths");
@@ -667,6 +699,13 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     await maximize.click();
     await editor.waitFor();
     assert.equal(await draft.inputValue(), "Media Stream");
+    await page.setViewportSize({ width: viewport.width, height: 650 });
+    await editor.and(page.locator('[data-flow-sheet="true"]')).waitFor();
+    assert.equal(await draft.inputValue(), "Media Stream");
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await editor.and(page.locator('[data-flow-sheet="false"]')).waitFor();
+    assert.equal(await editor.getAttribute("aria-modal"), null);
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).overflow), "hidden");
     await dock.locator('[data-action="switch-terminal-edge"]').click();
     await editor.and(page.locator('[data-flow-sheet="true"]')).waitFor();
     await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 8, y: 8 } });
@@ -1023,8 +1062,11 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     await editor.and(page.locator('[data-flow-view="destination"]')).waitFor();
     await page.locator('[data-slot="flow-ledger-row"][data-flow-id="104"][data-verdict-hit="true"]').waitFor();
     await editor.getByRole("textbox", { name: flows.dstModal.remark, exact: true }).fill("Scale verdict updated");
+    const refreshed = ["/api/v1/flow/rules", "/api/v1/dns/rules"].map((path) => page.waitForResponse((response) =>
+      new URL(response.url()).pathname === path && response.request().method() === "GET"));
     await editor.getByRole("button", { name: flows.dstModal.save, exact: true }).click();
     await probe.getByText(flows.ui.updated).waitFor();
+    await Promise.all(refreshed);
     assert.equal(await probe.locator('[data-action="inspect-verdict"]').count(), 0);
     assert.equal(await page.locator('[data-verdict-hit="true"]').count(), 0);
     await probe.locator('[data-action="run-flow-verdict"]').click();

@@ -474,6 +474,7 @@ export function DstIpRuleModal({
               min={0}
               max={maxPriority}
               value={draft.index}
+              disabled={saving}
               aria-invalid={Boolean(indexError)}
               aria-describedby={indexError ? `${formId}-index-error` : undefined}
               onChange={(e) => setDraft((prev) => ({ ...prev, index: e.target.value }))}
@@ -489,6 +490,7 @@ export function DstIpRuleModal({
             id={`${formId}-remark`}
             type="text"
             value={draft.remark}
+            disabled={saving}
             placeholder={t("networkFlows.dstModal.remarkPlaceholder")}
             onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
           />
@@ -507,6 +509,7 @@ export function DstIpRuleModal({
               ariaLabel={t("networkFlows.dstModal.markAction")}
               options={markActionOptions}
               value={draft.markAction}
+              disabled={saving}
               onChange={(markAction) => setDraft((prev) => ({ ...prev, markAction }))}
             />
           </div>
@@ -534,14 +537,15 @@ export function DstIpRuleModal({
               ariaLabel={t("networkFlows.dstModal.qos")}
               options={qosOptions}
               value={draft.qos}
+              disabled={saving}
               onChange={(qos) => setDraft((prev) => ({ ...prev, qos }))}
             />
             <p className="text-xs text-muted">{t("networkFlows.dstModal.qosHint")}</p>
           </div>
 
-          <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable}
+          <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable} disabled={saving}
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))} />
-          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} guideTopic="dnsRuleAction" checked={draft.allowReusePort}
+          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} guideTopic="dnsRuleAction" checked={draft.allowReusePort} disabled={saving}
             onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))} />
         </div>
 
@@ -565,15 +569,15 @@ export function DstIpRuleModal({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("geo_key")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("geo_key")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addGeo")}</span>
               </Button>
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("config")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("config")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addCidr")}</span>
               </Button>
-              <Button type="button" variant="secondary" size="xs" onClick={() => addSource("port")}>
+              <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => addSource("port")}>
                 <Plus className="size-3" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkFlows.dstModal.addPort")}</span>
               </Button>

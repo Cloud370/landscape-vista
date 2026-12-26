@@ -352,6 +352,7 @@ export function BlacklistShieldCard({
 }: RuleActions<SecurityBlacklistEntry> & { mixedView: boolean }) {
   const { t } = useTranslation();
   const { config, networks, geo } = entry;
+  const inverted = geo.some((item) => item.inverse);
   const values = [
     ...networks,
     ...geo.map((item) => {
@@ -364,7 +365,10 @@ export function BlacklistShieldCard({
     <RuleLedgerRow
       kind="blacklist" slot="firewall-blacklist-card" config={config} busy={busy} mixedView={mixedView}
       onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
-      ports={<CellTextList values={values} limit={3} empty={t("networkSecurity.conduit.emptySources")} />}
+      ports={<div className="grid gap-1">
+        <CellTextList values={values} limit={3} empty={t("networkSecurity.conduit.emptySources")} />
+        {inverted && <span className="text-[11px] text-warn">{t("networkSecurity.conduit.unsupportedInverse")}</span>}
+      </div>}
     />
   );
 }

@@ -1,3 +1,7 @@
+body:has([data-slot="flow-panel"][aria-modal="true"]) {
+  overflow: hidden;
+}
+
 @media (min-width: 64rem) {
   [data-flows-open], [data-slot="flow-panel"][data-flow-sheet="false"] {
     --flow-panel-width: clamp(520px, 38vw, 620px);

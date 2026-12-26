@@ -84,7 +84,8 @@ function buildInitialDraft(
   enrolledDevices: readonly (FlowDeviceContext & { deviceId: string })[],
   wanExits: readonly CrossbarExitItem[],
 ): FlowFormDraft {
-  const defaultDeviceId = enrolledDevices[0]?.deviceId ?? "";
+  const defaultDevice = enrolledDevices.find((device) => device.hasAssignedLan) ?? enrolledDevices[0];
+  const defaultDeviceId = defaultDevice?.deviceId ?? "";
   const defaultWanId = wanExits[0]?.id ?? "";
 
   if (flow) {
@@ -238,7 +239,8 @@ export function FlowRuleModal({
   );
 
   const addMatchRow = () => {
-    const defaultKind: FlowEntryMatchModeKind = enrolledDevices.length > 0 ? "device" : "ip";
+    const device = enrolledDevices.find((item) => item.hasAssignedLan) ?? enrolledDevices[0];
+    const defaultKind: FlowEntryMatchModeKind = device ? "device" : "ip";
     setDraft((prev) => ({
       ...prev,
       matches: [
@@ -246,7 +248,7 @@ export function FlowRuleModal({
         {
           uid: nextUid(),
           kind: defaultKind,
-          deviceId: enrolledDevices[0]?.deviceId ?? "",
+          deviceId: device?.deviceId ?? "",
           mac: "",
           ip: "",
           prefixLen: "32",
@@ -495,6 +497,7 @@ export function FlowRuleModal({
           <SwitchRow
             label={t("networkFlows.flowModal.enable")}
             checked={draft.enable}
+            disabled={saving}
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
           />
           <div className={`grid items-start gap-3 ${isEdit ? "sm:grid-cols-2" : "sm:grid-cols-[8rem_minmax(0,1fr)]"}`}>
@@ -509,7 +512,7 @@ export function FlowRuleModal({
                 onChange={(flowId) => setDraft((prev) => ({ ...prev, flowId }))} />
             </FormField>}
             <FormField htmlFor={`${formId}-name`} label={t("networkFlows.flowModal.name")}>
-              <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-name`} value={draft.name}
+              <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-name`} value={draft.name} disabled={saving}
                 placeholder={t("networkFlows.flowModal.namePlaceholder")}
                 onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} />
             </FormField>
@@ -519,6 +522,7 @@ export function FlowRuleModal({
                   id={`${formId}-remark`}
                   type="text"
                   value={draft.remark}
+                  disabled={saving}
                   onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
                 />
               </FormField>
@@ -541,7 +545,7 @@ export function FlowRuleModal({
                 {t("networkFlows.flowModal.inboundTitle")}
               </GuideHoverCard>
             </span>
-            <Button type="button" variant="ghost" size="xs" onClick={addMatchRow}>
+            <Button type="button" variant="ghost" size="xs" disabled={saving} onClick={addMatchRow}>
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
               <span className="text-accent">{t("networkFlows.flowModal.inboundAdd")}</span>
             </Button>
@@ -554,6 +558,7 @@ export function FlowRuleModal({
               {columns(false)}
               {draft.matches.map((row) => {
                 const id = `${formId}-${row.uid}`;
+                const device = row.kind === "device" ? enrolledDevices.find((item) => item.deviceId === row.deviceId) : undefined;
                 const invalid = Boolean(fieldErrors[row.uid]);
                 const describedBy = invalid ? `${id}-error` : undefined;
                 const update = (patch: Partial<MatchRowDraft>) => setDraft((prev) => ({
@@ -567,7 +572,10 @@ export function FlowRuleModal({
                     {row.kind === "device" ? (
                       <div className="grid min-w-0 gap-1.5"><PolicyCatalogField id={id} label={t("networkFlows.flowModal.pickDevice")} value={row.deviceId}
                         options={deviceMenuOptions} onChange={(deviceId) => update({ deviceId })}
-                        disabled={saving} invalid={invalid} describedBy={describedBy} /></div>
+                        disabled={saving} invalid={invalid} describedBy={describedBy} />
+                        {device && !device.hasAssignedLan
+                          && <p className="text-xs text-warn">{t("networkFlows.flowModal.deviceWithoutLan")}</p>}
+                      </div>
                     ) : row.kind === "mac" ? (
                       <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
                         placeholder={t("networkFlows.flowModal.macPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
@@ -618,7 +626,7 @@ export function FlowRuleModal({
               type="button"
               variant="ghost"
               size="xs"
-              disabled={draft.targets.length >= 16}
+              disabled={saving || draft.targets.length >= 16}
               onClick={addTargetRow}
             >
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
@@ -646,6 +654,7 @@ export function FlowRuleModal({
               ariaLabel={t("networkFlows.flowModal.balanceMode")}
               options={balanceOptions}
               value={draft.balanceMode}
+              disabled={saving}
               onChange={(balanceMode) => setDraft((prev) => ({ ...prev, balanceMode }))}
             />
           </div>

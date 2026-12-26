@@ -38,11 +38,17 @@ export function useGuideNavigation(): Destination | null {
     [topic, route, location.pathname, dismiss]);
   useEffect(() => {
     if (!destination) return;
-    const timer = window.setTimeout(() => {
-      const anchor = visibleGuideAnchor(destination.topic);
+    const { topic, dismiss } = destination;
+    function check() {
+      const anchor = visibleGuideAnchor(topic);
       const panelId = anchor?.getAttribute("popovertarget");
-      if (!panelId || !document.getElementById(panelId)?.matches(":popover-open")) destination.dismiss();
-    }, 4_000);
+      if (panelId && document.getElementById(panelId)?.matches(":popover-open")) return;
+      const main = document.querySelector("main");
+      const loading = '[data-slot="workspace-loading"], [data-slot="ledger-skeleton"], [data-slot="canvas-skeleton"], [aria-busy="true"]';
+      if (main?.matches(loading) || main?.querySelector(loading)) timer = window.setTimeout(check, 4_000);
+      else dismiss();
+    }
+    let timer = window.setTimeout(check, 4_000);
     return () => window.clearTimeout(timer);
   }, [destination]);
   return destination;

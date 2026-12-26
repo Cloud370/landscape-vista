@@ -168,8 +168,7 @@ export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFun
     : lane.state === "default" ? exits.map(exitName).join(" · ")
     : t("networkFlows.ui.multi", { count: exits.length, mode: flowBalanceLabel(mode, t) });
   const families = ["ipv4Route", "ipv6Route"] as const;
-  const observed = exits.flatMap((exit) => families.map((key) => exit[key]))
-    .filter((route) => route.state === "observed");
+  const readings = exits.flatMap((exit) => families.map((key) => exit[key]));
   const family = families.find((key) => exits.some((exit) =>
     exit[key].state === "observed" && exit[key].health === "unhealthy"));
   const absent = families.find((key) => exits.length && exits.every((exit) => exit[key].state === "not_observed"));
@@ -183,8 +182,8 @@ export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFun
     : exits.every((exit) => families.every((key) => exit[key].state === "observed"))
       ? t("networkFlows.detail.route.observed")
       : t("networkFlows.ui.partial");
-  const healthy = context.routingRead && !absent && observed.length > 0
-    && observed.every(({ health }) => health === "healthy");
+  const healthy = context.routingRead && exits.length > 0 && exits.length === effective.length
+    && readings.every((route) => route.state === "observed" && route.health === "healthy");
   return { label, status, exits, healthy, fault: Boolean(family) };
 }
 
