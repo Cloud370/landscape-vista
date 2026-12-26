@@ -108,6 +108,26 @@ const topics = {
     route: "/insights/dns", category: "metrics",
     keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
   },
+  dnsRouting: {
+    route: "/network/dns", category: "routing", docsUrl: docs,
+    keywords: ["DNS规则", "上游", "DoH", "DoT", "DoQ", "遮蔽", "优先级", "通道", "dns rule", "upstream", "shadowed", "pipeline", "flow"],
+  },
+  dnsRedirects: {
+    route: "/network/dns", category: "routing", docsUrl: docs,
+    keywords: ["DNS重定向", "静态解析", "动态重定向", "拦截", "ACME", "NXDOMAIN", "dns redirect", "split dns", "block", "metadata"],
+  },
+  geoRulesets: {
+    route: "/network/geo", category: "routing", docsUrl: docs,
+    keywords: ["地区与名单", "规则集", "GeoSite", "GeoIP", "缓存键", "域名命中", "IP命中", "AdGuard", "CIDR", "geo lists", "ruleset", "cache key", "lookup"],
+  },
+  staticNatExposure: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["端口映射", "静态映射", "公网暴露", "防火墙", "黑名单", "动态 NAT", "冲突预检", "static nat", "port forwarding", "exposure", "firewall", "blacklist"],
+  },
+  ipv6InboundAllow: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

@@ -21,6 +21,7 @@ export function mapTracePolicy({ check, ruleLabel, upstream, mark, flowName, tar
     `${host.includes(":") ? `[${host}]` : host}:${upstream.port}`) : [];
   const activeExits = extractFlowExits(targets) ?? [];
   return {
+    ruleId: check.rule_id ?? null,
     rule: ruleLabel,
     filter: check.rule_filter ?? null,
     queryFiltered: check.query_filtered ?? false,

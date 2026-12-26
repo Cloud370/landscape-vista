@@ -168,7 +168,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkDns",
         descriptionKey: "placeholder.sub.networkDnsDesc",
         icon: Globe,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "dns",
           "upstream",
@@ -192,7 +192,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkGeo",
         descriptionKey: "placeholder.sub.networkGeoDesc",
         icon: MapPin,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "geo",
           "geosite",
@@ -213,7 +213,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkSecurity",
         descriptionKey: "placeholder.sub.networkSecurityDesc",
         icon: Shield,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "firewall",
           "nat",
