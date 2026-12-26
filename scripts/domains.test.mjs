@@ -73,6 +73,50 @@ test("relative records, certificate orders and gateway routes join by name witho
   assert.equal(find("only.test").rules[0].enabled, false);
 });
 
+test("gatewaySummary projects per-path-group upstreams, rewrite modes, and legacy prefixes without leaking headers", () => {
+  const pathRule = {
+    ...rule,
+    id: "r-paths",
+    match_rule: {
+      t: "host",
+      path_groups: [
+        {
+          prefix: "/api",
+          rewrite_mode: "strip_prefix",
+          upstream: {
+            load_balance: "ip_hash",
+            health_check: { interval_secs: 10, timeout_secs: 2, healthy_threshold: 2, unhealthy_threshold: 3 },
+            request_headers: [{ name: "X-Api-Key", value: "private-group-secret" }],
+            targets: [{ address: "192.0.2.20", port: 8080, tls: false, weight: 3 }],
+          },
+        },
+      ],
+    },
+  };
+  const legacyRule = {
+    ...rule,
+    id: "r-legacy",
+    match_rule: { t: "legacy_path_prefix", prefix: "/old" },
+  };
+  const bundle = buildDomainChains({
+    ...readings,
+    gateway: { status: readings.gateway.status, rules: [pathRule, legacyRule] },
+  }, now * 1000);
+  assert.doesNotMatch(JSON.stringify(bundle), /private-group-secret|X-Api-Key/);
+  const projected = bundle.gateway.rules.find((item) => item.id === "r-paths");
+  assert.deepEqual(projected.paths, ["/api"]);
+  assert.deepEqual(projected.pathGroups, [{
+    prefix: "/api",
+    rewriteMode: "strip_prefix",
+    loadBalance: "ip_hash",
+    healthCheck: true,
+    targets: [{ address: "192.0.2.20", port: 8080, tls: false, weight: 3, skipCertVerify: false }],
+  }]);
+  const legacy = bundle.gateway.rules.find((item) => item.id === "r-legacy");
+  assert.equal(legacy.legacyPrefix, "/old");
+  assert.deepEqual(legacy.pathGroups, []);
+});
+
 test("absent references, missing runtime, unavailable gateway and revoked material remain distinct", () => {
   const { chains } = buildDomainChains({
     ...readings, providers: [], accounts: [], statuses: [], gateway: null,

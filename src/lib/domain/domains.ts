@@ -66,14 +66,32 @@ function certificateSummary(cert: CertConfig, nowMs: number, task?: CertTaskProg
   };
 }
 
+function upstreamTargets(targets: HttpUpstreamRuleConfig["upstream"]["targets"]) {
+  return targets.map(({ address, port, tls, weight, skip_cert_verify }) => ({
+    address, port, tls: tls ?? false, weight: weight ?? 1, skipCertVerify: skip_cert_verify ?? false,
+  }));
+}
+
 function gatewaySummary({ status, rules }: { status: GatewayStatus; rules: HttpUpstreamRuleConfig[] }) {
   return {
     state: status.status.t, httpPort: status.http_port, httpsPort: status.https_port,
     httpsReady: status.https_ready, hasError: !!status.last_error, ruleCount: status.rule_count,
     rules: rules.map(({ id, name, enable, domains, match_rule, upstream }) => ({
       id, name, enabled: enable, domains: names(domains ?? []), type: match_rule.t,
-      targets: upstream.targets.map(({ address, port, tls }) => ({ address, port, tls: tls ?? false })),
+      loadBalance: upstream.load_balance ?? null,
+      healthCheck: upstream.health_check != null,
+      targets: upstreamTargets(upstream.targets),
+      legacyPrefix: match_rule.t === "legacy_path_prefix" ? match_rule.prefix : null,
       paths: match_rule.t === "host" ? match_rule.path_groups?.map(({ prefix }) => prefix) ?? [] : [],
+      pathGroups: match_rule.t === "host"
+        ? (match_rule.path_groups ?? []).map(({ prefix, rewrite_mode, upstream: groupUpstream }) => ({
+          prefix,
+          rewriteMode: rewrite_mode ?? "preserve",
+          loadBalance: groupUpstream.load_balance ?? null,
+          healthCheck: groupUpstream.health_check != null,
+          targets: upstreamTargets(groupUpstream.targets),
+        }))
+        : [],
     })),
   };
 }
