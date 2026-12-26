@@ -47,7 +47,7 @@
 ---
 
 > [!NOTE]
-> **Early Preview**: Landscape Vista is currently in active development. You can try the full UI workbench offline with `pnpm dev:mock`; live Landscape Router API integration is still underway, so avoid overwriting an active router's `web_root` for now.
+> **Active Release Candidate (19/19 routes shipped)**: All 5+1 sections and 19 application routes are now implemented and wired to Landscape Router `0.29.x` (`>= 0.29.0`) APIs. Try the full workbench offline with `pnpm dev:mock`, or connect read-only/live via `pnpm dev`. Before replacing a production router's `web_root`, back up your existing `web_root` and keep `/scalar/*` intact.
 
 ## Highlights
 
@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-Overview, live/historical traffic attribution, domain diagnostics, memory self-monitor, security, backup, and about views are wired to **Landscape Router `0.29.x` (`>= 0.29.0`)** APIs. The deployment target for `dist/web/` is the router’s `web_root` directory. Older routers receive a non-blocking upgrade prompt.
+All 19 application routes across Overview, Devices, Network, Services, Insights, and System are wired to **Landscape Router `0.29.x` (`>= 0.29.0`)** APIs. The deployment target for `dist/web/` is the router’s `web_root` directory. Older routers receive a non-blocking upgrade prompt.
 
 > [!IMPORTANT]
 > When deploying `dist/web/` into Landscape's `web_root`, always keep the existing `/scalar/*` files intact. Removing `/scalar/*` will cause `/api/docs` to render blank.
@@ -202,7 +202,7 @@ Every change is verified across static rules, production isolation, and real hea
 pnpm test           # Domain, API adapter, live overview, traffic attribution & WS unit tests
 pnpm check          # TypeScript + ESLint (8 custom vista/* rules) + i18n & docs sync + unit tests + Knip
 pnpm build && pnpm check:prod-guard
-pnpm build:demo && pnpm check:ui   # all registered routes × 3 viewports (390/1366/1920) × EN/zh-CN
+pnpm build:demo && pnpm check:ui   # all 19 routes + login × 5 viewports (390/1024/1366/1920/2560) × EN/zh-CN
 ```
 
 ---

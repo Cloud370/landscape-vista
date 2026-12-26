@@ -47,7 +47,7 @@
 ---
 
 > [!NOTE]
-> **早期预览阶段**：项目仍在持续开发中，推荐先用 `pnpm dev:mock` 在离线 Mock 模式下完整体验界面与交互；真机实时 API 适配尚未全部就绪，暂不建议覆盖正在运行的路由器 `web_root`。
+> **全站 19/19 路由就绪**：5+1 架构下全部 19 个功能路由均已落地并接入 Landscape Router `0.29.x`（`>= 0.29.0`）接口。推荐先用 `pnpm dev:mock` 在离线 Mock 模式下完整体验，或通过 `pnpm dev` 连接真机联调；覆盖生产路由器 `web_root` 前请做好备份并保留 `/scalar/*`。
 
 ## 核心特点
 
@@ -156,7 +156,7 @@ pnpm build
 pnpm check:prod-guard
 ```
 
-概览、实时与历史流量归因、域名诊断、内存自检、安全、备份与关于页已接入 **Landscape Router `0.29.x`（`>= 0.29.0`）** 的 API。`dist/web/` 的部署目标为路由器的 `web_root` 目录。连接低版本路由器时，界面会给出非阻塞的升级提示。
+概览、设备、网络、服务、观测与诊断及系统板块下的全部 19 个路由均已接入 **Landscape Router `0.29.x`（`>= 0.29.0`）** API。`dist/web/` 的部署目标为路由器的 `web_root` 目录。连接低版本路由器时，界面会给出非阻塞的升级提示。
 
 > [!IMPORTANT]
 > 未来将 `dist/web/` 覆盖进 `web_root` 时请务必**保留原有的 `/scalar/*` 目录**，否则访问 `/api/docs` 会白屏。
@@ -202,7 +202,7 @@ flowchart LR
 pnpm test           # 领域模型、API 适配、真机概览、流量归因与 WebSocket 单元测试
 pnpm check          # TypeScript + ESLint（8 条自定义 vista/* 规则）+ 双语与文档同步 + 单元测试 + Knip
 pnpm build && pnpm check:prod-guard
-pnpm build:demo && pnpm check:ui   # 全部已注册路由 × 3 视口（390/1366/1920）× 中英文
+pnpm build:demo && pnpm check:ui   # 全部 19 个路由 + 登录 × 5 视口（390/1024/1366/1920/2560）× 中英文
 ```
 
 ---
