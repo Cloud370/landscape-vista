@@ -405,7 +405,7 @@
       "dns": "DNS",
       "allDomains": "All domains",
       "manageDns": "Manage DNS rules",
-      "editDnsRule": "Edit DNS rule",
+      "editDnsRule": "Edit in DNS",
       "missingTarget": "#{{id}} has no configuration",
       "located": "Showing {{name}}",
       "returnToOrigin": "Back to source",

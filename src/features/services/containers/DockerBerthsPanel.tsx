@@ -24,7 +24,8 @@ function RoutingExit({ exit, name }: { exit: DockerExitLookup; name: string | nu
   if (exit.registered && name) {
     return (
       <Tooltip content={t("containers.docker.exitBadge.openFlowsTooltip")}>
-        <Link to={`/network/flows?${new URLSearchParams({ exit: name })}`} data-slot="netns-flows-link" className="inline-flex max-w-full items-center gap-1 font-medium text-accent hover:underline">
+        <Link to={`/network/flows?${new URLSearchParams({ exit: name })}`} data-slot="netns-flows-link" aria-label={t("containers.docker.exitBadge.openFlowsTooltip")}
+          className="inline-flex max-w-full items-center gap-1 font-medium text-accent hover:underline">
           <ArrowRightLeft className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">{t("containers.docker.exitBadge.registered")}</span>
         </Link>

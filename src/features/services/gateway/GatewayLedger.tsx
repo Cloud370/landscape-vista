@@ -87,31 +87,24 @@ function CertificateCell({ cert }: { cert: GatewayCertificate | null }) {
 function RuleCertificate({ rule, certificates }: { rule: GatewayRule; certificates: CertificateIndex }) {
   const { t } = useTranslation();
   if (rule.type !== "host") return <span aria-label={t("servicesGateway.cert.notApplicable")}>{"--"}</span>;
-  const matches = rule.domains.map((domain) => ({ domain, cert: certificates.get(domain) ?? null }));
-  const missing = matches.filter(({ cert }) => !cert).length;
-  const limitingMatch = matches.reduce<typeof matches[number] | undefined>((selected, item) => {
-    const cert = item.cert;
-    if (!cert) return selected;
-    if (!selected?.cert) return item;
-    if (cert.status !== selected.cert.status) {
-      if (cert.status === "valid") return selected;
-      if (selected.cert.status === "valid") return item;
+  const matches = rule.domains.map((domain) => certificates.get(domain) ?? null);
+  const missing = matches.filter((cert) => !cert).length;
+  const cert = matches.reduce<GatewayCertificate | null>((selected, item) => {
+    if (!item) return selected;
+    if (!selected) return item;
+    if (item.status !== selected.status) {
+      if (item.status === "valid") return selected;
+      if (selected.status === "valid") return item;
     }
-    return (cert.daysLeft ?? -Infinity) < (selected.cert.daysLeft ?? -Infinity) ? item : selected;
-  }, undefined);
-  const domain = limitingMatch?.domain ?? rule.domains[0];
-  const cert = limitingMatch?.cert ?? null;
-  const missingHost = matches.find(({ cert }) => !cert)?.domain;
-  const cell = <CertificateCell cert={cert} />;
+    return (item.daysLeft ?? -Infinity) < (selected.daysLeft ?? -Infinity) ? item : selected;
+  }, null);
   return (
     <div className="grid min-w-0 justify-items-start gap-0.5 leading-tight">
-      {domain ? (
-        <Link to={domainsHref(domain, cert)} className="inline-flex max-w-full min-w-0 hover:underline">{cell}</Link>
-      ) : cell}
-      {cert && missingHost && (
-        <Link to={domainsHref(missingHost)} className="max-w-full truncate text-xs text-warn hover:underline">
+      <CertificateCell cert={cert} />
+      {cert && missing > 0 && (
+        <span className="max-w-full truncate text-xs text-warn">
           {t("servicesGateway.cert.partial", { count: missing })}
-        </Link>
+        </span>
       )}
     </div>
   );
@@ -190,13 +183,7 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
               )}
             </div>
             <div className="flex w-full min-w-0 items-center gap-1.5 text-xs text-muted">
-              {rule.domains[0] ? (
-                <Link to={domainsHref(firstHost)} className="min-w-0 truncate font-mono hover:text-accent hover:underline">
-                  {firstHost}
-                </Link>
-              ) : (
-                <span className="min-w-0 truncate font-mono">{rule.legacyPrefix ?? firstHost}</span>
-              )}
+              <span className="min-w-0 truncate font-mono">{rule.domains[0] ? firstHost : rule.legacyPrefix ?? firstHost}</span>
               {rule.domains.length > 1 && <span className="shrink-0">{t("servicesGateway.more", { count: rule.domains.length - 1 })}</span>}
               {rule.type !== "host" && <span className="min-w-0 truncate">{t(`servicesGateway.mode.${rule.type}`)}</span>}
             </div>
@@ -327,12 +314,16 @@ export function GatewayInspector({ rule, certificates, onClose }: {
                   return (
                     <li key={domain} className="py-1.5">
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                        <Link to={domainsHref(domain)} className="font-mono text-xs text-accent [overflow-wrap:anywhere] hover:underline">{domain}</Link>
-                        {rule.type === "host" && (
-                          <Link to={domainsHref(domain, cert)} className="hover:underline"><CertificateCell cert={cert} /></Link>
-                        )}
+                        <span className="font-mono text-xs [overflow-wrap:anywhere]">{domain}</span>
+                        {rule.type === "host" && <CertificateCell cert={cert} />}
                       </div>
                       {rule.type === "host" && cert && <p className="text-xs text-muted [overflow-wrap:anywhere]">{cert.name}</p>}
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-accent">
+                        <Link to={domainsHref(domain)} className="hover:underline">{t("servicesGateway.cert.openDomain")}</Link>
+                        {rule.type === "host" && cert && (
+                          <Link to={domainsHref(domain, cert)} className="hover:underline">{t("servicesGateway.cert.openCertificate")}</Link>
+                        )}
+                      </div>
                     </li>
                   );
                 })}

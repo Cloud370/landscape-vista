@@ -94,6 +94,8 @@
       "expired": "已过期",
       "revoked": "已吊销",
       "unknown": "未知",
+      "openDomain": "在域名页查看",
+      "openCertificate": "在域名页打开证书",
       "openDomains": "前往域名查看证书"
     },
     "editor": {

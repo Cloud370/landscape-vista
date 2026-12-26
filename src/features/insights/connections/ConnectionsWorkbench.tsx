@@ -1,5 +1,5 @@
 import { RefreshButton } from "@/components/ui/refresh-button";
-import { useMemo, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useMemo, useState, type ComponentProps } from "react";
 import { AlertTriangle, CircleAlert } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import type { ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
+import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatBitRateInline, formatNumber } from "@/lib/utils";
@@ -31,6 +32,10 @@ import {
   type LiveConnectionRow,
 } from "./model";
 import { useConnectionsData } from "./useConnectionsData";
+
+const DeviceDetailDrawer = lazy(() =>
+  import("@/features/overview/DeviceDetailDrawer").then(({ DeviceDetailDrawer }) => ({ default: DeviceDetailDrawer })),
+);
 
 const HISTORY_PAGE_SIZE = 50;
 
@@ -74,6 +79,7 @@ export function ConnectionsWorkbench() {
   });
   const [ipHistoryAnchorMs, setIpHistoryAnchorMs] = useState(() => Date.now());
 
+  const [selectedDevice, setSelectedDevice] = useState<TopDeviceSummary | null>(null);
   const [selectedRef, setSelectedRef] = useState<SelectedConnectionRef | null>(null);
 
   const vm = useConnectionsData({
@@ -197,7 +203,7 @@ export function ConnectionsWorkbench() {
     <WorkbenchBar heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
       views={views} {...controls} actions={<>{actions}{refresh}</>} />
   );
-  const matchedDevice = (address: string) => vm.deviceTargetByIp.get(normalizeIp(address));
+  const matchedDevice = (address: string) => vm.connectionDevicesByIp.get(normalizeIp(address));
 
   return (
     <section data-slot="connections-workbench" aria-busy={vm.isFetchingActive}>
@@ -302,15 +308,21 @@ export function ConnectionsWorkbench() {
         )}
       </WorkspaceFrame>
 
-      <ConnectionDetailModal
+      {selectedDevice ? (
+        <Suspense fallback={null}>
+          <DeviceDetailDrawer device={selectedDevice} capture={vm.capture}
+            backLabel={t("connections.detail.backToConnection")} onClose={() => setSelectedDevice(null)} />
+        </Suspense>
+      ) : <ConnectionDetailModal
         item={resolvedDetail.item}
-        deviceTarget={resolvedDetail.item ? matchedDevice(resolvedDetail.item.srcIp) : undefined}
-        destinationDeviceTarget={resolvedDetail.item ? matchedDevice(resolvedDetail.item.dstIp) : undefined}
+        sourceDevice={resolvedDetail.item ? matchedDevice(resolvedDetail.item.srcIp) : undefined}
+        destinationDevice={resolvedDetail.item ? matchedDevice(resolvedDetail.item.dstIp) : undefined}
+        onInspectDevice={setSelectedDevice}
         endedFromLive={resolvedDetail.endedFromLive}
         onClose={() => setSelectedRef(null)}
         onFilterBySource={(srcIp) => handleFilterConnectionsByIp(srcIp, "source")}
         onInspectDeviceTraffic={handleInspectDeviceTraffic}
-      />
+      />}
     </section>
   );
 }

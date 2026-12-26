@@ -24,7 +24,7 @@ interface TopologyStripProps {
   smoothed: SmoothedOverviewView;
   resetKey: string | null;
   onSelectWan: (link: WanLinkSummary) => void;
-  onOpenDevices: () => void;
+  onSelectLan: (ifaceName: string) => void;
   onConfigureNetwork: () => void;
 }
 
@@ -136,9 +136,11 @@ function WanNodeRow({
 function LanNodeRow({
   port,
   smoothed,
+  onSelect,
 }: {
   port: OverviewSnapshot["lan"]["ports"][number];
   smoothed: SmoothedOverviewView["lanByIface"];
+  onSelect: () => void;
 }) {
   const { t } = useTranslation();
   const rate = smoothed.get(port.ifaceName);
@@ -163,11 +165,13 @@ function LanNodeRow({
 
   return (
     <Tooltip content={dhcpTag ? `${trafficTip} · ${dhcpTag}` : trafficTip}>
-      <Link
+      <button
+        type="button"
+        aria-haspopup="dialog"
         style={{ height: ROW_HEIGHT }}
         data-slot="topology-lan-port"
         data-iface-name={port.ifaceName}
-        to={`/network/topology?${new URLSearchParams({ iface: port.ifaceName })}`}
+        onClick={onSelect}
         className={cn(
           "flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isIdle && "opacity-75 hover:opacity-100",
@@ -215,7 +219,7 @@ function LanNodeRow({
             )}
           </span>
         </span>
-      </Link>
+      </button>
     </Tooltip>
   );
 }
@@ -311,7 +315,7 @@ export function TopologyStrip({
   smoothed,
   resetKey,
   onSelectWan,
-  onOpenDevices,
+  onSelectLan,
   onConfigureNetwork,
 }: TopologyStripProps) {
   const { t } = useTranslation();
@@ -387,6 +391,7 @@ export function TopologyStrip({
                   key={port.ifaceName}
                   port={port}
                   smoothed={smoothed.lanByIface}
+                  onSelect={() => onSelectLan(port.ifaceName)}
                 />
               ))}
             </div>
@@ -582,13 +587,7 @@ export function TopologyStrip({
 
           {unassignedCount > 0 ? (
             <div className="mt-2 flex justify-start">
-              <button
-                type="button"
-                onClick={onOpenDevices}
-                className="cursor-pointer text-xs text-hint transition-colors hover:text-ink"
-              >
-                {t("overview.topology.unassigned", { count: unassignedCount })}
-              </button>
+              <span className="text-xs text-hint">{t("overview.topology.unassigned", { count: unassignedCount })}</span>
             </div>
           ) : null}
         </div>
@@ -613,16 +612,11 @@ export function TopologyStrip({
                 key={port.ifaceName}
                 port={port}
                 smoothed={smoothed.lanByIface}
+                onSelect={() => onSelectLan(port.ifaceName)}
               />
             ))}
             {unassignedCount > 0 ? (
-              <button
-                type="button"
-                onClick={onOpenDevices}
-                className="cursor-pointer px-1 text-xs text-hint transition-colors hover:text-ink"
-              >
-                {t("overview.topology.unassigned", { count: unassignedCount })}
-              </button>
+              <span className="text-xs text-hint">{t("overview.topology.unassigned", { count: unassignedCount })}</span>
             ) : null}
           </div>
 

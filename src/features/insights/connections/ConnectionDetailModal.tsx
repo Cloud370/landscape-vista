@@ -1,4 +1,4 @@
-import { ArrowUpRight, Filter } from "lucide-react";
+import { ArrowUpRight, Filter, PanelRight } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -8,13 +8,15 @@ import { FlowChip } from "@/components/ui/cells/flow-chip";
 import { RateStack } from "@/components/ui/cells/rate-stack";
 import { ModalDialog } from "@/components/ui/dialog";
 import { KeyValueRow } from "@/components/ui/key-value-row";
+import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { formatNumber } from "@/lib/utils";
 import { decomposeDuration, formatEndpoint, type ConnectionDetailItem } from "./model";
 
 interface ConnectionDetailModalProps {
   item: ConnectionDetailItem | null;
-  deviceTarget?: string;
-  destinationDeviceTarget?: string;
+  sourceDevice?: TopDeviceSummary;
+  destinationDevice?: TopDeviceSummary;
+  onInspectDevice: (device: TopDeviceSummary) => void;
   endedFromLive?: boolean;
   onClose: () => void;
   onFilterBySource: (srcIp: string) => void;
@@ -62,8 +64,9 @@ function EndpointValues({ ip, port, protocol }: { ip: string; port: number; prot
 
 export function ConnectionDetailModal({
   item,
-  deviceTarget,
-  destinationDeviceTarget,
+  sourceDevice,
+  destinationDevice,
+  onInspectDevice,
   endedFromLive = false,
   onClose,
   onFilterBySource,
@@ -142,23 +145,22 @@ export function ConnectionDetailModal({
       ) : null}
       <dl className="divide-y divide-hairline text-sm">
         <KeyValueRow label={t("connections.detail.source")} variant="status">
-          {deviceTarget ? (
-            <Link to={`/devices?device=${encodeURIComponent(deviceTarget)}`} onClick={onClose}
-              className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+          {sourceDevice ? (
+            <Button variant="link" size="xs" aria-haspopup="dialog" data-action="inspect-source-device"
+              onClick={() => onInspectDevice(sourceDevice)}>
               {item.srcDeviceName ?? t("connections.detail.deviceLink")}
-              <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
-            </Link>
+              <PanelRight className="size-3" aria-hidden="true" />
+            </Button>
           ) : item.srcDeviceName}
           <EndpointValues ip={item.srcIp} port={item.srcPort} protocol={item.l4Proto} />
         </KeyValueRow>
 
         <KeyValueRow label={t("connections.detail.destination")} variant="status">
-          {destinationDeviceTarget && (
-            <Link to={`/devices?device=${encodeURIComponent(destinationDeviceTarget)}`} onClick={onClose}
-              className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+          {destinationDevice && (
+            <Button variant="link" size="xs" aria-haspopup="dialog" onClick={() => onInspectDevice(destinationDevice)}>
               {t("connections.detail.deviceLink")}
-              <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
-            </Link>
+              <PanelRight className="size-3" aria-hidden="true" />
+            </Button>
           )}
           <EndpointValues ip={item.dstIp} port={item.dstPort} protocol={item.l4Proto} />
         </KeyValueRow>
@@ -168,11 +170,14 @@ export function ConnectionDetailModal({
         </KeyValueRow>
 
         <KeyValueRow label={t("connections.detail.flow")} variant="status">
-          <Link to="/network/flows" onClick={onClose} className="inline-flex items-center gap-1 text-accent hover:underline">
-            <FlowChip label={item.flowLabel} color={item.flowColor} />
-            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
-          </Link>
+          <FlowChip label={item.flowLabel} color={item.flowColor} />
           <span className="font-mono text-hint">{`#${item.flowId}`}</span>
+          <Button asChild variant="link" size="xs">
+            <Link to="/network/flows">
+              {t("insights.traffic.table.openFlows")}
+              <ArrowUpRight className="size-3" aria-hidden="true" />
+            </Link>
+          </Button>
         </KeyValueRow>
 
         {item.flowExits.length > 0 ? (

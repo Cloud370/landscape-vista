@@ -405,7 +405,7 @@
       "dns": "DNS",
       "allDomains": "所有域名",
       "manageDns": "管理 DNS 规则",
-      "editDnsRule": "编辑 DNS 规则",
+      "editDnsRule": "在 DNS 页编辑",
       "missingTarget": "#{{id}} 缺少通道配置",
       "located": "已定位 {{name}}",
       "returnToOrigin": "返回来源",

@@ -215,7 +215,7 @@
       "ppsUnit": "{{count}} 包/秒",
       "pktsUnit": "{{count}} 包",
       "filterConnections": "查看连接",
-      "openTraffic": "查设备流量",
+      "openTraffic": "在流量页查看",
       "empty": "当前窗口下暂无 IP 统计数据。",
       "totalSummary": "共 {{count}} 个 IP · {{conns}} 条连接"
     },
@@ -266,8 +266,9 @@
       "traceId": "连接追踪 ID",
       "copyEndpoint": "复制 {{value}}",
       "filterBySrc": "搜此源 IP 连接",
-      "deviceLink": "打开设备",
-      "openDeviceTraffic": "查设备流量"
+      "deviceLink": "设备详情",
+      "backToConnection": "返回连接详情",
+      "openDeviceTraffic": "在流量页查看"
     },
     "duration": {
       "subSecond": "<1s",

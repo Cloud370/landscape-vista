@@ -8,7 +8,7 @@
     "openMemory": "内存自检",
     "deviceTrendTip": "近 1 分钟速率趋势 · 峰值 {{peak}}",
     "unnamedDevice": "未命名",
-    "bindDeviceName": "绑定名称",
+    "bindDeviceName": "在设备页命名",
     "sharedFlowAll": "均经 {{flow}}",
     "sharedFlowSingle": "经 {{flow}}",
     "topDevicesIdle": "另有 {{count}} 台空闲",

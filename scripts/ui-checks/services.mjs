@@ -493,9 +493,15 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   await page.goto(`${gatewayUrl}?host=NAS.Example.Net.`);
   await nas.waitFor();
   assert.equal(await rows.count(), 1);
-  const host = nas.getByRole("link", { name: "nas.example.net", exact: true });
-  assert.equal(await host.getAttribute("href"), "#/services/domains?domain=nas.example.net");
-  await host.click();
+  const gatewayScopeUrl = page.url();
+  await nas.getByText("nas.example.net", { exact: true }).click();
+  const inspector = page.locator(slot("proxy-inspector"));
+  await inspector.waitFor();
+  assert.equal(page.url(), gatewayScopeUrl);
+  const domain = inspector.getByRole("listitem").filter({ hasText: "nas.example.net" })
+    .getByRole("link", { name: gateway.cert.openDomain, exact: true });
+  assert.equal(await domain.getAttribute("href"), "#/services/domains?domain=nas.example.net");
+  await domain.click();
   const domainSearch = page.getByRole("searchbox", { name: domains.search });
   await domainSearch.waitFor();
   assert.equal(await domainSearch.inputValue(), "nas.example.net");
@@ -548,10 +554,15 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   assert.equal(await paths.count(), 3);
   await checkRowGutters(rows.or(paths).or(page.locator('[data-ledger-header]')), viewport);
 
-  const certificate = nas.locator('a[href*="?cert="]');
+  const proxyUrl = page.url();
+  await nas.getByText(new RegExp(`^${gateway.cert.days.replace("{{count}}", "\\d+")}$`)).click();
+  await inspector.waitFor();
+  assert.equal(page.url(), proxyUrl);
+  const certificate = inspector.getByRole("listitem").filter({ hasText: "nas.example.net" })
+    .getByRole("link", { name: gateway.cert.openCertificate, exact: true });
   const certificateHref = await certificate.getAttribute("href");
   await certificate.click();
-  await drawer.waitFor();
+  await drawer.filter({ hasNot: inspector }).waitFor();
   assert.equal(new URL(page.url()).hash, certificateHref);
   await drawer.getByRole("button", { name: copy.command.close, exact: true }).click();
   assert.equal(await page.getByRole("button", { name: domains.views.certificates, exact: true }).getAttribute("aria-pressed"), "true");

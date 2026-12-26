@@ -126,20 +126,40 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   await searchInput.fill("");
   await emptyFiltered.waitFor({ state: "hidden" });
 
-  // Same-page deep-link `?ip=192.0.2.30` -> Back navigation must restore cleanly without infinite REPLACE
+  // Inspecting a filtered device in place preserves the current traffic workbench.
   await page.goto(`${baseUrl}/#/insights/traffic`);
   await table.waitFor();
   await page.goto(`${baseUrl}/#/insights/traffic?ip=192.0.2.30`);
-  const activeBar = table.locator('[data-slot="active-filter-bar"]');
-  await activeBar.filter({ hasText: "192.0.2.30" }).waitFor();
-  assert.ok((await table.innerText()).includes("Living Room TV"));
-  await table.locator('[data-slot="identity-cell"]').getByRole("button", { name: "Living Room TV", exact: true }).first().click();
+  const activeBar = table.locator('[data-slot="active-filter-bar"]').filter({ hasText: "192.0.2.30" });
+  await activeBar.waitFor();
+  const upload = toolbar.getByRole("button", { name: copy.insights.traffic.directions.upload, exact: true });
+  await upload.click();
+  const deviceButton = table.locator('[data-slot="identity-cell"]').getByRole("button", { name: "Living Room TV", exact: true }).first();
+  await deviceButton.scrollIntoViewIfNeeded();
+  const trafficUrl = page.url();
+  const timeWindow = await windowPicker.getAttribute("aria-label");
+  const scrollTop = await page.evaluate(() => globalThis.scrollY);
+  await deviceButton.click();
+
+  const detail = page.getByRole("dialog", { name: "Living Room TV", exact: true });
+  const openInDevices = detail.getByRole("button", { name: copy.overview.deviceDrawer.openInDevices, exact: true });
+  await openInDevices.waitFor();
+  assert.equal(page.url(), trafficUrl);
+  await page.keyboard.press("Escape");
+  await detail.waitFor({ state: "hidden" });
+  assert.equal(page.url(), trafficUrl);
+  assert.ok(await activeBar.isVisible());
+  assert.equal(await upload.getAttribute("aria-pressed"), "true");
+  assert.equal(await windowPicker.getAttribute("aria-label"), timeWindow);
+  assert.equal(await page.evaluate(() => globalThis.scrollY), scrollTop);
+
+  // The drawer is the explicit path to Devices, and Back restores the traffic deep link.
+  await deviceButton.click();
+  await openInDevices.click();
   await page.waitForURL(/#\/devices\?device=dev-tv$/);
-  const deviceDialog = page.locator('[data-slot="dialog"]');
-  await deviceDialog.waitFor();
-  assert.match(await deviceDialog.innerText(), /Living Room TV/);
+  await page.locator('[data-slot="dialog"]').getByRole("heading", { name: /Living Room TV/ }).waitFor();
   await page.goBack();
-  await activeBar.filter({ hasText: "192.0.2.30" }).waitFor();
+  await activeBar.waitFor();
   await page.goBack();
   await activeBar.waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).hash, "#/insights/traffic");
@@ -147,8 +167,25 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
 
   // Deep-link `?flow=102` resolves human-readable flow name ("HK Stream") in ActiveFilterBar
   await page.goto(`${baseUrl}/#/insights/traffic?flow=102`);
-  await activeBar.filter({ hasText: "HK Stream" }).waitFor();
+  await table.locator('[data-slot="active-filter-bar"]').filter({ hasText: "HK Stream" }).waitFor();
   await table.locator('a[href*="/network/flows"]').first().waitFor();
+  if (isMobile || viewport.width === 1366) {
+    const scopedUrl = page.url();
+    await page.keyboard.press("Control+k");
+    const command = page.getByRole("dialog", { name: copy.command.title, exact: true });
+    const search = command.getByRole("textbox");
+    await search.fill("Living Room TV");
+    await command.getByRole("button", { name: /Living Room TV/ }).click();
+    const profile = page.locator('[data-slot="dialog"]').getByRole("heading", { name: /Living Room TV/ });
+    await profile.waitFor();
+    assert.equal(page.url(), scopedUrl);
+    await page.keyboard.press("Escape");
+    await command.waitFor();
+    assert.equal(await search.inputValue(), "Living Room TV");
+    await page.keyboard.press("Escape");
+    await command.waitFor({ state: "hidden" });
+    assert.equal(page.url(), scopedUrl);
+  }
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
@@ -265,6 +302,7 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await filters.waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   const facets = filters.locator('[data-slot="facet-popover"]');
+  await facets.first().waitFor();
   assert.equal(await facets.count(), 3, "Expected Interface, IP Source, and Tags facets on power scenario");
   await facets.first().click();
   await page.getByRole("listbox", { name: copy.devices.facets.iface }).waitFor();
@@ -336,15 +374,22 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   }
 
   await page.goto(`${baseUrl}/#/services/gateway`);
+  await page.locator('[data-slot="proxy-rule-row"]').first().waitFor();
+  const originalUrl = page.url();
   await page.keyboard.press("Control+k");
   const command = page.getByRole("textbox", { name: copy.command.triggerLabel });
   await command.fill("Cold Backup Box");
   await page.getByRole("button", { name: /Cold Backup Box/ }).click();
   await dialog.waitFor();
   await dialog.getByText("Cold Backup Box", { exact: true }).first().waitFor();
-  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("device"), "device:dev-offline-backup");
+  assert.equal(page.url(), originalUrl);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+  await command.waitFor();
+  assert.equal(await command.inputValue(), "Cold Backup Box");
+  await page.keyboard.press("Escape");
+  await command.waitFor({ state: "hidden" });
+  assert.equal(page.url(), originalUrl);
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
@@ -465,6 +510,15 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
   await dialog.waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  const connectionUrl = page.url();
+  const inspectSource = dialog.locator('[data-action="inspect-source-device"]');
+  await inspectSource.click();
+  const deviceDetails = page.getByRole("dialog", { name: "Living Room TV", exact: true });
+  await deviceDetails.getByRole("button", { name: copy.overview.deviceDrawer.openInDevices }).waitFor();
+  assert.equal(page.url(), connectionUrl);
+  await deviceDetails.getByRole("button", { name: copy.connections.detail.backToConnection }).click();
+  await inspectSource.waitFor();
+  assert.equal(page.url(), connectionUrl);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
 

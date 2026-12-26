@@ -90,11 +90,6 @@ export function TrafficInsightsWorkbench() {
     setDrawer({ kind: "trace", domain, device, flowId });
   const closeDrawer = () => setDrawer(null);
 
-  const inspectDevice = (device: TopDeviceSummary) => {
-    const target = device.deviceId ?? device.entryId;
-    navigate(`/devices?device=${encodeURIComponent(target)}`);
-  };
-
   const renderBar = (controls?: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => (
     <WorkbenchBar
       heading={<h1 className="text-sm font-semibold text-ink">{t("nav.sub.insightsTraffic")}</h1>}
@@ -227,7 +222,7 @@ export function TrafficInsightsWorkbench() {
             onClearFilter={() => setSelectedFilter(null)}
             onChangeFilter={setSelectedFilter}
             livePaused={vm.livePaused}
-            onSelectDevice={inspectDevice}
+            onSelectDevice={openDevice}
             onSelectWan={(link) => openWan(link.id)}
             onTraceRoute={openTrace}
           />

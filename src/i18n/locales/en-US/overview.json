@@ -8,7 +8,7 @@
     "openMemory": "Memory check",
     "deviceTrendTip": "1m speed trend · Peak {{peak}}",
     "unnamedDevice": "Unnamed",
-    "bindDeviceName": "Bind name",
+    "bindDeviceName": "Name in Devices",
     "sharedFlowAll": "All via {{flow}}",
     "sharedFlowSingle": "Via {{flow}}",
     "topDevicesIdle": "{{count}} other idle",

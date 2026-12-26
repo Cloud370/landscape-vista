@@ -19,7 +19,7 @@ import {
 } from "./guards";
 import {
   buildDeviceNameByIp,
-  buildDeviceTargetByIp,
+  buildConnectionDevicesByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
   buildIfaceDirectory,
@@ -115,7 +115,7 @@ export function useConnectionsData(options: {
     [contextQuery.data?.flowsById, overview, defaultFlowLabel],
   );
   const deviceByIp = useMemo(() => buildDeviceNameByIp(overview), [overview]);
-  const deviceTargetByIp = useMemo(() => buildDeviceTargetByIp(overview), [overview]);
+  const connectionDevicesByIp = useMemo(() => buildConnectionDevicesByIp(overview), [overview]);
   const enrichCtx = useMemo(
     () => ({ flows, ifaces, deviceByIp, defaultFlowLabel }),
     [flows, ifaces, deviceByIp, defaultFlowLabel],
@@ -296,7 +296,8 @@ export function useConnectionsData(options: {
     ifaces,
     flows,
     deviceByIp,
-    deviceTargetByIp,
+    connectionDevicesByIp,
+    capture: Boolean(overview?.capture),
     liveRows,
     liveSummary,
     liveUnavailable,

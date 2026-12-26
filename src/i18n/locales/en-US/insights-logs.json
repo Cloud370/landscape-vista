@@ -215,7 +215,7 @@
       "ppsUnit": "{{count}} pps",
       "pktsUnit": "{{count}} pkts",
       "filterConnections": "Connections",
-      "openTraffic": "Device traffic",
+      "openTraffic": "View in Traffic",
       "empty": "No IP statistics available for this window.",
       "totalSummary": "{{count}} IPs · {{conns}} connections"
     },
@@ -266,8 +266,9 @@
       "traceId": "Trace ID",
       "copyEndpoint": "Copy {{value}}",
       "filterBySrc": "Filter by source IP",
-      "deviceLink": "Open device",
-      "openDeviceTraffic": "Inspect device traffic"
+      "deviceLink": "Device details",
+      "backToConnection": "Back to connection details",
+      "openDeviceTraffic": "View in Traffic"
     },
     "duration": {
       "subSecond": "<1s",

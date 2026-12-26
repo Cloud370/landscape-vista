@@ -140,8 +140,17 @@ async function checkOverviewLinks(page, baseUrl, copy) {
   await lan.waitFor();
   const iface = await lan.getAttribute("data-iface-name");
   await lan.click();
+  const lanDetail = page.getByRole("dialog", { name: iface, exact: true });
+  await lanDetail.waitFor();
+  assert.equal(readRoute(), "/");
+  await page.keyboard.press("Escape");
+  await lanDetail.waitFor({ state: "hidden" });
+  assert.equal(readRoute(), "/");
+  await lan.click();
+  await lanDetail.getByRole("link", { name: copy.overview.topology.openTopology }).click();
   await page.waitForURL("**/#/network/topology?iface=*");
   assert.equal(readRoute(), `/network/topology?${new URLSearchParams({ iface })}`);
+  await page.locator('[data-slot="topology-workbench"]').waitFor();
 
   await page.goto(`${baseUrl}/#/`);
   await wan.waitFor();
@@ -150,6 +159,7 @@ async function checkOverviewLinks(page, baseUrl, copy) {
   await drawer.getByRole("button", { name: copy.overview.wanDrawer.manageInNetwork }).click();
   await page.waitForURL("**/#/network/topology?wan=*");
   assert.equal(readRoute(), `/network/topology?${new URLSearchParams({ wan: wanId })}`);
+  await page.locator('[data-slot="topology-workbench"]').waitFor();
 
   await page.goto(`${baseUrl}/#/`);
   await page.locator('[data-slot="overview-top-devices"]').getByRole("button", { name: /Living Room TV/ }).click();
