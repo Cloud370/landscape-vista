@@ -235,7 +235,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.services",
     descriptionKey: "placeholder.servicesDesc",
     icon: Layers,
-    status: "planned",
+    status: "shipped",
     searchKeywords: ["services", "docker", "container", "ddns", "cert", "gateway", "服务", "容器", "反代"],
     subRoutes: [
       {
@@ -245,7 +245,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.servicesContainers",
         descriptionKey: "placeholder.sub.servicesContainersDesc",
         icon: Box,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "docker",
           "container",
@@ -265,7 +265,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.servicesDomains",
         descriptionKey: "placeholder.sub.servicesDomainsDesc",
         icon: KeyRound,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "domain",
           "ddns",
@@ -287,7 +287,7 @@ export const TOP_ROUTES = [
         descriptionKey: "placeholder.sub.servicesGatewayDesc",
         icon: ArrowLeftRight,
         capability: "gateway",
-        status: "planned",
+        status: "shipped",
         searchKeywords: ["gateway", "reverse proxy", "https", "proxy", "web", "反向代理", "网关", "反代"],
       },
     ],

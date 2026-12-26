@@ -90,7 +90,7 @@ After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when 
   - `CardHeader` / `CardFooter` (`data-slot="card-header"` / `"card-footer"`): Support structured `actions` slots (`min-w-0 flex-1` body + `shrink-0 flex flex-wrap items-center gap-2` controls) so narrow containers wrap cleanly without squeezing buttons.
   - `SegmentedControl` (`data-slot="segmented-control"`): Use compact segments in toolbars. Use `variant="field"` for 40px, full-width controls with equal segments.
   - `Badge` (`data-slot="badge"`): Strictly `shrink-0 whitespace-nowrap` for short statuses only.
-  - `ResponsiveDrawer` (`data-slot="drawer"`): Fixed `shrink-0` header/footer, `min-h-0 flex-1 overflow-y-auto` body, and wrap-safe footer action groups.
+  - `ResponsiveDrawer` (`data-slot="drawer"`): Fixed `shrink-0` header/footer, `min-h-0 flex-1 overflow-y-auto` body, and wrap-safe footer action groups. Desktop inspectors use `size="compact"` (380px) or the default (400px). Use `variant="sheet"` for a bottom sheet at every width and `onCloseAutoFocus` to restore focus to a custom trigger.
   - `Tooltip` (`data-slot="tooltip"`): Viewport-safe `max-w-[min(20rem,calc(100vw-1.5rem))]` with `[overflow-wrap:anywhere]` for long domains.
   - `Input` / `PasswordInput` (`data-slot="input-group"`, `"input"`): Standard `40px` height (`text-base md:text-sm` to avoid mobile Safari zoom), focus ring via semantic `accent`, and focus-preserving password visibility toggle.
   - `FormField` pairs a label with its control by ID using `content-start` so two-column form grids keep sibling controls top-aligned even when one column has helper text. Link invalid fields to the inline `FormError` with `aria-describedby` and the control ID followed by `-error`.

@@ -1,3 +1,5 @@
+import { listEnrolledDevices } from "@landscape-router/types/api/enrolled-devices/enrolled-devices.ts";
+import { listWanLinks } from "@landscape-router/types/api/wan-link/wan-link.ts";
 import {
   createCertAccount, deactivateCertAccount, deleteCertAccount, getCertAccount, listCertAccounts,
   registerCertAccount, updateCertAccount, verifyCertAccount,
@@ -49,6 +51,14 @@ export async function fetchDomainsAndGatewayBundle(signal?: AbortSignal, { inclu
   return buildDomainChains({ providers, jobs, statuses, ddnsTasks, accounts, certs, certTasks, gateway }, Date.now());
 }
 
+export async function fetchDdnsSourceChoices(signal: AbortSignal) {
+  const [links, devices] = await Promise.all([listWanLinks({ signal }), listEnrolledDevices({ signal })]);
+  return {
+    links: links.flatMap(({ id, name, attach_iface_name }) => id ? [{ value: id, label: name || attach_iface_name }] : []),
+    devices: devices.flatMap(({ id, name, hostname }) => id ? [{ value: id, label: name || hostname || id }] : []),
+  };
+}
+
 // Full edit payloads are fetched individually and never mixed into list projections.
 export const fetchProviderProfile = (id: string, signal?: AbortSignal): Promise<DnsProviderProfile | null> =>
   getProviderProfile(pathSegment(id), { signal });
@@ -88,6 +98,8 @@ export async function fetchCertificateInfo(id: string, signal?: AbortSignal) {
 
 export const fetchGatewayRule = (id: string, signal?: AbortSignal): Promise<HttpUpstreamRuleConfig | null> =>
   getGatewayRule(pathSegment(id), { signal });
+export const fetchGatewayLastError = async (signal: AbortSignal) =>
+  (await getGatewayStatus({ signal }))?.last_error ?? null;
 export const saveGatewayRule = (...edit: ConfigEdit<HttpUpstreamRuleConfig>) =>
   saveConfig(prepareGatewayRule(...edit), createGatewayRule, updateGatewayRule, invalidationKeys.gateway);
 export const deleteGatewayRule = (id: string) =>

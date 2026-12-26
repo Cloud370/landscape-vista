@@ -11,6 +11,7 @@ import { checkSharedControls } from "./ui-checks/controls.mjs";
 import { checkDevicesFlow, checkDnsLivePolling, checkInsightsFlows, checkMemoryFlow, checkTrafficAttributionFlow } from "./ui-checks/insights.mjs";
 import { inspectPageInvariants } from "./ui-checks/invariants.mjs";
 import { checkNetworkFlows, checkWave3Network } from "./ui-checks/network.mjs";
+import { checkContainersFlow, checkLiveRouterTerminal, checkServicesFlow } from "./ui-checks/services.mjs";
 import { checkSidebarFlow } from "./ui-checks/sidebar.mjs";
 import {
   checkBackupFlow, checkCompatibility, checkLoginFlow, checkMaintenancePage,
@@ -67,8 +68,12 @@ async function checkSurface(browser, baseUrl, routes, viewport, locale, copy, fa
     await checkMemoryFlow(page, baseUrl, copy);
     if ([390, 1024, 1366].includes(viewport.width)) {
       await checkNetworkFlows(page, baseUrl, viewport, copy);
+      await checkServicesFlow(page, baseUrl, viewport, locale, copy);
     }
     await checkWave3Network(page, baseUrl, viewport, copy);
+    if (viewport.width === 1920 && locale === "en-US") {
+      await checkContainersFlow(page, baseUrl, viewport, locale, copy);
+    }
     await checkCompatibility(page, baseUrl, viewport);
     await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
     assert.deepEqual(pageErrors, []);
@@ -91,6 +96,7 @@ async function main() {
     browser = await launchBrowser();
     await checkSharedControls(browser);
     await checkDnsLivePolling(browser, baseUrl);
+    await checkLiveRouterTerminal(browser);
     const copies = LOCALES.map((locale) => [locale, loadLocaleCopy(locale)]);
     for (const viewport of VIEWPORTS) {
       const results = await Promise.allSettled(copies.map(([locale, copy]) =>
@@ -111,7 +117,7 @@ async function main() {
     return;
   }
 
-  console.log(`UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus shared controls, contrast, sidebar, system, insights, and network flows).`);
+  console.log(`UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus shared controls, contrast, sidebar, system, insights, network, and services flows).`);
 }
 
 main().catch((error) => {
