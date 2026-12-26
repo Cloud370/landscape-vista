@@ -1,6 +1,5 @@
 import { delay, http, HttpResponse } from "msw";
 import type {
-  ApiFlowConfig,
   CheckChainDnsResult,
   DNSRedirectRule,
   DNSRuleConfig,
@@ -28,7 +27,6 @@ interface ScenarioDnsStore {
   dynamicError500: boolean;
   service: DnsServiceStatus;
   flowStatuses: FlowDnsStatus[];
-  flows: ApiFlowConfig[];
   cache: Map<string, LandscapeRecord[]>;
 }
 
@@ -98,29 +96,6 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
       bind_config: { bind_addr4: "192.0.2.1" },
       enable_ip_validation: null,
       update_at: RULE_BASE_TS + 3,
-    },
-  ];
-
-  const baseFlows: ApiFlowConfig[] = [
-    {
-      id: "30000000-0000-4000-8000-000000000102",
-      enable: true,
-      flow_id: 102,
-      name: "Media Stream",
-      remark: "Media Stream",
-      flow_match_rules: [],
-      flow_targets: [{ weight: 1, target: { t: "netns", container_name: "stream-exit" } }],
-      update_at: RULE_BASE_TS,
-    },
-    {
-      id: "30000000-0000-4000-8000-000000000104",
-      enable: true,
-      flow_id: 104,
-      name: "Work & Dev",
-      remark: "Work & Dev",
-      flow_match_rules: [],
-      flow_targets: [{ weight: 1, target: { t: "interface", link_id: "wan-fiber-1" } }],
-      update_at: RULE_BASE_TS,
     },
   ];
 
@@ -196,7 +171,6 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
       flowStatuses: [
         { flow_id: 0, phase: "running", revision: 4, updated_at: updatedAt, last_error: null },
       ],
-      flows: [],
       cache: new Map([
         ["0:router.home.arpa:A", [{ name: "router.home.arpa.", rr_type: "A", data: "192.0.2.1", ttl: 60 }]],
       ]),
@@ -319,7 +293,6 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
         { flow_id: 0, phase: "running", revision: 9, updated_at: updatedAt, last_error: null },
         { flow_id: 102, phase: "running", revision: 3, updated_at: updatedAt, last_error: null },
       ],
-      flows: [baseFlows[0]!],
       cache: new Map([
         ["0:media.example.org:A", [{ name: "media.example.org.", rr_type: "A", data: "203.0.113.27", ttl: 118 }]],
       ]),
@@ -404,7 +377,6 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
           last_error: "upstream QUIC handshake timed out",
         },
       ],
-      flows: baseFlows,
       cache: new Map(),
     };
   }
@@ -598,7 +570,6 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
       { flow_id: 102, phase: "running", revision: 7, updated_at: updatedAt, last_error: null },
       { flow_id: 104, phase: "running", revision: 4, updated_at: updatedAt, last_error: null },
     ],
-    flows: baseFlows,
     cache: new Map([
       ["0:dev.example.com:A", [{ name: "dev.example.com.", rr_type: "A", data: "203.0.113.91", ttl: 145 }]],
       ["0:cdn.example.net:A", [{ name: "cdn.example.net.", rr_type: "A", data: "198.51.100.44", ttl: 210 }]],
@@ -624,6 +595,16 @@ function ensureStore(): ScenarioDnsStore {
   }
   return store;
 }
+
+export function deleteMockFlowDnsRules(flowId: number) {
+  const store = ensureStore();
+  store.rules = store.rules.filter((rule) => rule.flow_id !== flowId);
+  store.flowStatuses = store.flowStatuses.filter((status) => status.flow_id !== flowId);
+  for (const key of store.cache.keys()) {
+    if (key.startsWith(`${flowId}:`)) store.cache.delete(key);
+  }
+}
+
 
 function sourceMatchesDomain(domain: string, source: RuleSource): boolean {
   const host = domain.trim().toLowerCase().replace(/\.+$/, "");
@@ -1017,9 +998,4 @@ export const networkDnsMockHandlers = [
     return HttpResponse.json({ data: result });
   }),
 
-  // Flow metadata read used by read-only fetchDomainTrace
-  http.get("/api/v1/flow/rules", async () => {
-    await delay(40);
-    return HttpResponse.json({ data: structuredClone(ensureStore().flows) });
-  }),
 ];

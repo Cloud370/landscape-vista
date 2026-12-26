@@ -128,6 +128,22 @@ const topics = {
     route: "/network/security", category: "concept", docsUrl: docs,
     keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
   },
+  topologyGuard: {
+    route: "/network/topology", category: "concept", docsUrl: docs,
+    keywords: ["拓扑", "逻辑拓扑", "物理网口", "管理链路", "防断网", "影响预演", "网桥", "VLAN", "RPS", "XPS", "topology", "caller path", "impact overlay", "backplane", "bridge"],
+  },
+  ipv6PdMatrix: {
+    route: "/network/topology", category: "metrics", docsUrl: docs,
+    keywords: ["IPv6-PD", "前缀委派", "前缀矩阵", "子网", "/56", "/60", "/64", "ipv6 pd", "prefix delegation", "matrix", "unobserved"],
+  },
+  flowSwimlanes: {
+    route: "/network/flows", category: "routing", docsUrl: docs,
+    keywords: ["分流泳道", "策略路由", "入站归属", "目标规则", "主备容灾", "权重", "阻断出口", "policy swimlane", "flow", "balance mode", "failover", "verdict"],
+  },
+  cakeEgressShaper: {
+    route: "/network/flows", category: "routing", docsUrl: docs,
+    keywords: ["CAKE", "队列整形", "上行整形", "出口限速", "diffserv4", "缓冲膨胀", "overhead", "mpu", "ack_filter", "egress shaper", "bufferbloat", "qos"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;
@@ -153,7 +169,6 @@ export function searchGuideTopics(query: string, t: TFunction) {
     const copy = ["zh-CN", "en-US"].flatMap((lng) => [
       t(`guide.${topic}.title`, { lng }),
       t(`guide.${topic}.description`, { lng }),
-      t(`guide.${topic}.detail`, { lng, defaultValue: "" }),
     ]);
     const index = normalize([topic, ...guides[topic].keywords, ...copy].join(" "));
     return terms.every((term) => index.includes(term));

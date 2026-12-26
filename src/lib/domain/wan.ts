@@ -1,3 +1,4 @@
+import { withUpdateAt, type Patch } from "./concurrency.ts";
 import type {
   HealthCheckRuntime, PdRuntime, RouteStatusView,
   V4Runtime, WanLinkConfig, WanLinkSectionsSnapshot, WanLinkStatus, WanRouteEntry,
@@ -34,13 +35,35 @@ function probe(runtime?: HealthCheckRuntime, route?: WanRouteEntry) {
   return { health: round?.state ?? route?.health, latency };
 }
 
+export function prepareWanLinkUpdate(original: WanLinkConfig, patch: Patch<WanLinkConfig>) {
+  // A protocol or VLAN mode switch replaces that tagged variant, including credentials.
+  const retainVariant = <T extends { t: string }>(before: T | undefined, next: { t?: string } | undefined) =>
+    next?.t && next.t !== before?.t ? undefined : before;
+  const session = original.session;
+  const base = {
+    ...original,
+    vlan: retainVariant(original.vlan, patch.vlan),
+    session: {
+      ...session,
+      kind: retainVariant(session.kind, patch.session?.kind),
+      v4: session.v4 ? {
+        ...session.v4,
+        model: retainVariant(session.v4.model, patch.session?.v4?.model),
+      } : undefined,
+    },
+  };
+  return withUpdateAt<WanLinkConfig>(base, patch);
+}
+
 function linkState(state: WanLinkStatus["state"] | undefined, probes: ReturnType<typeof probe>[]): WanLinkSummary["state"] {
   if (state === "failed" || state === "stop") return "offline";
   if (state === "degraded") return "degraded";
   if (state !== "running") return "unknown";
-  const healthy = probes.some(({ health, latency }) => health === "healthy" && latency !== null);
-  if (probes.some(({ health }) => health === "unhealthy")) return healthy ? "degraded" : "offline";
-  return healthy ? "online" : "running";
+  if (probes.some(({ health }) => health === "unhealthy")) {
+    return probes.some(({ health }) => health === "healthy") ? "degraded" : "offline";
+  }
+  const verified = probes.some(({ health, latency }) => health === "healthy" && latency !== null);
+  return verified ? "online" : "running";
 }
 
 export interface WanReadings {

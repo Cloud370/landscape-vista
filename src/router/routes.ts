@@ -93,7 +93,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.network",
     descriptionKey: "placeholder.networkDesc",
     icon: Network,
-    status: "planned",
+    status: "shipped",
     searchKeywords: ["wan", "lan", "network", "topology", "flow", "dns", "geo", "firewall", "nat", "网络", "分流"],
     subRoutes: [
       {
@@ -103,7 +103,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkTopology",
         descriptionKey: "placeholder.sub.networkTopologyDesc",
         icon: Network,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "topology",
           "logical",
@@ -143,7 +143,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkFlows",
         descriptionKey: "placeholder.sub.networkFlowsDesc",
         icon: GitBranch,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "flow",
           "smart route",

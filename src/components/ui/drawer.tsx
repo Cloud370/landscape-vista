@@ -1,6 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface ResponsiveDrawerProps {
   open: boolean;
@@ -10,6 +11,7 @@ interface ResponsiveDrawerProps {
   closeLabel: string;
   children: ReactNode;
   footer?: ReactNode;
+  variant?: "responsive" | "sheet";
 }
 
 export function ResponsiveDrawer({
@@ -20,6 +22,7 @@ export function ResponsiveDrawer({
   closeLabel,
   children,
   footer,
+  variant = "responsive",
 }: ResponsiveDrawerProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -27,9 +30,12 @@ export function ResponsiveDrawer({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 glass-veil transition-opacity" />
         <DialogPrimitive.Content
           data-slot="drawer"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:rounded-[var(--radius-drawer)] md:border"
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none",
+            variant === "responsive" && "md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:rounded-[var(--radius-drawer)] md:border",
+          )}
         >
-          <div className="flex shrink-0 justify-center pt-2 pb-0.5 md:hidden">
+          <div className={cn("flex shrink-0 justify-center pt-2 pb-0.5", variant === "responsive" && "md:hidden")}>
             <span aria-hidden="true" className="h-1 w-8 rounded-full bg-hairline" />
           </div>
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-hairline px-4 py-3">

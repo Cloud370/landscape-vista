@@ -574,6 +574,18 @@ test("no active acquisition requests setup, including idle native PPPoE with PD 
   assert.equal(failed.wanLinks[0].state, "offline");
 });
 
+test("mixed WAN family health is degraded even when the healthy family has no RTT in this snapshot", () => {
+  const input = payload();
+  input.runtimes.uplink.health_check.running.probes[0].rtt_ms = null;
+  input.runtimes.uplink.health_check_v6 = {
+    ...input.runtimes.uplink.health_check,
+    running: { ...input.runtimes.uplink.health_check.running, state: "unhealthy", probes: [] },
+  };
+  const [link] = mapLiveOverview(input, at).wanLinks;
+  assert.equal(link.state, "degraded");
+  assert.equal(link.latencyMs, null);
+});
+
 test("disabled checks ignore stale probe and route data, and a timeout never reuses the previous EWMA", () => {
   const input = payload();
   input.links[0].health_check.enable = false;

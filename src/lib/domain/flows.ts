@@ -21,7 +21,7 @@ export function buildFlowsBundle({ flows, destinations, shapers, routing }: Flow
     rules.get(rule.flow_id)!.push(rule);
   }
 
-  // The default flow has no row. Keep every editable UUID and any orphaned destination rules.
+  // The default flow has no row. Keep every editable UUID and rules with missing flow records.
   const missing = new Set([0, ...rules.keys()]);
   const rows: { id: number; flow: ApiFlowConfig | null }[] = flows.map((flow) => {
     missing.delete(flow.flow_id);
@@ -34,7 +34,7 @@ export function buildFlowsBundle({ flows, destinations, shapers, routing }: Flow
       shaper: target.t === "interface" ? byLink.get(target.link_id) ?? null : null,
     })) ?? null;
     const state = id === 0 ? "default" : !flow ? "unknown" : !flow.enable ? "disabled"
-      : flow.flow_targets.length ? "routed" : "blocked";
+      : targets?.some(({ weight }) => weight > 0) ? "routed" : "blocked";
     return {
       flowId: id, state, flow, matches: flow?.flow_match_rules ?? [], targets, destinations: rules.get(id) ?? [],
     } as const;
@@ -61,8 +61,9 @@ const flowSchema = z.object({
 });
 
 export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
-  return prepareConfig<ApiFlowConfig>(edit, flowSchema, ({ flow_targets, flow_match_rules }) => {
+  return prepareConfig<ApiFlowConfig>(edit, flowSchema, ({ flow_id, flow_targets, flow_match_rules }, original) => {
     const issues: string[] = [];
+    if (original && flow_id !== original.flow_id) issues.push("flow_id");
     if (flow_targets.length && flow_targets.every((exit) => exit.weight === 0)) issues.push("flow_targets.weight");
     const seen = new Set<string>();
     for (const { mode } of flow_match_rules) {
@@ -76,6 +77,12 @@ export function prepareFlowRule(...edit: ConfigEdit<ApiFlowConfig>) {
   });
 }
 
+export function makeDstGeoSource(
+  name: string, key: string, original?: Extract<WanIpRuleConfig["source"][number], { t: "geo_key" }>,
+) {
+  return { inverse: false, attribute_key: null, ...original, t: "geo_key" as const, name, key };
+}
+
 const destinationSchema = z.object({
   ...indexedRule, remark: z.string(), override_dns: z.boolean(),
   source: z.array(z.discriminatedUnion("t", [
@@ -87,18 +94,34 @@ const destinationSchema = z.object({
   ])),
 });
 
+export const FLOW_PORT_LIMIT = 32;
+
+export function countFlowPorts(
+  rules: readonly Pick<WanIpRuleConfig, "enable" | "source">[],
+): number {
+  const tuples = new Set<string>();
+  for (const rule of rules) {
+    if (!rule.enable) continue;
+    for (const source of rule.source) {
+      if (source.t === "port") {
+        tuples.add(`${source.protocol ?? "any"}/${source.start_port}/${source.end_port}`);
+      }
+    }
+  }
+  return tuples.size;
+}
+
 export function prepareDstIpRule(...edit: ConfigEdit<WanIpRuleConfig>) {
   return prepareConfig<WanIpRuleConfig>(edit, destinationSchema, (rule, original) => {
     const issues: string[] = [];
     if (original && rule.flow_id !== original.flow_id) issues.push("dst_ip_rule.cannot_change_flow");
-    const ports = new Set<string>();
+    const hasPorts = rule.source.some((source) => source.t === "port");
     for (const source of rule.source) {
       if (source.t !== "port") continue;
       if (source.start_port > source.end_port) issues.push("source.port_range");
-      ports.add(`${source.protocol ?? "any"}/${source.start_port}/${source.end_port}`);
     }
-    if (ports.size && rule.index >= 65535) issues.push("index");
-    if (ports.size > 32) issues.push("source.port_limit");
+    if (hasPorts && rule.index >= 65535) issues.push("index");
+    if (countFlowPorts([rule]) > FLOW_PORT_LIMIT) issues.push("source.port_limit");
     return issues;
   });
 }

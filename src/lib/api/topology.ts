@@ -19,6 +19,7 @@ import { createWanLink, deleteWanLink, getAllWanLinkStatus, getWanLink, updateWa
 import { type Patch, withUpdateAt } from "../domain/concurrency.ts";
 import { interfaceSegment } from "../domain/interfaces.ts";
 import { lanMembershipReplacement } from "../domain/lan.ts";
+import { prepareWanLinkUpdate } from "../domain/wan.ts";
 import { buildTopology } from "../domain/topology.ts";
 import { invalidationKeys } from "../query-keys.ts";
 import { optionalReading } from "./client.ts";
@@ -89,7 +90,7 @@ export function saveWanLink(...[original, patch]: [null, CreateWanLinkConfig] | 
   return write(() => {
     if (!original) return createWanLink(patch);
     if (!original.id) throw new TypeError("Missing WAN link ID");
-    return updateWanLink(original.id, { ...withUpdateAt<WanLinkConfig>(original, patch), id: original.id });
+    return updateWanLink(original.id, { ...prepareWanLinkUpdate(original, patch), id: original.id });
   });
 }
 
