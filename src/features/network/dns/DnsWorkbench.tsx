@@ -5,7 +5,6 @@ import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
-import type { VistaSectionMeta } from "@/router/routes";
 import { useToast } from "@/components/ui/toast";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
 import {
@@ -18,7 +17,7 @@ import {
   startDns,
   stopDns,
 } from "@/lib/api/dns";
-import { fetchFlowsBundle } from "@/lib/api/flows";
+import { useFlowDirectory } from "@/features/network/flows/useFlowsData";
 import { fetchDomainTrace } from "@/lib/api/trace";
 import { looksLikeDomain, normalizeDomainInput } from "@/lib/domain/overview";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -61,7 +60,7 @@ const IDLE_PROBE: DnsProbeState = {
   match: null,
 };
 
-export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
+export function DnsWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
   const queryClient = useQueryClient();
@@ -75,12 +74,11 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
     retry: 1,
   });
 
-  const flowsQuery = useQuery({
-    queryKey: queryKeys.flows.all,
-    queryFn: ({ signal }) => fetchFlowsBundle(signal),
-    staleTime: 8_000,
-    retry: 1,
-  });
+  const dnsReadings = useMemo(() => dnsQuery.data ? {
+    rules: dnsQuery.data.rules.map(({ config }) => config),
+    flowStatuses: dnsQuery.data.flowStatuses,
+  } : undefined, [dnsQuery.data]);
+  const { query: flowsQuery, bundle: flowDirectory } = useFlowDirectory(dnsReadings);
   const overview = useOverviewQuery({ paused: true }).data;
 
   const [activeTab, setActiveTab] = useState<DnsView>("pipeline");
@@ -138,16 +136,12 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
 
   const flowNameById = useMemo(() => {
     const map = new Map<number, string>();
-    for (const route of overview?.routes ?? []) {
-      if (route.flowId !== undefined && route.flowId > 0 && route.routeLabel?.trim()) {
-        map.set(route.flowId, route.routeLabel.trim());
-      }
-    }
-    for (const lane of flowsQuery.data?.lanes ?? []) {
-      map.set(lane.flowId, lane.flow?.name?.trim() || lane.flow?.remark?.trim() || map.get(lane.flowId) || "");
+    for (const lane of flowDirectory?.lanes ?? []) {
+      const label = overview?.routes?.find((route) => route.flowId === lane.flowId)?.routeLabel?.trim();
+      map.set(lane.flowId, lane.flow?.name?.trim() || lane.flow?.remark?.trim() || label || "");
     }
     return map;
-  }, [overview, flowsQuery.data]);
+  }, [overview, flowDirectory]);
 
   const bundle = dnsQuery.data ?? null;
 
@@ -201,6 +195,16 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
   const linkPriority = parseDnsInteger(params.get("priority") ?? "");
   const linkedRule = linkPriority === null || scope === "all" ? undefined
     : visibleRules.find((rule) => rule.index === linkPriority && rule.config.enable);
+  const editRuleId = params.get("edit");
+  const linkedEditRule = editRuleId ? rulesById.get(editRuleId) : undefined;
+  const closeRuleModal = (open: boolean) => {
+    setRuleModal((prev) => ({ open, rule: open ? prev.rule : null }));
+    if (!open && editRuleId) {
+      const next = new URLSearchParams(params);
+      next.delete("edit");
+      setParams(next, { replace: true, preventScrollReset: true });
+    }
+  };
   const activeProbeMatch = probe.status === "done" ? probe.match : null;
 
   const applyFlowScope = useCallback((value: string) => {
@@ -437,7 +441,7 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
 
   if (!bundle || !summary) {
     return (
-      <WorkspaceFrame section={section}>
+      <WorkspaceFrame>
         <LedgerFrame label={t("networkDns.title")} state={{
           kind: dnsQuery.isError ? "error" : "loading",
           message: t(dnsQuery.isError ? "networkDns.loadErrorDesc" : "networkDns.loading"),
@@ -461,7 +465,7 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
   );
 
   return (
-    <WorkspaceFrame section={section} inspector={dockInspector ? inspector : undefined} bar={
+    <WorkspaceFrame inspector={dockInspector ? inspector : undefined} bar={
       <>
         <DnsWorkbenchBar summary={summary} view={activeTab} lanes={flowLanes} scope={scope}
           search={ruleSearch} searchRef={searchRef} fetching={dnsQuery.isFetching} serviceBusy={serviceBusy}
@@ -508,12 +512,12 @@ export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
       {!dockInspector && inspector}
 
       <DnsRuleModal
-        open={ruleModal.open}
-        rule={ruleModal.rule}
+        open={ruleModal.open || Boolean(linkedEditRule)}
+        rule={ruleModal.rule ?? linkedEditRule?.config ?? null}
         defaultFlowId={resolvedFlowId}
         flowLanes={flowLanes}
         upstreams={upstreamIndex}
-        onOpenChange={(open) => setRuleModal((prev) => ({ ...prev, open }))}
+        onOpenChange={closeRuleModal}
         onReload={handleReload}
       />
 

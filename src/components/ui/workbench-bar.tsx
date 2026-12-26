@@ -2,56 +2,41 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface WorkbenchBarProps {
+  heading?: ReactNode;
+  headingMeta?: ReactNode;
   views?: ReactNode;
   scope?: ReactNode;
   search?: ReactNode;
   meta?: ReactNode;
-  liveLock?: ReactNode;
+  tools?: ReactNode;
   actions?: ReactNode;
 }
 
-export function WorkbenchBar({ views, scope, search, meta, liveLock, actions }: WorkbenchBarProps) {
+export function WorkbenchBar({ heading, headingMeta, views, scope, search, meta, tools, actions }: WorkbenchBarProps) {
+  const hasControls = views || scope || search || meta || tools || (!heading && actions);
   return (
-    <div data-slot="workbench-bar" className="@container/workbench-bar">
-      <div className="flex min-h-12 min-w-0 flex-col justify-center gap-x-2.5 gap-y-1.5 border-b border-hairline py-1.5 @min-[44rem]/workbench-bar:flex-row @min-[44rem]/workbench-bar:items-center @min-[44rem]/workbench-bar:py-0">
-        {(views || meta || actions) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 sm:gap-x-2 @min-[44rem]/workbench-bar:contents">
-            {views && <div className="min-w-0 max-w-full sm:shrink-0">{views}</div>}
-            {views && (scope || search) && (
-              <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-hairline @min-[44rem]/workbench-bar:block" />
-            )}
-            {meta && <div className="order-3 min-w-0 text-xs whitespace-nowrap tabular-nums text-muted">{meta}</div>}
-            {actions && <div className="order-5 ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
-          </div>
-        )}
-        {(scope || search || liveLock) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 @min-[44rem]/workbench-bar:contents">
-            {scope && (
-              <div
-                className={cn(
-                  "order-1 flex min-w-0",
-                  search
-                    ? cn("@min-[44rem]/workbench-bar:max-w-[16rem]", liveLock ? "max-w-[55%]" : "max-w-[45%]")
-                    : cn("@min-[44rem]/workbench-bar:max-w-[22rem]", liveLock ? "max-w-[65%]" : "max-w-full flex-1"),
-                )}
-              >
-                {scope}
-              </div>
-            )}
-            {search && (
-              <div
-                className={cn(
-                  "order-2 min-w-0 flex-1 @min-[44rem]/workbench-bar:max-w-52",
-                  scope && liveLock && "order-last basis-full @min-[44rem]/workbench-bar:order-2 @min-[44rem]/workbench-bar:basis-auto",
-                )}
-              >
-                {search}
-              </div>
-            )}
-            {liveLock && <div className="order-4 ml-auto flex shrink-0 items-center">{liveLock}</div>}
-          </div>
-        )}
-      </div>
+    <div data-slot="workbench-bar" className="@container/workbench-bar grid min-w-0 gap-2 border-b border-hairline px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
+      {heading && (
+        <div data-slot="workbench-heading" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          {heading}
+          {headingMeta && <div className="order-2 min-w-0 basis-full sm:order-none sm:basis-auto">{headingMeta}</div>}
+          {actions && <div className="ml-auto flex flex-wrap items-center gap-1.5">{actions}</div>}
+        </div>
+      )}
+      {hasControls && (
+        <div data-slot="workbench-controls" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
+          {views && <div className="min-w-0 max-w-full">{views}</div>}
+          {scope && <div className={cn("flex min-w-0 max-w-full", search && "max-w-[45%] sm:max-w-64")}>{scope}</div>}
+          {search && <div className="min-w-32 flex-[1_1_11rem] sm:max-w-80">{search}</div>}
+          {meta && <div className="min-w-0 text-xs tabular-nums text-muted">{meta}</div>}
+          {(tools || (!heading && actions)) && (
+            <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
+              {tools}
+              {!heading && actions}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

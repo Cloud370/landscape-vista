@@ -187,7 +187,7 @@ function buildLiveConnections(snapshot: OverviewSnapshot, scenario: MockScenario
       : i < 75
         ? 0.055 * (0.3 + rand())
         : 0.004 * (0.2 + rand());
-    // Gentle deterministic wave per poll tick on top sessions so LiveLock reorder detection is real.
+    // Vary the busiest sessions between polls to exercise stable ordering.
     const jitter = active && !isSilentActive
       ? 0.72 + 0.56 * Math.abs(Math.sin((tick + 1) * 1.1 + i * 1.7))
       : 0;

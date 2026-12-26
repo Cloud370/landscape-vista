@@ -8,6 +8,8 @@ import type {
   LanNetworkConfig,
   ValidateIpPayload,
 } from "@landscape-router/types/api/schemas/index.ts";
+import { lanIfaceName } from "@/lib/domain/lan";
+import { onlineAddressOwners, summarizeLan } from "@/lib/domain/telemetry";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -569,6 +571,27 @@ function currentStore(): ScenarioDeviceStore {
     stores.set(id, store);
   }
   return store;
+}
+
+export function mockLanSummary() {
+  const { networks, discovered, stats } = currentStore();
+  const owners = onlineAddressOwners(discovered);
+  const scenario = getMockScenario();
+  const readings = networks.flatMap((network) => {
+    const ifaceName = lanIfaceName(network);
+    const dhcp = scenario === "incident" && network.id === LAN_LAB_ID ? "stopped" as const : "running" as const;
+    return ifaceName ? [{ ifaceName, dhcp, downloadBps: 0, uploadBps: 0 }] : [];
+  });
+  const readingByIface = new Map(readings.map((reading) => [reading.ifaceName, reading]));
+  for (const { ip, stats: { ingress_bps, egress_bps } } of stats) {
+    const iface = owners.get(ip)?.iface_name;
+    const reading = iface ? readingByIface.get(iface) : undefined;
+    if (reading) {
+      reading.downloadBps += ingress_bps;
+      reading.uploadBps += egress_bps;
+    }
+  }
+  return summarizeLan(readings, discovered);
 }
 
 subscribeMockScenario(() => {

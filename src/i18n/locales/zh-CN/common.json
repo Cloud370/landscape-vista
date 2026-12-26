@@ -256,6 +256,14 @@
     }
   },
   "collection": {
+    "resumeLive": "继续",
+    "pauseLive": "暂停",
+    "sortNow": "立即重新排序",
+    "autoSort": "自动更新顺序",
+    "sortDescending": "降序",
+    "sortAscending": "升序",
+    "currentSort": "{{field}}，{{direction}}",
+    "sortLabel": "排序",
     "searchLabel": "搜索",
     "searchClear": "清空搜索",
     "suggestionsLabel": "搜索筛选建议",
@@ -274,10 +282,7 @@
     "showingSummary": "已显示 {{shown}} / {{total}} 条",
     "live": "实时",
     "frozen": "已冻结",
-    "pendingUpdates": "有 {{displayCount}} 处变化",
-    "liveLockTipLive": "实时更新行序，悬停表格或点击可冻结顺序",
-    "liveLockTipFrozen": "已冻结行序以方便阅读，数值仍实时刷新，点击切换锁定",
-    "liveLockTipPending": "后台已有 {{count}} 行顺序变化，点击立即重排",
+
     "copyValue": "复制 {{value}}",
     "copied": "已复制",
     "emptyTitle": "当前暂无数据",

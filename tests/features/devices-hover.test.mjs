@@ -16,7 +16,7 @@ const workbench = '[data-slot="devices-workbench"]';
 const bar = '[data-slot="workbench-bar"]';
 const stage = '[data-slot="devices-stage"]';
 const row = "[data-ledger-row]";
-const lock = '[data-slot="live-lock"]';
+const sort = '[data-action="open-live-sort"]';
 const modal = '[data-slot="dialog"][data-size="wide"]';
 
 async function verifyHover(page, target, extraSelectors) {
@@ -181,18 +181,14 @@ test("devices workbench has zero hover shift across viewports, locales and theme
         assert.equal(await html.evaluate((element) => element.classList.contains("dark")), theme === "dark");
         assert.equal(await html.getAttribute("data-vista-palette"), custom ? "pine" : "vista");
         if (custom) assert.equal(await html.evaluate((element) => element.style.getPropertyValue("--vista-glass-opacity")), "65%");
-        assert.equal(await page.locator(stage).count(), 0);
+        assert.equal(await page.locator(stage).isVisible(), false);
 
-        const track = [workbench, bar, stage, row, lock];
+        const track = [workbench, bar, row, sort];
         const first = page.locator(row).first();
         const firstBounds = await first.boundingBox();
         const barBounds = await page.locator(bar).boundingBox();
-        if (width >= 1024) {
-          const rem = await html.evaluate((element) => Number.parseFloat(window.getComputedStyle(element).fontSize));
-          assert.equal(barBounds.height, rem * 3);
-          assert.equal(firstBounds.y, rem * 8);
-          assert.ok(firstBounds.height >= rem * 3.25 && firstBounds.height <= rem * 3.75);
-        }
+        assert.ok(firstBounds.y >= barBounds.y + barBounds.height - 1);
+
         assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
         const shot = async (name) => {
@@ -205,7 +201,7 @@ test("devices workbench has zero hover shift across viewports, locales and theme
         const largeInventory = width === 1366 && locale === "zh-CN" && theme === "light";
         const targetId = largeInventory ? await populate55Devices(page, await page.locator(row).count()) : null;
         let max = await verifyHover(page, first, track);
-        max = Math.max(max, await verifyHover(page, page.locator(lock), track));
+        max = Math.max(max, await verifyHover(page, page.locator(sort), track));
         await page.locator('[data-action="toggle-subnet-pulse"]').click();
         const panel = page.locator(stage);
         await panel.waitFor();

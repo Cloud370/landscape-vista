@@ -7,6 +7,7 @@ function scope<Name extends string>(name: Name) {
 const system = scope("system");
 const insights = scope("insights");
 const trace = scope("trace");
+const dnsScope = scope("dns");
 type TraceDevice = Pick<TopDeviceSummary, "entryId" | "ip" | "ipv6" | "mac">;
 
 export const queryKeys = {
@@ -26,7 +27,7 @@ export const queryKeys = {
   devices: scope("devices"),
   topology: scope("topology"),
   flows: scope("flows"),
-  dns: scope("dns"),
+  dns: { ...dnsScope, flowReadings: [...dnsScope.all, "flow-readings"] as const },
   geo: scope("geo"),
   security: scope("security"),
   containers: scope("containers"),

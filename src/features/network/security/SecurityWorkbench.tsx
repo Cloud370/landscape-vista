@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
-import type { VistaSectionMeta } from "@/router/routes";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -62,7 +61,7 @@ type ActiveEditor =
   | { kind: "nat6"; original: StaticNatMappingV6Config | null }
   | { kind: "blacklist"; original: FirewallBlacklistConfig | null };
 
-export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
+export function SecurityWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -372,7 +371,7 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
   const searchLabel = t("networkSecurity.search.placeholder");
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <WorkbenchBar
         views={<WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
           items={SECURITY_TABS.map((value) => ({

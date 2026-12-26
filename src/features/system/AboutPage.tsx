@@ -14,7 +14,6 @@ import {
   LANDSCAPE_DOCS_URL, LANDSCAPE_RELEASES_URL, MIN_SUPPORTED_LANDSCAPE_VERSION, SUPPORTED_LANDSCAPE_SERIES,
 } from "@/lib/domain/compatibility";
 import { cn } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
 import { CompatibilityBadge, CompatibilityDetails } from "./RouterCompatibility";
 import { useRouterSystem } from "./useRouterSystemQuery";
 
@@ -103,13 +102,13 @@ function ResourcesCard() {
   );
 }
 
-export function AboutPage({ section }: { section: VistaSectionMeta }) {
+export function AboutPage() {
   const { t } = useTranslation();
   const { info, version, status, notice, isFetching, infoError, capabilitiesError, refresh } = useRouterSystem();
   const loading = info === undefined;
   const missing = loading ? t("about.loading") : t("about.notReported");
   return (
-    <SectionPage section={section}>
+    <SectionPage>
       <Card padding="none" data-slot="router-info" data-status={status}>
         <CardHeader actions={
           <Tooltip content={t("about.refresh")}>

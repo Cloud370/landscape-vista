@@ -192,20 +192,38 @@ export async function inspectPageInvariants(page, viewport) {
       }
     }
 
+    const subNavShell = subNav?.closest('[data-slot="section-subnav-sticky"]');
+    if (subNavShell) {
+      const style = window.getComputedStyle(subNavShell);
+      if (style.position !== "sticky") issues.push("Section navigation does not stick to the workspace header.");
+      if (window.scrollY > 0 && subNavShell.getBoundingClientRect().top < parseFloat(style.top) - 1) {
+        issues.push("Section navigation scrolled behind the workspace header.");
+      }
+    }
+
+    for (const card of document.querySelectorAll('[data-slot="workspace-card"]')) {
+      const frame = card.closest('[data-slot="workspace-frame"]');
+      const cardStyle = window.getComputedStyle(card);
+      const canvas = frame && window.getComputedStyle(frame);
+      if (!canvas || canvas.backgroundColor === cardStyle.backgroundColor || parseFloat(cardStyle.borderTopWidth) === 0) {
+        issues.push("Workbench card is missing a visible boundary from the canvas.");
+      }
+      if (frame && card.getBoundingClientRect().left <= frame.getBoundingClientRect().left) {
+        issues.push("Workbench card has no canvas gutter.");
+      }
+    }
+
     // 9. Workbench bars keep all fixed controls visible. Only ledgers may scroll horizontally.
     const visible = (el) =>
       el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
       el.clientWidth > 0 && el.clientHeight > 0;
-    const maxDesktopHeight = parseFloat(window.getComputedStyle(doc).fontSize) * 3.6;
     for (const bar of document.querySelectorAll('[data-slot="workbench-bar"]')) {
       if (!visible(bar)) continue;
       const bounds = bar.getBoundingClientRect();
       if (bar.scrollWidth > bar.clientWidth + 1) {
         issues.push(`Workbench bar horizontal overflow: scrollWidth=${bar.scrollWidth} > clientWidth=${bar.clientWidth}`);
       }
-      if (vpWidth >= 1024 && bounds.height > maxDesktopHeight) {
-        issues.push(`Desktop workbench bar exceeds one row: ${bounds.height.toFixed(1)}px > ${maxDesktopHeight.toFixed(1)}px`);
-      }
+
 
       for (const tabs of bar.querySelectorAll('[data-slot="workbench-view-tabs"]')) {
         if (!visible(tabs)) continue;
@@ -247,7 +265,7 @@ export async function inspectPageInvariants(page, viewport) {
   }, viewport.width);
 }
 
-export async function assertZeroHoverDisplacement(page, targetLocator, trackedSelectors = []) {
+export async function assertZeroHoverDisplacement(page, targetLocator, trackedSelectors = [], { expectTooltip = true } = {}) {
   await page.evaluate(() => document.fonts.ready);
   await targetLocator.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
@@ -295,9 +313,9 @@ export async function assertZeroHoverDisplacement(page, targetLocator, trackedSe
     await targetLocator.hover();
     // Include the tooltip delay and its entrance and exit animations.
     const tooltip = page.getByRole("tooltip");
-    await tooltip.waitFor();
+    if (expectTooltip) await tooltip.waitFor();
     await page.mouse.move(0, 0, { steps: 4 });
-    await tooltip.waitFor({ state: "hidden" });
+    if (expectTooltip) await tooltip.waitFor({ state: "hidden" });
   } finally {
     result = await page.evaluate(() => window.finishVistaHoverMeasurement());
   }

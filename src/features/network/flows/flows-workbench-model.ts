@@ -1,6 +1,6 @@
 /**
  * Pure domain view-model for `/network/flows`:
- * policy swimlanes (all 5 honest states), exit crossbar & shared CAKE egress
+ * policy swimlanes (directory and rule states), exit crossbar & shared CAKE egress
  * shaper blast-radius indexing, proportional weight / failover allocation,
  * redirect target graph, and honest end-to-end verdict highlighting.
  */
@@ -21,6 +21,7 @@ export type FlowWeightedTarget = FlowRuleConfig["flow_targets"][number];
 export type FlowTargetKind = FlowWeightedTarget["target"]["t"];
 export type FlowBalanceModeKind = NonNullable<FlowRuleConfig["balance_mode"]>["t"];
 export type DstIpRuleConfig = FlowLane["destinations"][number];
+type FlowDnsRule = FlowLane["dnsRules"][number];
 export type DstIpRuleSource = DstIpRuleConfig["source"][number];
 export type FlowMarkActionKind = DstIpRuleConfig["mark"]["action"]["t"];
 export type QosClassKind = NonNullable<DstIpRuleConfig["qos"]>;
@@ -115,6 +116,11 @@ export function resolveBalanceMode(flow: FlowRuleConfig | null): FlowBalanceMode
 
 export type CrossbarExitHealth = LinkHealthState;
 
+type WanRouteEntry = NonNullable<FlowsBundle["routing"]>["ipv4_wan"][number];
+type RouteObservation =
+  | { state: "read_failed" | "missing" | "not_observed" }
+  | { state: "observed"; health: WanRouteEntry["health"]; isDefault: boolean };
+
 export interface CrossbarExitItem {
   exitKey: string;
   kind: FlowTargetKind;
@@ -124,6 +130,8 @@ export interface CrossbarExitItem {
   media: LinkMediaKind | null;
   health: CrossbarExitHealth;
   isDefaultRoute: boolean;
+  ipv4Route: RouteObservation;
+  ipv6Route: RouteObservation;
   shaper: WanShaperConfig | null;
   shaperConfigured: boolean;
   shaperEnabled: boolean;
@@ -165,6 +173,12 @@ export function buildExitCrossbar(
     shaperByLink.set(shaper.link_id, shaper);
   }
 
+  const ipv4 = bundle.routing?.ipv4_wan;
+  const ipv6 = bundle.routing?.ipv6_wan;
+  const initialRoute = (entries: WanRouteEntry[] | undefined): RouteObservation => ({
+    state: !bundle.routing ? "read_failed" : !Array.isArray(entries) ? "missing" : "not_observed",
+  });
+
   interface MutableExit {
     exitKey: string;
     kind: FlowTargetKind;
@@ -177,6 +191,8 @@ export function buildExitCrossbar(
     probeEnabled: boolean | undefined;
     wanState: FlowWanContext["state"] | undefined;
     isDefaultRoute: boolean;
+    ipv4Route: RouteObservation;
+    ipv6Route: RouteObservation;
     customFlowIds: Set<number>;
     referencingFlowIds: Set<number>;
   }
@@ -199,7 +215,9 @@ export function buildExitCrossbar(
       hasFailedRoute: false,
       probeEnabled: wan?.probeEnabled,
       wanState: wan?.state,
-      isDefaultRoute: Boolean(wan?.defaultRoute),
+      isDefaultRoute: Boolean(!bundle.routing && wan?.defaultRoute),
+      ipv4Route: initialRoute(ipv4),
+      ipv6Route: initialRoute(ipv6),
       customFlowIds: new Set<number>(),
       referencingFlowIds: new Set<number>(),
     };
@@ -212,26 +230,22 @@ export function buildExitCrossbar(
     ensureExit("interface", link.id);
   }
 
-  // 2. Merge live routing status (both IPv4 and IPv6 WAN + Docker netns exits)
-  const routeEntries = [
-    ...(bundle.routing?.ipv4_wan ?? []),
-    ...(bundle.routing?.ipv6_wan ?? []),
-  ];
-  for (const entry of routeEntries) {
-    const kind: FlowTargetKind = "Link" in entry.owner ? "interface" : "netns";
-    const id = "Link" in entry.owner ? entry.owner.Link : entry.owner.Netns;
-    const item = ensureExit(kind, id);
-    if (!item.ifaceName && entry.info.iface_name) {
-      item.ifaceName = entry.info.iface_name;
+  for (const [family, entries] of [["ipv4Route", ipv4], ["ipv6Route", ipv6]] as const) {
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      const kind: FlowTargetKind = "Link" in entry.owner ? "interface" : "netns";
+      const id = "Link" in entry.owner ? entry.owner.Link : entry.owner.Netns;
+      const item = ensureExit(kind, id);
+      if (!item.ifaceName && entry.info.iface_name) item.ifaceName = entry.info.iface_name;
+      if (kind === "interface" && !context.wanById.has(id) && entry.info.iface_name) {
+        item.label = entry.info.iface_name;
+      }
+      const isDefault = entry.info.default_route === true;
+      item[family] = { state: "observed", health: entry.health, isDefault };
+      item.isDefaultRoute ||= isDefault;
+      item.hasHealthyRoute ||= entry.health === "healthy";
+      item.hasFailedRoute ||= entry.health === "unhealthy";
     }
-    if (kind === "interface" && !context.wanById.has(id) && entry.info.iface_name) {
-      item.label = entry.info.iface_name;
-    }
-    if (entry.info.default_route) {
-      item.isDefaultRoute = true;
-    }
-    if (entry.health === "healthy") item.hasHealthyRoute = true;
-    if (entry.health === "unhealthy") item.hasFailedRoute = true;
   }
 
   // 3. Ensure every configured shaper's WAN link appears
@@ -247,7 +261,7 @@ export function buildExitCrossbar(
       const id = entry.target.t === "interface" ? entry.target.link_id : entry.target.container_name;
       const item = ensureExit(kind, id);
       item.referencingFlowIds.add(lane.flowId);
-      if (lane.state === "routed" && entry.weight > 0) {
+      if (lane.state === "configured" && entry.weight > 0) {
         item.customFlowIds.add(lane.flowId);
       }
     }
@@ -270,6 +284,8 @@ export function buildExitCrossbar(
       media: item.media,
       health: mergeExitHealth(item.hasHealthyRoute, item.hasFailedRoute, item.wanState, item.probeEnabled),
       isDefaultRoute: item.isDefaultRoute,
+      ipv4Route: item.ipv4Route,
+      ipv6Route: item.ipv6Route,
       shaper,
       shaperConfigured: shaper !== null,
       shaperEnabled: Boolean(shaper?.enable),
@@ -362,6 +378,7 @@ export function computeExitAllocations(
 }
 
 export interface RedirectIncomingRef {
+  kind: "dns" | "destination";
   sourceFlowId: number;
   ruleKey: string;
   ruleIndex: number;
@@ -369,13 +386,13 @@ export interface RedirectIncomingRef {
 }
 
 export interface RedirectHighlightGraph {
-  /** Destination rule key -> redirect target flow_id */
+  /** DNS or destination rule key -> redirect target flow_id */
   targetByRuleKey: ReadonlyMap<string, number>;
   /** Target flow_id -> list of incoming redirect rules from other flows */
   incomingByFlowId: ReadonlyMap<number, RedirectIncomingRef[]>;
   /** Source flow_id -> unique target flow_ids referenced by redirect rules */
   outgoingByFlowId: ReadonlyMap<number, number[]>;
-  /** Redirect rule keys whose target flow_id does not exist in known lanes */
+  /** Redirect rule keys whose target flow_id has no formal channel configuration */
   danglingRuleKeys: ReadonlySet<string>;
 }
 
@@ -383,17 +400,27 @@ export function dstRuleKey(rule: Pick<DstIpRuleConfig, "id" | "flow_id" | "index
   return rule.id ?? `flow-${rule.flow_id}-idx-${rule.index}`;
 }
 
+export function dnsFlowRuleKey(rule: Pick<FlowDnsRule, "id" | "flow_id" | "index">): string {
+  return `dns-${rule.id ?? `flow-${rule.flow_id}-idx-${rule.index}`}`;
+}
+
 export function buildRedirectGraph(lanes: readonly FlowLane[]): RedirectHighlightGraph {
-  const knownFlowIds = new Set(lanes.map((lane) => lane.flowId));
+  const knownFlowIds = new Set(lanes.filter((lane) => lane.flow || lane.flowId === 0).map((lane) => lane.flowId));
   const targetByRuleKey = new Map<string, number>();
   const incomingByFlowId = new Map<number, RedirectIncomingRef[]>();
   const outgoingSets = new Map<number, Set<number>>();
   const danglingRuleKeys = new Set<string>();
+  const processed = new Set<number>();
 
   for (const lane of lanes) {
-    for (const rule of lane.destinations) {
+    if (processed.has(lane.flowId)) continue;
+    processed.add(lane.flowId);
+    const rules = [
+      ...lane.destinations.map((rule) => ({ rule, key: dstRuleKey(rule), kind: "destination" as const })),
+      ...lane.dnsRules.map((rule) => ({ rule, key: dnsFlowRuleKey(rule), kind: "dns" as const })),
+    ];
+    for (const { rule, key, kind } of rules) {
       if (rule.mark.action.t !== "redirect") continue;
-      const key = dstRuleKey(rule);
       const targetFlowId = rule.mark.flow_id;
       targetByRuleKey.set(key, targetFlowId);
 
@@ -401,20 +428,23 @@ export function buildRedirectGraph(lanes: readonly FlowLane[]): RedirectHighligh
         danglingRuleKeys.add(key);
       }
 
+      if (!outgoingSets.has(lane.flowId)) {
+        outgoingSets.set(lane.flowId, new Set());
+      }
+      outgoingSets.get(lane.flowId)!.add(targetFlowId);
+      if (targetFlowId === lane.flowId) continue;
+
       if (!incomingByFlowId.has(targetFlowId)) {
         incomingByFlowId.set(targetFlowId, []);
       }
       incomingByFlowId.get(targetFlowId)!.push({
+        kind,
         sourceFlowId: lane.flowId,
         ruleKey: key,
         ruleIndex: rule.index,
         enabled: rule.enable,
       });
 
-      if (!outgoingSets.has(lane.flowId)) {
-        outgoingSets.set(lane.flowId, new Set());
-      }
-      outgoingSets.get(lane.flowId)!.add(targetFlowId);
     }
   }
 
@@ -545,7 +575,7 @@ export function summarizeFlowsWorkbench(
       if (rule.enable) enabledDstRules++;
     }
     if (lane.flow) totalCustomFlows++;
-    if (lane.state === "routed") routedFlows++;
+    if (lane.state === "configured") routedFlows++;
     else if (lane.state === "blocked") blockedFlows++;
     else if (lane.state === "disabled") disabledFlows++;
   }

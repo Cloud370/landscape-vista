@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Plus, Radar, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
-import type { VistaSectionMeta } from "@/router/routes";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
@@ -71,7 +70,7 @@ function sourceScope(entry: GeoSourceEntry, hasError: boolean): Exclude<SourceSc
   return hasError || entry.keys === null ? "attention" : "ready";
 }
 
-export function GeoWorkbench({ section }: { section: VistaSectionMeta }) {
+export function GeoWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -427,7 +426,7 @@ export function GeoWorkbench({ section }: { section: VistaSectionMeta }) {
   const lookupLabel = t("geo.probe.title");
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <WorkbenchBar
         views={<WorkbenchViewTabs label={t("geo.toolbar.filterKindLabel")} items={kindFilterOptions}
           value={kindFilter} onChange={setKindFilter} />}

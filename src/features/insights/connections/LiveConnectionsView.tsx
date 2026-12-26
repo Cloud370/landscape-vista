@@ -6,7 +6,7 @@ import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { LiveLock } from "@/components/ui/data-view/live-lock";
+import { LiveSortMenu } from "@/components/ui/data-view/live-sort-menu";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { DataTable } from "@/components/ui/data-view/table";
@@ -330,12 +330,6 @@ export function LiveConnectionsView({
     [t, maxRateBps, hoveredScatterRowIds, view],
   );
 
-  const liveLockTooltip = view.liveLock.pendingReorderCount > 0 && view.liveLock.isFrozen
-    ? t("collection.liveLockTipPending", { count: view.liveLock.pendingReorderCount })
-    : view.liveLock.isFrozen
-      ? t("collection.liveLockTipFrozen")
-      : t("collection.liveLockTipLive");
-
   const formatRecovery = (hint: EmptyRecoveryHint) => {
     const label = hint.condition.valueLabel
       ? `${hint.condition.label}: ${hint.condition.valueLabel}`
@@ -410,23 +404,10 @@ export function LiveConnectionsView({
             />
             <InsightsFilters facets={view.computedFacets}
               toggleFacetValue={view.toggleFacetValue} clearFacet={view.clearFacet}
-              sort={view.sort} sortOptions={sortOptions} toggleSort={view.toggleSort}
               onOpenChange={(open) => view.liveLock.setAutoLock("popover", open)} />
           </div>
         )}
-        liveLock={available && (
-          <LiveLock
-            isFrozen={view.liveLock.isFrozen}
-            manualPaused={view.liveLock.manualPaused}
-            pendingReorderCount={view.liveLock.pendingReorderCount}
-            liveLabel={t("collection.live")}
-            frozenLabel={t("connections.live.orderLocked")}
-            pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-            tooltip={liveLockTooltip}
-            onToggleManual={view.liveLock.toggleManualLock}
-            onApplyOrder={view.liveLock.applyPendingOrder}
-          />
-        )}
+        tools={available && <LiveSortMenu sort={view.sort} options={sortOptions} onSort={view.toggleSort} liveLock={view.liveLock} />}
         actions={
           <>
             {available && <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")}

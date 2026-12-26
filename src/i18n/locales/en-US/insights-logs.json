@@ -115,7 +115,7 @@
       "searchPlaceholder": "IP, device, flow",
       "scopeLabel": "Flow or interface",
       "scopeAll": "All connections",
-      "orderLocked": "Order locked",
+
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
       "facetProto": "Protocol",
@@ -287,8 +287,8 @@
       "6h": "6h",
       "24h": "24h"
     },
-    "liveLockLive": "DNS logs update automatically. Select to pause.",
-    "liveLockFrozen": "DNS log updates are paused while you inspect rows or until you resume.",
+
+
     "refresh": "Refresh",
     "partialCollectorWarning": "Another router metric collector reported an error. DNS metrics remain available.",
     "collectorDisabledTitle": "DNS metrics are disabled",
@@ -365,7 +365,7 @@
       "error": "Errors",
       "hit": "Cache hit"
     },
-    "searchPlaceholder": "Domain, src:, type:, flow:",
+    "searchPlaceholder": "Domain or filter",
     "tokenDomain": "Domain",
     "tokenSrc": "Client",
     "tokenType": "Type",

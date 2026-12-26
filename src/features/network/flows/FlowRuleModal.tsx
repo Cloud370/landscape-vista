@@ -31,6 +31,7 @@ interface FlowRuleModalProps {
   open: boolean;
   flow: FlowRuleConfig | null;
   initialFlowId?: number | null;
+  directoryIncomplete: boolean;
   lanes: readonly FlowLane[];
   enrolledDevices: readonly (FlowDeviceContext & { deviceId: string })[];
   crossbarExits: readonly CrossbarExitItem[];
@@ -132,6 +133,7 @@ export function FlowRuleModal({
   open,
   flow,
   initialFlowId,
+  directoryIncomplete,
   lanes,
   enrolledDevices,
   crossbarExits,
@@ -178,7 +180,7 @@ export function FlowRuleModal({
   }, [openKey, flow, initialFlowId, lanes, enrolledDevices, wanExits]);
 
   const availableIds = useMemo(() => {
-    const used = new Set(lanes.filter((lane) => lane.state !== "unknown" || lane.flowId !== initialFlowId)
+    const used = new Set(lanes.filter((lane) => lane.flow !== null || lane.flowId === 0 || lane.flowId !== initialFlowId)
       .map((lane) => lane.flowId));
     return Array.from({ length: 255 }, (_, index) => index + 1)
       .filter((id) => !used.has(id)).map((id) => ({ value: String(id), label: `#${id}` }));
@@ -500,6 +502,10 @@ export function FlowRuleModal({
                 aria-invalid={Boolean(fieldErrors.flowId)} aria-describedby={fieldErrors.flowId ? `${formId}-flow-id-error` : undefined}
                 onChange={(flowId) => setDraft((prev) => ({ ...prev, flowId }))} />
             )}
+            {!isEdit && initialFlowId != null && draft.flowId === String(initialFlowId) && <p className="text-xs text-warn">
+              {t("networkFlows.detail.adoptWarning", { id: initialFlowId })}
+            </p>}
+            {!isEdit && directoryIncomplete && <p className="text-xs text-warn">{t("networkFlows.detail.directoryIncomplete")}</p>}
             {isEdit ? <p id={`${formId}-locked-flow`} className="text-xs text-muted">{t("networkFlows.flowModal.flowIdLocked")}</p> : null}
           </FormField>
 

@@ -1,42 +1,34 @@
-import { Cable, Globe, Plus, RefreshCw, Tags } from "lucide-react";
+import { Cable, Globe, Plus, Tags } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import type { TopologyNode } from "./topology-types";
-import type { CallerStatusSummary, TopologyHeaderKpis, TopologyViewMode } from "./topology-workbench-model";
+import type { TopologyViewMode } from "./topology-workbench-model";
 
 interface TopologyHeaderProps {
-  kpis: TopologyHeaderKpis;
-  callerSummary: CallerStatusSummary;
   nodes: readonly TopologyNode[];
   selectedNodeId: string | null;
   mode: TopologyViewMode;
-  isFetching: boolean;
   onSelectNode: (id: string) => void;
   onShowUnmanaged: () => void;
   onModeChange: (mode: TopologyViewMode) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   onNewLan: () => void;
   onNewWan: () => void;
   onCreateVlan: () => void;
 }
 
 export function TopologyHeader({
-  kpis, callerSummary, nodes, selectedNodeId, mode, isFetching,
+  nodes, selectedNodeId, mode,
   onSelectNode, onModeChange, onShowUnmanaged, onRefresh, onNewLan, onNewWan, onCreateVlan,
 }: TopologyHeaderProps) {
   const { t } = useTranslation();
   const desktop = useMediaQuery("(min-width: 768px)");
-  const callerTip = t(`networkTopology.caller.${callerSummary.status}Tip`, {
-    iface: callerSummary.callerIface ?? "",
-    ip: callerSummary.callerIp ?? "",
-  });
-
   return (
     <WorkbenchBar
       views={
@@ -55,29 +47,9 @@ export function TopologyHeader({
             searchText: node.ifaceName ?? undefined,
           }))} />
       }
-      meta={
-        <div className="hidden items-center gap-1.5 lg:flex">
-          <Tooltip content={callerTip}>
-            <span tabIndex={0} data-slot="caller-identity" data-caller-status={callerSummary.status}
-              className="cursor-help rounded-sm outline-accent focus-visible:outline-2">
-              {t(`networkTopology.caller.${callerSummary.status}Badge`)}
-            </span>
-          </Tooltip>
-          <GuideHoverCard topic="topologyGuard" facts={[
-            { label: t("networkTopology.kpi.managedInterfaces"), value: `${kpis.managedUp}/${kpis.managedTotal}` },
-            { label: t("networkTopology.kpi.wanLinks"), value: `${kpis.wanOnline}/${kpis.wanTotal}` },
-            { label: t("networkTopology.kpi.lanNetworks"), value: kpis.lanCount },
-          ]} />
-        </div>
-      }
       actions={
         <>
-          <Tooltip content={t("networkTopology.actions.refresh")}>
-            <Button type="button" variant="ghost" size="icon-sm" disabled={isFetching}
-              aria-label={t("networkTopology.actions.refresh")} onClick={onRefresh}>
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          <RefreshButton label={t("networkTopology.actions.refresh")} action="refresh-topology" onRefresh={onRefresh} />
           <Tooltip content={t("networkTopology.actions.newWan")}>
             <Button type="button" variant="secondary" size={desktop ? "sm" : "icon"}
               aria-label={t("networkTopology.actions.newWan")} onClick={onNewWan}>

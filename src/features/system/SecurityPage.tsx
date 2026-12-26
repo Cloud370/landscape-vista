@@ -11,7 +11,6 @@ import { useToast } from "@/components/ui/toast";
 import { SignOutControl } from "@/features/auth/SignOutControl";
 import { sessionManager, useSession } from "@/lib/api/session";
 import { updateRouterPassword } from "@/lib/api/system-config";
-import type { VistaSectionMeta } from "@/router/routes";
 import { useRouterSystem } from "./useRouterSystemQuery";
 
 function SessionCard() {
@@ -128,9 +127,9 @@ function PasswordCard() {
   );
 }
 
-export function SecurityPage({ section }: { section: VistaSectionMeta }) {
+export function SecurityPage() {
   return (
-    <SectionPage section={section}>
+    <SectionPage>
       <SessionCard />
       <PasswordCard />
     </SectionPage>

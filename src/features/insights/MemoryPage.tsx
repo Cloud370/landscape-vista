@@ -11,7 +11,6 @@ import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import { createInsightsApi } from "@/lib/api/insights";
 import type { memorySnapshot } from "@/lib/domain/insights";
 import { queryKeys } from "@/lib/query-keys";
-import type { VistaSectionMeta } from "@/router/routes";
 
 import { InsightToolbarAction } from "./InsightToolbarAction";
 
@@ -88,7 +87,7 @@ function Subsystems({ modules, totalLiveBytes }: { modules: Snapshot["modules"];
   );
 }
 
-export function MemoryPage({ section }: { section: VistaSectionMeta }) {
+export function MemoryPage() {
   const { t, i18n } = useTranslation();
   const system = useRouterSystem();
   const insights = createInsightsApi(system.capabilities ?? null);
@@ -110,7 +109,7 @@ export function MemoryPage({ section }: { section: VistaSectionMeta }) {
 
   return (
     <div data-slot="memory-snapshot" aria-busy={busy}>
-      <WorkspaceFrame section={section} bar={
+      <WorkspaceFrame bar={
         <WorkbenchBar
           views={
             <h1 className="text-sm font-semibold text-ink">

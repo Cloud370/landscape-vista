@@ -248,7 +248,8 @@ async function checkContrast(page) {
 
 async function checkWorkbenchControls(page) {
   const bar = page.locator('[data-slot="workbench-bar"]');
-  const lock = bar.locator('[data-slot="live-lock"]');
+  const sort = bar.locator('[data-action="open-live-sort"]');
+  const panel = bar.locator('[data-slot="workbench-popover"]:popover-open');
   const scope = bar.getByRole("button", { name: /^Scope/ });
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
@@ -267,20 +268,19 @@ async function checkWorkbenchControls(page) {
     for (const locale of ["en-US", "zh-CN"]) {
       await page.getByRole("button", { name: locale, exact: true }).click();
       await page.locator(`html[lang="${locale}"]`).waitFor();
-      let geometry;
-      for (const count of [-1, 0, 1, 99, 140]) {
-        await page.getByRole("button", { name: `State ${count}`, exact: true }).click();
-        assert.equal(await lock.getAttribute("data-state"), count < 0 ? "live" : count === 0 ? "frozen" : "pending");
-        const current = await lock.evaluate((button) => {
-          const { width, height } = button.getBoundingClientRect();
-          const bar = button.closest('[data-slot="workbench-bar"]');
-          const icon = button.querySelector(".row-start-1:not(.invisible) > span").getBoundingClientRect();
-          return { width, height, barHeight: bar.clientHeight, iconOffset: icon.top - button.getBoundingClientRect().top };
-        });
-        geometry ??= current;
-        assert.deepEqual(current, geometry, `${locale} at ${width}px, count ${count}`);
-      }
-      assert.match(await lock.getAttribute("aria-label"), /99\+/);
+      await sort.click();
+      await panel.waitFor();
+      const toggle = panel.getByRole("switch");
+      const before = await toggle.getAttribute("aria-checked");
+      await toggle.click();
+      assert.notEqual(await toggle.getAttribute("aria-checked"), before);
+      await panel.getByRole("button", { name: "Beta", exact: true }).click();
+      assert.match(await sort.getAttribute("aria-label"), /Beta/);
+      await panel.getByRole("button", { name: locale === "en-US" ? "Reorder now" : "立即重新排序", exact: true }).click();
+      await panel.waitFor({ state: "hidden" });
+      await sort.and(page.locator(":focus")).waitFor();
+      assert.ok(await bar.evaluate((element) => element.scrollWidth <= element.clientWidth));
+
     }
   }
 }

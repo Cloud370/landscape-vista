@@ -77,8 +77,9 @@ function WanNodeRow({
         data-slot="topology-wan-link"
         data-wan-id={link.id}
         aria-label={`${t("overview.wanDrawer.open", { name: link.name })} · ${statusLabel}`}
+        style={{ height: ROW_HEIGHT }}
         className={cn(
-          "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+          "flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isOffline
             ? "border border-danger/25 bg-danger-soft opacity-55 hover:opacity-75"
             : isDegraded
@@ -94,8 +95,8 @@ function WanNodeRow({
           )}
         </IconTile>
 
-        <span className="min-w-0 flex-1 space-y-0.5">
-          <span className="flex items-center justify-between gap-1.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex h-4 min-w-0 items-center justify-between gap-1.5">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[0.8125rem] leading-tight font-semibold text-ink">
                 {link.name}
@@ -112,7 +113,7 @@ function WanNodeRow({
             />
           </span>
 
-          <span className="flex items-center gap-2 text-xs leading-tight text-muted tabular-nums">
+          <span className="flex h-4 min-w-0 items-center gap-2 text-xs leading-tight text-muted tabular-nums">
             {isOffline ? (
               <span className="truncate text-danger">{t("overview.topology.disconnected")}</span>
             ) : (
@@ -163,11 +164,12 @@ function LanNodeRow({
   return (
     <Tooltip content={dhcpTag ? `${trafficTip} · ${dhcpTag}` : trafficTip}>
       <Link
+        style={{ height: ROW_HEIGHT }}
         data-slot="topology-lan-port"
         data-iface-name={port.ifaceName}
         to={`/network/topology?${new URLSearchParams({ iface: port.ifaceName })}`}
         className={cn(
-          "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+          "flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isIdle && "opacity-75 hover:opacity-100",
         )}
       >
@@ -179,16 +181,16 @@ function LanNodeRow({
           />
         </IconTile>
 
-        <span className="min-w-0 flex-1 space-y-0.5">
-          <span className="flex items-center justify-between gap-1.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex h-4 min-w-0 items-center justify-between gap-1.5">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className={cn("truncate font-mono text-[0.8125rem] leading-tight font-semibold", isIdle ? "text-muted" : "text-ink")}>
                 {port.ifaceName}
               </span>
               {dhcpTag ? (
                 <span className={cn(
-                  "min-w-0 truncate rounded-badge bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none",
-                  port.dhcp === "stopped" ? "shrink-0 text-warn" : "text-muted",
+                  "min-w-0 truncate text-[0.6875rem] leading-none",
+                  port.dhcp === "stopped" ? "shrink-0 rounded-badge bg-warn-soft px-1.5 py-0.5 font-medium text-warn" : "text-hint",
                 )}>
                   {dhcpTag}
                 </span>
@@ -199,17 +201,19 @@ function LanNodeRow({
             </span>
           </span>
 
-          {!hasRates ? (
-            <span className="block truncate text-xs leading-tight text-hint">
-              {t("overview.topology.noRateStats")}
-            </span>
-          ) : isIdle ? (
-            <span className="block truncate text-xs leading-tight text-hint">
-              {t("overview.topology.idlePort")}
-            </span>
-          ) : (
-            <TrafficPair download={dlBps} upload={ulBps} />
-          )}
+          <span className="flex h-4 min-w-0 items-center gap-2 text-xs leading-tight text-muted tabular-nums">
+            {!hasRates ? (
+              <span className="block truncate text-xs leading-tight text-hint">
+                {t("overview.topology.noRateStats")}
+              </span>
+            ) : isIdle ? (
+              <span className="block truncate text-xs leading-tight text-hint">
+                {t("overview.topology.idlePort")}
+              </span>
+            ) : (
+              <TrafficPair download={dlBps} upload={ulBps} />
+            )}
+          </span>
         </span>
       </Link>
     </Tooltip>

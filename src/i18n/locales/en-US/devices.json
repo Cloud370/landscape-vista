@@ -14,7 +14,7 @@
     }
   },
   "devices": {
-    "title": "LAN Devices",
+    "title": "Devices",
     "subtitle": "Check online devices, live bandwidth, and static IPs.",
     "countBadge": "{{count}} devices",
     "onlineCountBadge": "{{online}} online / {{total}} total",
@@ -58,15 +58,12 @@
       "unnamed": "Unnamed",
       "mismatch": "Name mismatch"
     },
-    "liveLock": {
-      "live": "Live order",
-      "locked": "Order locked",
-      "pending": "{{displayCount}} pending",
-      "tipLive": "Row order updates live. Hover or click to lock order.",
-      "tipLocked": "Row order is locked while reading; live rates keep updating. Click to unlock.",
-      "tipPending": "{{count}} devices changed rank. Click to re-sort now."
-    },
     "stage": {
+      "viewDetails": "View details",
+      "recentScans": "Last 24 scans",
+      "subnetCount": "{{count}} subnets",
+      "subnetCount_one": "{{count}} subnet",
+      "scanTitle": "Subnets & scans",
       "rateCoverageTooltip": "Live rates observed on {{measured}} of {{online}} online devices",
       "rateUnavailableTooltip": "Live LAN device rate telemetry is unavailable",
       "subnetRateCoverage": "Live rates observed on {{measured}} of {{online}} online devices in this subnet",
@@ -79,11 +76,12 @@
       "noRateSamples": "No attributable live rates"
     },
     "columns": {
+      "liveRate": "Live rate",
       "device": "Device",
       "ipv4": "IPv4 / Source",
       "network": "Network & source",
       "iface": "Network",
-      "rate": "Live rate",
+      "rate": "Total rate",
       "activity": "Live activity",
       "presence": "Recent 24 scans",
       "trail": "Scan trail & last seen",

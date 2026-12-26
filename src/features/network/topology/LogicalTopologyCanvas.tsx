@@ -19,7 +19,9 @@ import {
   Unplug,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -278,6 +280,7 @@ function NodeCard({
       data-node-id={node.id}
       data-node-kind={node.kind}
       data-impact-state={impactState}
+      data-caller-level={callerLevel ?? undefined}
       aria-label={t("networkTopology.canvas.nodeSelectLabel", { name: node.name })}
       onPointerEnter={() => onHover(node.id)}
       onPointerLeave={() => onHover(null)}
@@ -555,18 +558,17 @@ function RouterCoreAnchor({
   );
 }
 
-function EdgeLegend() {
+function EdgeLegend({ caller, focused, onLocate }: { caller: CallerStatusSummary; focused: boolean; onLocate: () => void }) {
   const { t } = useTranslation();
 
   const items: { key: string; dash?: string; stroke: string; label: string }[] = [
     { key: "link", stroke: edgeRoleStroke("uplink"), label: t("networkTopology.canvas.legend.link") },
     { key: "wan", dash: edgeDashArray("pppoe-over"), stroke: edgeRoleStroke("pppoe-over"), label: t("networkTopology.canvas.legend.pppoeOver") },
     { key: "tag", dash: edgeDashArray("vlan-parent"), stroke: edgeRoleStroke("vlan-parent"), label: t("networkTopology.canvas.legend.tagged") },
-    { key: "caller", stroke: "var(--vista-accent)", label: t("networkTopology.canvas.legend.callerPath") },
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline bg-surface-subtle/40 px-4 py-2 text-[11px] text-muted">
+    <div data-slot="topology-legend" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline bg-surface-subtle/40 px-4 py-2 text-[11px] text-muted">
       {items.map((item) => (
         <span key={item.key} className="inline-flex items-center gap-1.5">
           <svg className="h-2.5 w-6 shrink-0" viewBox="0 0 24 10" aria-hidden="true">
@@ -576,7 +578,7 @@ function EdgeLegend() {
               x2="23"
               y2="5"
               stroke={item.stroke}
-              strokeWidth={item.key === "caller" ? 2 : 1.5}
+              strokeWidth={1.5}
               strokeDasharray={item.dash}
               strokeLinecap="round"
             />
@@ -584,6 +586,20 @@ function EdgeLegend() {
           <span>{item.label}</span>
         </span>
       ))}
+      {caller.status === "unknown" ? (
+        <span data-slot="caller-identity" data-caller-status={caller.status}>{t("networkTopology.caller.unknownBadge")}</span>
+      ) : (
+        <Tooltip content={t(`networkTopology.caller.${caller.status}Tip`, { iface: caller.callerIface, ip: caller.callerIp })}>
+          <Button type="button" variant={focused ? "subtle" : "link"} size="xs" data-slot="caller-identity"
+            data-caller-status={caller.status} data-action="locate-management-path" aria-pressed={focused} onClick={onLocate}>
+            <span className="h-0.5 w-5 rounded-full bg-accent" aria-hidden="true" />
+            {t("networkTopology.canvas.legend.callerPath")}
+            {caller.callerIface && <span className="font-mono">{caller.callerIface}</span>}
+          </Button>
+        </Tooltip>
+      )}
+      <GuideHoverCard topic="topologyGuard" facts={[]} />
+
     </div>
   );
 }
@@ -599,6 +615,7 @@ export function LogicalTopologyCanvas({
 }: LogicalTopologyCanvasProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 64rem)");
+  const [callerFocused, setCallerFocused] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Map<string, HTMLElement>>(new Map());
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -676,7 +693,9 @@ export function LogicalTopologyCanvas({
     + (columns.length - 1) * 8;
 
   return (
-    <section data-slot="logical-topology-canvas" className="space-y-4">
+    <section data-slot="logical-topology-canvas" data-caller-focused={callerFocused || undefined}
+      className="space-y-4 data-[caller-focused=true]:[&_[data-node-id]:not([data-caller-level])]:opacity-55
+        data-[caller-focused=true]:[&_[data-caller-level=critical]]:ring-2 data-[caller-focused=true]:[&_[data-caller-level=critical]]:ring-accent/45">
       <div className="relative overflow-hidden border-b border-hairline bg-surface-subtle/35">
         <div
           aria-hidden="true"
@@ -725,6 +744,14 @@ export function LogicalTopologyCanvas({
                           strokeWidth += 0.9;
                         } else {
                           stroke = "var(--vista-hairline)";
+                          opacity = 0.2;
+                        }
+                      } else if (callerFocused) {
+                        if (isCriticalCaller || isHighCaller) {
+                          stroke = isCriticalCaller ? "var(--vista-accent)" : "var(--vista-warn)";
+                          strokeWidth += 1.8;
+                          opacity = 1;
+                        } else {
                           opacity = 0.2;
                         }
                       } else if (isIncident) {
@@ -941,7 +968,7 @@ export function LogicalTopologyCanvas({
           )}
         </div>
 
-        <EdgeLegend />
+        <EdgeLegend caller={callerSummary} focused={callerFocused} onLocate={() => setCallerFocused(!callerFocused)} />
       </div>
 
       {layout.unassignedManaged.length > 0 ? (

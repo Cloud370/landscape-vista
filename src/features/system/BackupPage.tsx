@@ -11,7 +11,6 @@ import { FormError } from "@/components/ui/input";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import type { NormalizedApiError } from "@/lib/api/client";
 import { exportRouterConfig, importRouterConfig } from "@/lib/api/system-config";
-import type { VistaSectionMeta } from "@/router/routes";
 import { useRouterSystem } from "./useRouterSystemQuery";
 
 type FileInfo = { filename: string; version: string };
@@ -200,9 +199,9 @@ function RestoreCard() {
   );
 }
 
-export function BackupPage({ section }: { section: VistaSectionMeta }) {
+export function BackupPage() {
   return (
-    <SectionPage section={section}>
+    <SectionPage>
       <ExportCard />
       <RestoreCard />
     </SectionPage>

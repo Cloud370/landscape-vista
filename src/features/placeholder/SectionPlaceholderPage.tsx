@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
@@ -22,7 +21,6 @@ export function SectionPlaceholderPage({
 
   return (
     <div className="min-w-0">
-      <SectionSubNav section={section} />
       <div className="mx-auto w-full max-w-[1440px] p-4 xl:p-6">
         <Card padding="none">
           <CardHeader

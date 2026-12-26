@@ -83,7 +83,7 @@ function countPositionChanges(currentIds: readonly string[], idealIds: readonly 
  * Applies order freeze and column-aware live polling jitter guard:
  * - When `frozen` is true and `prevOrder` matches the active sort spec, keeps all previously
  *   visible rows in exact pinned positions (updating values in place) and appends newly appeared
- *   rows at the tail in ideal order, reporting `pendingReorderCount` for the LiveLock pill.
+ *   rows at the tail in ideal order, reporting how many items would move on the next reorder.
  * - When `sort` changes (user clicked a column header), immediately adopts the new sort order
  *   even while hovered/frozen.
  * - When not frozen and `hysteresisRatio` + `getHysteresisMetric` are provided on a descending

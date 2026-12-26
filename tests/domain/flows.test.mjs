@@ -24,7 +24,7 @@ test("flow lanes retain blocked, default and orphaned rules, joining CAKE only t
   const { lanes } = buildFlowsBundle({
     flows: [{ ...flow, flow_id: 3, flow_targets: [] }, flow], destinations, shapers: [shaper], routing: null,
   });
-  assert.deepEqual(lanes.map((lane) => [lane.flowId, lane.state]), [[0, "default"], [2, "routed"], [3, "blocked"], [9, "unknown"]]);
+  assert.deepEqual(lanes.map((lane) => [lane.flowId, lane.state]), [[0, "default"], [2, "configured"], [3, "blocked"], [9, "rules_only"]]);
   assert.equal(lanes[0].targets, null);
   assert.deepEqual(lanes[2].targets, []);
   assert.deepEqual(lanes[1].destinations.map((d) => d.index), [1, 4]);

@@ -1,7 +1,9 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { AlertTriangle, ChartNoAxesCombined, Info, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChartNoAxesCombined, Info } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { RefreshButton } from "@/components/ui/refresh-button";
+import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { EmptyResult } from "@/components/ui/data-view/empty";
@@ -14,7 +16,6 @@ import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
 import type { WatershedModel } from "@/lib/domain/watershed";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
-import type { VistaSectionMeta } from "@/router/routes";
 import { InsightToolbarAction } from "./InsightToolbarAction";
 import { TrafficAttributionTable } from "./TrafficAttributionTable";
 import { TrafficHeadline } from "./TrafficHeadline";
@@ -44,7 +45,7 @@ function formatCutoffTime(ms: number): string {
   return new Date(ms).toTimeString().slice(0, 8);
 }
 
-export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMeta }) {
+export function TrafficInsightsWorkbench() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [expandIdleExits, setExpandIdleExits] = useState(false);
@@ -59,13 +60,7 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
     onResetFilter: () => setSelectedFilter(null),
   });
 
-  if (vm.isLoading) {
-    return (
-      <WorkspaceFrame section={section}>
-        <LedgerFrame label={t("insights.traffic.table.title")} state={{ kind: "loading", message: t("common.loading") }} />
-      </WorkspaceFrame>
-    );
-  }
+  if (vm.isLoading) return <WorkspaceLoading />;
 
   if (vm.isError || !vm.liveData) {
     const outdated = !__VISTA_MOCK__ && vm.status === "outdated";
@@ -76,7 +71,7 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
         : t("common.errorDesc");
 
     return (
-      <WorkspaceFrame section={section}>
+      <WorkspaceFrame>
         <LedgerFrame label={t("insights.traffic.table.title")} state={{
           kind: "error", message: errorDesc,
           action: <>
@@ -102,7 +97,7 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
     navigate(`/devices?device=${encodeURIComponent(target)}`);
   };
 
-  const renderBar = (controls?: { scope: ReactNode; search: ReactNode; liveLock: ReactNode }) => (
+  const renderBar = (controls?: { scope: ReactNode; search: ReactNode }) => (
     <WorkbenchBar
       views={
         <div className="flex min-w-0 items-center gap-1.5">
@@ -119,9 +114,12 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
             label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
             data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
             onClick={() => setDiagramExpanded(!showDiagram)} />}
-          <InsightToolbarAction icon={RefreshCw} label={t("insights.traffic.refresh")} data-action="refresh-traffic"
-            disabled={vm.historyFetching || (vm.isLiveMode && vm.livePaused)} spinning={vm.historyFetching}
-            onClick={() => vm.isLiveMode ? void vm.refetch() : vm.handleRefreshHistory()} />
+          {vm.isLiveMode && <Button type="button" size="xs" variant={vm.livePaused ? "subtle" : "ghost"}
+            data-action="pause-traffic-live" onClick={vm.handleTogglePause}>
+            {t(vm.livePaused ? "collection.resumeLive" : "collection.pauseLive")}
+          </Button>}
+          <RefreshButton label={t("insights.traffic.refresh")} action="refresh-traffic"
+            onRefresh={vm.isLiveMode ? vm.handleRefreshLive : vm.handleRefreshHistory} />
         </>
       }
     />
@@ -213,7 +211,7 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
 
   return (
     <div data-motion-paused={vm.isLiveMode && vm.livePaused ? "true" : undefined} aria-busy={vm.historyFetching}>
-      <WorkspaceFrame section={section} bar={!activeView && renderBar()}>
+      <WorkspaceFrame bar={!activeView && renderBar()}>
         {activeView ? (
           <TrafficAttributionTable
             renderBar={renderBar}
@@ -229,7 +227,6 @@ export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMet
             collapsedRouteIds={activeView.collapsedRouteIds}
             onClearFilter={() => setSelectedFilter(null)}
             onChangeFilter={setSelectedFilter}
-            onToggleLivePause={vm.handleTogglePause}
             livePaused={vm.livePaused}
             onSelectDevice={inspectDevice}
             onSelectWan={(link) => openWan(link.id)}

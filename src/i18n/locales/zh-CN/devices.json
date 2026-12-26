@@ -14,7 +14,7 @@
     }
   },
   "devices": {
-    "title": "局域网设备",
+    "title": "设备管理",
     "subtitle": "查看在线设备与实时带宽，管理固定 IP。",
     "countBadge": "共 {{count}} 台",
     "onlineCountBadge": "{{online}} 在线 / {{total}} 台",
@@ -58,15 +58,12 @@
       "unnamed": "未命名",
       "mismatch": "名称不一致"
     },
-    "liveLock": {
-      "live": "实时排序",
-      "locked": "顺序已锁定",
-      "pending": "{{displayCount}} 项待重排",
-      "tipLive": "行序随实时速率自动更新，悬停或点击可锁定顺序",
-      "tipLocked": "行序已锁定以方便查看，速率数值仍实时刷新，点击解除",
-      "tipPending": "已有 {{count}} 台设备速率排名变化，点击立即重排"
-    },
     "stage": {
+      "viewDetails": "查看详情",
+      "recentScans": "最近 24 次扫描",
+      "subnetCount": "{{count}} 个网段",
+      "subnetCount_one": "{{count}} 个网段",
+      "scanTitle": "网段与扫描",
       "rateCoverageTooltip": "已统计 {{measured}} / {{online}} 台在线设备的实时速率",
       "rateUnavailableTooltip": "当前未采集局域网设备的实时速率统计",
       "subnetRateCoverage": "该网段已统计 {{measured}} / {{online}} 台在线设备的实时速率",
@@ -79,11 +76,12 @@
       "noRateSamples": "暂无可归属的实时速率"
     },
     "columns": {
+      "liveRate": "实时速率",
       "device": "设备身份",
       "ipv4": "IPv4 / 来源",
       "network": "网络与来源",
       "iface": "局域网",
-      "rate": "实时速率",
+      "rate": "总速率",
       "activity": "实时活动",
       "presence": "最近 24 次扫描",
       "trail": "活跃轨迹与最近活跃",

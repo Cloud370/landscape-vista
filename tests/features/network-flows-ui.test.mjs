@@ -6,6 +6,7 @@ import {
   buildRedirectGraph,
   computeExitAllocations,
   dstRuleKey,
+  dnsFlowRuleKey,
   formatKbpsRate,
   laneMatchesExitFilter,
   parseDstIpList,
@@ -70,7 +71,7 @@ const SAMPLE_ROUTING = {
   ipv6_lan: [],
 };
 
-function makeBundleWithAllFiveStates() {
+function makeFlowDirectory() {
   return buildFlowsBundle({
     flows: [
       {
@@ -192,8 +193,8 @@ function makeBundleWithAllFiveStates() {
   });
 }
 
-test("all 5 honest lane states and workbench summary KPIs are accurately categorized", () => {
-  const bundle = makeBundleWithAllFiveStates();
+test("Flow directory states and workbench summary KPIs are accurately categorized", () => {
+  const bundle = makeFlowDirectory();
   const context = buildFlowsContextIndex([
     { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "online", defaultRoute: true },
     { id: WAN_5G, name: "5G Backup", ifaceName: "wwan0", media: "cellular", state: "offline", defaultRoute: false },
@@ -205,11 +206,12 @@ test("all 5 honest lane states and workbench summary KPIs are accurately categor
     bundle.lanes.map((lane) => [lane.flowId, lane.state]),
     [
       [0, "default"],
-      [102, "routed"],
-      [104, "routed"],
+      [102, "configured"],
+      [104, "configured"],
       [106, "blocked"],
       [108, "disabled"],
-      [199, "unknown"],
+      [199, "rules_only"],
+      [222, "referenced_only"],
     ],
   );
 
@@ -227,7 +229,7 @@ test("all 5 honest lane states and workbench summary KPIs are accurately categor
 });
 
 test("exit crossbar computes exact CAKE shared-flow blast radius and keeps netns shaper null", () => {
-  const bundle = makeBundleWithAllFiveStates();
+  const bundle = makeFlowDirectory();
   const context = buildFlowsContextIndex([
     { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "online", defaultRoute: true },
     { id: WAN_5G, name: "5G Backup", ifaceName: "wwan0", media: "cellular", state: "offline", defaultRoute: false },
@@ -270,7 +272,7 @@ test("exit crossbar computes exact CAKE shared-flow blast radius and keeps netns
 });
 
 test("exit allocations normalize weighted shares to 100%, exclude zero weights, and rank failover by descending priority with stable ties", () => {
-  const bundle = makeBundleWithAllFiveStates();
+  const bundle = makeFlowDirectory();
   const context = buildFlowsContextIndex([
     { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "online" },
     { id: WAN_5G, name: "5G Backup", ifaceName: "wwan0", media: "cellular", state: "online" },
@@ -329,7 +331,7 @@ test("exit allocations normalize weighted shares to 100%, exclude zero weights, 
 });
 
 test("redirect graph tracks rule targets, incoming lanes, and dangling non-existent targets", () => {
-  const bundle = makeBundleWithAllFiveStates();
+  const bundle = makeFlowDirectory();
   const graph = buildRedirectGraph(bundle.lanes);
 
   assert.equal(graph.targetByRuleKey.get("d-0-10"), 102);
@@ -343,6 +345,47 @@ test("redirect graph tracks rule targets, incoming lanes, and dangling non-exist
   assert.equal(graph.danglingRuleKeys.has("d-102-30"), true);
   assert.equal(graph.danglingRuleKeys.has("d-0-10"), false);
   assert.equal(dstRuleKey({ flow_id: 2, index: 15 }), "flow-2-idx-15");
+});
+
+test("DNS rules, runtime records and both redirect kinds share a directory without hiding missing configuration", () => {
+  const core = makeFlowDirectory();
+  const dnsRule = (id, flow_id, target, enable) => ({
+    id, flow_id, name: id, index: 10, enable, filter: "unfiltered", qos: null, source: [],
+    upstream_id: "resolver", mark: { action: { t: "redirect" }, flow_id: target },
+  });
+  const dns = [
+    dnsRule("from-default", 0, 104, true),
+    dnsRule("from-orphan", 201, 202, true),
+    dnsRule("disabled-redirect", 201, 222, false),
+  ];
+  const sdkBundle = buildFlowsBundle({
+    flows: core.lanes.flatMap(({ flow }) => flow ? [flow] : []),
+    destinations: [{ ...core.lanes.find(({ flowId }) => flowId === 102).destinations[0], id: "ip-redirect",
+      mark: { action: { t: "redirect" }, flow_id: 202 } }],
+    shapers: null, routing: SAMPLE_ROUTING,
+  }, { rules: dns, flowStatuses: [{ flow_id: 203, phase: "running" }] });
+  const rows = new Map(sdkBundle.lanes.map((lane) => [lane.flowId, lane]));
+  assert.equal(rows.get(0).destinations.length, 0);
+  assert.equal(rows.get(0).dnsRules.length, 1);
+  assert.equal(rows.get(201).state, "rules_only");
+  assert.equal(rows.get(202).state, "referenced_only");
+  assert.equal(rows.get(203).dnsStatus.phase, "running");
+  assert.equal(rows.get(222).state, "referenced_only");
+  assert.notEqual(suggestNextFlowId(sdkBundle.lanes), 222);
+
+  const graph = buildRedirectGraph(sdkBundle.lanes);
+  assert.equal(graph.targetByRuleKey.get(dnsFlowRuleKey(dns[0])), 104);
+  assert.deepEqual(graph.incomingByFlowId.get(202).map(({ sourceFlowId, kind, enabled }) => [sourceFlowId, kind, enabled]),
+    [[102, "destination", true], [201, "dns", true]]);
+  assert.equal(graph.incomingByFlowId.get(222)[0].enabled, false);
+  assert.ok(graph.danglingRuleKeys.has(dnsFlowRuleKey(dns[1])));
+  assert.ok(graph.danglingRuleKeys.has("ip-redirect"));
+
+  const fiber = (bundle) => buildExitCrossbar(bundle).find(({ id }) => id === WAN_FIBER);
+  assert.deepEqual(fiber(sdkBundle).ipv4Route, { state: "observed", isDefault: true, health: "healthy" });
+  assert.equal(fiber(sdkBundle).ipv6Route.state, "not_observed");
+  assert.equal(fiber({ ...sdkBundle, routing: null }).ipv6Route.state, "read_failed");
+  assert.equal(fiber({ ...sdkBundle, routing: { ipv4_wan: SAMPLE_ROUTING.ipv4_wan } }).ipv6Route.state, "missing");
 });
 
 test("verdict highlight lights up entry and redirected target swimlanes using priority only (never fake rule UUID)", () => {
@@ -400,8 +443,8 @@ test("formatting and draft suggestion helpers handle rates, IP lists, and flow I
     "2001:db8::9",
   ]);
 
-  const bundle = makeBundleWithAllFiveStates();
-  assert.equal(suggestNextFlowId(bundle.lanes), 201);
+  const bundle = makeFlowDirectory();
+  assert.equal(suggestNextFlowId(bundle.lanes), 224);
   assert.equal(suggestNextDstRuleIndex([{ index: 10 }, { index: 20 }]), 30);
   assert.equal(suggestNextDstRuleIndex([{ index: 65530 }], true), 10);
 
@@ -419,7 +462,7 @@ test("the 32-entry limit counts enabled distinct protocol and range tuples acros
 });
 
 test("editing a destination rule preserves override_dns and permits an inert empty source list", () => {
-  const rule = makeBundleWithAllFiveStates().lanes.find((lane) => lane.flowId === 102).destinations[0];
+  const rule = makeFlowDirectory().lanes.find((lane) => lane.flowId === 102).destinations[0];
   const edit = prepareDstIpRule(rule, { source: [] });
   assert.equal(edit.kind, "update");
   assert.equal(edit.data.override_dns, true);
@@ -463,7 +506,7 @@ test("destination GeoIP sources preserve legacy metadata without creating new ne
 });
 
 test("existing flow IDs are immutable and the name is independent of an updated remark", () => {
-  const flow = makeBundleWithAllFiveStates().lanes.find((lane) => lane.flowId === 102).flow;
+  const flow = makeFlowDirectory().lanes.find((lane) => lane.flowId === 102).flow;
   assert.deepEqual(prepareFlowRule(flow, { flow_id: 112 }), { kind: "validation", error: { issues: ["flow_id"] } });
   const edited = prepareFlowRule(flow, { remark: "changed remark" });
   assert.equal(edited.kind, "update");
@@ -488,7 +531,7 @@ test("WAN exit health preserves unprobed running and degrades conflicting family
   const context = buildFlowsContextIndex([
     { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "running", probeEnabled: false },
   ]);
-  const bundle = makeBundleWithAllFiveStates();
+  const bundle = makeFlowDirectory();
   const fiber = (result) => result.find((exit) => exit.id === WAN_FIBER).health;
   assert.equal(fiber(buildExitCrossbar(bundle, context)), "running");
   const failedV6 = { ...SAMPLE_ROUTING.ipv4_wan[0], health: "unhealthy" };
@@ -501,7 +544,7 @@ test("WAN exit health preserves unprobed running and degrades conflicting family
 });
 
 test("exit links resolve configured names, WAN interfaces and namespaced identities", () => {
-  const exits = buildExitCrossbar(makeBundleWithAllFiveStates());
+  const exits = buildExitCrossbar(makeFlowDirectory());
   assert.equal(resolveFlowExitScope("stream-exit", exits), "netns:stream-exit");
   assert.equal(resolveFlowExitScope("netns:stream-exit", exits), "netns:stream-exit");
   assert.equal(resolveFlowExitScope("ppp1", exits), `interface:${WAN_FIBER}`);

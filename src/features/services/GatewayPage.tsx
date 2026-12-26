@@ -18,7 +18,6 @@ import { deleteGatewayRule, fetchDomainsAndGatewayBundle, fetchGatewayLastError,
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
 import { GatewayInspector, GatewayLedger } from "./gateway/GatewayLedger";
 import { GatewayRuleEditor, type GatewayEditorRequest } from "./gateway/GatewayRuleEditor";
 import {
@@ -137,8 +136,7 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
   );
 }
 
-function GatewayWorkbench({ section, summary, chains, onReload }: {
-  section: VistaSectionMeta;
+function GatewayWorkbench({ summary, chains, onReload }: {
   summary: GatewaySummary;
   chains: GatewayBundle["chains"];
   onReload: () => Promise<unknown>;
@@ -226,7 +224,7 @@ function GatewayWorkbench({ section, summary, chains, onReload }: {
   const filtered = hasLinkScope || search.trim() !== "" || scope !== "all";
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <GatewayBar summary={summary} search={search} searchRef={searchRef} onSearch={setSearch}
         scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
@@ -267,7 +265,7 @@ function GatewayWorkbench({ section, summary, chains, onReload }: {
   );
 }
 
-export function GatewayPage({ section }: { section: VistaSectionMeta }) {
+export function GatewayPage() {
   const { t } = useTranslation();
   const system = useRouterSystem();
   const hasGatewayCapability = supportsGateway(system.capabilities);
@@ -281,11 +279,11 @@ export function GatewayPage({ section }: { section: VistaSectionMeta }) {
   const failed = system.capabilitiesError || (hasGatewayCapability && bundle.isError);
 
   if (summary && bundle.data) {
-    return <GatewayWorkbench section={section} summary={summary} chains={bundle.data.chains} onReload={() => bundle.refetch({ cancelRefetch: false })} />;
+    return <GatewayWorkbench summary={summary} chains={bundle.data.chains} onReload={() => bundle.refetch({ cancelRefetch: false })} />;
   }
 
   return (
-    <WorkspaceFrame section={section}>
+    <WorkspaceFrame>
       <div data-slot="proxy-unavailable" className="flex items-center gap-2 border-b border-hairline py-3 text-sm font-semibold">
         {t("servicesGateway.title")}
         <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />

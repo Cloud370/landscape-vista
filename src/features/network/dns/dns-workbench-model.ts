@@ -267,6 +267,7 @@ export function buildFlowLanes(
 
   for (const rule of bundle.rules) {
     flowIds.add(rule.flowId);
+    if (rule.config.mark.action.t === "redirect") flowIds.add(rule.config.mark.flow_id);
     const list = rulesByFlow.get(rule.flowId);
     if (list) list.push(rule);
     else rulesByFlow.set(rule.flowId, [rule]);

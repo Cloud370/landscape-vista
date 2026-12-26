@@ -8,7 +8,7 @@ const slot = (name) => `[data-slot="${name}"]`;
 const action = (name) => `[data-action="${name}"]`;
 const dockSelector = slot("router-terminal-dock");
 
-async function checkLedgerGeometry(page, viewport, locale, route) {
+async function checkLedgerGeometry(page, viewport, route) {
   const bar = page.locator(slot("workbench-bar"));
   const first = page.locator("[data-ledger-row]").first();
   await first.waitFor();
@@ -16,12 +16,10 @@ async function checkLedgerGeometry(page, viewport, locale, route) {
     const header = page.locator("[data-ledger-header]").first();
     const [barBox, headerBox, rowBox] = await Promise.all([bar.boundingBox(), header.boundingBox(), first.boundingBox()]);
     const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
-    assert.equal(barBox.height, rem * 3, `${route} workbench height`);
-    assert.equal(headerBox.height, rem * 2, `${route} ledger heading height`);
+    assert.ok(headerBox.y >= barBox.y + barBox.height - 1, `${route} controls precede the ledger`);
+    assert.ok(headerBox.height >= rem * 2.25, `${route} ledger heading height`);
     assert.equal(Math.round(rowBox.y), Math.round(headerBox.y + headerBox.height), `${route} first row follows the header`);
-    assert.ok(rowBox.height >= rem * 3.25 && rowBox.height <= rem * 3.75, `${route} row height ${rowBox.height}`);
-    if ([1440, 1920].includes(viewport.width)) assert.equal(Math.round(rowBox.y), 169);
-    console.log(`  Services ledger · ${route} · ${viewport.width}px · ${locale} · bar ${barBox.height}px · first row y=${rowBox.y}px`);
+    assert.ok(rowBox.height >= rem * 3.5, `${route} row height ${rowBox.height}`);
   }
 }
 
@@ -31,7 +29,7 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   const workbench = page.locator(slot("containers-workbench"));
   const row = page.locator(slot("docker-ledger-row")).filter({ hasText: "edge-proxy" });
   await row.waitFor();
-  await checkLedgerGeometry(page, viewport, locale, "containers");
+  await checkLedgerGeometry(page, viewport, "containers");
 
   const registered = row.locator(slot("netns-flows-link"));
   assert.equal(await registered.getAttribute("href"), "#/network/flows?exit=edge-proxy");
@@ -325,7 +323,7 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   const drawer = page.locator(slot("drawer"));
   const dialog = page.locator(slot("dialog"));
   await nas.waitFor();
-  await checkLedgerGeometry(page, viewport, locale, "gateway");
+  await checkLedgerGeometry(page, viewport, "gateway");
   assert.equal(await rows.count(), 12);
   await page.goto(`${gatewayUrl}?host=NAS.Example.Net.`);
   await nas.waitFor();
@@ -337,7 +335,7 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   await domainSearch.waitFor();
   assert.equal(await domainSearch.inputValue(), "nas.example.net");
   await page.goto(domainsUrl);
-  await checkLedgerGeometry(page, viewport, locale, "domains");
+  await checkLedgerGeometry(page, viewport, "domains");
   const initialCoverageCount = await page.locator("[data-ledger-row]").count();
   const scope = page.locator(slot("scope-picker")).getByRole("button");
   await scope.click();

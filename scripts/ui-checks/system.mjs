@@ -5,8 +5,7 @@ import { capturePage } from "./browser.mjs";
 import { assertZeroHoverDisplacement, inspectPageInvariants } from "./invariants.mjs";
 
 async function checkSettingsFrame(page, route) {
-  const frame = await page.locator('main [data-slot="section-subnav"]').evaluate((nav) => {
-    const shell = nav.parentElement.parentElement.nextElementSibling;
+  const frame = await page.locator('main [data-slot="section-page-content"]').evaluate((shell) => {
     const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
     const style = window.getComputedStyle(shell);
     const form = shell.querySelector('[data-slot="general-config-form"]');
@@ -322,6 +321,46 @@ export async function checkConfigWrites(page, baseUrl) {
   await advToggle.click();
 }
 
+async function checkSectionNavigation(page, baseUrl) {
+  await page.goto(`${baseUrl}/#/system/general`);
+  await page.locator("#lan-hostname-suffix").waitFor();
+  const nav = page.locator('[data-slot="section-subnav"]');
+  const original = await nav.elementHandle();
+  await page.evaluate(() => window.scrollTo(0, 450));
+  await page.waitForFunction(() => window.scrollY > 0);
+  const savedY = await page.evaluate(() => window.scrollY);
+  const offset = await nav.evaluate((node) => {
+    const shell = node.closest('[data-slot="section-subnav-sticky"]');
+    return Math.abs(shell.getBoundingClientRect().top - parseFloat(window.getComputedStyle(shell).top));
+  });
+  assert.ok(offset < 1);
+  await nav.locator('[href="#/system/appearance"]').evaluate((link) => link.focus({ preventScroll: true }));
+  assert.equal(await page.evaluate(() => window.scrollY), savedY);
+  await page.keyboard.press("Enter");
+  await page.locator('[data-slot="appearance-basics"]').waitFor();
+  assert.equal(await nav.evaluate((node, previous) => node === previous, original), true);
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.goBack();
+  await page.locator('[data-slot="config-time"]').waitFor();
+  await page.waitForFunction((y) => window.scrollY === y, savedY);
+  await page.goForward();
+  await page.locator('[data-slot="appearance-basics"]').waitFor();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.goBack();
+  await page.locator('[data-slot="config-time"]').waitFor();
+  await page.waitForFunction((y) => window.scrollY === y, savedY);
+  await page.evaluate(() => { window.location.hash = "#/system/general?layout=sticky"; });
+  await page.waitForURL("**/#/system/general?layout=sticky");
+  assert.equal(await page.evaluate(() => window.scrollY), savedY);
+
+  const network = page.locator('a[href="#/network/topology"]:visible').first();
+  await network.click();
+  await page.locator('[data-slot="logical-topology-canvas"]').waitFor();
+  assert.equal(new URL(page.url()).hash, "#/network/topology");
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await original.dispose();
+}
+
 export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   const timeCard = page.locator('[data-slot="config-time"]');
   const lanCard = page.locator('[data-slot="config-lan-hostname"]');
@@ -451,7 +490,10 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "vista");
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
-  if (viewport.width === 390 || viewport.width === 1366) await checkOverviewLinks(page, baseUrl, copy);
+  if (viewport.width === 390 || viewport.width === 1366) {
+    await checkSectionNavigation(page, baseUrl);
+    await checkOverviewLinks(page, baseUrl, copy);
+  }
 }
 
 export async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createHashRouter, Navigate, RouterProvider, useLocation, type RouteObject } from "react-router";
+import { WorkspaceError, WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { AppShell } from "@/components/layout/AppShell";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/ui/toast";
@@ -8,23 +9,23 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { SectionPlaceholderPage } from "@/features/placeholder/SectionPlaceholderPage";
 import { queryClient } from "@/lib/query-client";
-import { ALL_SECTIONS, LOGIN_ROUTE, type VistaSectionMeta } from "@/router/routes";
+import { ALL_SECTIONS, defaultSectionPath, LOGIN_ROUTE } from "@/router/routes";
 
-type SectionPageLoader = () => Promise<ComponentType<{ section: VistaSectionMeta }>>;
+type SectionPageLoader = () => Promise<ComponentType>;
 
 const pageLoaders = new Map<string, SectionPageLoader>([
-  ["devices", () => import("@/features/devices/DevicesPage").then((m) => m.DevicesPage)],
-  ["network-topology", () => import("@/features/network/TopologyPage").then((m) => m.TopologyPage)],
-  ["network-flows", () => import("@/features/network/FlowsPage").then((m) => m.FlowsPage)],
-  ["network-dns", () => import("@/features/network/DnsPage").then((m) => m.DnsPage)],
-  ["network-geo", () => import("@/features/network/GeoPage").then((m) => m.GeoPage)],
-  ["network-security", () => import("@/features/network/SecurityPage").then((m) => m.SecurityPage)],
-  ["services-containers", () => import("@/features/services/ContainersPage").then((m) => m.ContainersPage)],
+  ["devices", () => import("@/features/devices/DevicesWorkbench").then((m) => m.DevicesWorkbench)],
+  ["network-topology", () => import("@/features/network/topology/TopologyWorkbench").then((m) => m.TopologyWorkbench)],
+  ["network-flows", () => import("@/features/network/flows/FlowsWorkbench").then((m) => m.FlowsWorkbench)],
+  ["network-dns", () => import("@/features/network/dns/DnsWorkbench").then((m) => m.DnsWorkbench)],
+  ["network-geo", () => import("@/features/network/geo/GeoWorkbench").then((m) => m.GeoWorkbench)],
+  ["network-security", () => import("@/features/network/security/SecurityWorkbench").then((m) => m.SecurityWorkbench)],
+  ["services-containers", () => import("@/features/services/containers/ContainersWorkbench").then((m) => m.ContainersWorkbench)],
   ["services-domains", () => import("@/features/services/DomainsPage").then((m) => m.DomainsPage)],
   ["services-gateway", () => import("@/features/services/GatewayPage").then((m) => m.GatewayPage)],
-  ["insights-traffic", () => import("@/features/insights/TrafficInsightsPage").then((m) => m.TrafficInsightsPage)],
-  ["insights-connections", () => import("@/features/insights/ConnectionsPage").then((m) => m.ConnectionsPage)],
-  ["insights-dns", () => import("@/features/insights/DnsLogsPage").then((m) => m.DnsLogsPage)],
+  ["insights-traffic", () => import("@/features/insights/TrafficInsightsWorkbench").then((m) => m.TrafficInsightsWorkbench)],
+  ["insights-connections", () => import("@/features/insights/connections/ConnectionsWorkbench").then((m) => m.ConnectionsWorkbench)],
+  ["insights-dns", () => import("@/features/insights/dns/DnsLogsWorkbench").then((m) => m.DnsLogsWorkbench)],
   ["insights-memory", () => import("@/features/insights/MemoryPage").then((m) => m.MemoryPage)],
   ["system-general", () => import("@/features/system/GeneralPage").then((m) => m.GeneralPage)],
   ["system-appearance", () => import("@/features/system/AppearancePage").then((m) => m.AppearancePage)],
@@ -33,14 +34,12 @@ const pageLoaders = new Map<string, SectionPageLoader>([
   ["system-about", () => import("@/features/system/AboutPage").then((m) => m.AboutPage)],
 ]);
 
-function lazySectionRoute(loader: SectionPageLoader, section: VistaSectionMeta) {
-  return async () => {
-    const Page = await loader();
-    return {
-      Component() {
-        return <Page section={section} />;
-      },
-    };
+function lazyPageRoute(path: string, loader: SectionPageLoader): RouteObject {
+  return {
+    path,
+    HydrateFallback: WorkspaceLoading,
+    ErrorBoundary: WorkspaceError,
+    lazy: async () => ({ Component: await loader() }),
   };
 }
 
@@ -60,14 +59,14 @@ for (const section of ALL_SECTIONS) {
     if (defaultSub) {
       sectionRoutes.push({
         path: parentRelativePath,
-        element: <RedirectPreservingSearch to={defaultSub.path} />,
+        element: <RedirectPreservingSearch to={defaultSectionPath(section)} />,
       });
     }
     for (const sub of section.subRoutes) {
       const loader = pageLoaders.get(sub.id);
       sectionRoutes.push(
         loader
-          ? { path: sub.path.slice(1), lazy: lazySectionRoute(loader, section) }
+          ? lazyPageRoute(sub.path.slice(1), loader)
           : { path: sub.path.slice(1), element: <SectionPlaceholderPage section={section} activeSubRoute={sub} /> },
       );
     }
@@ -75,7 +74,7 @@ for (const section of ALL_SECTIONS) {
     const loader = pageLoaders.get(section.id);
     sectionRoutes.push(
       loader
-        ? { path: parentRelativePath, lazy: lazySectionRoute(loader, section) }
+        ? lazyPageRoute(parentRelativePath, loader)
         : { path: parentRelativePath, element: <SectionPlaceholderPage section={section} /> },
     );
   }
@@ -85,11 +84,12 @@ export const router = createHashRouter([
   { ...LOGIN_ROUTE, Component: LoginPage },
   {
     path: "/",
-    HydrateFallback: () => null,
     element: <RequireAuth><AppShell /></RequireAuth>,
     children: [
       {
         index: true,
+        HydrateFallback: WorkspaceLoading,
+        ErrorBoundary: WorkspaceError,
         lazy: () => import("@/features/overview/OverviewPage").then((m) => ({ Component: m.OverviewPage })),
       },
       ...sectionRoutes,

@@ -38,15 +38,15 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
   toggleFacetValue: (id: string, value: string) => void;
   clearFacet: (id: string) => void;
   clearAllFacets?: () => void;
-  sort: SortSpec;
-  sortOptions: readonly ToolbarSortOption[];
-  toggleSort: (key: string) => void;
+  sort?: SortSpec;
+  sortOptions?: readonly ToolbarSortOption[];
+  toggleSort?: (key: string) => void;
   onOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const DirectionIcon = sort.dir === "asc" ? ArrowUp : ArrowDown;
+  const DirectionIcon = sort?.dir === "asc" ? ArrowUp : ArrowDown;
 
   return (
     <InsightsFilterAction onOpenChange={onOpenChange}>
@@ -92,7 +92,7 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
             {t("collection.mobileClearAll")}
           </Button>
         )}
-        <div className="grid gap-1.5">
+        {sort && sortOptions && toggleSort && <div className="grid gap-1.5">
           <h3 className="text-xs font-medium text-muted">{t("collection.mobileSortTitle")}</h3>
           <div className="flex flex-wrap gap-1.5">
             {sortOptions.map((option) => (
@@ -103,7 +103,7 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
               </Button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     </InsightsFilterAction>
   );

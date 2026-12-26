@@ -256,6 +256,14 @@
     }
   },
   "collection": {
+    "resumeLive": "Resume",
+    "pauseLive": "Pause",
+    "sortNow": "Reorder now",
+    "autoSort": "Auto-update order",
+    "sortDescending": "descending",
+    "sortAscending": "ascending",
+    "currentSort": "{{field}}, {{direction}}",
+    "sortLabel": "Sort",
     "searchLabel": "Search",
     "searchClear": "Clear search",
     "suggestionsLabel": "Filter suggestions",
@@ -274,10 +282,7 @@
     "showingSummary": "Showing {{shown}} of {{total}}",
     "live": "Live",
     "frozen": "Locked",
-    "pendingUpdates": "{{displayCount}} updates",
-    "liveLockTipLive": "Live row order. Hover table or click to lock order.",
-    "liveLockTipFrozen": "Row order locked while reading; values keep updating. Click to toggle.",
-    "liveLockTipPending": "{{count}} rows changed order. Click to re-sort now.",
+
     "copyValue": "Copy {{value}}",
     "copied": "Copied",
     "emptyTitle": "No entries yet",

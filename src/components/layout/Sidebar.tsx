@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Compass, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { VistaLogo } from "@/components/icons/VistaLogo";
@@ -13,7 +13,7 @@ import {
   type OverviewShellSummary,
 } from "@/features/overview/useOverviewQuery";
 import { cn } from "@/lib/utils";
-import { OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
+import { defaultSectionPath, OBSERVE_ROUTES, TOP_ROUTES } from "@/router/routes";
 import {
   SIDEBAR_ID, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH,
   sidebarModeForDrag, sidebarWidth, type SidebarMode,
@@ -61,10 +61,10 @@ export function Sidebar({
     const label = t(route.labelKey);
     const active = route.path === "/" ? pathname === "/" : pathname.startsWith(route.path);
     const link = (
-      <NavLink
+      <Link
         key={route.id}
-        to={route.path}
-        end={route.path === "/"}
+        to={defaultSectionPath(route)}
+        aria-current={active ? "page" : undefined}
         aria-label={rail ? label : undefined}
         className={cn(
           "flex items-center gap-2.5 rounded-control text-[0.8125rem] font-medium outline-accent transition-colors focus-visible:outline-2",
@@ -84,7 +84,7 @@ export function Sidebar({
             {summary.onlineDevices}
           </span>
         ) : null}
-      </NavLink>
+      </Link>
     );
     return rail ? <Tooltip key={route.id} side="right" content={label}>{link}</Tooltip> : link;
   }

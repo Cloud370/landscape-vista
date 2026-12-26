@@ -236,6 +236,19 @@ function createScenarioDnsStore(scenario: MockScenarioId): ScenarioDnsStore {
           mark: { action: { t: "keep_going" }, flow_id: 102, allow_reuse_port: false },
           update_at: RULE_BASE_TS + 3,
         },
+        {
+          id: "40000000-0000-4000-8000-000000000015",
+          name: "Legacy archive domains",
+          enable: true,
+          flow_id: 110,
+          index: 10,
+          filter: "unfilter",
+          qos: null,
+          upstream_id: UPSTREAM_DOH_GLOBAL,
+          source: [{ t: "config", match_type: "domain", value: "archive.example.org" }],
+          mark: { action: { t: "redirect" }, flow_id: 112, allow_reuse_port: false },
+          update_at: RULE_BASE_TS + 4,
+        },
       ],
       redirects: [
         {

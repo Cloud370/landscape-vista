@@ -7,7 +7,6 @@ import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { LiveLock } from "@/components/ui/data-view/live-lock";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import {
@@ -96,10 +95,9 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface TrafficAttributionTableProps {
-  renderBar: (controls: { scope: ReactNode; search: ReactNode; liveLock: ReactNode }) => ReactNode;
+  renderBar: (controls: { scope: ReactNode; search: ReactNode }) => ReactNode;
   renderStage: (filteredModel: WatershedModel | null, focus: FocusTarget | null) => ReactNode;
   diagramModel: WatershedModel;
-  onToggleLivePause: () => void;
   livePaused: boolean;
   rows: readonly TrafficAttributionRow[];
   unitMode: TrafficUnitMode;
@@ -120,7 +118,6 @@ export function TrafficAttributionTable({
   renderBar,
   renderStage,
   diagramModel,
-  onToggleLivePause,
   livePaused,
   rows,
   unitMode,
@@ -550,11 +547,6 @@ export function TrafficAttributionTable({
   const handlePopoverOpenChange = useCallback((open: boolean) => setAutoLock("popover", open), [setAutoLock]);
   const handleTableHoverChange = useCallback((hovered: boolean) => setAutoLock("hover", hovered), [setAutoLock]);
   const handleFocusLockChange = useCallback((focused: boolean) => setAutoLock("focus", focused), [setAutoLock]);
-  const handleApplyAllPendingOrder = useCallback(() => {
-    collection.liveLock.applyPendingOrder();
-    silentFrozen.applyPendingOrder();
-  }, [collection.liveLock, silentFrozen]);
-
   const toggleExpanded = useCallback((deviceId: string) => {
     setExpandedDevices((prev) => {
       const next = new Set(prev);
@@ -815,14 +807,9 @@ export function TrafficAttributionTable({
     hasConnectColumn,
   ]);
 
-  const totalPendingReorders = collection.liveLock.pendingReorderCount + silentFrozen.pendingReorderCount;
   const remainingMain = Math.max(0, allMainCount - mainRows.length);
   const nextBatchMain = Math.min(MORE_BATCH_SIZE, remainingMain);
-  const liveLockTooltip = totalPendingReorders > 0
-    ? t("collection.liveLockTipPending", { count: totalPendingReorders })
-    : collection.liveLock.isFrozen
-      ? t("collection.liveLockTipFrozen")
-      : t("collection.liveLockTipLive");
+
 
   const formatRecoveryLabel = useCallback(
     (hint: EmptyRecoveryHint) => {
@@ -916,22 +903,6 @@ export function TrafficAttributionTable({
                 ariaLabel={t("insights.traffic.table.presetsLabel")} />
             </InsightsFilters>
           </div>
-        ),
-        liveLock: isLiveMode && (
-          <LiveLock
-            isFrozen={collection.liveLock.isFrozen}
-            manualPaused={collection.liveLock.manualPaused}
-            pendingReorderCount={totalPendingReorders}
-            liveLabel={t("collection.live")}
-            frozenLabel={t("collection.frozen")}
-            pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-            tooltip={liveLockTooltip}
-            onToggleManual={() => {
-              collection.liveLock.toggleManualLock();
-              onToggleLivePause();
-            }}
-            onApplyOrder={handleApplyAllPendingOrder}
-          />
         ),
       })}
       {renderStage(filteredModel, activeSubRowFocus ?? parentFocus)}

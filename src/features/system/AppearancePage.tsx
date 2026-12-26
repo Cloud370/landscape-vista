@@ -25,7 +25,6 @@ import {
 } from "@/features/appearance/AppearanceControls";
 import { setAppLocale } from "@/i18n";
 import { defaults, updateAppearance, useAppearance } from "@/lib/theme";
-import type { VistaSectionMeta } from "@/router/routes";
 
 function AppearancePreviewCard() {
   const { t } = useTranslation();
@@ -141,7 +140,7 @@ function AppearancePreviewCard() {
   );
 }
 
-export function AppearancePage({ section }: { section: VistaSectionMeta }) {
+export function AppearancePage() {
   const { t, i18n } = useTranslation();
   const { notify } = useToast();
   const theme = useAppearance();
@@ -155,7 +154,7 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
   }
 
   return (
-    <SectionPage section={section}>
+    <SectionPage>
       <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="grid min-w-0 gap-3 sm:gap-4">
           <Card padding="none" data-slot="appearance-basics">
@@ -226,7 +225,7 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
           </Card>
         </div>
 
-        <div className="min-w-0 lg:sticky lg:top-[calc(var(--workspace-top)+1rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div className="min-w-0 lg:sticky lg:top-[calc(var(--workspace-content-top)+1rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <AppearancePreviewCard />
         </div>
 

@@ -1,16 +1,15 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 
-export const workspaceContentClass = "mx-auto w-full max-w-[110rem] px-3 sm:px-4 lg:px-6";
+export const workspaceContentClass = "mx-auto w-full max-w-[110rem] px-3 sm:px-5 lg:px-6";
 
-export function SectionPage({ section, children }: { section: VistaSectionMeta; children: ReactNode }) {
+export function SectionPage({ children }: { children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <div className="mx-auto grid w-full max-w-[61rem] gap-3 p-3 sm:gap-4 sm:p-5 xl:p-6 2xl:pt-9">
+      <div data-slot="section-page-content" className="mx-auto grid w-full max-w-[61rem] gap-3 p-3 sm:gap-4 sm:p-5 xl:p-6 2xl:pt-9">
         {children}
       </div>
     </div>
@@ -23,15 +22,19 @@ export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
   const navRef = useRef<HTMLElement | null>(null);
   const subRoutes = section.subRoutes;
 
-  useEffect(() => {
-    const activeLink = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    activeLink?.scrollIntoView({ block: "nearest", inline: "center" });
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const activeLink = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !activeLink) return;
+    const link = activeLink.getBoundingClientRect();
+    const strip = nav.getBoundingClientRect();
+    nav.scrollLeft += link.left - strip.left + (link.width - strip.width) / 2;
   }, [pathname]);
 
   if (!subRoutes || subRoutes.length === 0) return null;
 
   return (
-    <div className="border-b border-hairline bg-surface/80">
+    <div data-slot="section-subnav-sticky" className="sticky top-[var(--workspace-top)] z-20 border-b border-hairline bg-surface/95 backdrop-blur-sm">
       <div className={workspaceContentClass}>
         <nav
           ref={navRef}

@@ -70,7 +70,7 @@ export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace, side
       : null;
 
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-6">
+    <header className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-6">
       {/* Mobile Brand */}
       <NavLink to="/" className="flex min-w-0 items-center gap-2 md:hidden">
         <VistaLogo className="h-5 w-5 shrink-0" />

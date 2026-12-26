@@ -21,7 +21,6 @@ import {
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { queryKeys } from "@/lib/query-keys";
-import type { VistaSectionMeta } from "@/router/routes";
 import { DomainEditor, type EditorRequest } from "./domains/DomainEditor";
 import { DomainInspector } from "./domains/DomainInspector";
 import {
@@ -46,7 +45,7 @@ type PendingAction = { action: DomainAction; id: string; name: string; enabled?:
 
 const needsConfirmation = new Set<DomainAction>(["revoke", "deactivate", "deleteDdns", "deleteCertificate", "deleteProvider", "deleteAccount"]);
 
-export function DomainsPage({ section }: { section: VistaSectionMeta }) {
+export function DomainsPage() {
   const { t, i18n } = useTranslation();
   const { capabilities } = useRouterSystem();
   const { notify } = useToast();
@@ -179,7 +178,7 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   const label = t("nav.sub.servicesDomains");
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <WorkbenchBar
         views={<div className="max-w-[calc(100cqw-8rem)] overflow-x-auto [scrollbar-width:none] @min-[44rem]/workbench-bar:max-w-none">
           <WorkbenchViewTabs<View> label={t("domains.views.label")} items={views.map((value) => ({ value, label: t(`domains.views.${value}`) }))}

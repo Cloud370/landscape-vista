@@ -1,11 +1,16 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ChipOverflow } from "@/components/ui/chip-overflow";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchPopover } from "@/components/ui/workbench-popover";
 import { formatCompactBitRate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import type { SubnetSwimlane } from "./devices-stage-model";
+import type { DeviceRowView } from "./devices-model";
+import { computeSubnetPresencePulse, type SubnetSwimlane } from "./devices-stage-model";
 
 export function subnetStatus({ onlineCount, totalCount }: SubnetSwimlane) {
   if (totalCount === 0) return "muted";
@@ -15,9 +20,9 @@ export function subnetStatus({ onlineCount, totalCount }: SubnetSwimlane) {
 
 const dotTone = { healthy: "healthy", degraded: "warn", offline: "danger", muted: "hint" } as const;
 
-function SubnetPulse({ lane }: { lane: SubnetSwimlane }) {
+function SubnetPulse({ pulse }: { pulse: SubnetSwimlane["pulse"] }) {
   const { t } = useTranslation();
-  const { counts, observedCounts, slotCount, peakCount } = lane.pulse;
+  const { counts, observedCounts, slotCount, peakCount } = pulse;
   const bars = Array.from({ length: slotCount }, (_, index) => {
     const total = observedCounts[index] ?? 0;
     const active = counts[index] ?? 0;
@@ -40,9 +45,9 @@ function SubnetPulse({ lane }: { lane: SubnetSwimlane }) {
   return (
     <div
       role="img"
-      aria-label={lane.pulse.known
+      aria-label={pulse.known
         ? t("devices.stage.pulseSummaryTooltip", {
-            slots: slotCount, peak: peakCount, latest: lane.pulse.latestCount, tracked: lane.pulse.trackedCount,
+            slots: slotCount, peak: peakCount, latest: pulse.latestCount, tracked: pulse.trackedCount,
           })
         : t("devices.stage.pulseUnknownTooltip")}
       className="grid h-5 min-w-0 grid-flow-col auto-cols-fr"
@@ -52,8 +57,58 @@ function SubnetPulse({ lane }: { lane: SubnetSwimlane }) {
   );
 }
 
-export function DevicesStage({ id, lanes, selectedKeys, trafficAvailable, onToggleSubnet }: {
-  id: string;
+export function DevicesScanSummary({ rows, lanes, selectedKeys, trafficAvailable, onToggleSubnet }: {
+  rows: readonly DeviceRowView[];
+  lanes: readonly SubnetSwimlane[];
+  selectedKeys: readonly string[];
+  trafficAvailable: boolean;
+  onToggleSubnet: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  const selected = lanes.filter((lane) => selectedKeys.includes(lane.key));
+  const pulse = selected.length === 1 && selected[0]
+    ? selected[0].pulse
+    : computeSubnetPresencePulse(selected.length ? rows.filter((row) => selectedKeys.includes(row.interfaceKey)) : rows);
+  const subnetCount = lanes.filter((lane) => !lane.isUnassigned).length;
+  return (
+    <Card padding="sm" data-slot="devices-scan-summary">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 sm:flex sm:flex-wrap">
+        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+          <h2 className="font-semibold text-ink">{t("devices.stage.scanTitle")}</h2>
+          <span className="text-muted">{t("devices.stage.subnetCount", { count: subnetCount })}</span>
+        </div>
+        <div className="col-span-2 row-start-2 flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="w-20 shrink-0"><SubnetPulse pulse={pulse} /></div>
+            <span className="text-xs text-muted">{t("devices.stage.recentScans")}</span>
+          </div>
+          <ChipOverflow wrap maxVisible={3} selectedKey={selectedKeys[0]}
+            items={lanes.map((lane) => ({
+              key: lane.key,
+              content: (
+                <Button type="button" size="xs" variant={selectedKeys.includes(lane.key) ? "subtle" : "ghost"}
+                  data-action="select-summary-subnet" aria-pressed={selectedKeys.includes(lane.key)}
+                  onClick={() => onToggleSubnet(lane.key)}>
+                  <StatusDot tone={dotTone[subnetStatus(lane)]} size="sm" />
+                  <span className="max-w-24 truncate">{lane.name}</span>
+                </Button>
+              ),
+            }))} />
+        </div>
+        <div>
+          <WorkbenchPopover label={t("devices.stage.scanTitle")} width="wide" trigger={{
+            "data-action": "toggle-subnet-pulse",
+            children: t("devices.stage.viewDetails"),
+          }}>
+            <DevicesStage lanes={lanes} selectedKeys={selectedKeys} trafficAvailable={trafficAvailable} onToggleSubnet={onToggleSubnet} />
+          </WorkbenchPopover>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function DevicesStage({ lanes, selectedKeys, trafficAvailable, onToggleSubnet }: {
   lanes: readonly SubnetSwimlane[];
   selectedKeys: readonly string[];
   trafficAvailable: boolean;
@@ -61,8 +116,8 @@ export function DevicesStage({ id, lanes, selectedKeys, trafficAvailable, onTogg
 }) {
   const { t } = useTranslation();
   return (
-    <section id={id} data-slot="devices-stage" aria-label={t("devices.stage.colSubnetPulse")}
-      className="border-b border-hairline bg-surface-subtle/35">
+    <section data-slot="devices-stage" aria-label={t("devices.stage.colSubnetPulse")}
+      className="@container/subnet-pulse">
       <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs sm:px-3">
         <h2 className="font-medium text-ink">{t("devices.stage.colSubnetPulse")}</h2>
         <GuideHoverCard topic="devicePresence" facts={[]} />
@@ -76,7 +131,7 @@ export function DevicesStage({ id, lanes, selectedKeys, trafficAvailable, onTogg
           return (
             <li key={lane.key} data-slot="subnet-pulse-row"
               className={cn(
-                "grid grid-cols-[minmax(0,1fr)_minmax(0,6.5rem)] items-center gap-x-2 gap-y-1 px-2 py-1.5 text-xs hover:bg-surface-subtle sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,18rem)_minmax(9rem,1fr)] sm:px-3",
+                "grid grid-cols-[minmax(0,1fr)_minmax(0,8.5rem)] items-center gap-x-2 gap-y-1 px-2 py-2 text-xs hover:bg-surface-subtle @min-[25rem]/subnet-pulse:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto]",
                 selected && "bg-accent-soft/40",
               )}>
               <button
@@ -91,15 +146,15 @@ export function DevicesStage({ id, lanes, selectedKeys, trafficAvailable, onTogg
                 <span aria-label={t("devices.onlineCountBadge", { online: lane.onlineCount, total: lane.totalCount })}
                   className="shrink-0 text-hint tabular-nums">{lane.onlineCount}/{lane.totalCount}</span>
               </button>
-              <div className="col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <SubnetPulse lane={lane} />
+              <div className="col-span-2 row-start-2 @min-[25rem]/subnet-pulse:col-span-1 @min-[25rem]/subnet-pulse:col-start-2 @min-[25rem]/subnet-pulse:row-start-1">
+                <SubnetPulse pulse={lane.pulse} />
               </div>
               <Tooltip content={t(
                 !trafficAvailable ? "devices.stage.rateUnavailableTooltip"
                   : lane.measuredOnlineCount ? "devices.stage.subnetRateCoverage" : "devices.stage.subnetRateNoSamples",
                 { measured: lane.measuredOnlineCount, online: lane.onlineCount },
               )}>
-                <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end whitespace-nowrap text-muted tabular-nums sm:col-start-3 sm:flex-row sm:justify-end sm:gap-2">
+                <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end whitespace-nowrap text-muted tabular-nums @min-[25rem]/subnet-pulse:col-start-3">
                   {lane.totalBps === null ? t("devices.modal.facts.none") : (
                     <>
                       <span className="inline-flex items-center gap-0.5">
