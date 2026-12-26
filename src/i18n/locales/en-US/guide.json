@@ -108,6 +108,18 @@
       "detail": "Live view: Tracks active LAN devices in real time while keeping zero-rate silent sessions in the ledger.\nHistory view: Sums lifetime bytes of active sessions in the window, separating router and external sources from LAN clients.",
       "tip": "Click any device or flow in the diagram to filter the table; right-hand exits remain live in history mode."
     },
+    "gatewayReverseProxy": {
+      "title": "Reverse proxy routes",
+      "description": "Forwards public hostnames to internal upstreams with TLS termination, SNI passthrough, or path forks.",
+      "detail": "Routing modes: Host rules terminate TLS on the router; SNI passthrough forwards the encrypted stream straight to the matched upstream.\nPath forks: Host rules can split individual path prefixes to separate upstreams with preserve or strip rewrite modes.\nCertificate scope: The Cert column reflects configured assignments in Domains and does not verify a live TLS handshake.",
+      "tip": "When a rule shows Missing cert, open Services · Domains & Certs and assign a certificate covering that host."
+    },
+    "gatewayLegacyPrefix": {
+      "title": "Legacy path-prefix rules",
+      "description": "Legacy path-only prefix rules are kept read-only to support smooth migration.",
+      "detail": "Live behavior: Enabled legacy rules continue serving traffic and can be inspected, while toggling and editing are disabled.\nMigration path: Recreate the route under a Host rule, verify traffic, then delete the legacy rule from the overflow menu.",
+      "tip": "Verify the replacement Host rule works before deleting the legacy entry."
+    },
     "copyLink": "Copy guide link",
     "copied": "Copied",
     "copyManually": "Select and copy link",
@@ -134,6 +146,35 @@
       "description": "Maps delegated IPv6 prefix space into /64 subnet slots so you can verify what each LAN actually received.",
       "detail": "Reading the grid: Each cell represents a /64 slot inside the delegated prefix; highlighted cells mark routes currently observed.\nPrefix mismatch: When an ISP delegates a narrower prefix (such as /60) than requested (/56), the mismatch is flagged directly on the WAN node.",
       "tip": "If LAN clients lack public IPv6, check here first to confirm an observed /64 route exists for that subnet."
+    },
+    "containerNetnsExits": {
+      "title": "Containers and routing exits",
+      "description": "Manage Docker and native containers on the router host and verify netns routing exit registration.",
+      "detail": "Exit registration: Only Docker containers registered as netns exits in Landscape's routing service can serve as policy flow exits.\nNative isolation: Native OCI containers track runtime state and autostart independently and never inherit a Docker namesake's exit status.",
+      "tip": "Click a registered exit link in the ledger to jump straight to Smart Routes for that container."
+    },
+    "routerHostPty": {
+      "title": "Router host shell",
+      "description": "Opens an interactive shell directly on the Landscape router host rather than inside a container.",
+      "detail": "Explicit opt-in: Opening the dock creates no live WebSocket until you click Connect host shell inside the terminal canvas.\nNo auto-reconnect: Closed sessions stay disconnected until you explicitly reconnect, preventing stray input across restarts.",
+      "tip": "Drag the top 1px hairline to resize the dock, or split panes from the slim right rail to watch logs side-by-side."
+    },
+    "dockerRegistryPorts": {
+      "title": "Docker registry ports",
+      "description": "This router's Docker pull endpoint splits the image tag at the first colon.",
+      "tip": "Use a registry reference without a custom port for Docker pulls."
+    },
+    "domainCoverageChain": {
+      "title": "Domain coverage",
+      "description": "See how router settings connect each hostname to DNS updates, certificates and proxy rules.",
+      "detail": "Matching: An exact name or a one-label certificate wildcard can cover a hostname.\nEvidence: Configured proxy rules and published records do not verify live DNS or a TLS handshake.",
+      "tip": "Open the hostname’s details to compare IPv4, IPv6 and its assigned certificate."
+    },
+    "certExpiryRuler": {
+      "title": "Certificate expiry",
+      "description": "See when the router’s certificates are due to expire.",
+      "detail": "Time: Positions use the saved expiry timestamp, with remaining days rounded up in labels.\nRenewal: Auto-renew shows a setting. Check the order state for actual issuance progress.",
+      "tip": "Choose an expiry range, then check the matching certificate orders."
     }
   }
 }

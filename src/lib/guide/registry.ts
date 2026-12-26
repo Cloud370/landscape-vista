@@ -12,6 +12,14 @@ interface GuideDefinition {
 
 // Topic IDs are public URL fragments. Keep labels and explanations in both locales.
 const topics = {
+  domainCoverageChain: {
+    route: "/services/domains", category: "routing",
+    keywords: ["域名覆盖", "动态域名", "通配符", "反向代理", "hostname", "wildcard", "DDNS", "TLS"],
+  },
+  certExpiryRuler: {
+    route: "/services/domains", category: "metrics",
+    keywords: ["证书到期", "续签", "时标", "expiry", "certificates", "renewal", "SAN"],
+  },
   wan: {
     route: "/", category: "concept", docsUrl: docs,
     keywords: ["宽带", "外网", "主线", "备线", "线路", "WAN", "PPPoE", "uplink", "ISP"],
@@ -143,6 +151,26 @@ const topics = {
   cakeEgressShaper: {
     route: "/network/flows", category: "routing", docsUrl: docs,
     keywords: ["CAKE", "队列整形", "上行整形", "出口限速", "diffserv4", "缓冲膨胀", "overhead", "mpu", "ack_filter", "egress shaper", "bufferbloat", "qos"],
+  },
+  containerNetnsExits: {
+    route: "/services/containers", category: "routing", docsUrl: docs,
+    keywords: ["Docker", "容器", "容器出口", "netns", "分流出口", "命名空间", "container exit", "routing exit", "namespace"],
+  },
+  dockerRegistryPorts: {
+    route: "/services/containers", category: "concept",
+    keywords: ["Docker", "镜像", "仓库端口", "标签", "registry port", "pull image", "image tag"],
+  },
+  routerHostPty: {
+    route: "/services/containers", category: "concept", docsUrl: docs,
+    keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
+  },
+  gatewayReverseProxy: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["反向代理", "证书覆盖", "路径分流", "reverse proxy", "TLS termination", "SNI", "path prefix"],
+  },
+  gatewayLegacyPrefix: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["旧版路径", "路径前缀", "legacy prefix", "host rule"],
   },
 } satisfies Record<string, GuideDefinition>;
 
