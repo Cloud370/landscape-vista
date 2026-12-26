@@ -2,8 +2,9 @@
   "guide": {
     "geoRulesets": {
       "title": "GeoSite & GeoIP caches",
-      "description": "Landscape builds GeoSite and GeoIP cache keys from remote files, AdGuard Home lists, or inline rule groups for DNS rules, Smart Routes, and firewall policies.",
-      "tip": "Use the live probe bar above to see which source and key match a domain or IP; if a rule misses, check active sync tasks or cache availability."
+      "description": "Compiles domain (GeoSite) and CIDR (GeoIP) feeds into shared keys for all rules.",
+      "detail": "How it works: Imports remote DAT/TXT feeds, AdGuard Home lists, or inline groups into cached keys.\nComing from other routers: Works like Clash or V2Ray geosite/geoip files, shared across DNS, Smart Routes, and Firewall.",
+      "tip": "Run the live probe bar first to see which source and key match a domain or IP."
     }
   },
   "geo": {
@@ -71,6 +72,14 @@
       "addIp": "GeoIP Source"
     },
     "catalog": {
+      "columns": {
+        "source": "Source",
+        "status": "Sync status",
+        "nextSync": "Next sync",
+        "actions": "Actions"
+      },
+      "keyTotal": "{{count}} total",
+      "noSchedule": "No scheduled sync",
       "emptyTitle": "No Geo lists configured yet",
       "emptyDesc": "Add a remote GeoSite or GeoIP list, an AdGuard Home feed, or an inline rule group.",
       "emptyFilteredTitle": "No matching sources",

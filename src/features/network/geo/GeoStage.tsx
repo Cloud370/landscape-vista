@@ -137,93 +137,83 @@ export function GeoStage({
             </GuideHoverCard>
           </h1>
 
-          {/* 1. Active Sources Hero */}
+          {/* 1. Active Sources Hero (uniform display scale across KPI strip) */}
           <div className="flex items-baseline gap-1.5">
             <strong
               data-slot="geo-metric-sources"
-              className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink sm:text-[2rem]"
+              className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink"
             >
               {summary.enabledSources}
             </strong>
-            <div className="flex flex-col text-[0.6875rem] leading-tight">
-              <span className="font-medium text-muted">
-                {t("geo.stage.ofTotal", { total: summary.totalSources })}
-              </span>
-              <span className="text-hint">{t("geo.stage.activeSources")}</span>
-            </div>
+            <span className="font-mono text-xs text-hint">
+              {t("geo.stage.ofTotal", { total: summary.totalSources })}
+            </span>
+            <span className="text-xs text-muted">{t("geo.stage.activeSources")}</span>
           </div>
 
-          <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
 
           {/* 2. GeoSite Keys Cached (honest null -> unknown) */}
           <div data-slot="geo-metric-site-keys" className="flex items-baseline gap-1.5">
             <strong
               className={cn(
-                "font-mono text-lg leading-none font-semibold",
+                "font-mono text-2xl leading-none font-semibold tracking-tight",
                 summary.siteKeysCount === null ? "text-hint" : "text-accent",
               )}
             >
               {summary.siteKeysCount === null ? "--" : formatNumber(summary.siteKeysCount)}
             </strong>
-            <div className="flex flex-col text-[0.6875rem] leading-tight">
-              <span className="font-medium text-muted">{t("geo.stage.siteKeys")}</span>
-              {summary.siteKeysCount === null ? (
-                <span className="text-warn">{t("geo.stage.cacheUnavailable")}</span>
-              ) : null}
-            </div>
+            <span className="text-xs text-muted">{t("geo.stage.siteKeys")}</span>
+            {summary.siteKeysCount === null ? (
+              <span className="text-[0.6875rem] text-warn">{t("geo.stage.cacheUnavailable")}</span>
+            ) : null}
           </div>
 
-          <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
 
           {/* 3. GeoIP Keys Cached (honest null -> unknown) */}
           <div data-slot="geo-metric-ip-keys" className="flex items-baseline gap-1.5">
             <strong
               className={cn(
-                "font-mono text-lg leading-none font-semibold",
+                "font-mono text-2xl leading-none font-semibold tracking-tight",
                 summary.ipKeysCount === null ? "text-hint" : "text-upload",
               )}
             >
               {summary.ipKeysCount === null ? "--" : formatNumber(summary.ipKeysCount)}
             </strong>
-            <div className="flex flex-col text-[0.6875rem] leading-tight">
-              <span className="font-medium text-muted">{t("geo.stage.ipKeys")}</span>
-              {summary.ipKeysCount === null ? (
-                <span className="text-warn">{t("geo.stage.cacheUnavailable")}</span>
-              ) : null}
-            </div>
+            <span className="text-xs text-muted">{t("geo.stage.ipKeys")}</span>
+            {summary.ipKeysCount === null ? (
+              <span className="text-[0.6875rem] text-warn">{t("geo.stage.cacheUnavailable")}</span>
+            ) : null}
           </div>
 
-          <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+          <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
 
           {/* 4. Active Sync Tasks */}
-          <div data-slot="geo-metric-tasks" className="flex items-center gap-2">
+          <div data-slot="geo-metric-tasks" className="flex items-baseline gap-1.5">
             {summary.activeTaskCount !== null && summary.activeTaskCount > 0 ? (
-              <StatusDot tone="download" size="md" />
+              <StatusDot tone="download" size="md" className="self-center" />
             ) : null}
-            <div className="flex items-baseline gap-1.5">
-              <strong
-                className={cn(
-                  "font-mono text-lg leading-none font-semibold",
-                  summary.activeTaskCount === null
-                    ? "text-hint"
-                    : summary.activeTaskCount > 0
-                      ? "text-download"
-                      : "text-ink",
-                )}
-              >
-                {summary.activeTaskCount === null
-                  ? "--"
-                  : `${formatNumber(summary.activeTaskCount)}${summary.tasksPartiallyUnavailable ? "+" : ""}`}
-              </strong>
-              <div className="flex flex-col text-[0.6875rem] leading-tight">
-                <span className="font-medium text-muted">{t("geo.stage.activeTasks")}</span>
-                {summary.activeTaskCount === null ? (
-                  <span className="text-hint">{t("geo.stage.tasksUnavailable")}</span>
-                ) : summary.tasksPartiallyUnavailable ? (
-                  <span className="text-warn">{t("geo.stage.tasksPartial")}</span>
-                ) : null}
-              </div>
-            </div>
+            <strong
+              className={cn(
+                "font-mono text-2xl leading-none font-semibold tracking-tight",
+                summary.activeTaskCount === null
+                  ? "text-hint"
+                  : summary.activeTaskCount > 0
+                    ? "text-download"
+                    : "text-ink",
+              )}
+            >
+              {summary.activeTaskCount === null
+                ? "--"
+                : `${formatNumber(summary.activeTaskCount)}${summary.tasksPartiallyUnavailable ? "+" : ""}`}
+            </strong>
+            <span className="text-xs text-muted">{t("geo.stage.activeTasks")}</span>
+            {summary.activeTaskCount === null ? (
+              <span className="text-[0.6875rem] text-hint">{t("geo.stage.tasksUnavailable")}</span>
+            ) : summary.tasksPartiallyUnavailable ? (
+              <span className="text-[0.6875rem] text-warn">{t("geo.stage.tasksPartial")}</span>
+            ) : null}
           </div>
         </div>
 

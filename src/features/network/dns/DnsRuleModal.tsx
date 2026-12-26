@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -318,7 +319,7 @@ export function DnsRuleModal({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField htmlFor={`${formId}-name`} label={t("networkDns.ruleModal.name")}>
             <Input
               id={`${formId}-name`}
@@ -350,7 +351,7 @@ export function DnsRuleModal({
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField
             htmlFor={`${formId}-flow`}
             label={t("networkDns.ruleModal.flowId")}
@@ -375,12 +376,13 @@ export function DnsRuleModal({
             ) : null}
           </FormField>
 
-          <div className="grid min-w-0 gap-1.5">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkDns.ruleModal.upstream")}
             </span>
             {upstreamOptions.length > 0 ? (
               <SelectMenu
+                variant="field"
                 label={t("networkDns.ruleModal.upstream")}
                 value={draft.upstreamId}
                 options={upstreamOptions}
@@ -401,16 +403,15 @@ export function DnsRuleModal({
 
         {/* Enable toggle & Answer filter */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/30 px-3 py-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <input
-              type="checkbox"
-              disabled={saving}
+          <div className="flex items-center gap-2.5">
+            <Switch
               checked={draft.enable}
-              onChange={(event) => setDraft((prev) => ({ ...prev, enable: event.target.checked }))}
-              className="size-4 rounded accent-accent"
+              aria-label={t("networkDns.ruleModal.enable")}
+              disabled={saving}
+              onCheckedChange={(checked) => setDraft((prev) => ({ ...prev, enable: checked }))}
             />
-            <span>{t("networkDns.ruleModal.enable")}</span>
-          </label>
+            <span className="text-xs font-medium text-ink">{t("networkDns.ruleModal.enable")}</span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted">{t("networkDns.ruleModal.filter")}</span>
@@ -471,18 +472,17 @@ export function DnsRuleModal({
               </div>
             ) : null}
 
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                disabled={saving}
+            <div className="flex items-center gap-2.5">
+              <Switch
                 checked={draft.allowReusePort}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, allowReusePort: event.target.checked }))
+                aria-label={t("networkDns.ruleModal.markReusePort")}
+                disabled={saving}
+                onCheckedChange={(checked) =>
+                  setDraft((prev) => ({ ...prev, allowReusePort: checked }))
                 }
-                className="size-3.5 rounded accent-accent"
               />
-              <span>{t("networkDns.ruleModal.markReusePort")}</span>
-            </label>
+              <span className="text-xs text-muted">{t("networkDns.ruleModal.markReusePort")}</span>
+            </div>
           </div>
         </div>
       </form>

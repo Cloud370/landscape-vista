@@ -12,9 +12,10 @@ import {
   PaletteGrid,
 } from "./AppearanceControls";
 
-export function AppearancePanel({ extra, account, divider = true }: {
+export function AppearancePanel({ extra, account, accountOnDesktop = false, divider = true }: {
   extra?: ReactNode;
   account?: ReactNode;
+  accountOnDesktop?: boolean;
   divider?: boolean;
 }) {
   const { i18n, t } = useTranslation();
@@ -53,7 +54,7 @@ export function AppearancePanel({ extra, account, divider = true }: {
       </div>
       <div id="vista-appearance" popover="auto" aria-label={t("appearance.title")}
         className="fixed inset-auto top-14 right-3 m-0 max-h-[calc(100dvh-5rem)] w-[min(23rem,100vw-1.5rem)] space-y-3 overflow-y-auto overscroll-contain rounded-drawer border border-hairline glass-surface p-3.5 text-ink shadow-overlay lg:right-5">
-        {account ? <div className="md:hidden">{account}</div> : null}
+        {account ? <div className={accountOnDesktop ? undefined : "md:hidden"}>{account}</div> : null}
         <div className="flex items-center gap-1 border-b border-hairline pb-2 lg:hidden">
           <div className="min-w-0 flex-1">{extra}</div>
           {shortcuts}

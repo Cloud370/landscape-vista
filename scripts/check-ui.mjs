@@ -5,14 +5,17 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { checkSharedControls } from "./check-shared-controls.mjs";
 
 const DIST_DEMO_DIR = path.resolve(process.cwd(), "dist/demo");
 const ROUTES_FILE = path.resolve(process.cwd(), "src/router/routes.ts");
 
 const VIEWPORTS = [
   { name: "mobile-390", width: 390, height: 844 },
+  { name: "tablet-1024", width: 1024, height: 768 },
   { name: "laptop-1366", width: 1366, height: 650 },
   { name: "desktop-1920", width: 1920, height: 920 },
+  { name: "desktop-2560", width: 2560, height: 1440 },
 ];
 
 const LOCALES = ["zh-CN", "en-US"];
@@ -1261,6 +1264,101 @@ async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
   }
 }
 
+async function checkSidebarFlow(page, baseUrl, viewport, locale, copy) {
+  await page.goto(`${baseUrl}/#/`);
+  const sidebar = page.locator('[data-slot="sidebar"]');
+  const toggle = page.locator('[data-slot="sidebar-toggle"]:visible');
+  await sidebar.waitFor({ state: "attached" });
+  if (viewport.width < 768) {
+    assert.equal(await sidebar.isVisible(), false);
+    assert.equal(await toggle.count(), 0);
+    assert.equal(await page.locator("nav.fixed a").count(), 5);
+    return;
+  }
+
+  async function checkMode(mode, width) {
+    await sidebar.and(page.locator(`[data-mode="${mode}"]`)).waitFor({ state: "attached" });
+    assert.equal(await sidebar.evaluate((el) => el.getBoundingClientRect().width), width);
+  }
+
+  await checkMode(...(viewport.width < 1280 ? ["rail", 56] : ["expanded", 236]));
+  if (viewport.width !== 1024) return;
+  const switchViewport = (width) => page.setViewportSize({ width, height: viewport.height });
+  await switchViewport(1280);
+  await checkMode("expanded", 236);
+  await dragTo(320);
+  await checkMode("expanded", 280);
+  await switchViewport(viewport.width);
+  await checkMode("rail", 56);
+  await switchViewport(1280);
+  await checkMode("expanded", 280);
+  await page.evaluate(() => window.localStorage.removeItem("landscape_vista_sidebar_v1"));
+  await switchViewport(viewport.width);
+  await page.reload();
+  await checkMode("rail", 56);
+  await page.locator('[data-guide="cores"]').waitFor();
+  async function captureSidebar(mode) {
+    if (!screenshotDir || locale !== "zh-CN") return;
+    fs.mkdirSync(screenshotDir, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDir, `1024-sidebar-${mode}.png`), animations: "disabled" });
+  }
+  await captureSidebar("rail");
+
+  const scenarios = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
+  for (const scenario of ["onboarding", "home", "incident", "power"]) {
+    const button = scenarios.getByRole("button", { name: copy.preview[scenario], exact: true });
+    if (await button.getAttribute("aria-pressed") !== "true") {
+      await Promise.all([
+        page.waitForResponse((response) => response.url().includes("/api/v1/") && response.ok()),
+        button.click(),
+      ]);
+    }
+    await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+    await checkMode("rail", 56);
+  }
+
+  const devices = sidebar.getByRole("link", { name: copy.nav.devices });
+  await devices.hover();
+  const tip = page.getByRole("tooltip", { name: copy.nav.devices });
+  await tip.waitFor();
+  assert.ok((await tip.boundingBox()).x >= 50);
+
+  await toggle.press("Enter");
+  await checkMode("hidden", 0);
+  await toggle.and(page.locator("header button:focus")).waitFor();
+  await captureSidebar("hidden");
+  await toggle.press("Enter");
+  await checkMode("expanded", 236);
+  await toggle.and(sidebar.locator("button:focus")).waitFor();
+  await captureSidebar("expanded");
+
+  async function dragTo(x) {
+    const { x: left, y, width } = await sidebar.locator('[data-slot="sidebar-splitter"]').boundingBox();
+    await page.mouse.move(left + width / 2, y + 150);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 150, { steps: 8 });
+    await page.mouse.up();
+  }
+
+  await dragTo(259);
+  const resized = await sidebar.evaluate((el) => el.getBoundingClientRect().width);
+  assert.ok(resized >= 256 && resized <= 262, `Unexpected drag width ${resized}`);
+  await page.reload();
+  await checkMode("expanded", resized);
+  await dragTo(100);
+  await checkMode("rail", 56);
+  await dragTo(20);
+  await checkMode("hidden", 0);
+  await page.reload();
+  await checkMode("hidden", 0);
+  await toggle.click();
+  await checkMode("expanded", resized);
+
+  await page.evaluate(() => window.localStorage.removeItem("landscape_vista_sidebar_v1"));
+  await page.reload();
+  await checkMode("rail", 56);
+}
+
 async function checkCompatibility(page, baseUrl, viewport) {
   const banner = page.locator('[data-slot="compatibility-banner"]');
   const dialog = page.locator('[data-slot="dialog"]');
@@ -1360,9 +1458,11 @@ async function main() {
   const failDir = path.join(os.tmpdir(), "vista-check-ui-failures");
 
   try {
+    await checkSharedControls(browser);
     for (const locale of LOCALES) {
       const copy = loadLocaleCopy(locale);
       for (const viewport of VIEWPORTS) {
+        console.log(`Checking ${viewport.name} · ${locale}`);
         const context = await browser.newContext({
           viewport: { width: viewport.width, height: viewport.height },
         });
@@ -1405,6 +1505,7 @@ async function main() {
             }
           }
           pageErrors.length = 0;
+          await checkSidebarFlow(page, baseUrl, viewport, locale, copy);
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);
           await checkSystemPagesFlow(page, baseUrl, viewport, copy);
@@ -1437,7 +1538,7 @@ async function main() {
   }
 
   console.log(
-    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus general, appearance, backup, password, traffic, devices, connections, dns, memory, compatibility, sign-in and sign-out flows).`,
+    `UI check passed (${routes.length} routes x ${VIEWPORTS.length} viewports x ${LOCALES.length} locales = ${routes.length * VIEWPORTS.length * LOCALES.length} checks, plus shared controls, contrast, sidebar, general, appearance, backup, password, traffic, devices, connections, dns, memory, compatibility, sign-in and sign-out flows).`,
   );
 }
 

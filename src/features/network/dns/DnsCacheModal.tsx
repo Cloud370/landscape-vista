@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
@@ -193,25 +194,25 @@ export function DnsCacheModal({
           />
         </FormField>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <span className="block text-xs font-medium text-ink">
-              {t("networkDns.cache.flow")}
-            </span>
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <FormField htmlFor={`${baseId}-flow`} label={t("networkDns.cache.flow")}>
             <SelectMenu
+              id={`${baseId}-flow`}
+              variant="field"
               label={t("networkDns.cache.flow")}
               value={String(flowId)}
               options={flowOptions}
               onChange={(next) => setFlowId(Number(next))}
               disabled={busyAction !== null}
             />
-          </div>
+          </FormField>
 
-          <div className="space-y-1">
-            <span className="block text-xs font-medium text-ink">
+          <div className="grid min-w-0 content-start gap-1.5">
+            <span className="text-[13px] font-medium">
               {t("networkDns.cache.recordType")}
             </span>
             <SegmentedControl
+              className="justify-self-start"
               options={recordOptions}
               value={recordType}
               onChange={setRecordType}
@@ -223,16 +224,14 @@ export function DnsCacheModal({
 
         <div className="space-y-1 rounded-control border border-hairline bg-surface-subtle/25 p-3">
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <input
-              type="checkbox"
+            <Switch
               disabled={busyAction !== null}
               checked={applyFilter}
-              onChange={(event) => setApplyFilter(event.target.checked)}
-              className="size-3.5 rounded accent-accent"
+              onCheckedChange={setApplyFilter}
             />
             <span>{t("networkDns.cache.applyFilter")}</span>
           </label>
-          <p className="pl-5 text-[0.6875rem] text-muted">
+          <p className="pl-11 text-[0.6875rem] text-muted">
             {t("networkDns.cache.applyFilterHint")}
           </p>
         </div>

@@ -6,7 +6,9 @@ import {
   computeEmptyRecovery,
   computeFacetCounts,
   extractActiveTokenDraft,
+  extractQueryPrefixDraft,
   formatQueryToken,
+  insertQueryTokenPrefix,
   ipv4ToSortableNumber,
   matchesIp,
   matchesMac,
@@ -96,6 +98,22 @@ test("parseQuery and serializer handle free text, quoted Unicode tokens, and pre
   ]);
   assert.equal(stripActiveTokenDraft('source:lan flow:"HK St', allowed), "source:lan");
   assert.equal(extractActiveTokenDraft("2001:db8::12", allowed), null);
+});
+
+test("autocomplete replaces the partial prefix and preserves earlier query terms", () => {
+  const allowed = new Set(["flow", "source"]);
+  const draft = "flo";
+  assert.equal(extractQueryPrefixDraft(draft), "flo");
+  const prefix = insertQueryTokenPrefix(draft, "flow");
+  assert.equal(prefix, "flow:");
+  assert.equal(upsertQueryToken(prefix, "flow", "42", allowed), "flow:42");
+
+  const existing = 'source:lan "work laptop" FLO';
+  assert.equal(extractQueryPrefixDraft(existing), "FLO");
+  const next = insertQueryTokenPrefix(existing, "flow");
+  assert.equal(next, 'source:lan "work laptop" flow:');
+  assert.equal(upsertQueryToken(next, "flow", "42", allowed), 'source:lan flow:42 "work laptop"');
+  assert.equal(insertQueryTokenPrefix("laptop ", "flow"), "laptop flow:");
 });
 
 test("URL search params codec supports deep-link ?ip=/?flow= injection and preserves unrelated params", () => {

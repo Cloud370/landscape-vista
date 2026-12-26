@@ -346,13 +346,15 @@
   "guide": {
     "dnsRouting": {
       "title": "Flow rule order & shared upstreams",
-      "description": "Landscape evaluates enabled DNS rules per flow in ascending index order; the first match selects the upstream, IPv4/IPv6 filter, and routing mark. An empty source list acts as a catch-all, and multiple rules share one upstream.",
-      "tip": "Use the read-only domain probe to verify which rule matches; if a shadowed badge appears, inspect earlier catch-all or duplicate rules."
+      "description": "Matches domains in index order per flow to pick an upstream and optional routing mark.",
+      "detail": "Evaluation: Runs ascending by index within each flow; first match wins, and an empty source list is a catch-all.\nComing from other routers: Like per-policy MosDNS or SmartDNS rules scoped to each Landscape Flow, sharing reusable upstreams.",
+      "tip": "Run the read-only domain probe to verify hits; check earlier catch-all rules if a Shadowed badge appears."
     },
     "dnsRedirects": {
       "title": "Static & dynamic redirects",
-      "description": "Redirects run before upstream DNS rules and can return static IPs, all local router IPs, or block with NXDOMAIN. Dynamic redirects are registered by modules like Gateway independently of static entries.",
-      "tip": "Disable metadata interception on a redirect if LAN hosts need upstream NS/TXT lookups for ACME dns-01 certificates."
+      "description": "Answers or blocks specific domains locally before upstream DNS rules run.",
+      "detail": "Priority: Runs ahead of DNS routing rules, returning static IPs, all router IPs, or NXDOMAIN when empty.\nDynamic entries: Modules like Gateway register dynamic redirects separately from your static entries.",
+      "tip": "Turn off metadata blocking on a redirect if LAN hosts need upstream NS/TXT checks for ACME dns-01."
     }
   }
 }

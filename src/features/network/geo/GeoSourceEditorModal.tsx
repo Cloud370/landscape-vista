@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SelectMenu } from "@/components/ui/select-menu";
+import { Switch } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -497,14 +499,13 @@ export function GeoSourceEditorModal({
         </FormField>
 
         <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-hairline bg-surface-subtle/35 px-3 py-2.5">
-          <input
-            type="checkbox"
+          <Switch
             checked={draft.enable}
             disabled={saving}
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, enable: event.currentTarget.checked }))
+            onCheckedChange={(checked) =>
+              setDraft((prev) => ({ ...prev, enable: checked }))
             }
-            className="mt-0.5 size-4 shrink-0 accent-accent"
+            className="mt-0.5"
           />
           <span className="min-w-0 space-y-0.5">
             <span className="block text-[13px] font-medium text-ink">{t("geo.editor.enable")}</span>
@@ -715,12 +716,12 @@ export function GeoSourceEditorModal({
                         key={rule.uid}
                         className="grid grid-cols-1 gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)_8.5rem_auto]"
                       >
-                        <select
-                          aria-label={t("geo.editor.ruleType")}
+                        <SelectMenu<DomainMatchKind>
+                          variant="field"
+                          label={t("geo.editor.ruleType")}
                           value={rule.matchType}
                           disabled={saving}
-                          onChange={(event) => {
-                            const matchType = event.currentTarget.value as DomainMatchKind;
+                          onChange={(matchType) => {
                             setDraft((prev) => ({
                               ...prev,
                               siteGroups: prev.siteGroups.map((item) =>
@@ -735,13 +736,13 @@ export function GeoSourceEditorModal({
                               ),
                             }));
                           }}
-                          className="h-10 rounded-control border border-hairline bg-surface px-2.5 text-xs font-medium text-ink outline-none focus:border-accent"
-                        >
-                          <option value="domain">{t("geo.matchTypes.domain")}</option>
-                          <option value="full">{t("geo.matchTypes.full")}</option>
-                          <option value="plain">{t("geo.matchTypes.plain")}</option>
-                          <option value="regex">{t("geo.matchTypes.regex")}</option>
-                        </select>
+                          options={[
+                            { value: "domain", label: t("geo.matchTypes.domain") },
+                            { value: "full", label: t("geo.matchTypes.full") },
+                            { value: "plain", label: t("geo.matchTypes.plain") },
+                            { value: "regex", label: t("geo.matchTypes.regex") },
+                          ]}
+                        />
 
                         <Input
                           id={`site-rule-val-${rule.uid}`}

@@ -20,7 +20,9 @@ export {
 } from "./match.ts";
 export {
   extractActiveTokenDraft,
+  extractQueryPrefixDraft,
   formatQueryToken,
+  insertQueryTokenPrefix,
   parseQuery,
   readCollectionFromSearchParams,
   removeQueryText,

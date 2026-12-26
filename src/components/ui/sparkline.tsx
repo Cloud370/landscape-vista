@@ -7,7 +7,7 @@ type SparklineSize = "sm" | "md";
 
 const TONE_CLASS: Record<SparklineTone, string> = {
   accent: "text-accent",
-  latency: "text-latency",
+  latency: "text-[color:var(--vista-latency)]",
 };
 
 const SIZE_CLASS: Record<SparklineSize, string> = {

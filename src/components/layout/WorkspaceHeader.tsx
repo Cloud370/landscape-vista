@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode, type Ref } from "react";
 import { NavLink, useLocation } from "react-router";
 import { AlertTriangle, CircleAlert, Compass, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,7 @@ import { AppearancePanel } from "@/features/appearance/AppearancePanel";
 import { SignOutControl } from "@/features/auth/SignOutControl";
 import type { OverviewShellSummary } from "@/features/overview/useOverviewQuery";
 import { findRouteMatch } from "@/router/routes";
+import { SidebarToggle } from "./SidebarToggle";
 
 const PreviewToolbar = __VISTA_MOCK__
   ? lazy(() =>
@@ -16,15 +17,8 @@ const PreviewToolbar = __VISTA_MOCK__
     )
   : null;
 
-export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace }: {
-  summary?: OverviewShellSummary;
-  versionPill?: ReactNode;
-  onCommand: () => void;
-  onTrace: () => void;
-}) {
+export function useWorkspaceWanStatus(summary?: OverviewShellSummary) {
   const { t } = useTranslation();
-  const location = useLocation();
-  const { section, subRoute } = findRouteMatch(location.pathname);
   const linkCounts = summary?.wanCounts ?? null;
   const issueCount = linkCounts ? linkCounts.degraded + linkCounts.offline : 0;
 
@@ -54,6 +48,20 @@ export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace }: {
     statusText = t("overview.capture.title", { minutes: summary.capture.minutes });
   }
 
+  return { statusVariant, statusText };
+}
+
+export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace, sidebarToggle }: {
+  summary?: OverviewShellSummary;
+  versionPill?: ReactNode;
+  onCommand: () => void;
+  onTrace: () => void;
+  sidebarToggle?: { buttonRef: Ref<HTMLButtonElement>; onExpand: () => void };
+}) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { section, subRoute } = findRouteMatch(location.pathname);
+  const { statusVariant, statusText } = useWorkspaceWanStatus(summary);
   const isAlert = statusVariant === "warn" || statusVariant === "danger";
   const statusIcon = statusVariant === "danger"
     ? <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
@@ -73,6 +81,9 @@ export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace }: {
 
       {/* Desktop Page Title + Quiet WAN Status */}
       <div className="hidden min-w-0 items-center gap-3 md:flex">
+        {sidebarToggle ? (
+          <SidebarToggle mode="hidden" buttonRef={sidebarToggle.buttonRef} onChange={sidebarToggle.onExpand} />
+        ) : null}
         <h1 className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold text-ink">
           <span className="truncate">{t(section.labelKey)}</span>
           {subRoute && subRoute.labelKey !== section.labelKey ? (
@@ -104,6 +115,7 @@ export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace }: {
       {/* Right Actions */}
       <div className="flex shrink-0 items-center gap-2">
         <AppearancePanel
+          accountOnDesktop={Boolean(sidebarToggle)}
           account={<SignOutControl variant="menu" accessory={versionPill} />}
           extra={PreviewToolbar ? (
             <Suspense fallback={null}><PreviewToolbar /></Suspense>

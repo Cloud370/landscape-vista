@@ -1,6 +1,9 @@
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
   DoorOpen,
   Globe,
   Plus,
@@ -39,6 +42,8 @@ interface SecurityStageProps {
   onCreateNatV6: () => void;
   onCreateBlacklist: () => void;
 }
+
+const MAX_VISIBLE_TARGETS = 8;
 
 function formatTargetLabel(
   target: ExposedTargetPill,
@@ -81,6 +86,20 @@ export function SecurityStage({
   onCreateBlacklist,
 }: SecurityStageProps) {
   const { t } = useTranslation();
+  const [showAllTargets, setShowAllTargets] = useState(false);
+
+  const visibleTargets = (() => {
+    if (showAllTargets || summary.exposedTargets.length <= MAX_VISIBLE_TARGETS) {
+      return summary.exposedTargets;
+    }
+    const base = summary.exposedTargets.slice(0, MAX_VISIBLE_TARGETS);
+    if (selectedTargetKey && !base.some((item) => item.key === selectedTargetKey)) {
+      const active = summary.exposedTargets.find((item) => item.key === selectedTargetKey);
+      if (active) return [...base.slice(0, MAX_VISIBLE_TARGETS - 1), active];
+    }
+    return base;
+  })();
+  const hiddenTargetCount = Math.max(0, summary.exposedTargets.length - visibleTargets.length);
 
   const routerLocalLabel = t("networkSecurity.common.routerLocal");
   const formatUnknownDevice = (id: string) => t("networkSecurity.common.unknownDevice", { id });
@@ -186,7 +205,7 @@ export function SecurityStage({
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink tabular-nums sm:text-[2rem] short:text-[1.5rem]">
+            <span className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink tabular-nums short:text-xl">
               {summary.exposedNatV4PortCount}
             </span>
             <span className="text-xs text-muted tabular-nums">
@@ -233,6 +252,29 @@ export function SecurityStage({
               />
             </div>
 
+            <span className="font-mono text-[0.6875rem] text-hint tabular-nums">
+              {`${summary.activeNatV6Rules}/${summary.totalNatV6Rules}`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => onSelectTab(activeTab === "nat6" ? "all" : "nat6")}
+              className="flex cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 text-left focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink tabular-nums short:text-xl">
+                {summary.activeNatV6Rules}
+              </span>
+              <span className="text-xs text-muted tabular-nums">
+                {t("networkSecurity.stage.natV6Sub", {
+                  active: summary.activeNatV6Rules,
+                  total: summary.totalNatV6Rules,
+                  ports: summary.exposedNatV6PortCount,
+                })}
+              </span>
+            </button>
+
             {summary.activeV6AllPortsCount > 0 ? (
               <Tooltip
                 content={t("networkSecurity.stage.natV6AllAlertTooltip", {
@@ -256,29 +298,8 @@ export function SecurityStage({
                   </Badge>
                 </button>
               </Tooltip>
-            ) : (
-              <span className="font-mono text-[0.6875rem] text-hint tabular-nums">
-                {`${summary.activeNatV6Rules}/${summary.totalNatV6Rules}`}
-              </span>
-            )}
+            ) : null}
           </div>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab(activeTab === "nat6" ? "all" : "nat6")}
-            className="flex cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 text-left focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <span className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink tabular-nums sm:text-[2rem] short:text-[1.5rem]">
-              {summary.activeNatV6Rules}
-            </span>
-            <span className="text-xs text-muted tabular-nums">
-              {t("networkSecurity.stage.natV6Sub", {
-                active: summary.activeNatV6Rules,
-                total: summary.totalNatV6Rules,
-                ports: summary.exposedNatV6PortCount,
-              })}
-            </span>
-          </button>
         </div>
 
         {/* Pillar 3: Active Firewall Blacklists */}
@@ -303,7 +324,7 @@ export function SecurityStage({
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink tabular-nums sm:text-[2rem] short:text-[1.5rem]">
+            <span className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink tabular-nums short:text-xl">
               {summary.totalActiveBlockEntries}
             </span>
             <span className="text-xs text-muted tabular-nums">
@@ -357,7 +378,7 @@ export function SecurityStage({
           </div>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {summary.exposedTargets.map((target) => {
+            {visibleTargets.map((target) => {
               const selected = selectedTargetKey === target.key;
               const dimmed = selectedTargetKey !== null && !selected;
               const displayLabel = formatTargetLabel(target, routerLocalLabel, formatUnknownDevice);
@@ -421,6 +442,26 @@ export function SecurityStage({
                 pillButton
               );
             })}
+            {summary.exposedTargets.length > MAX_VISIBLE_TARGETS ? (
+              <button
+                type="button"
+                data-action="toggle-more-targets"
+                onClick={() => setShowAllTargets((prev) => !prev)}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-dashed border-hairline px-2 text-xs font-medium text-muted transition-colors hover:border-accent/45 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {showAllTargets ? (
+                  <>
+                    <ChevronUp className="size-3" aria-hidden="true" />
+                    <span>{t("networkSecurity.stage.collapseTargets")}</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="size-3" aria-hidden="true" />
+                    <span>{t("networkSecurity.stage.moreTargets", { count: hiddenTargetCount })}</span>
+                  </>
+                )}
+              </button>
+            ) : null}
           </div>
         )}
       </div>

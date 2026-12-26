@@ -127,53 +127,52 @@ export function DnsStageHeader({
           </div>
         </div>
 
-        {/* Display-scale tabular-nums KPI anchors */}
+        {/* Display-scale tabular-nums KPI anchors (uniform typography & baseline) */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums">
           <span aria-hidden="true" className="hidden h-7 w-px bg-hairline lg:block" />
 
           {/* Active Rules */}
           <div className="flex items-baseline gap-1.5">
-            <strong className="font-mono text-[1.625rem] leading-none font-semibold tracking-tight text-ink sm:text-[1.875rem]">
+            <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.activeRules)}
             </strong>
             <span className="font-mono text-xs text-hint">
               {t("networkDns.kpi.ofTotal", { total: formatNumber(summary.totalRules) })}
             </span>
-            <span className="text-[0.6875rem] text-muted">{t("networkDns.kpi.activeRules")}</span>
+            <span className="text-xs text-muted">{t("networkDns.kpi.activeRules")}</span>
           </div>
 
           <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
 
           {/* Shared Upstreams */}
           <div className="flex items-baseline gap-1.5">
-            <strong className="font-mono text-lg leading-none font-semibold text-ink">
+            <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.upstreamsCount)}
             </strong>
-            <span className="text-[0.6875rem] text-muted">{t("networkDns.kpi.upstreams")}</span>
+            <span className="text-xs text-muted">{t("networkDns.kpi.upstreams")}</span>
           </div>
 
           <span aria-hidden="true" className="hidden h-6 w-px bg-hairline sm:block" />
 
           {/* Static & Dynamic Redirects */}
           <div className="flex items-baseline gap-1.5">
-            <strong className="font-mono text-lg leading-none font-semibold text-ink">
+            <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
               {formatNumber(summary.activeRedirects)}
             </strong>
             <span className="font-mono text-xs text-hint">
               {t("networkDns.kpi.ofTotal", { total: formatNumber(summary.totalRedirects) })}
             </span>
-            <div className="flex flex-col text-[0.6875rem] leading-tight">
-              <span className="text-muted">{t("networkDns.kpi.staticRedirects")}</span>
-              <span
-                className={cn(
-                  "text-[0.625rem]",
-                  summary.dynamicStatus === "unavailable" ? "text-warn" : "text-hint",
-                )}
-              >
-                {dynamicTag}
-              </span>
-            </div>
+            <span className="text-xs text-muted">{t("networkDns.kpi.staticRedirects")}</span>
           </div>
+
+          {summary.dynamicStatus === "unavailable" || summary.dynamicRecordCount > 0 ? (
+            <Badge
+              variant={summary.dynamicStatus === "unavailable" ? "warn" : "neutral"}
+              size="sm"
+            >
+              {dynamicTag}
+            </Badge>
+          ) : null}
 
           {/* Honest Provably Shadowed indicator */}
           {summary.shadowedCount > 0 ? (

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -122,6 +123,7 @@ export function NatV4EditorModal({
   const [form, setForm] = useState<NatV4FormState>(() => buildFormState(original, devices));
   const [singleWanPort, setSingleWanPort] = useState("");
   const [singleLanPort, setSingleLanPort] = useState("");
+  const [pairFilter, setPairFilter] = useState("");
   const [pairInputError, setPairInputError] = useState<string | null>(null);
 
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -156,6 +158,7 @@ export function NatV4EditorModal({
       setForm(buildFormState(original, devices));
       setSingleWanPort("");
       setSingleLanPort("");
+      setPairFilter("");
       setPairInputError(null);
       setRangeOpen(false);
       setRangeWanStart("");
@@ -275,6 +278,7 @@ export function NatV4EditorModal({
       value: dev.deviceId,
       label: dev.name,
       meta: dev.ipv4 ?? undefined,
+      searchText: [dev.name, dev.ipv4 ?? "", dev.ipv6 ?? "", dev.binding?.mac ?? ""].join(" "),
       icon: (
         <DeviceIcon
           icon={dev.binding?.icon ?? undefined}
@@ -290,6 +294,7 @@ export function NatV4EditorModal({
         value: form.targetDeviceId,
         label: t("networkSecurity.common.unknownDevice", { id: form.targetDeviceId.slice(0, 8) }),
         meta: undefined,
+        searchText: form.targetDeviceId,
         icon: <StatusDot tone="hint" size="sm" />,
       });
     }
@@ -334,14 +339,14 @@ export function NatV4EditorModal({
       setPairInputError(t("networkSecurity.editor.validation.portInvalid"));
       return;
     }
-    if (form.pairs.some((p) => p.wan_port === wan)) {
-      setPairInputError(t("networkSecurity.editor.validation.duplicateWanPort", { port: wan }));
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      pairs: [...prev.pairs, { wan_port: wan, lan_port: lan }].sort((a, b) => a.wan_port - b.wan_port),
-    }));
+    // Allow updating an existing WAN port's LAN target in place for rapid single-port edits.
+    setForm((prev) => {
+      const rest = prev.pairs.filter((p) => p.wan_port !== wan);
+      return {
+        ...prev,
+        pairs: [...rest, { wan_port: wan, lan_port: lan }].sort((a, b) => a.wan_port - b.wan_port),
+      };
+    });
     setSingleWanPort("");
     setSingleLanPort("");
     setFieldErrors((prev) => ({ ...prev, pairs: undefined }));
@@ -549,25 +554,12 @@ export function NatV4EditorModal({
             </div>
             <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.enable}
+          <Switch
+            checked={form.enable}
             aria-label={t("networkSecurity.editor.enableLabel")}
-            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              form.enable ? "bg-accent" : "bg-hairline",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
-                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
+            onCheckedChange={(checked) => setForm((prev) => ({ ...prev, enable: checked }))}
+            disabled={saving}
+          />
         </div>
 
         {/* Remark */}
@@ -581,22 +573,21 @@ export function NatV4EditorModal({
         </FormField>
 
         {/* WAN Link & Protocols */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.wanLinkLabel")}
             </span>
-            <div>
-              <SelectMenu
-                label={t("networkSecurity.editor.wanLinkLabel")}
-                value={form.wanLinkId}
-                options={wanOptions}
-                onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
-              />
-            </div>
+            <SelectMenu
+              variant="field"
+              label={t("networkSecurity.editor.wanLinkLabel")}
+              value={form.wanLinkId}
+              options={wanOptions}
+              onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
+            />
           </div>
 
-          <div className="grid min-w-0 gap-1.5">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.protocolLabel")}
             </span>
@@ -609,7 +600,7 @@ export function NatV4EditorModal({
                   setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
                 }}
                 className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-control border px-3.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                   form.tcp
                     ? "border-tcp/45 bg-tcp/12 text-tcp"
                     : "border-hairline bg-surface text-muted hover:text-ink",
@@ -625,7 +616,7 @@ export function NatV4EditorModal({
                   setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
                 }}
                 className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-control border px-3.5 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                   form.udp
                     ? "border-udp/45 bg-udp/12 text-udp"
                     : "border-hairline bg-surface text-muted hover:text-ink",
@@ -662,6 +653,8 @@ export function NatV4EditorModal({
               </span>
               {deviceOptions.length > 0 ? (
                 <SelectMenu
+                  variant="field"
+                  searchable
                   label={t("networkSecurity.editor.selectDeviceLabel")}
                   value={form.targetDeviceId}
                   options={deviceOptions}
@@ -839,20 +832,37 @@ export function NatV4EditorModal({
           {/* Configured Port Spans */}
           {form.pairs.length > 0 ? (
             <div className="space-y-2 border-t border-hairline/70 pt-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span className="tabular-nums">
                   {t("networkSecurity.editor.configuredPairsCount", { count: form.pairs.length })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, pairs: [] }))}
-                  className="cursor-pointer text-xs text-muted hover:text-danger"
-                >
-                  {t("networkSecurity.editor.clearAllPairs")}
-                </button>
+                <div className="flex items-center gap-2">
+                  {collapsedSpans.length > 6 ? (
+                    <input
+                      type="search"
+                      value={pairFilter}
+                      onChange={(e) => setPairFilter(e.target.value)}
+                      placeholder={t("networkSecurity.editor.filterPortsPlaceholder")}
+                      aria-label={t("networkSecurity.editor.filterPortsPlaceholder")}
+                      className="h-6 w-32 rounded-control border border-hairline bg-surface px-2 font-mono text-[0.6875rem] text-ink outline-none placeholder:font-sans placeholder:text-hint focus:border-accent"
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, pairs: [] }))}
+                    className="cursor-pointer text-xs text-muted hover:text-danger"
+                  >
+                    {t("networkSecurity.editor.clearAllPairs")}
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {collapsedSpans.map((span) => (
+                {collapsedSpans
+                  .filter((span) => {
+                    const needle = pairFilter.trim();
+                    return !needle || span.pairLabel.includes(needle);
+                  })
+                  .map((span) => (
                   <span
                     key={`${span.wanStart}-${span.wanEnd}-${span.lanStart}`}
                     className={cn(
@@ -862,7 +872,21 @@ export function NatV4EditorModal({
                         : "border-hairline bg-surface text-ink",
                     )}
                   >
-                    <span>{span.pairLabel}</span>
+                    {span.count === 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSingleWanPort(String(span.wanStart));
+                          setSingleLanPort(String(span.lanStart));
+                          setPairInputError(null);
+                        }}
+                        className="cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        {span.pairLabel}
+                      </button>
+                    ) : (
+                      <span>{span.pairLabel}</span>
+                    )}
                     <button
                       type="button"
                       aria-label={t("networkSecurity.editor.removeSpan", { label: span.pairLabel })}

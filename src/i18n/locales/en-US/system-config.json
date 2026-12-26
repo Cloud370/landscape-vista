@@ -267,13 +267,15 @@
   "guide": {
     "timeSync": {
       "title": "Time & NTP sync",
-      "description": "Landscape’s built-in NTP client periodically polls configured servers and updates the system clock. Accurate time keeps connection logs, certificate renewals, and metric buckets aligned.",
-      "tip": "If sync stays in fallback or error, verify upstream NTP server reachability and outbound UDP port 123."
+      "description": "Keeps router system time accurate for logs, metric buckets, and TLS renewals.",
+      "detail": "How it works: Landscape's built-in NTP client polls configured servers and updates the host clock.\nHonest readout: Offset and phase come strictly from the router, never inferred from browser time.",
+      "tip": "If sync stays in fallback or error, verify NTP host reachability and outbound UDP port 123."
     },
     "metricStorage": {
       "title": "Metric storage & retention",
-      "description": "Connection and DNS metrics can run in memory or a local persistent store. Persistent storage prunes old buckets by retention days and storage cap, while memory clears on restart.",
-      "tip": "If disk space is tight, lower the 1-minute bucket retention or tighten the storage cap first."
+      "description": "Chooses whether connection and DNS stats stay in RAM or persist on disk.",
+      "detail": "Memory mode: Minimal disk I/O, cleared whenever the router restarts.\nPersistent mode: Retains 1m, 1h, and 1d buckets and prunes oldest records by age and disk cap.",
+      "tip": "If disk space runs low, shorten 1-minute retention or lower the storage cap first."
     }
   }
 }

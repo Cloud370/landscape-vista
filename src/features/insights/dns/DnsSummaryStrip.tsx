@@ -125,20 +125,20 @@ export function DnsSummaryStrip({
           </h1>
 
           {summary && !isLoading && !isUnavailable && !isError ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 tabular-nums">
               {/* Total queries display figure */}
               <div className="flex items-baseline gap-2">
-                <strong className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink sm:text-[2rem]">
+                <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
                   {formatNumber(summary.queries)}
                 </strong>
                 <span className="text-[0.6875rem] text-muted">{t("dnsLogs.summary.totalQueries")}</span>
               </div>
 
-              <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+              <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
 
               {/* Cache hit rate with explicit effective-query denominator */}
               <div className="flex items-baseline gap-1.5">
-                <strong className="font-mono text-lg leading-none font-semibold text-cache">
+                <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-cache">
                   {cacheRate}
                 </strong>
                 <div className="flex flex-col text-[0.6875rem] leading-tight">
@@ -149,14 +149,14 @@ export function DnsSummaryStrip({
                 </div>
               </div>
 
-              <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+              <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
 
               {/* P95 latency readout */}
               <div className="flex items-baseline gap-1.5">
                 <span className="text-xs text-hint">{t("dnsLogs.summary.p95Short")}</span>
                 <strong
                   className={cn(
-                    "font-mono text-lg leading-none font-semibold",
+                    "font-mono text-2xl leading-none font-semibold tracking-tight",
                     p95Elevated ? "text-warn" : "text-ink",
                   )}
                 >

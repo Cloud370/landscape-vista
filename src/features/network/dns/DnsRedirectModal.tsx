@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -325,14 +326,12 @@ export function DnsRedirectModal({
 
           <div className="flex items-end pb-1.5">
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-              <input
-                type="checkbox"
+              <Switch
                 disabled={saving}
                 checked={draft.enable}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, enable: event.target.checked }))
+                onCheckedChange={(checked) =>
+                  setDraft((prev) => ({ ...prev, enable: checked }))
                 }
-                className="size-4 rounded accent-accent"
               />
               <span>{t("networkDns.redirectModal.enable")}</span>
             </label>
@@ -470,18 +469,16 @@ export function DnsRedirectModal({
 
           <div className="space-y-1 border-t border-hairline pt-2.5">
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-              <input
-                type="checkbox"
+              <Switch
                 disabled={saving}
                 checked={draft.blockMetadataQueries}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, blockMetadataQueries: event.target.checked }))
+                onCheckedChange={(checked) =>
+                  setDraft((prev) => ({ ...prev, blockMetadataQueries: checked }))
                 }
-                className="size-3.5 rounded accent-accent"
               />
               <span>{t("networkDns.redirectModal.blockMetadata")}</span>
             </label>
-            <p className="pl-5 text-[0.6875rem] text-muted">
+            <p className="pl-11 text-[0.6875rem] text-muted">
               {t("networkDns.redirectModal.blockMetadataHint")}
             </p>
           </div>

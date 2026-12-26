@@ -2,8 +2,9 @@
   "guide": {
     "geoRulesets": {
       "title": "地区与名单缓存",
-      "description": "Landscape 从远程文件、AdGuard Home 列表或本地规则组构建 GeoSite 与 GeoIP 缓存键，供 DNS 解析、智能分流与防火墙规则引用。",
-      "tip": "先用顶部实时命中测试确认域名或 IP 归属哪个来源与键；若列表未生效，检查来源同步任务是否完成或缓存索引是否就绪。"
+      "description": "把域名库（GeoSite）与网段库（GeoIP）解析成缓存键，供全站规则复用。",
+      "detail": "运作方式：支持远程 DAT / TXT、AdGuard Home 清单与本地内联规则，自动构建成可复用的分组键。\n对照其他路由：类似 Clash / V2Ray 的 geosite.dat 与 geoip.dat，在 Landscape 中同时服务 DNS、分流与防火墙。",
+      "tip": "不确定域名或 IP 会命中哪个键，先用顶部实时命中测试验证，再核对来源同步状态。"
     }
   },
   "geo": {
@@ -71,6 +72,14 @@
       "addIp": "新建 GeoIP"
     },
     "catalog": {
+      "columns": {
+        "source": "来源",
+        "status": "同步状态",
+        "nextSync": "下次同步",
+        "actions": "操作"
+      },
+      "keyTotal": "共 {{count}} 项",
+      "noSchedule": "未安排同步",
       "emptyTitle": "还没有配置地区或名单来源",
       "emptyDesc": "添加远程 GeoSite/GeoIP 列表、AdGuard Home 清单或本地内联规则。",
       "emptyFilteredTitle": "没有匹配的来源",

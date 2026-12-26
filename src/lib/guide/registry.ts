@@ -153,6 +153,7 @@ export function searchGuideTopics(query: string, t: TFunction) {
     const copy = ["zh-CN", "en-US"].flatMap((lng) => [
       t(`guide.${topic}.title`, { lng }),
       t(`guide.${topic}.description`, { lng }),
+      t(`guide.${topic}.detail`, { lng, defaultValue: "" }),
     ]);
     const index = normalize([topic, ...guides[topic].keywords, ...copy].join(" "));
     return terms.every((term) => index.includes(term));

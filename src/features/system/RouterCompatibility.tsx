@@ -22,7 +22,11 @@ export function CompatibilityBadge({ status }: { status: RouterCompatibility }) 
   return <Badge variant={tones[status]} size="md" dot>{t(`compat.status.${status}`)}</Badge>;
 }
 
-function VersionDialog({ notice, trigger }: { notice: CompatibilityNotice; trigger: ReactElement }) {
+function VersionDialog({ notice, trigger, triggerTooltip }: {
+  notice: CompatibilityNotice;
+  trigger: ReactElement;
+  triggerTooltip?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { info, status, version, dismissed, dismiss } = notice;
   const subtitle = [info.hostname, info.system, info.architecture].filter(Boolean).join(" · ");
@@ -33,6 +37,7 @@ function VersionDialog({ notice, trigger }: { notice: CompatibilityNotice; trigg
   return (
     <ModalDialog
       trigger={trigger}
+      triggerTooltip={triggerTooltip}
       title={
         <span className="flex flex-wrap items-center justify-between gap-2">
           {t("compat.title")}
@@ -137,18 +142,19 @@ export function CompatibilityBanner({ notice }: { notice: CompatibilityNotice })
   );
 }
 
-export function VersionPill({ notice }: { notice: CompatibilityNotice }) {
+export function VersionPill({ notice, compact = false }: { notice: CompatibilityNotice; compact?: boolean }) {
   const { t } = useTranslation();
+  const label = t("compat.reopen", { version: notice.version });
   return (
-    <VersionDialog notice={notice} trigger={
+    <VersionDialog notice={notice} triggerTooltip={compact ? label : undefined} trigger={
       <button
         type="button" data-slot="version-pill" data-status={notice.status}
-        aria-label={t("compat.reopen", { version: notice.version })}
+        aria-label={label}
         onClick={(event) => event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover()}
-        className="flex h-6 max-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-badge border border-hairline bg-surface px-1.5 font-mono text-[11px] text-muted outline-accent transition-colors hover:border-muted/40 hover:text-ink focus-visible:outline-2"
+        className={`flex h-6 max-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-badge border border-hairline bg-surface px-1.5 font-mono text-[11px] text-muted outline-accent transition-colors hover:border-muted/40 hover:text-ink focus-visible:outline-2 ${compact ? "w-8 justify-center" : ""}`}
       >
         <VersionDot status={notice.status} />
-        <span className="truncate">{notice.version}</span>
+        <span className={compact ? "sr-only" : "truncate"}>{notice.version}</span>
       </button>
     } />
   );

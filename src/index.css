@@ -13,7 +13,7 @@
   --palette-well: #f6f8fa;
   --palette-ink: #0e1626;
   --palette-muted: #4b5567;
-  --palette-hint: #6b778c;
+  --palette-hint: #58667b;
   --palette-line: #e4e8ee;
   --palette-contrast: black;
   --palette-accent: #2f5be0;
@@ -33,9 +33,13 @@
   --palette-flow-3: #5d6bc0;
   --palette-flow-4: #7e98c6;
   --palette-flow-slate: #6b788d;
-  --palette-green: #1e9455;
-  --palette-amber: #c47a0a;
-  --palette-red: #d03a3f;
+  --palette-green: #146436;
+  --palette-amber: #885004;
+  --palette-red: #b62a33;
+  --palette-cache-text: #146436;
+  --palette-dns-filter-text: #885004;
+  --palette-dns-block-text: #484fa0;
+  --palette-data-ink: 30%;
   --palette-tint: 10%;
   --vista-card-shadow: 0 1px 2px rgb(16 24 40 / 4%);
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 6%);
@@ -74,6 +78,10 @@
   --palette-green: #3bbf78;
   --palette-amber: #e3a23a;
   --palette-red: #f06468;
+  --palette-cache-text: var(--palette-cache);
+  --palette-dns-filter-text: var(--palette-dns-filter);
+  --palette-dns-block-text: var(--palette-dns-block);
+  --palette-data-ink: 0%;
   --palette-tint: 15%;
   --vista-card-shadow: none;
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 24%);
@@ -124,6 +132,13 @@
   --vista-dns-block: var(--palette-dns-block);
   --vista-tcp: var(--vista-accent);
   --vista-udp: var(--vista-upload);
+  --vista-download-text: color-mix(in srgb, var(--vista-download), var(--palette-contrast) var(--palette-data-ink));
+  --vista-upload-text: color-mix(in srgb, var(--vista-upload), var(--palette-contrast) var(--palette-data-ink));
+  --vista-latency-text: color-mix(in srgb, var(--vista-latency), var(--palette-contrast) var(--palette-data-ink));
+  --vista-cache-text: var(--palette-cache-text);
+  --vista-dns-filter-text: var(--palette-dns-filter-text);
+  --vista-dns-block-text: var(--palette-dns-block-text);
+  --vista-switch-off: color-mix(in srgb, var(--palette-muted) 78%, var(--vista-surface));
   --vista-flow-0: var(--palette-flow-0);
   --vista-flow-1: var(--palette-flow-1);
   --vista-flow-2: var(--palette-flow-2);
@@ -150,6 +165,7 @@
   --color-hint: var(--vista-text-tertiary);
   --color-hairline: var(--vista-hairline);
   --color-accent: var(--vista-accent);
+  --color-switch-off: var(--vista-switch-off);
   --color-on-accent: var(--vista-on-accent);
   --color-accent-soft: var(--vista-accent-soft);
   --color-download: var(--vista-download);
@@ -182,6 +198,17 @@
 
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Foregrounds use readable shades while fills, strokes and chart tokens retain their data colors. */
+@layer utilities {
+  .text-download { color: var(--vista-download-text); }
+  .text-upload { color: var(--vista-upload-text); }
+  .text-latency { color: var(--vista-latency-text); }
+  .text-cache { color: var(--vista-cache-text); }
+  .text-dns-filter { color: var(--vista-dns-filter-text); }
+  .text-dns-block { color: var(--vista-dns-block-text); }
+  .text-udp { color: var(--vista-upload-text); }
 }
 
 /* Keep the fallback opaque on devices that cannot blur a moving background. */

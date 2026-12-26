@@ -1,0 +1,81 @@
+/* global document */
+import { createElement as h, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "../src/i18n/index.ts";
+import "../src/index.css";
+import "../src/lib/theme/palettes.css";
+import { ChipOverflow } from "../src/components/ui/chip-overflow.tsx";
+import { QuerySearch } from "../src/components/ui/data-view/search-field.tsx";
+import { ModalDialog } from "../src/components/ui/dialog.tsx";
+import { RowActionMenu } from "../src/components/ui/row-action-menu.tsx";
+import { SelectMenu } from "../src/components/ui/select-menu.tsx";
+import { Switch } from "../src/components/ui/switch.tsx";
+import { useSearchShortcut } from "../src/lib/hooks/useSearchShortcut.ts";
+
+const options = ["Alpha", "Beta", "Gamma"].map((label) => ({ label, value: label }));
+const chips = ["First", "Second", "Third", "Selected"].map((content) => ({ key: content, content }));
+
+function Controls() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [value, setValue] = useState("Alpha");
+  const [submits, setSubmits] = useState(0);
+  const [action, setAction] = useState("");
+  const [checked, setChecked] = useState(false);
+  const search = useRef(null);
+  useSearchShortcut(search);
+  const rowMenu = (label) => h(RowActionMenu, {
+    label,
+    items: [
+      { id: "edit", label: "Edit", onSelect: () => setAction("edit") },
+      { id: "skip", label: "Unavailable", disabled: true, onSelect: () => setAction("skip") },
+      { id: "delete", label: "Delete", tone: "danger", onSelect: () => setAction("delete") },
+    ],
+  });
+
+  return h("main", { className: "space-y-3 p-6" },
+    h("button", { type: "button", onClick: () => setOpen(true) }, "Open controls"),
+    h("input", { ref: search, "aria-label": "Search workspace" }),
+    h("div", { className: "w-24 overflow-hidden" }, rowMenu("Row actions")),
+    h("div", { tabIndex: 0, "data-terminal-input": "true" }, "Terminal"),
+    h(ChipOverflow, { items: chips, maxVisible: 2, selectedKey: "Selected" }),
+    h(QuerySearch, {
+      value: query,
+      onChange: setQuery,
+      placeholder: "Token search",
+      clearLabel: "Clear tokens",
+      suggestionsLabel: "Suggested tokens",
+      suggestions: [{ key: "flow", label: "Flow", options: [{ value: "42", label: "Work" }] }],
+      enableSlashShortcut: false,
+    }),
+    h(Switch, { "aria-label": "Test switch", checked, onCheckedChange: setChecked }),
+    h("output", { id: "action" }, action),
+    h(ModalDialog, { open, onOpenChange: setOpen, title: "Shared controls", description: "Control test" },
+      h("form", {
+        onSubmit: (event) => {
+          event.preventDefault();
+          setSubmits((count) => count + 1);
+        },
+      },
+      h(SelectMenu, { label: "Fixture select", searchable: true, variant: "field", value, onChange: setValue, options }),
+      h("button", { type: "submit" }, "Submit"),
+      h("output", { id: "submits" }, submits),
+      h("output", { id: "selection" }, value),
+      rowMenu("Dialog row actions")),
+    ),
+  );
+}
+
+// SSR unit tests can render the primitives without a browser or a portal.
+export function renderFixtureControls() {
+  return h("div", null,
+    h(SelectMenu, { label: "Fixture select", searchable: true, value: "Alpha", onChange() {}, options }),
+    h(RowActionMenu, { label: "Row actions", items: [{ id: "delete", label: "Delete", tone: "danger", onSelect() {} }] }),
+    h(ChipOverflow, { items: chips, maxVisible: 2, selectedKey: "Selected" }),
+  );
+}
+
+export function mount() {
+  const root = document.getElementById("root");
+  createRoot(root).render(h(Controls));
+}

@@ -646,13 +646,11 @@ export function DevicesStage({
   return (
     <div data-slot="devices-stage" className="min-w-0">
       {/* Hero header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b border-hairline px-4 py-2.5 sm:px-5 lg:px-6 short:py-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 border-b border-hairline px-4 py-2.5 sm:px-5 lg:px-6 short:py-1">
         {/* 1. Online count hero */}
         <div className="order-1 flex items-baseline gap-2">
           <span className="inline-flex items-baseline gap-1.5">
-            <span className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink tabular-nums sm:text-[2rem] short:text-[1.625rem]">
-              {summary.onlineCount}
-            </span>
+            <MetricValue value={String(summary.onlineCount)} size="2xl" weight="semibold" />
             <span className="text-xs font-medium text-muted tabular-nums">
               {t("devices.stage.ofTotal", { total: summary.totalCount })}
             </span>
@@ -721,14 +719,14 @@ export function DevicesStage({
 
         {/* 3. Attributable LAN total rate (row 2 on mobile, inline beside Hero on desktop) */}
         <Tooltip content={rateScopeTooltip}>
-          <div className="order-3 flex w-full items-center justify-between gap-3 tabular-nums md:order-2 md:mr-auto md:w-auto md:justify-start md:border-l md:border-hairline md:pl-5">
+          <div className="order-3 flex w-full items-baseline justify-between gap-3 tabular-nums md:order-2 md:mr-auto md:w-auto md:justify-start md:border-l md:border-hairline md:pl-5">
             <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
               <div className="flex items-baseline gap-1">
                 <ArrowDown className="size-3.5 shrink-0 self-center text-download" strokeWidth={2.2} aria-hidden="true" />
                 <MetricValue
                   value={totalDl.value}
                   unit={totalDl.unit}
-                  size="xl"
+                  size="2xl"
                   weight="semibold"
                   tone={summary.totalDownloadBps !== null ? "ink" : "hint"}
                 />
@@ -738,7 +736,7 @@ export function DevicesStage({
                 <MetricValue
                   value={totalUl.value}
                   unit={totalUl.unit}
-                  size="xl"
+                  size="2xl"
                   weight="semibold"
                   tone={summary.totalUploadBps !== null ? "ink" : "hint"}
                 />

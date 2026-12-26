@@ -1,14 +1,17 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ReactElement, ReactNode } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { closeControlPopover } from "./control-popover";
 import { Button } from "./button";
+import { Tooltip } from "./tooltip";
 
 type ModalSize = "compact" | "default" | "wide";
 
 interface DialogProps {
   trigger?: ReactElement;
+  triggerTooltip?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   title: ReactNode;
@@ -21,6 +24,7 @@ export const DialogClose = Dialog.Close;
 
 export function ModalDialog({
   trigger,
+  triggerTooltip,
   open,
   onOpenChange,
   title,
@@ -35,15 +39,44 @@ export function ModalDialog({
   compact?: boolean;
   size?: ModalSize;
 }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const resolvedSize: ModalSize = size ?? (compact ? "compact" : "default");
   const isWide = resolvedSize === "wide";
+  const triggerButton = trigger ? <Dialog.Trigger asChild>{trigger}</Dialog.Trigger> : null;
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      {trigger ? <Dialog.Trigger asChild>{trigger}</Dialog.Trigger> : null}
+      {triggerTooltip && triggerButton ? (
+        <Tooltip content={triggerTooltip}>{triggerButton}</Tooltip>
+      ) : triggerButton}
       <Dialog.Portal>
         <Dialog.Overlay data-slot="dialog-overlay" className="fixed inset-0 z-40 glass-veil" />
         <Dialog.Content
+          ref={contentRef}
+          onOpenAutoFocus={() => {
+            const focused = document.activeElement;
+            previousFocus.current = !trigger && focused instanceof HTMLElement ? focused : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            const focused = previousFocus.current;
+            previousFocus.current = null;
+            if (focused?.isConnected) {
+              event.preventDefault();
+              focused.focus({ preventScroll: true });
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (event.isComposing || event.keyCode === 229) {
+              event.preventDefault();
+              return;
+            }
+            const popover = contentRef.current?.querySelector<HTMLElement>("[data-control-popover]:popover-open");
+            if (popover) {
+              event.preventDefault();
+              closeControlPopover(popover);
+            }
+          }}
           data-slot="dialog"
           data-size={resolvedSize}
           className={cn(

@@ -2,13 +2,15 @@
   "guide": {
     "deviceIpSource": {
       "title": "IPv4 address source",
-      "description": "Shows how Landscape observed this IPv4 on the LAN. Static comes from an enrolled reservation, Lease comes from Landscape's DHCPv4 table with remaining lease time, and ARP only means seen in neighbor discovery without a DHCPv4 lease.",
-      "tip": "A new static IP takes effect on the client's next DHCP renewal; persistent ARP only usually means a manually configured client IP or an external DHCP server."
+      "description": "Shows whether a client's LAN IP is reserved, leased by DHCP, or self-assigned.",
+      "detail": "Static: Bound to an enrolled MAC reservation in Landscape.\nLease: Assigned by Landscape DHCPv4 with a live remaining lease countdown.\nARP only: Observed in neighbor tables without a DHCPv4 lease (manual IP or external DHCP).",
+      "tip": "A new static reservation takes effect on the client's next DHCP renewal."
     },
     "devicePresence": {
       "title": "Recent 24-scan presence",
-      "description": "Records ARP reachability across the most recent 24 scan intervals in Landscape's LAN device directory (oldest left to latest right). It tracks neighbor scan responses, not a 24-hour clock or WAN throughput.",
-      "tip": "Sleeping phones or rotating MAC addresses can leave gaps; if an active client shows no trail, check discovery on its LAN interface."
+      "description": "24 micro-bars showing whether this client answered recent LAN ARP scans.",
+      "detail": "Reading order: Oldest on the left to newest on the right, one slot per periodic scan.\nHonest scope: Tracks local neighbor reachability, not a 24-hour clock or WAN throughput.",
+      "tip": "Sleeping phones or rotating MACs can leave gaps; if an active host shows empty, check LAN discovery."
     }
   },
   "devices": {

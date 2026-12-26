@@ -7,7 +7,9 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "cancel": "Cancel",
-    "dismiss": "Dismiss notification"
+    "dismiss": "Dismiss notification",
+    "searchOptions": "Filter options...",
+    "noMatchingOptions": "No matching options"
   },
   "auth": {
     "title": "Router sign-in",
@@ -118,7 +120,18 @@
       "systemBackup": "Backup"
     }
   },
+  "chipOverflow": {
+    "showMore": "Show {{count}} more",
+    "showLess": "Show fewer chips",
+    "less": "Less"
+  },
   "sidebar": {
+    "mode": {
+      "expanded": "Expand sidebar",
+      "rail": "Collapse to icon rail",
+      "hidden": "Hide sidebar"
+    },
+    "resize": "Resize sidebar",
     "searchPlaceholder": "Search or trace…",
     "diagnostics": "Observe & Debug",
     "traceDomain": "Domain Route Trace",

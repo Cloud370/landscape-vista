@@ -143,13 +143,16 @@ export function DnsSourceBuilder({
       <div className="space-y-2 rounded-control border border-hairline bg-surface-subtle/25 p-3">
         {kind === "config" ? (
           <div className="flex flex-wrap items-center gap-2">
-            <SelectMenu
-              label={t("networkDns.sourceBuilder.matchTypeLabel")}
-              value={matchType}
-              options={matchTypeOptions}
-              onChange={setMatchType}
-              disabled={disabled}
-            />
+            <div className="w-32 shrink-0">
+              <SelectMenu
+                variant="field"
+                label={t("networkDns.sourceBuilder.matchTypeLabel")}
+                value={matchType}
+                options={matchTypeOptions}
+                onChange={setMatchType}
+                disabled={disabled}
+              />
+            </div>
             <div className="min-w-[11rem] flex-1">
               <Input
                 id={`${baseId}-domain`}
@@ -175,7 +178,7 @@ export function DnsSourceBuilder({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               disabled={disabled}
               onClick={handleAdd}
             >

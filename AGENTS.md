@@ -40,11 +40,13 @@ Landscape Router is an actively evolving, co-developed upstream — neither an i
 
 Before calling any user-visible change done, verify every affected surface:
 
-- **Viewports**: Desktop (`1920x920`, `1366x650`, and 2K `2560x1440`) and Mobile (`390x844` with bottom 5-tab bar and bottom-sheet drawers).
+- **Viewports**: Desktop (`1024x768`, `1366x650`, `1920x920`, and 2K `2560x1440`) and Mobile (`390x844` with bottom 5-tab bar and bottom-sheet drawers).
 - **Themes & Appearance**: Light and Dark modes, preset palettes, and custom color/contrast/glass overrides.
 - **Languages & Voice**: Exact key parity and crisp, concise dual-tone copy across `zh-CN` and `en-US` (`pnpm check:i18n`, see [docs/i18n.md](docs/i18n.md)).
 - **Scenarios**: All 4 mock scenarios (`onboarding`, `home`, `power`, `incident`).
-- **Guide Index**: Any new router concept or chart metric registers a stable topic in [src/lib/guide/registry.ts](src/lib/guide/registry.ts) with localized `guide.<topic>.*` copy and a `GuideHoverCard` trigger searchable from `⌘K`.
+- **Visual & Form Consistency**: Inspect rendered screenshots (desktop, mobile, open modals, and `GuideHoverCard` popovers) alongside code diffs. Keep peer KPI numerals on one type scale and baseline per strip, top-align multi-column `FormField` grids, use `SelectMenu variant="field"` (`searchable` when `> 8` options) beside `Input`, and use `role="switch"` for boolean rule toggles.
+- **Operational Scale Ergonomics**: Design interactive workbenches from first principles for real router scale (50+ devices, 30+ rules, 100+ ports): use dense hairline-divided ledger rows (`48–60px`, aligned vertical columns, zero hollow multi-column card craters or wide empty arrow deserts), `/` search focus, searchable pickers, in-place chip edits, capped target strips (`+N more`), and chrome-minimal docked tools (side icon rail, never stacked title/warning banners).
+- **Guide Index**: Any new router concept or chart metric registers a stable topic in [src/lib/guide/registry.ts](src/lib/guide/registry.ts) with structured localized copy (`description` 1-line lead, optional `\n`-separated `detail` points, and `tip`) and a `GuideHoverCard` trigger searchable from `⌘K`.
 - **Route Registry & Living Docs**: Every primary section and sub-route (3–5 max per section) is declared once in [src/router/routes.ts](src/router/routes.ts) and kept in sync with [docs/architecture.md](docs/architecture.md) (`pnpm check:docs`), [docs/web-ui.md](docs/web-ui.md) (for new shared primitives / benchmark pages), and the READMEs when milestones land.
 - **Automated Checks**: Run `pnpm check`, `pnpm build && pnpm check:prod-guard`, and `pnpm build:demo && pnpm check:ui`.
 
@@ -80,6 +82,7 @@ Read the matching doc before editing an area:
 - **Language**: PR descriptions and issue discussions may be written in **English or 简体中文** (contributor's choice).
 - **Commits & PR titles**: Always use standard English **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `refactor(ui): ...`, `docs: ...`).
 - **Agent & Review Provenance**: Any AI-authored or AI-reviewed PR must include the compact two-line **Agent & Review Provenance** block at the bottom of the PR body (`Author` and `Review` with `<Harness / Agent> · <Model> (<Effort>)`, review rounds, and key findings resolved). AI-assisted issues include the optional **AI Attribution** footer.
+- **Green CI before merge**: Never merge a PR until GitHub Actions `CI/verify` reports `success`; local checks complement CI and do not replace it.
 - **Never commit without explicit sign-off** when the maintainer asks to review first.
 
 ## Living Documentation & Code Taste

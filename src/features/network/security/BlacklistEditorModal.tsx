@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Plus, RefreshCw, ShieldBan, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -319,25 +320,12 @@ export function BlacklistEditorModal({
             </div>
             <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.enable}
+          <Switch
+            checked={form.enable}
             aria-label={t("networkSecurity.editor.enableLabel")}
-            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              form.enable ? "bg-accent" : "bg-hairline",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
-                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
+            onCheckedChange={(checked) => setForm((prev) => ({ ...prev, enable: checked }))}
+            disabled={saving}
+          />
         </div>
 
         {/* Remark */}
@@ -462,11 +450,9 @@ export function BlacklistEditorModal({
           </div>
 
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted select-none">
-            <input
-              type="checkbox"
+            <Switch
               checked={geoInverse}
-              onChange={(e) => setGeoInverse(e.target.checked)}
-              className="size-3.5 rounded border-hairline accent-accent"
+              onCheckedChange={setGeoInverse}
             />
             <span>{t("networkSecurity.editor.geoInverseLabel")}</span>
           </label>

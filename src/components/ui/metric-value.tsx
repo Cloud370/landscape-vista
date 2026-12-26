@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn, formatCompactBitRate, formatCompactBytes } from "@/lib/utils";
 
-type MetricValueSize = "xs" | "sm" | "xl" | "hero";
+type MetricValueSize = "xs" | "sm" | "xl" | "2xl" | "hero";
 type MetricValueTone = "ink" | "muted" | "hint";
 type MetricValueWeight = "medium" | "semibold";
 
@@ -9,6 +9,7 @@ const VALUE_SIZE_CLASS: Record<MetricValueSize, string> = {
   xs: "text-xs",
   sm: "text-[0.8125rem]",
   xl: "text-xl leading-none tracking-tight",
+  "2xl": "font-mono text-2xl leading-none tracking-tight",
   hero: "text-[1.75rem] leading-none tracking-[-0.025em] @min-[82rem]/workspace:text-[2rem]",
 };
 
@@ -16,6 +17,7 @@ const UNIT_SIZE_CLASS: Record<MetricValueSize, string> = {
   xs: "ml-0.5 text-[0.6875rem] font-normal",
   sm: "ml-0.5 text-[0.6875rem] font-normal",
   xl: "ml-1 text-xs font-medium",
+  "2xl": "ml-1 text-xs font-medium",
   hero: "ml-1 text-[0.8125rem] font-medium",
 };
 
@@ -42,7 +44,7 @@ export function MetricValue({
   weight = "medium",
   className,
 }: MetricValueProps) {
-  const ValueTag = size === "xl" || size === "hero" ? "strong" : "span";
+  const ValueTag = size === "xl" || size === "2xl" || size === "hero" ? "strong" : "span";
   return (
     <span
       data-slot="metric-value"

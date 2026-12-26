@@ -16,7 +16,7 @@ export function FormField({ htmlFor, label, children, error }: {
   htmlFor: string; label: string; children: ReactNode; error?: string;
 }) {
   return (
-    <div data-slot="form-field" className="grid min-w-0 gap-1.5">
+    <div data-slot="form-field" className="grid min-w-0 content-start gap-1.5">
       <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
       {children}
       {error && <FormError id={`${htmlFor}-error`}>{error}</FormError>}
