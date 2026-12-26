@@ -9,11 +9,8 @@ import { useToast } from "@/components/ui/toast";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
 import {
   deleteDnsRedirect,
-  deleteDnsRule,
   deleteDnsUpstream,
-  fetchDnsConfigBundle,
   saveDnsRedirect,
-  saveDnsRule,
   startDns,
   stopDns,
 } from "@/lib/api/dns";
@@ -28,6 +25,7 @@ import { DnsProbeBar, type DnsProbeState } from "./DnsProbeBar";
 import { DnsRedirectModal } from "./DnsRedirectModal";
 import { DnsRedirectsStage } from "./DnsRedirectsStage";
 import { DnsRuleModal } from "./DnsRuleModal";
+import { dnsWorkbenchQuery, useDnsRuleActions } from "./useDnsRules";
 import { DnsRulePipeline } from "./DnsRulePipeline";
 import { DnsWorkbenchBar, type DnsView } from "./DnsWorkbenchBar";
 import { DnsReferences, type DnsReference } from "./DnsReferences";
@@ -44,7 +42,6 @@ import {
   parseDnsInteger,
   matchProbeOutcomeToBundle,
   summarizeDnsWorkbench,
-  type DnsPipelineRule,
   type DnsRedirectConfig,
   type DnsRuleConfig,
   type DnsStaticRedirectView,
@@ -67,12 +64,7 @@ export function DnsWorkbench() {
   const dockInspector = useMediaQuery("(min-width: 1024px)");
   const [params, setParams] = useSearchParams();
 
-  const dnsQuery = useQuery({
-    queryKey: queryKeys.dns.all,
-    queryFn: ({ signal }) => fetchDnsConfigBundle(signal),
-    staleTime: 5_000,
-    retry: 1,
-  });
+  const dnsQuery = useQuery(dnsWorkbenchQuery);
 
   const dnsReadings = useMemo(() => dnsQuery.data ? {
     rules: dnsQuery.data.rules.map(({ config }) => config),
@@ -97,7 +89,7 @@ export function DnsWorkbench() {
 
   // Action busy states
   const [serviceBusy, setServiceBusy] = useState(false);
-  const [busyRuleIds, setBusyRuleIds] = useState<ReadonlySet<string>>(() => new Set());
+  const { busyRuleIds, toggleRule, deleteRule } = useDnsRuleActions();
   const [busyRedirectIds, setBusyRedirectIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Modals
@@ -330,46 +322,6 @@ export function DnsWorkbench() {
     }
   };
 
-  const handleToggleRule = async (rule: DnsPipelineRule) => {
-    if (busyRuleIds.has(rule.id)) return;
-    const nextEnabled = !rule.config.enable;
-    setBusyRuleIds((prev) => new Set(prev).add(rule.id));
-    try {
-      const res = await saveDnsRule(rule.config, { enable: nextEnabled });
-      const name = rule.config.name.trim() || `#${rule.index}`;
-      if (res.kind === "success") {
-        notify(
-          t(
-            nextEnabled
-              ? "networkDns.pipeline.ruleEnabledToast"
-              : "networkDns.pipeline.ruleDisabledToast",
-            { name },
-          ),
-          "success",
-        );
-      } else {
-        notify(t("networkDns.pipeline.toggleFailed"), "error");
-      }
-    } finally {
-      setBusyRuleIds((prev) => {
-        const next = new Set(prev);
-        next.delete(rule.id);
-        return next;
-      });
-    }
-  };
-
-  const handleDeleteRule = async (rule: DnsPipelineRule) => {
-    if (!rule.config.id) return;
-    const name = rule.config.name.trim() || `#${rule.index}`;
-    const res = await deleteDnsRule(rule.config.id);
-    if (res.kind === "success") {
-      notify(t("networkDns.pipeline.ruleDeletedToast", { name }), "success");
-    } else {
-      notify(t("networkDns.pipeline.deleteFailed"), "error");
-    }
-  };
-
   const handleDeleteUpstream = async (item: DnsUpstreamIndexItem) => {
     if (!item.config.id) return;
     const res = await deleteDnsUpstream(item.config.id);
@@ -491,9 +443,9 @@ export function DnsWorkbench() {
             busyRuleIds={busyRuleIds} focusRequest={focusRequest} onFocusHandled={clearFocusRequest}
             onSelectUpstream={(id) => setSelection({ kind: "upstream", id })}
             onSelectRule={(id) => setSelection({ kind: "rule", id })} onJumpToRule={jumpToRule}
-            onToggleRule={(rule) => void handleToggleRule(rule)}
+            onToggleRule={(rule) => void toggleRule(rule.config)}
             onEditRule={(rule) => setRuleModal({ open: true, rule: rule.config })}
-            onDeleteRule={(rule) => void handleDeleteRule(rule)} />
+            onDeleteRule={(rule) => void deleteRule(rule.config)} />
         ) : activeTab === "upstreams" ? (
           <DnsUpstreamIndex upstreams={upstreamIndex} selectedUpstreamId={selectedUpstream?.id ?? null}
             probedUpstreamId={activeProbeMatch?.matchedUpstreamId ?? null}

@@ -9,6 +9,14 @@ Landscape Vista is a standalone, pure-SPA frontend for [Landscape Router](https:
 3. **Desktop workbench + native mobile parity**: Full-viewport desktop shell with docked router vitals and a right live inspection rail (`xl+`), paired cleanly with a 5-tab mobile bottom bar and bottom-sheet drawers on `390px` phones.
 4. **Understandable on the surface, 100% capable underneath**: Plain-spoken, concise UI copy backed by indexable `GuideHoverCard` popovers, preserving every advanced Landscape feature through progressive disclosure.
 
+## Product Interaction Rules
+
+- **In-place operational continuity.** Open related details, editors, and reference targets in the current workspace. Preserve search, filters, scroll, and selection, and offer a return to the originating rule or control. Navigate when the operator explicitly chooses a destination page.
+- **Primary visuals visible by default.** Show useful charts and timelines as soon as data is available. Offer a clear collapse control.
+- **Human-readable abstraction.** Lead with a plain-language state, a meaningful count, or a quiet trend. Put exact readings in tooltips, diagnostics in the details view, and definitions in `GuideHoverCard`. Keep repeated rows free of explanatory paragraphs.
+- **Strict column alignment.** Share column tracks between headers and rows. Reserve space for copy, edit, and status controls so hover, focus, and selection leave baselines and widths stable.
+- **Persistent tools and first-class iPhone ergonomics.** Mount tools such as the terminal in AppShell, connect on open, and keep active sessions mounted across routes and collapse. Fit mobile drawers to the visual viewport with the keyboard open. Use inputs of at least 16px, disable autocapitalization and autocorrection for technical entry, and provide touch-accessible keys and actions.
+
 ## First-Principles Gate
 
 Before building a new page or structural redesign, answer three questions in the issue or PR:

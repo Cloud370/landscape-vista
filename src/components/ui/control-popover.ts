@@ -119,3 +119,15 @@ export function closeControlPopover(popover: HTMLElement) {
   popover.hidePopover();
   trigger?.focus({ preventScroll: true });
 }
+
+export function consumeControlEscape(element: HTMLElement | null, event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) {
+    event.preventDefault();
+    return;
+  }
+  const popover = element?.querySelector<HTMLElement>("[data-control-popover]:popover-open");
+  if (popover) {
+    event.preventDefault();
+    closeControlPopover(popover);
+  }
+}

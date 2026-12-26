@@ -582,12 +582,12 @@ export function FlowRuleModal({
                         options={deviceMenuOptions} onChange={(deviceId) => update({ deviceId })}
                         disabled={saving} invalid={invalid} describedBy={describedBy} /></div>
                     ) : row.kind === "mac" ? (
-                      <Input type="text" value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
+                      <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
                         placeholder={t("networkFlows.flowModal.macPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
                         disabled={saving} onChange={(event) => update({ mac: event.target.value })} />
                     ) : (
                       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-1.5">
-                        <Input type="text" value={row.ip} aria-label={t("networkFlows.flowModal.modeIp")}
+                        <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.ip} aria-label={t("networkFlows.flowModal.modeIp")}
                           placeholder={t("networkFlows.flowModal.ipPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
                           disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
                         <Input type="number" min={0} max={128} value={row.prefixLen}

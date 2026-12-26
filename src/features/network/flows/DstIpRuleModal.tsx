@@ -602,7 +602,7 @@ export function DstIpRuleModal({
                         </div>
                       ) : row.kind === "config" ? (
                         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-2">
-                          <Input type="text" value={row.ip} placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
+                          <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.ip} placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
                             aria-label={t("networkFlows.dstModal.cidrIpPlaceholder")} aria-invalid={invalid}
                             aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
                           <Input type="number" min={0} max={128} value={row.prefix}

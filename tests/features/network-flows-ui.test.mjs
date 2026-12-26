@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,12 +17,12 @@ import {
   parseDstIpList,
   resolveVerdictHighlight,
   resolveFlowExitScope,
-  revealVerdictFlows,
   resolveVerdictEgress,
   suggestNextDstRuleIndex,
   suggestNextFlowId,
   summarizeFlowsWorkbench,
 } from "../../src/features/network/flows/flows-workbench-model.ts";
+import { flowLaneKey, laneIncoming, laneOutgoing } from "../../src/features/network/flows/flow-directory-model.ts";
 import { parsePrefixLength } from "../../src/lib/domain/policy.ts";
 import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../../src/lib/domain/flows.ts";
 
@@ -564,20 +565,40 @@ for (const count of [11, 25]) {
       dst_ip: "203.0.113.27", effective_mark: mark, effective_rule_source: "dns_rule",
       dns_rule_match: { mark, priority: 30 },
     }] });
-    const initial = new Set([2]);
-    assert.deepEqual([...revealVerdictFlows(initial, verdict)], [2, flowId, 4]);
-    assert.deepEqual([...initial], [2]);
+    assert.deepEqual([...verdict.highlightedFlowIds], [flowId, 4]);
     assert.deepEqual([...verdict.matchedDnsPrioritiesByFlowId.get(flowId)], [30]);
     assert.equal(verdict.matchedPrioritiesByFlowId.size, 0);
   });
 }
 
-test("policy cards show family health independently and count only known rules when DNS is unavailable", async () => {
+test("the directory keeps duplicate identities, active forward targets and disabled incoming references", () => {
+  const bundle = makeFlowDirectory();
+  const lane = bundle.lanes.find(({ flowId }) => flowId === 102);
+  assert.equal(flowLaneKey(lane), "f-102");
+  assert.equal(flowLaneKey({ ...lane, flow: { ...lane.flow, id: "f-102-copy" } }), "f-102-copy");
+  assert.deepEqual(laneOutgoing(lane, true), [{ id: 104, from: { tab: "destination", ruleKey: "d-102-20" } }]);
+  const graph = buildRedirectGraph(bundle.lanes);
+  const orphan = bundle.lanes.find(({ flowId }) => flowId === 222);
+  assert.equal(flowLaneKey(orphan), "flow-222");
+  assert.deepEqual(laneIncoming(orphan, graph, true).map(({ enabled }) => enabled), [false]);
+});
+
+test("smart routes never link to the separate DNS workspace", async () => {
+  const directory = new URL("../../src/features/network/flows/", import.meta.url);
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isFile()) {
+      assert.doesNotMatch(await readFile(new URL(entry.name, directory), "utf8"), /["`']\/network\/dns/);
+    }
+  }
+});
+
+test("the directory and inspector keep family health and unavailable DNS readings independent", async () => {
   const server = await createServer({ mode: "test", server: { middlewareMode: true, ws: false } });
   try {
     const { setAppLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
     const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
-    const { PolicySwimlaneCard } = await server.ssrLoadModule("/src/features/network/flows/PolicySwimlaneCard.tsx");
+    const { FlowDirectory } = await server.ssrLoadModule("/src/features/network/flows/FlowDirectory.tsx");
+    const { FlowInspector } = await server.ssrLoadModule("/src/features/network/flows/FlowInspector.tsx");
     const bundle = makeFlowDirectory();
     const routing = {
       ...SAMPLE_ROUTING,
@@ -585,56 +606,47 @@ test("policy cards show family health independently and count only known rules w
     };
     const contextIndex = buildFlowsContextIndex([]);
     const exits = buildExitCrossbar({ ...bundle, routing }, contextIndex);
-    const crossbarByKey = new Map(exits.map((exit) => [exit.exitKey, exit]));
-    const render = (flowId, dnsRead) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TooltipProvider, null,
-      createElement(PolicySwimlaneCard, {
-        lane: bundle.lanes.find((lane) => lane.flowId === flowId),
-        laneColor: "currentColor",
-        contextIndex, crossbarByKey,
-        defaultExits: exits.filter((exit) => exit.isDefaultRoute),
-        routingRead: true,
-        redirectGraph: buildRedirectGraph(bundle.lanes),
-        flowNames: new Map([[0, "Default"]]),
-        expanded: true, dnsRead,
-      }),
-    )));
-
-    setAppLocale("en-US");
-    const healthy = render(0, "ready");
-    assert.match(healthy, /data-family="ipv4" data-route-state="observed"[^>]*>IPv4 default route<\/span>/);
-    assert.match(healthy, /data-family="ipv6" data-route-state="observed" class="text-danger">IPv6 default route · Unhealthy<\/span>/);
-
-    for (const [state, copy] of [["error", "DNS unavailable"], ["loading", "Waiting for DNS"]]) {
-      const html = render(106, state);
-      assert.match(html, new RegExp(`No direct matches · ${copy}`));
-      assert.match(html, /Incoming DNS redirects unknown/);
-      assert.ok(html.includes("IP rules: 0 (DNS not counted)"));
-      assert.doesNotMatch(html, /No entry matches|0 DNS redirects|>0 rules</);
-    }
-    assert.ok(render(102, "error").includes("IP rules: 2 (DNS not counted)"));
-    const runtimeBundle = buildFlowsBundle(
+    const controls = { busyFlowKeys: new Set() };
+    const rules = { busyDnsIds: new Set(), busyIpKeys: new Set() };
+    const noOp = () => {};
+    const render = (Component, lane, dnsRead, tab = "source") => renderToStaticMarkup(createElement(MemoryRouter, null,
+      createElement(TooltipProvider, null, createElement(Component, {
+        lane, lanes: [lane], docked: true, controls, rules, onClose: noOp, onRetryDns: noOp,
+        location: { laneKey: flowLaneKey(lane), flowId: lane.flowId, tab },
+        contextIndex,
+        context: {
+          names: new Map([[0, "Default"]]),
+          graph: buildRedirectGraph(bundle.lanes),
+          dnsRead, dnsStatusUnavailable: false,
+          exits: new Map(exits.map((exit) => [exit.exitKey, exit])),
+          defaultExits: exits.filter((exit) => exit.isDefaultRoute),
+          routingRead: true,
+        },
+      })),
+    ));
+    const channel = (flowId) => bundle.lanes.find((lane) => lane.flowId === flowId);
+    const runtime = buildFlowsBundle(
       { flows: [], destinations: [], shapers: null, routing: null },
       { rules: null, flowStatuses: [{ flow_id: 215, status: { t: "running" } }] },
-    );
-    const renderRuntime = (dnsRead) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TooltipProvider, null,
-      createElement(PolicySwimlaneCard, {
-        lane: runtimeBundle.lanes.find((lane) => lane.flowId === 215),
-        laneColor: "currentColor",
-        contextIndex, crossbarByKey,
-        defaultExits: [],
-        routingRead: true,
-        redirectGraph: buildRedirectGraph(runtimeBundle.lanes),
-        flowNames: new Map(),
-        expanded: true, dnsRead,
-      }),
-    )));
-    assert.ok(renderRuntime("error").includes("DNS status · rules unknown"));
-    assert.ok(!renderRuntime("error").includes("Rules only"));
+    ).lanes.find(({ flowId }) => flowId === 215);
+
+    setAppLocale("en-US");
+    const healthy = render(FlowInspector, channel(0), "ready", "exit");
+    assert.match(healthy, /data-family="ipv4" data-route-state="observed"[^>]*>IPv4 default route<\/span>/);
+    assert.match(healthy, /data-family="ipv6" data-route-state="observed" class="text-danger"[^>]*>IPv6 default route · Unhealthy<\/span>/);
+    assert.doesNotMatch(healthy, /type="button" role="switch"/);
+    const unavailable = render(FlowDirectory, channel(102), "error");
+    assert.match(unavailable, /DNS \?/);
+    assert.match(unavailable, /IP 2/);
+    assert.doesNotMatch(unavailable, /DNS 0/);
+    assert.match(render(FlowInspector, channel(102), "error"), /Incoming DNS redirects unknown/);
+    assert.match(render(FlowInspector, channel(102), "error", "dns"), /DNS rules could not be read/);
+    assert.match(render(FlowDirectory, runtime, "error"), /DNS status · rules unknown/);
+
     setAppLocale("zh-CN");
-    assert.match(render(0, "ready"), /IPv6 默认路由 · 状态异常/);
-    assert.match(render(106, "error"), /DNS 转入未知/);
-    assert.ok(renderRuntime("error").includes("有 DNS 状态 · 规则未知"));
-    assert.ok(!renderRuntime("error").includes("仅有关联规则"));
+    assert.match(render(FlowInspector, channel(0), "ready", "exit"), /IPv6 默认路由 · 状态异常/);
+    assert.match(render(FlowInspector, channel(106), "error"), /DNS 转入未知/);
+    assert.match(render(FlowDirectory, runtime, "error"), /有 DNS 状态 · 规则未知/);
   } finally {
     await server.close();
   }

@@ -629,10 +629,6 @@ export function resolveFlowExitScope(raw: string | null, exits: readonly Crossba
     ?? exits.find((exit) => exit.label === name))?.exitKey ?? name;
 }
 
-export function revealVerdictFlows(expanded: ReadonlySet<number>, highlight: Pick<VerdictHighlightResult, "highlightedFlowIds">) {
-  return new Set([...expanded, ...highlight.highlightedFlowIds]);
-}
-
 export function formatKbpsRate(kbps: number | null | undefined): string {
   if (kbps === null || kbps === undefined || !Number.isFinite(kbps) || kbps <= 0) return "--";
   if (kbps >= 1_000_000) {

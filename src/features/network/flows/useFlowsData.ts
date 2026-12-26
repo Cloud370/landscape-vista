@@ -115,6 +115,7 @@ export function useFlowsData() {
   return {
     bundle,
     dnsRead: dnsQuery.data?.rules ? "ready" as const : dnsQuery.isPending ? "loading" as const : "error" as const,
+    retryDns: dnsQuery.refetch,
     dnsStatusUnavailable: dnsQuery.data?.flowStatuses === null,
     isLoading: flowsQuery.isLoading,
     isError: flowsQuery.isError,

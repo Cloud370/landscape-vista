@@ -84,6 +84,20 @@ After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when 
   - Use `ModalDialog` (`size="wide"`, `src/components/ui/dialog.tsx`) for focused single-entity inspection and edit forms where the user does not need to keep watching the underlying canvas (e.g., `/devices` device profile & static IP binding, DNS/Geo/Security/Domain/Gateway rule forms). On desktop (`md+`) it renders as a centered `~608px` frosted-glass dialog (`w-[min(38rem,100vw-2rem)]`) with fixed header/footer and scrollable body; on mobile (`< md`) it docks cleanly as a bottom sheet with drag handle.
   - Use anchored menus for sorting and scope, a popover for a few immediate desktop filters, and a bottom sheet for mobile filters that need room. Keep drawers for cross-page tools and complex inspections. The topology inspector docks in the workbench grid on `lg+` to keep the canvas interactive. Use the drawer’s sheet variant below that breakpoint. Destructive confirmations use a modal at every width.
 
+### Operational continuity
+
+- **In-place operational continuity.** Open related details, editors, and reference targets in the current workspace. Preserve search, filters, scroll, and selection, and offer a return to the originating rule or control. Navigate when the operator explicitly chooses a destination page.
+- **Primary visuals visible by default.** Show useful charts and timelines as soon as data is available. Offer a clear collapse control.
+- **Human-readable abstraction.** Lead with a plain-language state, a meaningful count, or a quiet trend. Put exact readings in tooltips, diagnostics in the details view, and definitions in `GuideHoverCard`. Keep repeated rows free of explanatory paragraphs.
+- **Strict column alignment.** Share column tracks between headers and rows. Reserve space for copy, edit, and status controls so hover, focus, and selection leave baselines and widths stable.
+- **Persistent tools and first-class iPhone ergonomics.** Mount tools such as the terminal in AppShell, connect on open, and keep active sessions mounted across routes and collapse. Fit mobile drawers to the visual viewport with the keyboard open. Use inputs of at least 16px, disable autocapitalization and autocorrection for technical entry, and provide touch-accessible keys and actions.
+
+### Smart Routing workbench
+
+Landscape's per-channel panels keep edits local, but repeat the same headings and make cross-channel comparisons hard. The main job is to find a channel by device, rule, or exit, make an adjustment, and verify the path. A six-column directory holds the routing facts on shared tracks while a single inspector keeps related rules, sources, and exits in reach. Per-row expansion shifts the ledger as detail opens, and a topology canvas gives up the density needed for scanning many channels. Probe and exit management share an auxiliary drawer so the directory retains its space.
+
+Desktop rows measure 56px. Wide ledgers give redirects a dedicated column, and narrow desktop ledgers put them under the rule counts. The two-line mobile ledger measures 84px per row. At 1040px of workbench space the inspector docks at 400px, widening to 440–480px from 1280px. Smaller workbenches use an overlay with a side drawer or, on phones, a bottom sheet. DNS and IP counts open their own tabs, including when no rules exist. Redirect references keep an in-place return to the originating rule.
+
 ### Inspection and navigation
 
 Open rows, topology nodes and device details in the current workspace. Use a drawer or dialog so the underlying filters, time window, sort, expansion and scroll remain available. Label links to related workbenches with the destination. Keep those links beside the relevant details or in the inspector footer.
