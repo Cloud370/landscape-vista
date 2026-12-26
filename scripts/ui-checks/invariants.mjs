@@ -294,9 +294,10 @@ export async function assertZeroHoverDisplacement(page, targetLocator, trackedSe
   try {
     await targetLocator.hover();
     // Include the tooltip delay and its entrance and exit animations.
-    await page.waitForTimeout(350);
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(120);
+    const tooltip = page.getByRole("tooltip");
+    await tooltip.waitFor();
+    await page.mouse.move(0, 0, { steps: 4 });
+    await tooltip.waitFor({ state: "hidden" });
   } finally {
     result = await page.evaluate(() => window.finishVistaHoverMeasurement());
   }

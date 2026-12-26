@@ -47,7 +47,9 @@ To replay a sanitized `OverviewSnapshot` locally, set `VISTA_CAPTURE_FILE` in th
 
 After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when running `pnpm check:ui` to save the Chinese desktop views of Security, Backup and Memory and the mobile Backup view. Backup screenshots use the sample downloaded during that run. The demo checks the version marker only. Leave TOML parsing and configuration validation to the router.
 
-`pnpm check:ui` checks both locales at five viewport sizes. The layout checks flag clipped input placeholders and ledger headers or controls clipped by a non-scrollable container. Shared controls are checked in Light and Dark across all six palettes. The DNS, Geo and Security interactions run at 390px, 1024px and 1366px. Browser setup and checks live in [`scripts/ui-checks/`](../scripts/ui-checks/).
+`pnpm check:ui` checks both locales at five viewport sizes. The layout checks flag clipped input placeholders and ledger headers or controls clipped by a non-scrollable container. Shared controls are checked in Light and Dark across all six palettes. The DNS, Geo and Security interactions run at 390px, 1024px and 1366px. Browser setup and checks live in [`scripts/ui-checks/`](../scripts/ui-checks/). The runner schedules layout passes and interaction flows independently with isolated browser state. Layout passes and screenshots use the default rendering settings. Interaction tasks request reduced motion and transparency when screenshots are off. Set `VISTA_UI_CONCURRENCY` to override the CPU-based worker count or `VISTA_UI_PROFILE=1` to log individual timings.
+
+`pnpm test` runs the Node suites in [`tests/`](../tests/), grouped by API, domain, features and components. Shared fixtures and SDK helpers live in [`tests/helpers/`](../tests/helpers/).
 
 ### Shape and type
 - **Restrained small-radius geometry**: `8px` cards (`--radius-card`), `6px` controls (`--radius-control`), `4px` compact rectangular badges (`--radius-badge`), `10px` drawers (`--radius-drawer`), and flat hairline shadows (`0 1px 2px rgb(0 0 0 / 2.5%)`).
