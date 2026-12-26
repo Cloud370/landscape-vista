@@ -209,9 +209,10 @@ export function DnsUpstreamModal({
 
     if (res.kind === "validation") {
       const issues =
-        (res.error as { issues?: readonly string[] } | undefined)?.issues ?? [];
+        (res.error as { issues?: readonly string[]; errorId?: string } | undefined);
+      const validation = issues?.issues ?? (issues?.errorId ? [issues.errorId] : []);
       const mapped: Partial<Record<string, string>> = {};
-      for (const issue of issues) {
+      for (const issue of validation) {
         if (issue.startsWith("ips")) mapped.ips = t("networkDns.errors.invalidIps");
         else if (issue.startsWith("port")) mapped.port = t("networkDns.errors.invalidPort");
         else if (issue.includes("domain")) mapped.domain = t("networkDns.errors.invalidDomain");
@@ -266,7 +267,7 @@ export function DnsUpstreamModal({
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant="secondary" className="mr-auto"
             size="sm"
             disabled={saving}
             onClick={() => onOpenChange(false)}
@@ -294,7 +295,7 @@ export function DnsUpstreamModal({
     >
       <form id={formId} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -311,7 +312,7 @@ export function DnsUpstreamModal({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField htmlFor={`${formId}-remark`} label={t("networkDns.upstreamModal.remark")}>
             <Input
               id={`${formId}-remark`}
@@ -351,7 +352,7 @@ export function DnsUpstreamModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
           <FormField
             htmlFor={`${formId}-ips`}
             label={t("networkDns.upstreamModal.ips")}
@@ -394,7 +395,7 @@ export function DnsUpstreamModal({
         </div>
 
         {needsDomain ? (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
             <FormField
               htmlFor={`${formId}-domain`}
               label={t("networkDns.upstreamModal.domain")}
@@ -444,11 +445,11 @@ export function DnsUpstreamModal({
         ) : null}
 
         {/* Optional bind_config & IP validation */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/20 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <p className="text-xs font-medium text-ink">
             {t("networkDns.upstreamModal.advancedTitle")}
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
             <FormField
               htmlFor={`${formId}-bind4`}
               label={t("networkDns.upstreamModal.bindAddr4")}

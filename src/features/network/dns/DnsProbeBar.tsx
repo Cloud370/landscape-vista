@@ -1,9 +1,9 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, ChevronDown, Eye, Radar, Search, X } from "lucide-react";
+import { type FormEvent } from "react";
+import { CheckCircle2, Eye, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SelectMenu } from "@/components/ui/select-menu";
+import { DnsFlowSelect } from "./DnsFlowSelect";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -46,32 +46,6 @@ export function DnsProbeBar({
   onClearProbe,
 }: DnsProbeBarProps) {
   const { t, i18n } = useTranslation();
-  const contentId = useId();
-  const [expanded, setExpanded] = useState(false);
-
-  const flowOptions = useMemo(
-    () =>
-      flowLanes.map((lane) => ({
-        value: String(lane.flowId),
-        label: lane.isDefault
-          ? t("networkDns.flows.defaultName")
-          : lane.flowName
-            ? t("networkDns.flows.customNamed", { id: lane.flowId, name: lane.flowName })
-            : t("networkDns.flows.customName", { id: lane.flowId }),
-        icon: (
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: lane.color }}
-          />
-        ),
-        meta: t("networkDns.flows.ruleCount", {
-          enabled: lane.enabledCount,
-          total: lane.totalCount,
-        }),
-      })),
-    [flowLanes, t],
-  );
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -86,14 +60,7 @@ export function DnsProbeBar({
       data-slot="dns-probe-bar"
       className="border-b border-hairline bg-surface-subtle/35 px-3 py-1 sm:px-5"
     >
-      <button type="button" aria-expanded={expanded} aria-controls={contentId}
-        onClick={() => setExpanded(!expanded)}
-        className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-sm text-xs font-medium text-ink outline-accent hover:text-accent focus-visible:outline-2">
-        <Radar className="size-3.5 text-accent" aria-hidden="true" />
-        {t("networkDns.probe.label")}
-        <ChevronDown className={cn("size-3.5 text-muted transition-transform", expanded && "rotate-180")} aria-hidden="true" />
-      </button>
-      <div id={contentId} hidden={!expanded} className="pb-1">
+      <div className="py-1">
         <form
           onSubmit={handleSubmit}
           className="flex flex-wrap items-center gap-2"
@@ -121,12 +88,8 @@ export function DnsProbeBar({
 
           {/* Optional Flow Selector + Submit kept paired on mobile */}
           <div className="flex items-center gap-2">
-            <SelectMenu
-              label={t("networkDns.probe.flowLabel")}
-              value={String(probeFlowId)}
-              options={flowOptions}
-              onChange={(next) => onChangeFlowId(Number(next))}
-            />
+            <DnsFlowSelect label={t("networkDns.probe.flowLabel")} value={String(probeFlowId)} lanes={flowLanes}
+              variant="compact" onChange={(next) => onChangeFlowId(Number(next))} />
 
             <Button
               type="submit"
@@ -141,6 +104,7 @@ export function DnsProbeBar({
             </Button>
           </div>
 
+          <span className="text-xs text-muted">{t("networkDns.workbench.probeParameters")}</span>
           <Tooltip content={t("networkDns.probe.readOnlyTip")}>
             <span className="inline-flex items-center gap-1 text-xs text-muted">
               <Eye className="size-3 shrink-0" aria-hidden="true" />

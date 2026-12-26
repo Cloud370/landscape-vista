@@ -58,7 +58,7 @@
     },
     "probe": {
       "checkedScope": "流 {{id}} · {{time}}",
-      "label": "试一个域名",
+      "label": "测试域名",
       "placeholder": "输入域名，例如 app.example.com",
       "flowLabel": "探测通道",
       "run": "测试",
@@ -262,7 +262,7 @@
       "editDesc": "修改规则内容；已有规则的所属通道不可更改。",
       "close": "关闭规则弹窗",
       "name": "规则名称",
-      "namePlaceholder": "例如 国内直连、流媒体解析",
+      "namePlaceholder": "例如 流媒体解析",
       "flowId": "所属通道 (Flow ID)",
       "flowLockedHint": "Landscape 不允许直接修改已有规则的所属通道，如需移动请新建规则。",
       "index": "匹配序号",
@@ -291,7 +291,7 @@
       "remarkPlaceholder": "例如 Cloudflare DoH",
       "mode": "传输协议",
       "ips": "服务器 IP 列表",
-      "ipsPlaceholder": "1.1.1.1, 1.0.0.1（支持 IPv4 / IPv6，逗号或换行分隔）",
+      "ipsPlaceholder": "例如 192.0.2.53, 2001:db8::53",
       "port": "端口（可选）",
       "portPlaceholder": "默认 {{port}}",
       "domain": "TLS / 服务域名",
@@ -323,12 +323,12 @@
       "scopeGlobal": "全局（所有通道）",
       "scopeCustom": "指定通道",
       "applyFlows": "生效通道 ID",
-      "applyFlowsPlaceholder": "输入逗号分隔的 Flow ID，例如 0, 102",
+      "applyFlowsPlaceholder": "例如 0, 102",
       "answerMode": "应答方式",
       "answerStatic": "静态 IP / 拦截",
       "answerLocal": "全部路由器本机 IP",
       "resultIps": "返回 IP 列表",
-      "resultIpsPlaceholder": "留空将直接拦截（NXDOMAIN）；或输入如 192.0.2.20, 2001:db8::20",
+      "resultIpsPlaceholder": "例如 192.0.2.20, 2001:db8::20",
       "resultIpsBlockHint": "未填写静态 IP 时，此规则会拦截匹配的查询。",
       "blockMetadata": "同时拦截元查询 (NS/SOA/TXT/MX/CAA)",
       "blockMetadataHint": "关闭后可放行内网 ACME dns-01 证书校验所需的 NS/TXT 查询。",
@@ -358,6 +358,28 @@
       "missingMatchRules": "启用重定向时请至少添加一条匹配来源。",
       "invalidResultIps": "返回的 IP 列表包含无效地址。",
       "invalidApplyFlows": "请输入 0 到 255 之间的通道 ID。"
+    },
+    "workbench": {
+      "allFlows": "全部通道",
+      "defaultFlow": "默认通道",
+      "unnamedFlow": "未命名通道",
+      "serviceStatus": "DNS {{status}}",
+      "more": "DNS 服务操作",
+      "probeParameters": "A 记录 · 应用规则",
+      "references": "使用此上游的规则（{{count}}）",
+      "inspectUpstream": "查看上游引用",
+      "redirectMark": "重定向",
+      "create": {
+        "pipeline": "新建规则",
+        "redirects": "新建重定向",
+        "upstreams": "新建上游"
+      },
+      "addScopeFlow": "选择通道",
+      "removeScopeFlow": "移除 {{name}}",
+      "closeInspector": "关闭详情"
+    },
+    "catalog": {
+      "custom": "手动输入"
     }
   },
   "guide": {

@@ -263,7 +263,7 @@ export function buildFlowLanes(
 ): DnsFlowLane[] {
   const rulesByFlow = new Map<number, DnsRuleBundleItem[]>();
   const statusByFlow = new Map<number, DnsFlowStatus>();
-  const flowIds = new Set<number>([0]);
+  const flowIds = new Set<number>([0, ...(flowNameById?.keys() ?? [])]);
 
   for (const rule of bundle.rules) {
     flowIds.add(rule.flowId);
@@ -673,7 +673,7 @@ export function extractProbeSampleDomains(
   return samples.slice(0, 3);
 }
 
-export function matchesDnsRuleSearch(
+function matchesDnsRuleSearch(
   rule: DnsPipelineRule,
   upstream: Pick<DnsUpstreamIndexItem, "displayName" | "endpointSummary" | "traceSignature"> | undefined,
   query: string,
@@ -689,6 +689,21 @@ export function matchesDnsRuleSearch(
     ...rule.config.source.map(canonicalSourceSignature),
   ].join(" ").toLowerCase();
   return terms.every((term) => fields.includes(term));
+}
+
+export function resolveDnsFlowScope(raw: string | null, lanes: readonly DnsFlowLane[]): string {
+  return raw !== null && lanes.some((lane) => String(lane.flowId) === raw) ? raw : "all";
+}
+
+export function filterDnsRules(
+  lanes: readonly DnsFlowLane[],
+  scope: string,
+  upstreams: ReadonlyMap<string, DnsUpstreamIndexItem>,
+  search: string,
+): DnsPipelineRule[] {
+  return lanes.flatMap((lane) => scope === "all" || scope === String(lane.flowId)
+    ? lane.rules.filter((rule) => matchesDnsRuleSearch(rule, upstreams.get(rule.config.upstream_id), search))
+    : []);
 }
 
 export function parseDnsInteger(raw: string, max = Number.MAX_SAFE_INTEGER): number | null {

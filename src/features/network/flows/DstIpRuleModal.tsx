@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
@@ -7,8 +7,11 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { flowColorForId } from "@/lib/domain/flow-colors";
+import { GeoSourceFields } from "../dns/PolicyCatalogField";
 import { parsePrefixLength } from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import {
   extractValidationIssues,
@@ -162,14 +165,21 @@ export function DstIpRuleModal({
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
+  const openKey = open ? rule?.id ?? "new" : null;
+  const sessionRef = useEditorSession(openKey);
+  const initialized = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (initialized.current === openKey) return;
+    initialized.current = openKey;
+    if (!openKey) return;
     setSnapshot(rule);
     setDraft(buildInitialDraft(rule, defaultFlowId, lanes));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
-  }, [open, rule, defaultFlowId, lanes]);
+    setReloading(false);
+  }, [openKey, rule, defaultFlowId, lanes]);
 
   const flowMenuOptions = useMemo(
     () =>
@@ -177,8 +187,9 @@ export function DstIpRuleModal({
         value: String(lane.flowId),
         label:
           lane.flowId === 0
-            ? t("networkFlows.lanes.defaultFlowName")
-            : `#${lane.flowId} · ${lane.flow?.name?.trim() || lane.flow?.remark.trim() || t("networkFlows.lanes.customFlowFallback", { id: lane.flowId })}`,
+            ? `#0 ${t("networkFlows.lanes.defaultFlowName")}`
+            : `#${lane.flowId} · ${lane.flow?.name?.trim() || lane.flow?.remark.trim() || t("networkFlows.workbench.unnamedFlow")}`,
+        icon: <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: flowColorForId(lane.flowId) }} aria-hidden="true" />,
       })),
     [lanes, t],
   );
@@ -246,17 +257,19 @@ export function DstIpRuleModal({
   };
 
   const handleReload = async () => {
+    const session = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === session) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === session) setReloading(false);
     }
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || reloading) return;
     const errors: Partial<Record<string, string>> = {};
 
     const parsedFlowId = Number(draft.flowId.trim());
@@ -264,7 +277,7 @@ export function DstIpRuleModal({
       errors.flowId = t("networkFlows.errors.invalidDstFlowId");
     }
 
-    const parsedIndex = Number(draft.index.trim());
+    const parsedIndex = draft.index.trim() === "" ? NaN : Number(draft.index.trim());
     if (!Number.isInteger(parsedIndex) || parsedIndex < 0) {
       errors.index = t("networkFlows.errors.invalidIndex");
     }
@@ -284,7 +297,7 @@ export function DstIpRuleModal({
         const name = row.geoName.trim();
         const key = row.geoKey.trim();
         if (!name || !key) {
-          errors.sources = t("networkFlows.errors.invalidGeoSource");
+          errors[row.uid] = t("networkFlows.errors.invalidGeoSource");
           continue;
         }
         parsedSources.push(makeDstGeoSource(name, key, row.originalGeo));
@@ -292,7 +305,7 @@ export function DstIpRuleModal({
         const ip = row.ip.trim();
         const prefix = parsePrefixLength(ip, row.prefix);
         if (!ip || prefix === null) {
-          errors.sources = t("networkFlows.errors.invalidIpPrefix");
+          errors[row.uid] = t("networkFlows.errors.invalidIpPrefix");
           continue;
         }
         parsedSources.push({ t: "config", ip, prefix });
@@ -306,7 +319,7 @@ export function DstIpRuleModal({
           endPort > 65535 ||
           startPort > endPort
         ) {
-          errors.sources = t("networkFlows.errors.portRangeInvalid");
+          errors[row.uid] = t("networkFlows.errors.portRangeInvalid");
           continue;
         }
         parsedSources.push({
@@ -348,10 +361,12 @@ export function DstIpRuleModal({
       source: parsedSources,
     };
 
+    const session = sessionRef.current;
     setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
     const result = await saveDstIpRuleConfig(snapshot, payload);
+    if (sessionRef.current !== session) return;
     setSaving(false);
 
     if (result.kind === "success") {
@@ -368,12 +383,17 @@ export function DstIpRuleModal({
     if (result.kind === "validation") {
       const nextErrors: Partial<Record<string, string>> = {};
       for (const issue of extractValidationIssues(result.error)) {
-        if (issue.includes("cannot_change_flow")) nextErrors.flowId = t("networkFlows.errors.cannotChangeFlow");
+        if (issue.includes("mark.flow_id")) nextErrors.markFlowId = t("networkFlows.errors.invalidDstFlowId");
+        else if (issue.includes("cannot_change_flow")) nextErrors.flowId = t("networkFlows.errors.cannotChangeFlow");
         else if (issue.includes("flow_id")) nextErrors.flowId = t("networkFlows.errors.invalidDstFlowId");
-        else if (issue === "index") nextErrors.index = hasPortSource ? t("networkFlows.errors.portIndexLimit") : t("networkFlows.errors.invalidIndex");
-        else if (issue.includes("port_limit")) nextErrors.sources = t("networkFlows.errors.portTupleLimit");
+        else if (issue === "index" || issue.includes("port_rule_index")) nextErrors.index = hasPortSource ? t("networkFlows.errors.portIndexLimit") : t("networkFlows.errors.invalidIndex");
+        else if (issue.includes("port_rule_limit") || issue.includes("too_many_port_entries")) nextErrors.sources = t("networkFlows.errors.portTupleLimit");
         else if (issue.includes("port")) nextErrors.sources = t("networkFlows.errors.portRangeInvalid");
-        else if (issue.includes("source")) nextErrors.sources = t("networkFlows.errors.invalidIpPrefix");
+        else if (issue.startsWith("source.")) {
+          const row = draft.sources[Number(issue.split(".")[1])];
+          const key = row?.kind === "geo_key" ? "invalidGeoSource" : "invalidIpPrefix";
+          nextErrors[row?.uid ?? "sources"] = t(`networkFlows.errors.${key}`);
+        }
       }
       setFieldErrors(nextErrors);
       setSubmitError({ kind: "error", message: t("networkFlows.errors.validationFailed") });
@@ -401,7 +421,7 @@ export function DstIpRuleModal({
       description={t("networkFlows.dstModal.desc")}
       footer={
         <>
-          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="secondary" className="mr-auto" size="sm" onClick={() => onOpenChange(false)}>
             {t("forms.cancel")}
           </Button>
           <Button type="submit" form={formId} variant="primary" size="sm" disabled={saving}>
@@ -416,9 +436,9 @@ export function DstIpRuleModal({
         </>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4">
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -436,29 +456,22 @@ export function DstIpRuleModal({
         ) : null}
 
         {/* Row 1: Flow ID (locked on edit!) + Priority Index + Remark */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
-            <span className="text-[13px] font-medium">{t("networkFlows.dstModal.flowId")}</span>
-            <SelectMenu
-              variant="field"
-              label={t("networkFlows.dstModal.flowId")}
-              value={draft.flowId}
-              options={flowMenuOptions}
-              disabled={isEdit}
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <FormField htmlFor={`${formId}-flow`} label={t("networkFlows.dstModal.flowId")} error={fieldErrors.flowId}>
+            <SelectMenu id={`${formId}-flow`} variant="field" searchable label={t("networkFlows.dstModal.flowId")}
+              value={draft.flowId} options={flowMenuOptions} disabled={saving || isEdit}
+              aria-invalid={Boolean(fieldErrors.flowId)} aria-describedby={fieldErrors.flowId ? `${formId}-flow-error` : undefined}
               onChange={(nextFlowId) => {
                 const lane = lanes.find((item) => item.flowId === Number(nextFlowId));
+                const previous = lanes.find((item) => item.flowId === Number(draft.flowId));
                 setDraft((prev) => ({
-                  ...prev,
-                  flowId: nextFlowId,
-                  index: String(suggestNextDstRuleIndex(lane?.destinations ?? [], hasPortSource)),
+                  ...prev, flowId: nextFlowId,
+                  index: prev.index === String(suggestNextDstRuleIndex(previous?.destinations ?? [], hasPortSource))
+                    ? String(suggestNextDstRuleIndex(lane?.destinations ?? [], hasPortSource)) : prev.index,
                 }));
-              }}
-            />
-            {isEdit ? (
-              <p className="text-[0.6875rem] text-hint">{t("networkFlows.dstModal.flowLockedHint")}</p>
-            ) : null}
-            {fieldErrors.flowId ? <FormError>{fieldErrors.flowId}</FormError> : null}
-          </div>
+              }} />
+            {isEdit && <p className="text-xs text-muted">{t("networkFlows.dstModal.flowLockedHint")}</p>}
+          </FormField>
 
           <FormField
             htmlFor={`${formId}-index`}
@@ -491,7 +504,7 @@ export function DstIpRuleModal({
         </FormField>
 
         {/* Row 2: Mark Action + Redirect Target + QoS */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/40 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-ink">
               {t("networkFlows.dstModal.markAction")}
@@ -507,17 +520,14 @@ export function DstIpRuleModal({
 
           {draft.markAction === "redirect" ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-muted">
-                {t("networkFlows.dstModal.targetFlowId")}
-              </span>
-              <SelectMenu
-                variant="field"
-                label={t("networkFlows.dstModal.targetFlowId")}
-                value={draft.markFlowId}
-                options={flowMenuOptions}
-                onChange={(markFlowId) => setDraft((prev) => ({ ...prev, markFlowId }))}
-              />
-              {fieldErrors.markFlowId ? <FormError>{fieldErrors.markFlowId}</FormError> : null}
+              <FormField htmlFor={`${formId}-mark-flow`} label={t("networkFlows.dstModal.targetFlowId")} error={fieldErrors.markFlowId}>
+                <SelectMenu id={`${formId}-mark-flow`} variant="field" searchable label={t("networkFlows.dstModal.targetFlowId")}
+                  value={draft.markFlowId} disabled={saving}
+                  options={flowMenuOptions.some(({ value }) => value === draft.markFlowId)
+                    ? flowMenuOptions : [...flowMenuOptions, { value: draft.markFlowId, label: `#${draft.markFlowId}` }]}
+                  aria-invalid={Boolean(fieldErrors.markFlowId)} aria-describedby={fieldErrors.markFlowId ? `${formId}-mark-flow-error` : undefined}
+                  onChange={(markFlowId) => setDraft((prev) => ({ ...prev, markFlowId }))} />
+              </FormField>
             </div>
           ) : null}
 
@@ -542,7 +552,7 @@ export function DstIpRuleModal({
         </div>
 
         {/* Section 3: Destination Sources Builder */}
-        <div className="space-y-2 rounded-control border border-hairline p-3">
+        <div className="space-y-2 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-ink">
@@ -573,149 +583,59 @@ export function DstIpRuleModal({
           ) : (
             <div className="space-y-2">
               {draft.sources.length > 1 ? <p className="text-xs text-muted">{t("networkFlows.dstModal.sourcesOr")}</p> : null}
-              {draft.sources.map((row) => (
-                <div
-                  key={row.uid}
-                  className="flex flex-wrap items-center gap-2 rounded-control border border-hairline bg-surface-subtle/45 p-2"
-                >
-                  {row.kind === "geo_key" ? (
-                    <>
-                      <input
-                        type="text"
-                        value={row.geoName}
-                        placeholder={t("networkFlows.dstModal.geoNamePlaceholder")}
-                        aria-label={t("networkFlows.dstModal.geoNamePlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, geoName: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-28 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={row.geoKey}
-                        placeholder={t("networkFlows.dstModal.geoKeyPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.geoKeyPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, geoKey: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 min-w-[6rem] flex-1 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                    </>
-                  ) : row.kind === "config" ? (
-                    <>
-                      <input
-                        type="text"
-                        value={row.ip}
-                        placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.cidrIpPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, ip: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 min-w-[10rem] flex-1 rounded-control border border-hairline bg-surface px-2.5 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                      <span className="font-mono text-xs text-hint">/</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={128}
-                        value={row.prefix}
-                        placeholder={t("networkFlows.dstModal.cidrPrefixPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.cidrPrefixPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, prefix: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-16 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <SegmentedControl
-                        variant="field"
-                        ariaLabel={t("networkFlows.dstModal.portProto")}
-                        options={portProtoOptions}
-                        value={row.protocol}
-                        onChange={(protocol) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, protocol } : item,
-                            ),
-                          }))
-                        }
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={row.startPort}
-                        placeholder={t("networkFlows.dstModal.portStartPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.portStartPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, startPort: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-20 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                      <span className="font-mono text-xs text-hint">-</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={row.endPort}
-                        placeholder={t("networkFlows.dstModal.portEndPlaceholder")}
-                        aria-label={t("networkFlows.dstModal.portEndPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sources: prev.sources.map((item) =>
-                              item.uid === row.uid ? { ...item, endPort: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-20 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    aria-label={t("networkFlows.dstModal.removeRow")}
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        sources: prev.sources.filter((item) => item.uid !== row.uid),
-                      }))
-                    }
-                    className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
-                  >
-                    <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+              <div className="divide-y divide-hairline">
+                {draft.sources.map((row) => {
+                  const id = `${formId}-${row.uid}`;
+                  const invalid = Boolean(fieldErrors[row.uid]);
+                  const describedBy = invalid ? `${id}-error` : undefined;
+                  const update = (patch: Partial<SourceDraftRow>) => setDraft((prev) => ({
+                    ...prev, sources: prev.sources.map((item) => item.uid === row.uid ? { ...item, ...patch } : item),
+                  }));
+                  return (
+                    <div key={row.uid} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 py-2">
+                      {row.kind === "geo_key" ? (
+                        <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2">
+                          <GeoSourceFields id={id} kind="ip" name={row.geoName} keyValue={row.geoKey}
+                            nameLabel={t("networkFlows.dstModal.geoNamePlaceholder")} keyLabel={t("networkFlows.dstModal.geoKeyPlaceholder")}
+                            disabled={saving} invalid={invalid} describedBy={describedBy}
+                            onName={(geoName) => update({ geoName })} onKey={(geoKey) => update({ geoKey })} />
+                        </div>
+                      ) : row.kind === "config" ? (
+                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-2">
+                          <Input type="text" value={row.ip} placeholder={t("networkFlows.dstModal.cidrIpPlaceholder")}
+                            aria-label={t("networkFlows.dstModal.cidrIpPlaceholder")} aria-invalid={invalid}
+                            aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
+                          <Input type="number" min={0} max={128} value={row.prefix}
+                            aria-label={t("networkFlows.dstModal.cidrPrefixPlaceholder")} aria-invalid={invalid}
+                            aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ prefix: event.target.value })} />
+                        </div>
+                      ) : (
+                        <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2">
+                          <SegmentedControl variant="field" ariaLabel={t("networkFlows.dstModal.portProto")}
+                            options={portProtoOptions} value={row.protocol} disabled={saving} onChange={(protocol) => update({ protocol })} />
+                          <div className="grid min-w-0 grid-cols-2 gap-2">
+                            <Input type="number" min={1} max={65535} value={row.startPort}
+                              aria-label={t("networkFlows.dstModal.portStartPlaceholder")} aria-invalid={invalid}
+                              aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ startPort: event.target.value })} />
+                            <Input type="number" min={1} max={65535} value={row.endPort}
+                              aria-label={t("networkFlows.dstModal.portEndPlaceholder")} aria-invalid={invalid}
+                              aria-describedby={describedBy} disabled={saving} onChange={(event) => update({ endPort: event.target.value })} />
+                          </div>
+                        </div>
+                      )}
+                      <div className="self-center">
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.dstModal.removeRow")}
+                          disabled={saving} onClick={() => setDraft((prev) => ({
+                            ...prev, sources: prev.sources.filter((item) => item.uid !== row.uid),
+                          }))}>
+                          <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      {invalid && <div className="col-span-2"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

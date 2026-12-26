@@ -10,6 +10,8 @@ import {
   laneMatchesExitFilter,
   parseDstIpList,
   resolveVerdictHighlight,
+  resolveFlowExitScope,
+  revealVerdictFlows,
   resolveVerdictEgress,
   suggestNextDstRuleIndex,
   suggestNextFlowId,
@@ -497,3 +499,28 @@ test("WAN exit health preserves unprobed running and degrades conflicting family
   assert.equal(fiber(buildExitCrossbar(failed)), "offline");
   assert.equal(fiber(buildExitCrossbar({ ...bundle, routing: null })), "unknown");
 });
+
+test("exit links resolve configured names, WAN interfaces and namespaced identities", () => {
+  const exits = buildExitCrossbar(makeBundleWithAllFiveStates());
+  assert.equal(resolveFlowExitScope("stream-exit", exits), "netns:stream-exit");
+  assert.equal(resolveFlowExitScope("netns:stream-exit", exits), "netns:stream-exit");
+  assert.equal(resolveFlowExitScope("ppp1", exits), `interface:${WAN_FIBER}`);
+  assert.equal(resolveFlowExitScope("unavailable", exits), "unavailable");
+  assert.equal(resolveFlowExitScope(" ", exits), null);
+});
+
+for (const count of [11, 25]) {
+  test(`a new verdict reveals the matched flow at the end of a ${count}-flow ledger`, () => {
+    const flowId = count - 1;
+    const mark = { action: { t: "redirect" }, flow_id: 4, allow_reuse_port: false };
+    const verdict = resolveVerdictHighlight(flowId, { verdicts: [{
+      dst_ip: "203.0.113.27", effective_mark: mark, effective_rule_source: "dns_rule",
+      dns_rule_match: { mark, priority: 30 },
+    }] });
+    const initial = new Set([2]);
+    assert.deepEqual([...revealVerdictFlows(initial, verdict)], [2, flowId, 4]);
+    assert.deepEqual([...initial], [2]);
+    assert.deepEqual([...verdict.matchedDnsPrioritiesByFlowId.get(flowId)], [30]);
+    assert.equal(verdict.matchedPrioritiesByFlowId.size, 0);
+  });
+}

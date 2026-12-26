@@ -188,7 +188,7 @@
       "pickDevice": "Select device",
       "noDevices": "No enrolled devices",
       "macPlaceholder": "e.g. 02:cc:30:00:00:20",
-      "ipPlaceholder": "e.g. 192.0.2.192 or 2001:db8::30",
+      "ipPlaceholder": "e.g. 192.0.2.15",
       "prefixPlaceholder": "Prefix",
       "qosPlaceholder": "QoS",
       "targetsTitle": "Exit targets & weights",
@@ -210,7 +210,7 @@
       "priority": "Priority",
       "flowIdLocked": "DNS and destination IP rules reference this fixed flow ID.",
       "name": "Flow name",
-      "namePlaceholder": "e.g. Media Stream, Work & Dev, IoT Isolated"
+      "namePlaceholder": "e.g. Media Stream"
     },
     "dstModal": {
       "createTitle": "Add destination IP rule",
@@ -221,7 +221,7 @@
       "index": "Priority index",
       "indexPortHint": "Rules with port sources must use an index below 65535.",
       "remark": "Remark",
-      "remarkPlaceholder": "e.g. Domestic Direct, RTC Voice Redirect",
+      "remarkPlaceholder": "e.g. Direct Mirrors",
       "enable": "Enable this rule",
       "qos": "CAKE QoS class",
       "qosNone": "Inherit",
@@ -267,9 +267,9 @@
       "diffservHint": "diffserv4 maps Bulk, BestEffort, Video, and Voice QoS tags from DNS and IP rules into four CAKE tins.",
       "advancedTitle": "Encapsulation compensation",
       "overhead": "Overhead bytes (-64 to 256)",
-      "overheadPlaceholder": "Leave empty to derive from link kind",
+      "overheadPlaceholder": "Automatic",
       "mpu": "Minimum packet unit MPU (0 to 256)",
-      "mpuPlaceholder": "Leave empty to derive from link kind",
+      "mpuPlaceholder": "Automatic",
       "ackFilter": "Enable ACK filtering (ack_filter)",
       "wash": "Wash DSCP bits on egress (wash)",
       "save": "Save shaper",
@@ -306,7 +306,8 @@
       "invalidGeoSource": "Enter both GeoIP file name and key.",
       "invalidEgressRate": "Enabled shaper rate must be > 0 and at most 10,000 Mbps.",
       "invalidOverhead": "Overhead must be an integer between -64 and 256.",
-      "invalidMpu": "MPU must be an integer between 0 and 256."
+      "invalidMpu": "MPU must be an integer between 0 and 256.",
+      "flowIdTaken": "This flow ID is already assigned. Choose an unused ID."
     },
     "filters": {
       "title": "Filters",
@@ -319,7 +320,35 @@
       "action": "Filter by action",
       "allDevices": "All devices",
       "allExits": "All exits",
-      "allActions": "All actions"
+      "allActions": "All actions",
+      "close": "Close filters"
+    },
+    "workbench": {
+      "verdictProbe": "Verdict probe",
+      "defaultEntry": "Unmatched devices",
+      "noEntry": "No entry matches",
+      "noExits": "No exits",
+      "dns": "DNS rules",
+      "unnamedFlow": "Unnamed flow",
+      "ipRules": "IP rules ({{count}})",
+      "dnsRules": "DNS rules ({{count}})",
+      "matchedDnsRule": "Matched DNS rule #{{priority}}",
+      "exitScope": "Exit · {{name}}",
+      "columns": {
+        "flow": "Flow",
+        "entry": "Entry matches",
+        "exceptions": "Exceptions & DNS",
+        "exits": "Exits & shaping",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "states": {
+        "default": "Default",
+        "routed": "Routed",
+        "blocked": "Blocked",
+        "disabled": "Disabled",
+        "unknown": "Missing"
+      }
     }
   }
 }

@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
-import { FormError, FormField, Input } from "@/components/ui/input";
+import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { saveDnsRule } from "@/lib/api/dns";
 import { ProtocolPill } from "./DnsBadges";
+import { DnsFlowSelect } from "./DnsFlowSelect";
 import { DnsSourceBuilder } from "./DnsSourceBuilder";
 import {
   suggestNextRuleIndex,
@@ -142,10 +143,10 @@ export function DnsRuleModal({
     () => [
       { value: "keep_going", label: t("networkDns.probe.markKeepGoing") },
       { value: "direct", label: t("networkDns.probe.markDirect") },
-      { value: "redirect", label: t("networkDns.probe.markRedirect", { id: draft.markFlowId || "0" }) },
+      { value: "redirect", label: t("networkDns.workbench.redirectMark") },
       { value: "drop", label: t("networkDns.probe.markDrop") },
     ],
-    [draft.markFlowId, t],
+    [t],
   );
 
   const upstreamOptions = useMemo(
@@ -242,11 +243,16 @@ export function DnsRuleModal({
 
     if (res.kind === "validation") {
       const issues =
-        (res.error as { issues?: readonly string[] } | undefined)?.issues ?? [];
+        (res.error as { issues?: readonly string[]; errorId?: string } | undefined);
+      const validation = issues?.issues ?? (issues?.errorId ? [issues.errorId] : []);
       const mapped: Partial<Record<string, string>> = {};
-      for (const issue of issues) {
+      for (const issue of validation) {
         if (issue === "dns_rule.cannot_change_flow") {
           mapped.flow_id = t("networkDns.errors.cannotChangeFlow");
+        } else if (issue.startsWith("mark.flow_id")) {
+          mapped.mark_flow_id = t("networkDns.errors.invalidFlowId");
+        } else if (issue.startsWith("source")) {
+          mapped.source = t("networkDns.errors.validationFailed");
         } else if (issue.startsWith("index")) {
           mapped.index = t("networkDns.errors.invalidIndex");
         } else if (issue.startsWith("flow_id")) {
@@ -294,7 +300,7 @@ export function DnsRuleModal({
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant="secondary" className="mr-auto"
             size="sm"
             disabled={saving}
             onClick={() => onOpenChange(false)}
@@ -322,7 +328,7 @@ export function DnsRuleModal({
     >
       <form id={formId} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -380,18 +386,17 @@ export function DnsRuleModal({
             label={t("networkDns.ruleModal.flowId")}
             error={fieldErrors.flow_id}
           >
-            <Input
-              id={`${formId}-flow`}
-              type="number"
-              min={0}
-              max={255}
-              step={1}
-              disabled={saving || isEdit}
-              aria-invalid={Boolean(fieldErrors.flow_id)}
-              aria-describedby={fieldErrors.flow_id ? `${formId}-flow-error` : undefined}
-              value={draft.flowId}
-              onChange={(event) => setDraft((prev) => ({ ...prev, flowId: event.target.value }))}
-            />
+            <DnsFlowSelect id={`${formId}-flow`} label={t("networkDns.ruleModal.flowId")} value={draft.flowId}
+              lanes={flowLanes} disabled={saving || isEdit} invalid={Boolean(fieldErrors.flow_id)}
+              onChange={(flowId) => {
+                const rules = flowLanes.find((lane) => String(lane.flowId) === flowId)?.rules ?? [];
+                const previous = flowLanes.find((lane) => String(lane.flowId) === draft.flowId)?.rules ?? [];
+                setDraft((prev) => ({
+                  ...prev, flowId,
+                  index: prev.index === String(suggestNextRuleIndex(previous)) ? String(suggestNextRuleIndex(rules)) : prev.index,
+                }));
+                setFieldErrors((prev) => ({ ...prev, flow_id: undefined }));
+              }} />
             {isEdit ? (
               <p className="text-[0.6875rem] text-hint">
                 {t("networkDns.ruleModal.flowLockedHint")}
@@ -399,13 +404,11 @@ export function DnsRuleModal({
             ) : null}
           </FormField>
 
-          <div className="grid min-w-0 content-start gap-1.5">
-            <span className="text-[13px] font-medium text-ink">
-              {t("networkDns.ruleModal.upstream")}
-            </span>
+          <FormField htmlFor={`${formId}-upstream`} label={t("networkDns.ruleModal.upstream")} error={fieldErrors.upstream_id}>
             {upstreamOptions.length > 0 ? (
-              <SelectMenu
-                variant="field"
+              <SelectMenu id={`${formId}-upstream`} variant="field"
+                aria-invalid={Boolean(fieldErrors.upstream_id)}
+                aria-describedby={fieldErrors.upstream_id ? `${formId}-upstream-error` : undefined}
                 label={t("networkDns.ruleModal.upstream")}
                 value={draft.upstreamId}
                 options={upstreamOptions}
@@ -420,8 +423,7 @@ export function DnsRuleModal({
                 {t("networkDns.ruleModal.upstreamEmpty")}
               </p>
             )}
-            {fieldErrors.upstream_id ? <FormError>{fieldErrors.upstream_id}</FormError> : null}
-          </div>
+          </FormField>
         </div>
 
         <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -453,13 +455,14 @@ export function DnsRuleModal({
           }}
           pendingError={pendingError}
           sources={draft.source}
+          error={fieldErrors.source}
           emptyHintKey="networkDns.sourceBuilder.emptyRuleHint"
           disabled={saving}
           onChange={(next) => setDraft((prev) => ({ ...prev, source: next }))}
         />
 
         {/* Flow Mark / Routing Action */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/20 p-3">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink">
               {t("networkDns.ruleModal.markSection")}
@@ -476,26 +479,11 @@ export function DnsRuleModal({
 
           <div className="grid gap-2">
             {draft.markAction === "redirect" ? (
-              <div className="w-40">
-                <FormField
-                  htmlFor={`${formId}-mark-flow`}
-                  label={t("networkDns.ruleModal.markTargetFlow")}
-                  error={fieldErrors.mark_flow_id}
-                >
-                  <Input
-                    id={`${formId}-mark-flow`}
-                    type="number"
-                    min={0}
-                    max={255}
-                    step={1}
-                    disabled={saving}
-                    value={draft.markFlowId}
-                    onChange={(event) =>
-                      setDraft((prev) => ({ ...prev, markFlowId: event.target.value }))
-                    }
-                  />
-                </FormField>
-              </div>
+              <FormField htmlFor={`${formId}-mark-flow`} label={t("networkDns.ruleModal.markTargetFlow")} error={fieldErrors.mark_flow_id}>
+                <DnsFlowSelect id={`${formId}-mark-flow`} label={t("networkDns.ruleModal.markTargetFlow")}
+                  value={draft.markFlowId} lanes={flowLanes} allowCustom disabled={saving} invalid={Boolean(fieldErrors.mark_flow_id)}
+                  onChange={(markFlowId) => setDraft((prev) => ({ ...prev, markFlowId }))} />
+              </FormField>
             ) : null}
 
             <SwitchRow

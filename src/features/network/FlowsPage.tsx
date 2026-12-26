@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
-import { PageStateCard } from "@/components/ui/page-state";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import type { VistaSectionMeta } from "@/router/routes";
 
 const FlowsWorkbench = lazy(() =>
@@ -12,11 +12,12 @@ export function FlowsPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <Suspense fallback={<PageStateCard kind="loading" description={t("networkFlows.loading")} />}>
-        <FlowsWorkbench />
-      </Suspense>
-    </div>
+    <Suspense fallback={(
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("networkFlows.title")} state={{ kind: "loading", message: t("networkFlows.loading") }} />
+      </WorkspaceFrame>
+    )}>
+      <FlowsWorkbench section={section} />
+    </Suspense>
   );
 }

@@ -6,6 +6,7 @@ import { FormError, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SwitchRow } from "@/components/ui/switch";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { GeoSourceFields } from "./PolicyCatalogField";
 import { SourceChip } from "./DnsBadges";
 import { type DnsSourceText, type DnsRuleSource } from "./dns-workbench-model";
 
@@ -132,7 +133,7 @@ export function DnsSourceBuilder({
 
       {/* Current sources list */}
       {sources.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-control border border-hairline bg-surface-subtle/35 p-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {sources.map((src, idx) => (
             <span
               key={idx}
@@ -160,7 +161,7 @@ export function DnsSourceBuilder({
       {pendingError ? <FormError id={errorId}>{t("networkDns.errors.pendingSource")}</FormError> : null}
 
       {/* Composer */}
-      <div className="space-y-2 rounded-control border border-hairline bg-surface-subtle/25 p-3">
+      <div className="space-y-2">
         {shownKind === "config" ? (
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-32 shrink-0">
@@ -211,55 +212,12 @@ export function DnsSourceBuilder({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div className="space-y-1">
-                <label htmlFor={`${baseId}-geo-name`} className="text-xs text-muted">
-                  {t("networkDns.sourceBuilder.geoNameLabel")}
-                </label>
-                <Input
-                  id={`${baseId}-geo-name`}
-                  type="text"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  disabled={disabled}
-                  value={geoName}
-                  aria-invalid={pendingError === "geo"}
-                  aria-describedby={pendingError === "geo" ? errorId : undefined}
-                  onChange={(event) => {
-                    updateText("geoName", event.target.value);
-                    if (localError) setLocalError(null);
-                  }}
-                  placeholder={t("networkDns.sourceBuilder.geoNamePlaceholder")}
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor={`${baseId}-geo-key`} className="text-xs text-muted">
-                  {t("networkDns.sourceBuilder.geoKeyLabel")}
-                </label>
-                <Input
-                  id={`${baseId}-geo-key`}
-                  type="text"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  disabled={disabled}
-                  value={geoKey}
-                  aria-invalid={pendingError === "geo"}
-                  aria-describedby={pendingError === "geo" ? errorId : undefined}
-                  onChange={(event) => {
-                    updateText("geoKey", event.target.value);
-                    if (localError) setLocalError(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      handleAdd();
-                    }
-                  }}
-                  placeholder={t("networkDns.sourceBuilder.geoKeyPlaceholder")}
-                />
-              </div>
+            <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-3">
+              <GeoSourceFields id={`${baseId}-geo`} kind="site" name={geoName} keyValue={geoKey}
+                nameLabel={t("networkDns.sourceBuilder.geoNameLabel")} keyLabel={t("networkDns.sourceBuilder.geoKeyLabel")}
+                invalid={pendingError === "geo"} describedBy={pendingError === "geo" ? errorId : undefined} disabled={disabled}
+                onName={(next) => { updateText("geoName", next); setLocalError(null); }}
+                onKey={(next) => { updateText("geoKey", next); setLocalError(null); }} />
               <div className="space-y-1">
                 <label htmlFor={`${baseId}-geo-attr`} className="text-xs text-muted">
                   {t("networkDns.sourceBuilder.geoAttrLabel")}

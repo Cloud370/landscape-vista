@@ -1,13 +1,13 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
-import { FormField, Input } from "@/components/ui/input";
+import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { SelectMenu } from "@/components/ui/select-menu";
+import { DnsFlowSelect } from "./DnsFlowSelect";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { invalidateDnsCache, refreshDnsCache } from "@/lib/api/dns";
@@ -36,17 +36,20 @@ export function DnsCacheModal({
   const { t } = useTranslation();
   const { notify } = useToast();
   const baseId = useId();
-  const sessionRef = useEditorSession(open ? JSON.stringify([defaultDomain, defaultFlowId]) : null);
+  const sessionRef = useEditorSession(open);
+  const wasOpen = useRef(false);
 
   const [domain, setDomain] = useState(defaultDomain);
   const [flowId, setFlowId] = useState(defaultFlowId);
   const [recordType, setRecordType] = useState<RecordType>("A");
   const [applyFilter, setApplyFilter] = useState(true);
   const [busyAction, setBusyAction] = useState<"invalidate" | "refresh" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field?: "domain" | "flow"; message: string } | null>(null);
   const [inspection, setInspection] = useState<CacheInspectionData | null>(null);
 
   useEffect(() => {
+    if (wasOpen.current === open) return;
+    wasOpen.current = open;
     if (!open) return;
     setDomain(defaultDomain);
     setFlowId(defaultFlowId);
@@ -56,19 +59,6 @@ export function DnsCacheModal({
     setInspection(null);
     setBusyAction(null);
   }, [open, defaultDomain, defaultFlowId]);
-
-  const flowOptions = useMemo(
-    () =>
-      flowLanes.map((lane) => ({
-        value: String(lane.flowId),
-        label: lane.isDefault
-          ? t("networkDns.flows.defaultName")
-          : lane.flowName
-            ? t("networkDns.flows.customNamed", { id: lane.flowId, name: lane.flowName })
-            : t("networkDns.flows.customName", { id: lane.flowId }),
-      })),
-    [flowLanes, t],
-  );
 
   const recordOptions = useMemo<SegmentedOption<RecordType>[]>(
     () => [
@@ -89,7 +79,7 @@ export function DnsCacheModal({
     if (busyAction) return;
     const normalized = normalizeDomainInput(domain);
     if (!looksLikeDomain(normalized)) {
-      setError(t("networkDns.probe.invalidDomain"));
+      setError({ field: "domain", message: t("networkDns.probe.invalidDomain") });
       return;
     }
 
@@ -124,7 +114,14 @@ export function DnsCacheModal({
       return;
     }
 
-    setError(t("networkDns.cache.failed"));
+    const issue = res.error as { errorId?: string } | null;
+    if (issue?.errorId === "dns_domain.invalid") {
+      setError({ field: "domain", message: t("networkDns.probe.invalidDomain") });
+    } else if (issue?.errorId === "dns_check.flow_not_found") {
+      setError({ field: "flow", message: t("networkDns.errors.invalidFlowId") });
+    } else {
+      setError({ message: t("networkDns.cache.failed") });
+    }
   };
 
   return (
@@ -139,7 +136,7 @@ export function DnsCacheModal({
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant="secondary" className="mr-auto"
             size="sm"
             disabled={busyAction !== null}
             onClick={() => onOpenChange(false)}
@@ -184,10 +181,11 @@ export function DnsCacheModal({
       }
     >
       <div className="space-y-4">
+        {error && !error.field && <FormError>{error.message}</FormError>}
         <FormField
           htmlFor={`${baseId}-domain`}
           label={t("networkDns.cache.domain")}
-          error={error ?? undefined}
+          error={error?.field === "domain" ? error.message : undefined}
         >
           <Input
             id={`${baseId}-domain`}
@@ -196,8 +194,8 @@ export function DnsCacheModal({
             autoCorrect="off"
             spellCheck={false}
             disabled={busyAction !== null}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? `${baseId}-domain-error` : undefined}
+            aria-invalid={error?.field === "domain"}
+            aria-describedby={error?.field === "domain" ? `${baseId}-domain-error` : undefined}
             value={domain}
             onChange={(event) => {
               setDomain(event.target.value);
@@ -208,16 +206,10 @@ export function DnsCacheModal({
         </FormField>
 
         <div className="grid items-start gap-3 sm:grid-cols-2">
-          <FormField htmlFor={`${baseId}-flow`} label={t("networkDns.cache.flow")}>
-            <SelectMenu
-              id={`${baseId}-flow`}
-              variant="field"
-              label={t("networkDns.cache.flow")}
-              value={String(flowId)}
-              options={flowOptions}
-              onChange={(next) => { setFlowId(Number(next)); clearInspection(); }}
-              disabled={busyAction !== null}
-            />
+          <FormField htmlFor={`${baseId}-flow`} label={t("networkDns.cache.flow")} error={error?.field === "flow" ? error.message : undefined}>
+            <DnsFlowSelect id={`${baseId}-flow`} label={t("networkDns.cache.flow")} value={String(flowId)}
+              lanes={flowLanes} disabled={busyAction !== null} invalid={error?.field === "flow"}
+              onChange={(next) => { setFlowId(Number(next)); clearInspection(); }} />
           </FormField>
 
           <div className="grid min-w-0 content-start gap-1.5">

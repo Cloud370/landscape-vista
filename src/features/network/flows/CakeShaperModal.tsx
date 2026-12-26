@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Info, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog, ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/lib/utils";
 import {
@@ -69,9 +70,12 @@ export function CakeShaperModal({
   const { notify } = useToast();
   const formId = useId();
   const shaper = exit?.shaper ?? null;
-  const isEdit = Boolean(shaper?.id);
+  const openKey = open ? exit?.id ?? null : null;
+  const sessionRef = useEditorSession(openKey);
+  const initialized = useRef<string | null>(null);
 
   const [snapshot, setSnapshot] = useState<WanShaperConfig | null>(shaper);
+  const isEdit = Boolean(snapshot?.id);
   const [draft, setDraft] = useState<ShaperDraft>(() => buildInitialDraft(shaper));
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
@@ -80,14 +84,17 @@ export function CakeShaperModal({
   const [reloading, setReloading] = useState(false);
 
   useEffect(() => {
-    if (!open || !exit) return;
+    if (initialized.current === openKey) return;
+    initialized.current = openKey;
+    if (!openKey || !exit) return;
     setSnapshot(exit.shaper);
     setDraft(buildInitialDraft(exit.shaper));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
     setDeleting(false);
-  }, [open, exit]);
+    setReloading(false);
+  }, [openKey, exit]);
 
   const diffservOptions = useMemo<SegmentedOption<DiffservModeKind>[]>(
     () => [
@@ -108,19 +115,22 @@ export function CakeShaperModal({
   const sharedFlowsText = exit.sharedFlowIds.map((id) => `Flow #${id}`).join(", ");
 
   const handleReload = async () => {
+    const session = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === session) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === session) setReloading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!snapshot?.id) return;
+    if (!snapshot?.id || deleting || saving) return;
+    const session = sessionRef.current;
     setDeleting(true);
     const result = await deleteWanShaper(snapshot.id);
+    if (sessionRef.current !== session) return;
     setDeleting(false);
     if (result.kind === "success") {
       notify(t("networkFlows.shaperModal.deletedToast", { name: exit.label }), "success");
@@ -135,6 +145,7 @@ export function CakeShaperModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || deleting || reloading) return;
     const errors: Partial<Record<string, string>> = {};
 
     const mbpsNum = Number(draft.egressMbps.trim());
@@ -183,10 +194,12 @@ export function CakeShaperModal({
       wash: draft.wash,
     };
 
+    const session = sessionRef.current;
     setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
     const result = await saveWanShaperConfig(snapshot, payload);
+    if (sessionRef.current !== session) return;
     setSaving(false);
 
     if (result.kind === "success") {
@@ -233,7 +246,7 @@ export function CakeShaperModal({
       description={t("networkFlows.shaperModal.desc")}
       footer={
         <>
-          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="secondary" className="mr-auto" size="sm" onClick={() => onOpenChange(false)}>
             {t("forms.cancel")}
           </Button>
           {isEdit ? (
@@ -267,7 +280,7 @@ export function CakeShaperModal({
         </>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4">
         {/* Honest Egress-Only + Shared Blast Radius Banners */}
         <div className="space-y-2">
           <div className="flex items-start gap-2 rounded-control border border-hairline bg-surface-subtle/60 px-3 py-2 text-xs text-muted">
@@ -299,7 +312,7 @@ export function CakeShaperModal({
         </div>
 
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -338,6 +351,7 @@ export function CakeShaperModal({
             value={draft.egressMbps}
             placeholder={t("networkFlows.shaperModal.bandwidthPlaceholder")}
             aria-invalid={Boolean(fieldErrors.egressMbps)}
+                aria-describedby={fieldErrors.egressMbps ? `${formId}-egress-error` : undefined}
             onChange={(e) => setDraft((prev) => ({ ...prev, egressMbps: e.target.value }))}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -377,12 +391,12 @@ export function CakeShaperModal({
         </div>
 
         {/* Encapsulation compensation & flags */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/35 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <span className="block text-xs font-semibold text-ink">
             {t("networkFlows.shaperModal.advancedTitle")}
           </span>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
             <FormField
               htmlFor={`${formId}-overhead`}
               label={t("networkFlows.shaperModal.overhead")}
@@ -396,6 +410,7 @@ export function CakeShaperModal({
                 value={draft.overhead}
                 placeholder={t("networkFlows.shaperModal.overheadPlaceholder")}
                 aria-invalid={Boolean(fieldErrors.overhead)}
+                aria-describedby={fieldErrors.overhead ? `${formId}-overhead-error` : undefined}
                 onChange={(e) => setDraft((prev) => ({ ...prev, overhead: e.target.value }))}
               />
             </FormField>
@@ -413,6 +428,7 @@ export function CakeShaperModal({
                 value={draft.mpu}
                 placeholder={t("networkFlows.shaperModal.mpuPlaceholder")}
                 aria-invalid={Boolean(fieldErrors.mpu)}
+                aria-describedby={fieldErrors.mpu ? `${formId}-mpu-error` : undefined}
                 onChange={(e) => setDraft((prev) => ({ ...prev, mpu: e.target.value }))}
               />
             </FormField>
