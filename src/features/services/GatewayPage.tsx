@@ -223,6 +223,15 @@ function GatewayWorkbench({ summary, chains, onReload }: {
   }
 
   const filtered = hasLinkScope || search.trim() !== "" || scope !== "all";
+  const rawGuide = params.get("guide");
+  const linkedGuide =
+    rawGuide === "gatewayPathForks"
+      ? "gatewayPathForks"
+      : rawGuide === "gatewayUpstreamHeaders" && visibleRules.length === 0
+        ? "gatewayUpstreamHeaders"
+        : rawGuide === "gatewayLegacyPrefix" && !visibleRules.some((rule) => !isGatewayRuleEditable(rule))
+          ? "gatewayLegacyPrefix"
+          : null;
 
   return (
     <WorkspaceFrame bar={
@@ -230,6 +239,13 @@ function GatewayWorkbench({ summary, chains, onReload }: {
         scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
     }>
+      {linkedGuide && (
+        <div className="flex items-center gap-2 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+          <GuideHoverCard topic={linkedGuide} facts={[]}>
+            {t(`guide.${linkedGuide}.title`)}
+          </GuideHoverCard>
+        </div>
+      )}
       {hasLinkScope && (
         <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline px-4 py-2 sm:px-5 text-xs text-muted">
           <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>

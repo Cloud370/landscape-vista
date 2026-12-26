@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { cn } from "@/lib/utils";
@@ -73,15 +74,19 @@ export function DevicesLedger({ rows, nowMs, desktop, sort, onSort, onOpen, onRe
                   const active = sort.key === key;
                   const direction = sort.dir === "asc" ? "ascending" : "descending";
                   const Icon = active ? (direction === "ascending" ? ArrowUp : ArrowDown) : ArrowUpDown;
+                  const headerGuide = key === "ipv4" ? "deviceIpSource" : key === "lastActive" ? "devicePresence" : null;
                   return (
                     <TableHead key={key} scope="col" data-slot="sort-header" aria-sort={active ? direction : undefined}
                       className={cn(width, right ? "text-right" : "text-left")}>
-                      <button type="button" onClick={() => onSort(key)}
-                        className={cn("group inline-flex cursor-pointer items-center gap-1 rounded-control focus-visible:outline-2 focus-visible:outline-accent",
-                          right && "flex-row-reverse", active && "text-accent")}>
-                        {t(label)}
-                        <Icon className={cn("size-3 shrink-0", !active && "text-hint")} aria-hidden="true" />
-                      </button>
+                      <span className={cn("inline-flex items-center gap-1", right && "flex-row-reverse")}>
+                        <button type="button" onClick={() => onSort(key)}
+                          className={cn("group inline-flex cursor-pointer items-center gap-1 rounded-control focus-visible:outline-2 focus-visible:outline-accent",
+                            right && "flex-row-reverse", active && "text-accent")}>
+                          {t(label)}
+                          <Icon className={cn("size-3 shrink-0", !active && "text-hint")} aria-hidden="true" />
+                        </button>
+                        {headerGuide ? <GuideHoverCard topic={headerGuide} facts={[]} /> : null}
+                      </span>
                     </TableHead>
                   );
                 })}

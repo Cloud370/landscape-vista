@@ -1,7 +1,9 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { GuideTopic } from "@/lib/guide/registry";
 import { cn } from "@/lib/utils";
+import { GuideHoverCard, type GuideFactData } from "./guide-hover-card";
 
 export function FormError({ children, id }: { children: ReactNode; id?: string }) {
   return (
@@ -12,12 +14,24 @@ export function FormError({ children, id }: { children: ReactNode; id?: string }
   );
 }
 
-export function FormField({ htmlFor, label, children, error }: {
-  htmlFor: string; label: string; children: ReactNode; error?: string;
+export function FormField({ htmlFor, label, children, error, guideTopic, guideFacts }: {
+  htmlFor: string;
+  label: string;
+  children: ReactNode;
+  error?: string;
+  guideTopic?: GuideTopic;
+  guideFacts?: readonly GuideFactData[];
 }) {
   return (
     <div data-slot="form-field" className="grid min-w-0 content-start gap-1.5">
-      <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
+      {guideTopic ? (
+        <div className="flex items-center gap-1">
+          <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
+          <GuideHoverCard topic={guideTopic} facts={guideFacts ?? []} triggerSlot="field-hint" />
+        </div>
+      ) : (
+        <label className="text-[13px] font-medium" htmlFor={htmlFor}>{label}</label>
+      )}
       {children}
       {error && <FormError id={`${htmlFor}-error`}>{error}</FormError>}
     </div>

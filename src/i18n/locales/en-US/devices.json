@@ -1,16 +1,16 @@
 {
   "guide": {
     "deviceIpSource": {
-      "title": "IPv4 address source",
-      "description": "Shows whether a client's LAN IP is reserved, leased by DHCP, or self-assigned.",
-      "detail": "Static: Bound to an enrolled MAC reservation in Landscape.\nLease: Assigned by Landscape DHCPv4 with a live remaining lease countdown.\nARP only: Observed in neighbor tables without a DHCPv4 lease (manual IP or external DHCP).",
-      "tip": "A new static reservation takes effect on the client's next DHCP renewal."
+      "title": "Static IP and address source",
+      "description": "Distinguishes a DHCP static reservation, a dynamic DHCP lease, and an ARP-only neighbor.",
+      "detail": "Static: Enrolled with a MAC-to-IPv4 binding in Landscape so renewals always keep the same IP.\nLease: Assigned from Landscape's DHCPv4 pool with a live remaining lease countdown.\nARP only: Observed in neighbor tables without a local DHCPv4 lease (manual client IP or external DHCP).",
+      "tip": "After pinning a static IP, the badge switches from Lease to Static on the client's next DHCP renewal."
     },
     "devicePresence": {
       "title": "Recent 24-scan presence",
-      "description": "24 micro-bars showing whether this client answered recent LAN ARP scans.",
-      "detail": "Reading order: Oldest on the left to newest on the right, one slot per periodic scan.\nHonest scope: Tracks local neighbor reachability, not a 24-hour clock or WAN throughput.",
-      "tip": "Sleeping phones or rotating MACs can leave gaps; if an active host shows empty, check LAN discovery."
+      "description": "Records whether this client answered each of the last 24 periodic LAN ARP scans.",
+      "detail": "Reading order: Oldest on the left to newest on the right, one slot per periodic ARP scan.\nHonest scope: Measures local Layer-2 reachability, not a 24-hour clock or active WAN traffic.",
+      "tip": "Sleeping phones or rotating MACs can leave short gaps; if an active host shows empty, inspect its LAN port."
     }
   },
   "devices": {

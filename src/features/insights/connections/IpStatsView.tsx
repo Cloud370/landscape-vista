@@ -8,6 +8,7 @@ import { DataView } from "@/components/ui/data-view/data-view";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MetricValue } from "@/components/ui/metric-value";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import type { WorkbenchBar } from "@/components/ui/workbench-bar";
@@ -245,24 +246,33 @@ export function IpStatsView({
               <DataView variant="embedded" dataSlot="ip-ranking-stage">
                 <div className="px-4 tabular-nums sm:px-5 lg:px-6">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-ink">
-                  {t(
-                    sort.order === "asc"
-                      ? direction === "source"
-                        ? "connections.ip.stageLowestSourceTitle"
-                        : "connections.ip.stageLowestDestTitle"
-                      : direction === "source"
-                        ? "connections.ip.stageTopSourceTitle"
-                        : "connections.ip.stageTopDestTitle",
-                    {
-                      count: topRanking.rows.length,
-                      metric: t(
-                        sort.key === "ingress"
-                          ? "connections.ip.colDownload"
-                          : "connections.ip.colUpload",
-                      ),
-                    },
-                  )}
+                <span className="flex items-center gap-1.5 font-medium text-ink">
+                  <GuideHoverCard
+                    topic="ifaceIpStats"
+                    facts={[
+                      { label: t("connections.ip.directionLabel"), value: t(direction === "source" ? "connections.ip.source" : "connections.ip.destination") },
+                      { label: t("connections.ip.scopeLabel"), value: t(scope === "history" ? "connections.ip.history" : "connections.ip.live") },
+                      { label: t("connections.ip.colConns"), value: formatNumber(data?.totals.count ?? 0) },
+                    ]}
+                  >
+                    {t(
+                      sort.order === "asc"
+                        ? direction === "source"
+                          ? "connections.ip.stageLowestSourceTitle"
+                          : "connections.ip.stageLowestDestTitle"
+                        : direction === "source"
+                          ? "connections.ip.stageTopSourceTitle"
+                          : "connections.ip.stageTopDestTitle",
+                      {
+                        count: topRanking.rows.length,
+                        metric: t(
+                          sort.key === "ingress"
+                            ? "connections.ip.colDownload"
+                            : "connections.ip.colUpload",
+                        ),
+                      },
+                    )}
+                  </GuideHoverCard>
                 </span>
                 <div className="flex items-center gap-3 text-[0.6875rem] text-hint">
                   <span className="inline-flex items-center gap-1">

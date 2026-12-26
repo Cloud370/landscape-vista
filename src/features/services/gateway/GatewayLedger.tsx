@@ -240,7 +240,14 @@ export function GatewayLedger({ rules, busy, ...rowProps }: RowProps & {
           <>
             <span>{t("servicesGateway.columns.host")}</span>
             <span>{t("servicesGateway.columns.enabled")}</span>
-            <span>{t("servicesGateway.columns.upstream")}</span>
+            <span>
+              <GuideHoverCard
+                topic="gatewayUpstreamHeaders"
+                facts={[{ label: t("servicesGateway.columns.host"), value: String(rules.length) }]}
+              >
+                {t("servicesGateway.columns.upstream")}
+              </GuideHoverCard>
+            </span>
             <span>{t("servicesGateway.columns.cert")}</span>
             <span data-ledger-actions="">{t("servicesGateway.columns.actions")}</span>
           </>
@@ -343,7 +350,14 @@ export function GatewayInspector({ rule, certificates, onClose }: {
           </section>
           {rule.pathGroups.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-sm font-semibold">{t("servicesGateway.editor.pathGroups")}</h3>
+              <h3 className="text-sm font-semibold">
+                <GuideHoverCard
+                  topic="gatewayPathForks"
+                  facts={[{ label: t("servicesGateway.editor.pathGroups"), value: String(rule.pathGroups.length) }]}
+                >
+                  {t("servicesGateway.editor.pathGroups")}
+                </GuideHoverCard>
+              </h3>
               {rule.pathGroups.map((group) => (
                 <Fragment key={group.prefix}>
                   <h4 className="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">

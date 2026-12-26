@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Plus, Radar, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
@@ -80,7 +81,12 @@ export function GeoWorkbench() {
   const catalogSearchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(catalogSearchRef);
 
-  const [probeOpen, setProbeOpen] = useState(false);
+  const [params] = useSearchParams();
+  const guide = params.get("guide");
+  const [probeOpen, setProbeOpen] = useState(guide === "geoKeyProbe");
+  useEffect(() => {
+    if (guide === "geoKeyProbe") setProbeOpen(true);
+  }, [guide]);
   const [probeInput, setProbeInput] = useState("");
   const [probeMode, setProbeMode] = useState<GeoProbeMode>("auto");
   const [probePending, setProbePending] = useState(false);
@@ -439,7 +445,18 @@ export function GeoWorkbench() {
             { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
             { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
           ]}>{t("geo.title")}</GuideHoverCard>
-          <GuideHoverCard topic="geoLibrarySync" facts={[]} />
+          <GuideHoverCard
+            topic="geoLibrarySync"
+            facts={[
+              { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+              {
+                label: t("geo.stage.activeTasks"),
+                value: stageSummary.activeTaskCount === null
+                  ? t("geo.stage.tasksUnavailable")
+                  : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}`,
+              },
+            ]}
+          />
         </h1>}
         headingMeta={data && <div className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("geo.stage.activeSources")} {stageSummary.enabledSources}/{stageSummary.totalSources}</span>

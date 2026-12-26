@@ -2,6 +2,7 @@ import { useMemo, type FormEvent } from "react";
 import { ChevronRight, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -145,26 +146,35 @@ export function GeoLookupPanel({
       </Button>
     </form>
 
-    <details className="mt-1.5 min-w-0">
-      <summary className="w-fit cursor-pointer text-xs font-medium text-muted hover:text-ink">
-        {t("geo.probe.samplesLabel")}
-      </summary>
-      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-        {QUICK_PROBE_SAMPLES.map((sample) => (
-          <button
-            key={sample}
-            type="button"
-            onClick={() => {
-              onProbeInputChange(sample);
-              onProbeSubmit(sample, "auto");
-            }}
-            className="cursor-pointer rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted transition-colors hover:border-accent/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {sample}
-          </button>
-        ))}
-      </div>
-    </details>
+    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+      <details className="min-w-0">
+        <summary className="w-fit cursor-pointer text-xs font-medium text-muted hover:text-ink">
+          {t("geo.probe.samplesLabel")}
+        </summary>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {QUICK_PROBE_SAMPLES.map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              onClick={() => {
+                onProbeInputChange(sample);
+                onProbeSubmit(sample, "auto");
+              }}
+              className="cursor-pointer rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted transition-colors hover:border-accent/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+      </details>
+      <GuideHoverCard
+        topic="geoKeyProbe"
+        facts={[
+          { label: t("geo.probe.modeLabel"), value: t(`geo.probe.modes.${probeMode}`) },
+          ...(activeLookup ? [{ label: t("geo.probe.title"), value: `${activeLookup.hits.length}` }] : []),
+        ]}
+      />
+    </div>
 
     {probeError ? (
       <div className="mt-2">

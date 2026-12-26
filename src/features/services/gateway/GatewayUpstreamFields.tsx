@@ -89,7 +89,15 @@ export function GatewayUpstreamFields({ upstream, http, issues, onChange }: {
   return (
     <div className="space-y-3">
       <div className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2">
-        <FormField htmlFor={balanceId} label={t("servicesGateway.editor.loadBalance")}>
+        <FormField
+          htmlFor={balanceId}
+          label={t("servicesGateway.editor.loadBalance")}
+          guideTopic="gatewayUpstreamHeaders"
+          guideFacts={[
+            { label: t("servicesGateway.editor.servers"), value: String(upstream.targets.length) },
+            { label: t("servicesGateway.editor.loadBalance"), value: t(`servicesGateway.balance.${upstream.load_balance ?? "round_robin"}`) },
+          ]}
+        >
           <SelectMenu
             id={balanceId}
             variant="field"

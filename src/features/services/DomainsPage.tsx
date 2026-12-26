@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, RotateCw, Search } from "lucide-react";
@@ -60,14 +60,27 @@ export function DomainsPage() {
       || state.state.data?.accounts.some(({ status }) => status === "registering" || status === "deactivating")
       ? 2500 : 30_000,
   });
-  const [view, setView] = useState<View>("coverage");
-  const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
+  const linkedGuide = params.get("guide");
+  const initialGuideView: View =
+    linkedGuide === "dynamicDns" ? "ddns"
+    : linkedGuide === "acmeAccounts" ? "accounts"
+    : linkedGuide === "dnsProviders" ? "providers"
+    : "coverage";
+  const [view, setView] = useState<View>(initialGuideView);
+  const [search, setSearch] = useState("");
   const linkedDomain = params.get("domain")?.trim().toLowerCase().replace(/\.+$/, "") || null;
   const linkedCertificate = params.get("cert")?.trim() || null;
   const currentView = linkedCertificate ? "certificates" : linkedDomain ? "coverage" : view;
   const [scope, setScope] = useState<DomainScope>("all");
   const [timelineOpen, setTimelineOpen] = useState(true);
+  useEffect(() => {
+    if (linkedGuide === "dynamicDns") setView("ddns");
+    else if (linkedGuide === "acmeAccounts") setView("accounts");
+    else if (linkedGuide === "dnsProviders") setView("providers");
+    else if (linkedGuide === "domainCoverageChain") setView("coverage");
+    else if (linkedGuide === "certExpiryRuler") setTimelineOpen(true);
+  }, [linkedGuide]);
   const timelineId = useId();
   const [expiry, setExpiry] = useState<ExpiryFilter | null>(null);
   const [editor, setEditor] = useState<EditorRequest | null>(null);
@@ -183,11 +196,39 @@ export function DomainsPage() {
   const unknownExpiry = certificateReadings?.filter((days) => days === null).length ?? 0;
   const expiringSoon = certificateReadings?.filter((days) => days !== null && days > 0 && days <= 30).length ?? 0;
 
+  const headingTopic =
+    linkedGuide === "certExpiryRuler" && !hasCertificates ? "certExpiryRuler"
+    : currentView === "ddns" ? "dynamicDns"
+    : currentView === "accounts" ? "acmeAccounts"
+    : currentView === "providers" ? "dnsProviders"
+    : "domainCoverageChain";
+  const headingFacts =
+    headingTopic === "dynamicDns"
+      ? [
+          { label: t("domains.views.ddns"), value: String(bundle?.ddns.length ?? 0) },
+          { label: t("domains.views.providers"), value: String(bundle?.providers.length ?? 0) },
+        ]
+      : headingTopic === "acmeAccounts"
+        ? [
+            { label: t("domains.views.accounts"), value: String(bundle?.accounts.length ?? 0) },
+            { label: t("domains.views.certificates"), value: String(bundle?.certificates.length ?? 0) },
+          ]
+        : headingTopic === "dnsProviders"
+          ? [
+              { label: t("domains.views.providers"), value: String(bundle?.providers.length ?? 0) },
+              { label: t("domains.views.ddns"), value: String(bundle?.ddns.length ?? 0) },
+            ]
+          : [
+              { label: t("domains.views.coverage"), value: String(allCoverage.length) },
+              { label: t("domains.views.certificates"), value: String(bundle?.certificates.length ?? 0) },
+              ...(expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(expired) }] : []),
+            ];
+
   return (
     <WorkspaceFrame bar={
       <WorkbenchBar
         heading={<h1 className="text-sm font-semibold text-ink">
-          <GuideHoverCard topic={currentView === "ddns" || params.get("guide") === "dynamicDns" ? "dynamicDns" : "domainCoverageChain"} facts={[]}>{label}</GuideHoverCard>
+          <GuideHoverCard topic={headingTopic} facts={headingFacts}>{label}</GuideHoverCard>
         </h1>}
         headingMeta={certificateReadings && <div data-slot="certificate-expiry-summary" className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t("domains.expirySoon", { count: expiringSoon })}</span>

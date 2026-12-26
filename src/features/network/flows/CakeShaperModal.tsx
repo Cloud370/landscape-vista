@@ -5,6 +5,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { FlowPage } from "./FlowStack";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
@@ -376,8 +377,17 @@ export function CakeShaperModal({
 
         {/* Diffserv Mode */}
         <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium text-ink">
-            {t("networkFlows.shaperModal.diffserv")}
+          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+            <GuideHoverCard
+              topic="cakeEgressShaper"
+              facts={[
+                { label: t("networkFlows.shaperModal.bandwidthMbps"), value: computedKbps !== null ? `${formatNumber(computedKbps)} kbps` : "--" },
+                { label: t("networkFlows.shaperModal.diffserv"), value: diffservOptions.find((o) => o.value === draft.diffserv)?.label ?? draft.diffserv },
+                ...(exit.sharedFlowCount > 0 ? [{ label: t("networkFlows.lanes.sectionTitle"), value: exit.sharedFlowCount }] : []),
+              ]}
+            >
+              {t("networkFlows.shaperModal.diffserv")}
+            </GuideHoverCard>
           </span>
           <SegmentedControl
             variant="field"

@@ -55,6 +55,7 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
   const nameOf = (item: DockerContainerItem) => item.name ?? item.id?.slice(0, 12) ?? t("containers.docker.unnamed");
   const createdOf = (item: DockerContainerItem) => formatCreatedTimestamp(item.createdSeconds, i18n.language) ?? missing;
   const inspected = inspection && (rows.find((row) => inspection.id ? row.id === inspection.id : row === inspection) ?? inspection);
+  const registeredCount = rows.filter((item) => lookupDockerExit(exitMap, item.name).registered).length;
 
   const emptyMessage = !available
     ? t(serviceState === "stopped" || serviceState === "disabled" ? "containers.docker.serviceOfflineTitle" : "containers.ledger.dockerUnavailable")
@@ -64,7 +65,16 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
     <>
       {rows.length ? <ContainerLedger kind="docker" label={t("containers.tabs.docker")} columns={[
         t("containers.ledger.identity"), t("containers.ledger.runningStatus"), t("containers.ledger.networkAddress"),
-        t("containers.ledger.routingExit"), t("containers.ledger.actions"),
+        <GuideHoverCard
+          key="exit"
+          topic="containerNetnsExits"
+          facts={[
+            { label: t("containers.docker.exitBadge.registered"), value: `${registeredCount}/${rows.length}` },
+          ]}
+        >
+          {t("containers.ledger.routingExit")}
+        </GuideHoverCard>,
+        t("containers.ledger.actions"),
       ]}>
         {rows.map((item, index) => {
           const name = item.name;
@@ -137,7 +147,21 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
             <KeyValueRow label={t("containers.ledger.routingExit")} variant="status">
               <div className="flex items-center justify-end gap-1">
                 <RoutingExit exit={lookupDockerExit(exitMap, inspected.name)} name={inspected.name} />
-                <GuideHoverCard topic="containerNetnsExits" facts={[]} />
+                <GuideHoverCard
+                  topic="containerNetnsExits"
+                  facts={[
+                    {
+                      label: t("containers.ledger.routingExit"),
+                      value: t(
+                        lookupDockerExit(exitMap, inspected.name).registered
+                          ? "containers.docker.exitBadge.registered"
+                          : lookupDockerExit(exitMap, inspected.name).registered === false
+                            ? "containers.docker.exitBadge.unregistered"
+                            : "containers.docker.exitBadge.unknown",
+                      ),
+                    },
+                  ]}
+                />
               </div>
             </KeyValueRow>
           </dl>

@@ -1,16 +1,16 @@
 {
   "guide": {
     "staticNatExposure": {
-      "title": "IPv4 port forwarding",
-      "description": "An IPv4 mapping forwards a WAN port to an internal service.",
-      "detail": "Port mapping: The internal port can differ from the external port.\nPort check: The editor checks enabled WAN dynamic NAT ranges. The router validates all constraints on save.",
-      "tip": "Filter by target device to compare its IPv4 mappings and IPv6 allow rules."
+      "title": "IPv4 static port forwarding",
+      "description": "Forwards inbound WAN ports to an internal host or router service with optional port translation.",
+      "detail": "Translation & ranges: Supports single ports or ranges with different WAN and LAN ports; binding an enrolled device stays cleaner than raw IPs.\nConflict preflight: Checks typed ports against enabled WAN dynamic NAT ranges live, while the router enforces all constraints on save.\nLink scope: Target one WAN uplink or All WANs independently across TCP and UDP.",
+      "tip": "Switch to Grouped view or filter by device to audit a host's IPv4 forwards alongside its IPv6 allow rules."
     },
     "ipv6InboundAllow": {
       "title": "IPv6 inbound allow",
-      "description": "Permits direct inbound connections to a host's IPv6 ports without NAT translation.",
-      "detail": "Coming from other routers: Equivalent to an OpenWrt inbound firewall allow rule with unchanged ports.\nExposure guard: All Ports opens 1-65535 for chosen protocols; Landscape blocks All Ports on Router Local.",
-      "tip": "Bind to an enrolled device rather than a raw IPv6 address so rules survive prefix rotation."
+      "description": "Permits direct public IPv6 traffic to chosen ports on target hosts with no NAT or port rewriting.",
+      "detail": "Coming from other routers: Equivalent to an OpenWrt inbound firewall allow rule where external and internal ports match.\nSurvives prefix rotation: Bind enrolled devices (multi-select supported) instead of raw IPv6 addresses so rules survive ISP prefix changes.\nExposure guard: All Ports opens 1–65535 for chosen protocols and is strictly blocked on Router Local.",
+      "tip": "If an IPv6 service stays unreachable, verify TCP/UDP selection, the host's public IPv6 address, and its own OS firewall."
     }
   },
   "networkSecurity": {

@@ -466,6 +466,7 @@ export function DstIpRuleModal({
           <FormField
             htmlFor={`${formId}-index`}
             label={t("networkFlows.dstModal.index")}
+            guideTopic="flowSwimlanes"
             error={fieldErrors.index}
           >
             <Input autoCapitalize="none" autoCorrect="off"
@@ -538,7 +539,7 @@ export function DstIpRuleModal({
 
           <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable}
             onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))} />
-          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} checked={draft.allowReusePort}
+          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} guideTopic="dnsRuleAction" checked={draft.allowReusePort}
             onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))} />
         </div>
 

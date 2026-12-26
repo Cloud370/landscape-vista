@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { followControlPopover, positionControlPopover } from "@/components/ui/control-popover";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError } from "@/components/ui/input";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -179,7 +180,15 @@ function CpuAffinitySection({
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
           <Cpu className="size-3.5 text-cpu" strokeWidth={1.75} aria-hidden="true" />
-          <span>{t("networkTopology.inspector.cpuTitle")}</span>
+          <GuideHoverCard
+            topic="nicQueueOffload"
+            facts={[
+              { label: t("networkTopology.inspector.cpuRpsLabel"), value: rpsMask },
+              { label: t("networkTopology.inspector.cpuXpsLabel"), value: xpsMask },
+            ]}
+          >
+            {t("networkTopology.inspector.cpuTitle")}
+          </GuideHoverCard>
         </h3>
         {!cpuQuery.data && !cpuQuery.isLoading ? (
           <Badge variant="neutral" size="sm">
@@ -343,8 +352,10 @@ function SwitchMembershipSection({
 
   return (
     <div className="space-y-2.5 border-t border-hairline pt-3.5">
-      <h3 className="text-xs font-semibold text-ink">
-        {t("networkTopology.inspector.switchMembersTitle")}
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+        <GuideHoverCard topic="bridgeAndVlan" facts={[]}>
+          {t("networkTopology.inspector.switchMembersTitle")}
+        </GuideHoverCard>
       </h3>
 
       <div className="space-y-2">
@@ -879,7 +890,21 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
               ? lanNode.ipv6Prefixes.join(", ")
               : t("networkTopology.inspector.none")}
           </KeyValueRow>
-          <KeyValueRow label={t("networkTopology.inspector.fields.dhcpv4")} variant="status">
+          <KeyValueRow
+            label={
+              <span className="inline-flex items-center gap-1">
+                <span>{t("networkTopology.inspector.fields.dhcpv4")}</span>
+                <GuideHoverCard
+                  topic="lanDhcpIpv6Service"
+                  facts={[
+                    { label: t("networkTopology.inspector.fields.dhcpv4"), value: t(`status.${lanNode.services.dhcpv4 === "unknown" ? "unknownService" : lanNode.services.dhcpv4}`) },
+                    { label: t("networkTopology.inspector.fields.lanIpv6"), value: t(`status.${lanNode.services.lanIpv6 === "unknown" ? "unknownService" : lanNode.services.lanIpv6}`) },
+                  ]}
+                />
+              </span>
+            }
+            variant="status"
+          >
             <Badge variant={serviceBadgeVariant(lanNode.services.dhcpv4)} size="sm">
               {t(`status.${lanNode.services.dhcpv4 === "unknown" ? "unknownService" : lanNode.services.dhcpv4}`)}
             </Badge>
@@ -893,8 +918,10 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
 
         {/* Member Ports Section */}
         <div className="space-y-2.5 border-t border-hairline pt-3.5">
-          <h3 className="text-xs font-semibold text-ink">
-            {t("networkTopology.inspector.lanMembersTitle")}
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+            <GuideHoverCard topic="bridgeAndVlan" facts={[]}>
+              {t("networkTopology.inspector.lanMembersTitle")}
+            </GuideHoverCard>
           </h3>
 
           {members.length === 0 ? (
@@ -1087,7 +1114,18 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
         ) : null}
 
         <div className="space-y-2 border-t border-hairline pt-3">
-          <h3 className="text-xs font-semibold text-ink">{t("networkTopology.inspector.fields.services")}</h3>
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+            <GuideHoverCard
+              topic="wanHealthDefaultRoute"
+              facts={[
+                { label: t("networkTopology.inspector.fields.physicalIface"), value: link.session.physicalIface },
+                { label: t("networkTopology.inspector.fields.logicalIface"), value: link.ifaceName },
+                { label: t("networkTopology.inspector.wanServices.healthCheck"), value: t(`status.${link.services.healthCheck}`) },
+              ]}
+            >
+              {t("networkTopology.inspector.fields.services")}
+            </GuideHoverCard>
+          </h3>
           <ul className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs text-muted">
             {serviceEntries.map(({ key, state }) => {
               const tone = serviceBadgeVariant(state);

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { FlowPage } from "./FlowStack";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -530,8 +531,13 @@ export function FlowRuleModal({
         {/* Inbound matches */}
         <div className="space-y-3 border-t border-hairline pt-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-ink">
-              {t("networkFlows.flowModal.inboundTitle")}
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="flowEntryMatch"
+                facts={[{ label: t("networkFlows.flowModal.inboundTitle"), value: draft.matches.length }]}
+              >
+                {t("networkFlows.flowModal.inboundTitle")}
+              </GuideHoverCard>
             </span>
             <Button type="button" variant="ghost" size="xs" onClick={addMatchRow}>
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
@@ -619,8 +625,19 @@ export function FlowRuleModal({
           </div>
 
           <div className="space-y-1">
-            <span className="block text-xs font-medium text-ink">
-              {t("networkFlows.flowModal.balanceMode")}
+            <span className="flex items-center gap-1 text-xs font-medium text-ink">
+              <GuideHoverCard
+                topic="flowExitBalance"
+                facts={[
+                  {
+                    label: t("networkFlows.flowModal.balanceMode"),
+                    value: balanceOptions.find((option) => option.value === draft.balanceMode)?.label ?? draft.balanceMode,
+                  },
+                  { label: t("networkFlows.ui.exit"), value: draft.targets.length },
+                ]}
+              >
+                {t("networkFlows.flowModal.balanceMode")}
+              </GuideHoverCard>
             </span>
             <SegmentedControl
               variant="field"

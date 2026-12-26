@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileText, Pencil, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ModalDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
@@ -47,7 +48,10 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
     <>
       <ContainerLedger kind="native" label={t("containers.tabs.native")} columns={[
         t("containers.ledger.identity"), t("containers.ledger.runningStatus"), t("containers.ledger.networkAddress"),
-        t("containers.ledger.routingExit"), t("containers.ledger.actions"),
+        <GuideHoverCard key="exit" topic="containerNetnsExits" facts={[]}>
+          {t("containers.ledger.routingExit")}
+        </GuideHoverCard>,
+        t("containers.ledger.actions"),
       ]}>
         {rows.map((item) => {
           const { id, name, state } = item;

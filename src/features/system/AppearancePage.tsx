@@ -12,6 +12,7 @@ import { SectionPage } from "@/components/layout/SectionSubNav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MeterBar } from "@/components/ui/meter-bar";
 import { MetricValue, TrafficPair } from "@/components/ui/metric-value";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -172,7 +173,17 @@ export function AppearancePage() {
                 </Button>
               }
             >
-              <CardTitle icon={Palette}>{t("appearanceStudio.basicsTitle")}</CardTitle>
+              <CardTitle icon={Palette}>
+                <span>{t("appearanceStudio.basicsTitle")}</span>
+                <GuideHoverCard
+                  topic="appearanceStudio"
+                  facts={[
+                    { label: t("appearanceStudio.mode"), value: t(`appearance.${theme.mode}`) },
+                    { label: t("appearanceStudio.presetsTitle"), value: t(theme.custom ? "appearance.custom" : "appearance.presets") },
+                    ...(overrideCount > 0 ? [{ label: t("appearanceStudio.customTitle"), value: String(overrideCount) }] : []),
+                  ]}
+                />
+              </CardTitle>
             </CardHeader>
             <div className="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
               <div className="grid min-w-0 gap-1.5">

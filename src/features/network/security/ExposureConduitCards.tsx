@@ -32,17 +32,33 @@ export const SECURITY_GRID =
 
 type RuleKind = "nat4" | "nat6" | "blacklist";
 
-export function SecurityLedgerColumns({ tab }: { tab: SecurityTabId }) {
+export function SecurityLedgerColumns({
+  tab,
+  counts,
+}: {
+  tab: SecurityTabId;
+  counts?: { nat4: number; nat6: number; blacklist: number };
+}) {
   const { t } = useTranslation();
+  const portFacts = counts
+    ? tab === "nat6"
+      ? [{ label: t("networkSecurity.tabs.nat6"), value: counts.nat6 }]
+      : [
+          { label: t("networkSecurity.tabs.nat4"), value: counts.nat4 },
+          { label: t("networkSecurity.tabs.nat6"), value: counts.nat6 },
+          ...(counts.blacklist > 0 ? [{ label: t("networkSecurity.tabs.blacklist"), value: counts.blacklist }] : []),
+        ]
+    : [];
+  const blacklistFacts = counts ? [{ label: t("networkSecurity.tabs.blacklist"), value: counts.blacklist }] : [];
   return (
     <>
       <span>{t("networkSecurity.columns.enabled")}</span>
       <span>{t("networkSecurity.columns.rule")}</span>
-      {tab === "blacklist" ? <span className="@min-[42rem]/security:col-span-4"><GuideHoverCard topic="firewallBlacklist" facts={[]}>{t("networkSecurity.columns.blacklist")}</GuideHoverCard></span> : (
+      {tab === "blacklist" ? <span className="@min-[42rem]/security:col-span-4"><GuideHoverCard topic="firewallBlacklist" facts={blacklistFacts}>{t("networkSecurity.columns.blacklist")}</GuideHoverCard></span> : (
         <>
           <span>{t("networkSecurity.columns.wan")}</span>
           <span>{t("networkSecurity.columns.protocol")}</span>
-          <span><GuideHoverCard topic={tab === "nat6" ? "ipv6InboundAllow" : "staticNatExposure"} facts={[]}>{t("networkSecurity.columns.portsAndSources")}</GuideHoverCard></span>
+          <span><GuideHoverCard topic={tab === "nat6" ? "ipv6InboundAllow" : "staticNatExposure"} facts={portFacts}>{t("networkSecurity.columns.portsAndSources")}</GuideHoverCard></span>
           <span>{t("networkSecurity.conduit.lanTarget")}</span>
         </>
       )}

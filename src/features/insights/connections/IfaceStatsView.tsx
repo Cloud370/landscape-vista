@@ -2,6 +2,7 @@ import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { EmptyResult } from "@/components/ui/data-view/empty";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MetricValue } from "@/components/ui/metric-value";
 import { ledgerText } from "@/components/ui/table";
 import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
@@ -123,9 +124,20 @@ export function IfaceStatsView({ renderBar, warning, stats, ifaces, isLoading, i
           headerClassName="flex justify-between gap-2 px-3"
           header={rows.length > 0 && (
             <>
-              <span className="truncate">{t("connections.iface.totalSummary", {
-                count: formatNumber(rows.length), conns: formatNumber(totalConns),
-              })}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <GuideHoverCard
+                  topic="ifaceIpStats"
+                  facts={[
+                    { label: t("connections.tabs.iface"), value: formatNumber(rows.length) },
+                    { label: t("connections.iface.colConns"), value: formatNumber(totalConns) },
+                    ...(peakFormatted ? [{ label: t("connections.iface.relativePeakLabel"), value: `${peakFormatted.value} ${peakFormatted.unit}` }] : []),
+                  ]}
+                >
+                  <span className="truncate">{t("connections.iface.totalSummary", {
+                    count: formatNumber(rows.length), conns: formatNumber(totalConns),
+                  })}</span>
+                </GuideHoverCard>
+              </span>
               <span className="hidden truncate sm:inline">{peakFormatted
                 ? t("connections.iface.relativePeakCaption", { peak: `${peakFormatted.value} ${peakFormatted.unit}` })
                 : t("connections.iface.relativePeakLabel")}</span>

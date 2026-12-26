@@ -1,10 +1,10 @@
 {
   "guide": {
     "geoRulesets": {
-      "title": "GeoSite & GeoIP caches",
-      "description": "Compiles domain (GeoSite) and CIDR (GeoIP) feeds into shared keys for all rules.",
-      "detail": "How it works: Imports remote DAT/TXT feeds, AdGuard Home lists, or inline groups into cached keys.\nComing from other routers: Works like Clash or V2Ray geosite/geoip files, shared across DNS, Smart Routes, and Firewall.",
-      "tip": "Run the live probe bar first to see which source and key match a domain or IP."
+      "title": "GeoSite vs GeoIP rulesets",
+      "description": "Compiles remote or inline domain (GeoSite) and CIDR (GeoIP) feeds into shared cache keys.",
+      "detail": "Where each applies: GeoSite matches domains for DNS rules and redirects; GeoIP matches IP/CIDR ranges for Smart Route destination rules and Firewall Blacklist.\nFeed formats: Supports remote DAT/TXT feeds, AdGuard Home lists, and inline direct rule groups.\nComing from other routers: Works like Clash or V2Ray geosite/geoip files, maintained once and shared everywhere.",
+      "tip": "Open the Lookup probe bar first to verify which source and key match a domain or IP before wiring rules."
     }
   },
   "geo": {

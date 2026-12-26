@@ -84,7 +84,14 @@ export function ExpiryRuler({ certificates, now, filter, onChange }: {
       <div data-slot="certificate-expiry-controls" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-1.5">
           <h2 className="text-xs font-semibold text-ink">{t("domains.rulerTitle")}</h2>
-          <GuideHoverCard topic="certExpiryRuler" facts={[]} />
+          <GuideHoverCard
+            topic="certExpiryRuler"
+            facts={[
+              { label: t("domains.views.certificates"), value: String(certificates.length) },
+              ...(counts.urgent + counts.soon > 0 ? [{ label: t("domains.bucket.soon"), value: String(counts.urgent + counts.soon) }] : []),
+              ...(counts.expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(counts.expired) }] : []),
+            ]}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {expiryBuckets.map((bucket) => (

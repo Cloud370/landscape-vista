@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode
 import { CircleHelp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GuideTopic } from "@/lib/guide/registry";
-import { GuideHoverCard } from "./guide-hover-card";
+import { GuideHoverCard, type GuideFactData } from "./guide-hover-card";
 import { positionControlPopover } from "./control-popover";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +56,7 @@ export function SwitchRow({
   hint,
   info,
   guideTopic,
+  guideFacts,
   checked,
   disabled,
   onChange,
@@ -66,6 +67,7 @@ export function SwitchRow({
   hint?: string;
   info?: ReactNode;
   guideTopic?: GuideTopic;
+  guideFacts?: readonly GuideFactData[];
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -83,7 +85,7 @@ export function SwitchRow({
           {label}
         </label>
         {guideTopic ? (
-          <GuideHoverCard topic={guideTopic} facts={[]} triggerSlot="field-hint" tip={info} />
+          <GuideHoverCard topic={guideTopic} facts={guideFacts ?? []} triggerSlot="field-hint" tip={info} />
         ) : infoId ? (
           <FieldHint id={infoId} label={label}>{info}</FieldHint>
         ) : null}

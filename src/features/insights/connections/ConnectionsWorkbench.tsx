@@ -48,7 +48,15 @@ export function ConnectionsWorkbench() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const activeTab = parseConnectionsTab(searchParams.get("tab"));
+  const guide = searchParams.get("guide");
+  const rawTab = searchParams.get("tab");
+  const activeTab: ConnectionsTabId = rawTab
+    ? parseConnectionsTab(rawTab)
+    : guide === "connectionHistory"
+      ? "history"
+      : guide === "ifaceIpStats"
+        ? "iface"
+        : "live";
   const narrowTabs = useMediaQuery("(max-width: 389px)");
 
   const historyFilters = useMemo(() => readInitialHistoryFiltersFromParams(searchParams), [searchParams]);
@@ -186,7 +194,8 @@ export function ConnectionsWorkbench() {
   const liveSummary = summary && (
     <GuideHoverCard topic="connectionsLive" facts={[
       { label: t("connections.stats.active"), value: formatNumber(summary.activeCount) },
-      { label: t("connections.stats.throughput"), value: `${formatBitRateInline(summary.totalDownloadBps)} / ${formatBitRateInline(summary.totalUploadBps)}` },
+      { label: t("overview.download"), value: formatBitRateInline(summary.totalDownloadBps) },
+      { label: t("overview.upload"), value: formatBitRateInline(summary.totalUploadBps) },
       { label: t("connections.proto.tcp"), value: formatNumber(summary.tcpCount) },
       { label: t("connections.proto.udp"), value: formatNumber(summary.udpCount) },
       { label: t("connections.stats.snapshotTotal"), value: formatNumber(summary.totalCount) },

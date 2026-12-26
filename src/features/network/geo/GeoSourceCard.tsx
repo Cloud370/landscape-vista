@@ -14,6 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError } from "@/components/ui/input";
 import { MeterBar } from "@/components/ui/meter-bar";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
@@ -37,8 +38,12 @@ export function GeoLedgerColumns() {
     <>
       <span>{t("geo.catalog.columns.source")}</span>
       <span>{t("geo.catalog.columns.status")}</span>
-      <span>{t("geo.card.cacheTitle")}</span>
-      <span className="hidden @min-[900px]/geo-ledger:block">{t("geo.catalog.columns.nextSync")}</span>
+      <span>
+        <GuideHoverCard topic="geoKeyProbe" facts={[]}>{t("geo.card.cacheTitle")}</GuideHoverCard>
+      </span>
+      <span className="hidden @min-[900px]/geo-ledger:block">
+        <GuideHoverCard topic="geoLibrarySync" facts={[]}>{t("geo.catalog.columns.nextSync")}</GuideHoverCard>
+      </span>
       <span data-ledger-actions="">{t("geo.catalog.columns.actions")}</span>
     </>
   );

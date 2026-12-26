@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
@@ -83,6 +84,8 @@ export function ContainersWorkbench() {
     if (guide === "dockerRegistryPorts") {
       setTab("images");
       setPullOpen(true);
+    } else if (guide === "containerNetnsExits") {
+      setTab("docker");
     }
   }, [guide]);
 
@@ -438,7 +441,27 @@ export function ContainersWorkbench() {
       <div className="min-w-0">
         <WorkspaceFrame bar={
           <WorkbenchBar
-            heading={<h1 className="text-sm font-semibold text-ink">{t("containers.title")}</h1>}
+            heading={<h1 className="text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="containerRuntimes"
+                facts={[
+                  ...(stageSummary.dockerTotal !== null ? [{
+                    label: t("containers.tabs.docker"),
+                    value: `${stageSummary.dockerRunning ?? 0}/${stageSummary.dockerTotal}`,
+                  }] : []),
+                  ...(stageSummary.nativeTotal !== null ? [{
+                    label: t("containers.tabs.native"),
+                    value: `${stageSummary.nativeRunning ?? 0}/${stageSummary.nativeTotal}`,
+                  }] : []),
+                  ...((stageSummary.registeredExits ?? 0) > 0 ? [{
+                    label: t("containers.ledger.routingExit"),
+                    value: String(stageSummary.registeredExits),
+                  }] : []),
+                ]}
+              >
+                {t("containers.title")}
+              </GuideHoverCard>
+            </h1>}
             headingMeta={<div className="flex flex-wrap gap-x-3 gap-y-1">
               {stageSummary.dockerTotal !== null && <span>
                 {t("containers.stage.runningCount", { name: t("containers.tabs.docker"), running: stageSummary.dockerRunning, total: stageSummary.dockerTotal })}
@@ -496,6 +519,13 @@ export function ContainersWorkbench() {
             message: t(query.isError ? "containers.errorDesc" : "containers.loading"),
             action: query.isError ? <Button type="button" size="xs" onClick={() => void query.refetch()}>{t("common.retry")}</Button> : undefined,
           }} /> : <>
+            {guide === "containerNetnsExits" && activeTab === "docker" && dockerRows.length === 0 ? (
+              <div className="flex items-center gap-2 border-b border-hairline bg-surface-subtle/40 px-4 py-1.5 text-xs text-muted sm:px-5">
+                <GuideHoverCard topic="containerNetnsExits" facts={[]}>
+                  {t("guide.containerNetnsExits.title")}
+                </GuideHoverCard>
+              </div>
+            ) : null}
             {activeTab === "docker" ? (
               <DockerBerthsPanel rows={dockerRows} dockerState={bundle.docker.state} available={bundle.docker.containers !== null} filtered={Boolean(search.trim() || dockerFilter !== "all")}
                 exitMap={dockerExitMap} busyNames={busyDockerNames}

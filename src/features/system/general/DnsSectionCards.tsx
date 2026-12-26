@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Database, ShieldCheck } from "lucide-react";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormField, Input } from "@/components/ui/input";
 import { systemConfigSections } from "@/lib/api/system-config";
 import {
@@ -39,6 +40,21 @@ export function DnsCacheCard() {
       icon={Database}
       title={t("general.dnsCache.title")}
       description={t("general.dnsCache.description")}
+      titleAddon={
+        <GuideHoverCard
+          topic="systemDnsCacheDoh"
+          facts={[
+            {
+              label: t("general.dnsCache.capacity"),
+              value: draft?.capacity.trim() || String(UPSTREAM_CONFIG_DEFAULTS.dnsCache.capacity),
+            },
+            {
+              label: t("general.dnsCache.ttl"),
+              value: `${draft?.ttl.trim() || UPSTREAM_CONFIG_DEFAULTS.dnsCache.ttl}s`,
+            },
+          ]}
+        />
+      }
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -156,6 +172,14 @@ export function DohConfigCard() {
       icon={ShieldCheck}
       title={t("general.doh.title")}
       description={t("general.doh.description")}
+      titleAddon={
+        <GuideHoverCard
+          topic="systemDnsCacheDoh"
+          facts={[
+            { label: t("general.doh.endpointPreview"), value: endpointPreview },
+          ]}
+        />
+      }
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}

@@ -384,16 +384,16 @@
   },
   "guide": {
     "dnsRouting": {
-      "title": "Flow rule order & shared upstreams",
-      "description": "Matches domains in index order per flow to pick an upstream and optional routing mark.",
-      "detail": "Evaluation: Runs ascending by index within each flow; first match wins, and an empty source list is a catch-all.\nComing from other routers: Like per-policy MosDNS or SmartDNS rules scoped to each Landscape Flow, sharing reusable upstreams.",
-      "tip": "Run the read-only domain probe to verify hits; check earlier catch-all rules if a Shadowed badge appears."
+      "title": "DNS rule priority and shadowing",
+      "description": "Evaluates domains in ascending index order per Smart Route to pick an upstream and routing action.",
+      "detail": "Priority order: Smaller index numbers match first within each flow; first hit wins and an empty source list is catch-all.\nShadowed badge: Appears whenever an earlier enabled catch-all or duplicate source makes a later rule unreachable.\nComing from other routers: Like per-flow MosDNS or SmartDNS pipelines sharing one reusable upstream pool.",
+      "tip": "Run the read-only Probe bar to verify hits; move catch-all rules to a higher index if Shadowed appears."
     },
     "dnsRedirects": {
-      "title": "Static & dynamic redirects",
-      "description": "Answers or blocks specific domains locally before upstream DNS rules run.",
-      "detail": "Priority: Runs ahead of DNS routing rules, returning static IPs, all router IPs, or NXDOMAIN when empty.\nDynamic entries: Modules like Gateway register dynamic redirects separately from your static entries.",
-      "tip": "Turn off metadata blocking on a redirect if LAN hosts need upstream NS/TXT checks for ACME dns-01."
+      "title": "Static and dynamic DNS redirects",
+      "description": "Answers or blocks specific domains locally before upstream DNS rules run, globally or per route.",
+      "detail": "Precedence: Runs ahead of DNS rules, returning fixed IPs, all router local IPs, or NXDOMAIN when static IPs are left empty.\nDynamic entries: Modules such as Reverse Proxy register dynamic redirects automatically alongside your static rules.\nMetadata queries: Blocking metadata also intercepts NS/TXT lookups; turn it off for LAN ACME dns-01 checks.",
+      "tip": "After editing a static redirect, run Refresh in DNS Cache if clients still receive the previous IP."
     }
   }
 }

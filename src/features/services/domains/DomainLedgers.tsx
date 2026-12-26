@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, Plus } from "l
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ChipOverflow } from "@/components/ui/chip-overflow";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame, ledgerGridHeader, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -169,7 +170,11 @@ export function DdnsLedger({ jobs, providers, actions }: {
   return (
     <LedgerFrame label={t("domains.views.ddns")}>
       <Heading columns={ddnsColumns} cells={[
-        t("domains.fields.jobZone"), t("domains.fields.provider"), "IPv4", "IPv6",
+        t("domains.fields.jobZone"),
+        <GuideHoverCard key="provider" topic="dnsProviders" facts={[{ label: t("domains.views.providers"), value: String(providers.length) }]}>
+          {t("domains.fields.provider")}
+        </GuideHoverCard>,
+        "IPv4", "IPv6",
         [t("domains.fields.updateRetry"), wider], t("domains.fields.state"), [t("domains.actions"), "text-right"],
       ]} />
       <div className="divide-y divide-hairline">
@@ -300,7 +305,13 @@ export function ProviderLedger({ providers, actions }: { providers: DomainBundle
   const { t } = useTranslation();
   return (
     <LedgerFrame label={t("domains.views.providers")}>
-      <Heading columns={providerColumns} cells={[t("domains.fields.name"), t("domains.fields.type"), t("domains.fields.ttl"), [t("domains.actions"), "text-right"]]} />
+      <Heading columns={providerColumns} cells={[
+        t("domains.fields.name"),
+        <GuideHoverCard key="type" topic="dnsProviders" facts={[{ label: t("domains.views.providers"), value: String(providers.length) }]}>
+          {t("domains.fields.type")}
+        </GuideHoverCard>,
+        t("domains.fields.ttl"), [t("domains.actions"), "text-right"],
+      ]} />
       {providers.map(({ id, name, type, ttl }) => (
         <div key={id ?? name} data-ledger-row="" className={cn(grid, row, providerColumns)}>
           <TextCell title={name} />
@@ -323,7 +334,13 @@ export function AccountLedger({ accounts, actions }: { accounts: DomainBundle["a
   const { t } = useTranslation();
   return (
     <LedgerFrame label={t("domains.views.accounts")}>
-      <Heading columns={settingsColumns} cells={[t("domains.fields.name"), t("domains.fields.type"), t("domains.fields.environment"), t("domains.fields.state"), [t("domains.actions"), "text-right"]]} />
+      <Heading columns={settingsColumns} cells={[
+        t("domains.fields.name"), t("domains.fields.type"),
+        <GuideHoverCard key="env" topic="acmeAccounts" facts={[{ label: t("domains.views.accounts"), value: String(accounts.length) }]}>
+          {t("domains.fields.environment")}
+        </GuideHoverCard>,
+        t("domains.fields.state"), [t("domains.actions"), "text-right"],
+      ]} />
       {accounts.map(({ id, name, email, type, staging, status }) => {
         const pending = status === "registering" || status === "deactivating";
         const registered = status === "registered";

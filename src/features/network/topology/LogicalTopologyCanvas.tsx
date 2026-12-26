@@ -598,7 +598,28 @@ function EdgeLegend({ caller, focused, onLocate }: { caller: CallerStatusSummary
           </Button>
         </Tooltip>
       )}
-      <GuideHoverCard topic="topologyGuard" facts={[]} />
+      <GuideHoverCard
+        topic="topologyGuard"
+        facts={
+          caller.callerIface && caller.callerIp
+            ? [
+                {
+                  label: t("networkTopology.canvas.legend.callerPath"),
+                  kind: "path",
+                  chips: [
+                    { text: caller.callerIp },
+                    { text: caller.callerIface, tone: "accent" },
+                  ],
+                },
+              ]
+            : [
+                {
+                  label: t("networkTopology.canvas.legend.callerPath"),
+                  value: caller.callerIface ?? t("networkTopology.caller.unknownBadge"),
+                },
+              ]
+        }
+      />
 
     </div>
   );

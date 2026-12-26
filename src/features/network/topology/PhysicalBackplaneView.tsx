@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -308,7 +309,16 @@ export function PhysicalBackplaneView({
           <div className="min-w-0 space-y-0.5">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
               <Cable className="size-4 shrink-0 text-accent" strokeWidth={1.7} aria-hidden="true" />
-              <span>{t("networkTopology.backplane.chassisTitle")}</span>
+              <GuideHoverCard
+                topic="nicQueueOffload"
+                facts={[
+                  { label: t("networkTopology.modes.physicalShort"), value: sortedPorts.length },
+                  { label: t("networkTopology.backplane.carrierUp"), value: sortedPorts.filter((p) => p.state === "up").length },
+                  { label: t("networkTopology.kpi.unmanagedCandidates"), value: unmanagedCandidates.length },
+                ]}
+              >
+                {t("networkTopology.backplane.chassisTitle")}
+              </GuideHoverCard>
             </h2>
             <p className="text-xs text-muted">
               {t("networkTopology.backplane.chassisSubtitle")}

@@ -83,7 +83,14 @@ export function DnsWorkbenchBar({
               : t(`networkDns.tabs.${value}`),
           }))} />}
         heading={<h1 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <GuideHoverCard topic="dnsRouting" facts={[]}>{t("networkDns.title")}</GuideHoverCard>
+          <GuideHoverCard
+            topic="dnsRouting"
+            facts={[
+              { label: t("networkDns.kpi.activeRules"), value: ratio },
+              { label: t("networkDns.kpi.upstreams"), value: summary.upstreamsCount },
+              { label: t("networkDns.kpi.staticRedirects"), value: summary.totalRedirects },
+            ]}
+          >{t("networkDns.title")}</GuideHoverCard>
           <GuideHoverCard topic="dnsRecordCache" facts={[]} />
         </h1>}
         headingMeta={<div data-slot="dns-service-status" data-service-state={service.state} className="flex flex-wrap items-center gap-x-3 gap-y-1">

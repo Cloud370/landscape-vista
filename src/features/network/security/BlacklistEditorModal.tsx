@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { GeoSourceFields } from "@/features/network/dns/PolicyCatalogField";
 import { useToast } from "@/components/ui/toast";
@@ -416,8 +417,16 @@ export function BlacklistEditorModal({
 
         {/* GeoIP Reference Builder */}
         <div className="space-y-2.5 border-t border-hairline pt-3">
-          <span className="block text-[13px] font-medium text-ink">
-            {t("networkSecurity.editor.geoSectionLabel")}
+          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+            <span>{t("networkSecurity.editor.geoSectionLabel")}</span>
+            <GuideHoverCard
+              topic="firewallBlacklist"
+              facts={[
+                { label: "CIDR", value: cidrEntries.length },
+                { label: "GeoIP", value: geoEntries.length },
+              ]}
+              triggerSlot="field-hint"
+            />
           </span>
           <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             {open && (
@@ -443,6 +452,7 @@ export function BlacklistEditorModal({
 
           <SwitchRow
             label={t("networkSecurity.editor.geoInverseLabel")}
+            guideTopic="firewallBlacklist"
             checked={geoInverse}
             onChange={setGeoInverse}
           />

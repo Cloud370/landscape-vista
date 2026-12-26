@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, PasswordInput } from "@/components/ui/input";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { useToast } from "@/components/ui/toast";
@@ -22,7 +23,16 @@ function SessionCard() {
   return (
     <Card padding="none" data-slot="current-session">
       <CardHeader actions={<SignOutControl variant="button" />}>
-        <CardTitle icon={UserRound}>{t("security.session")}</CardTitle>
+        <CardTitle icon={UserRound}>
+          <span>{t("security.session")}</span>
+          <GuideHoverCard
+            topic="systemSessionSecurity"
+            facts={[
+              ...(username ? [{ label: t("security.admin"), value: username }] : []),
+              { label: t("about.hostname"), value: info?.hostname ?? t("about.notReported") },
+            ]}
+          />
+        </CardTitle>
       </CardHeader>
       <div className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <dl className="min-w-0 divide-y divide-hairline px-4 py-1 text-[13px] sm:px-5 sm:py-2">

@@ -344,6 +344,28 @@ export function TopologyStrip({
   const wanCenters = rowCenters(visibleWans.length);
   const lanCenters = rowCenters(visibleLans.length);
 
+  const lanGuideFacts = [
+    { label: t("overview.lan.ports"), value: lanCount },
+    { label: t("overview.lan.active"), value: data.lan.online },
+    { label: t("overview.lan.discovered"), value: data.lan.discovered },
+    { label: t("overview.lan.boundLabel"), value: data.lan.bound },
+  ];
+  const wanGuideFacts = [
+    { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
+    ...(wans.length > 0 ? [{
+      label: t("overview.linkName"),
+      kind: "tags" as const,
+      chips: wans.slice(0, 4).map((link) => ({
+        text: link.name,
+        tone: (link.state === "offline" || link.state === "degraded"
+          ? "warn"
+          : link.state === "online" || link.state === "running"
+            ? "accent"
+            : "muted") as "accent" | "warn" | "muted",
+      })),
+    }] : []),
+  ];
+
   return (
     <section
       data-slot="topology-strip"
@@ -356,25 +378,12 @@ export function TopologyStrip({
         <div className="mx-auto w-full max-w-[1460px]">
           <div className="mb-2.5 flex items-center justify-between text-xs text-hint">
             <span className="w-[276px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[312px]">
-              <GuideHoverCard
-                topic="lan"
-                facts={[
-                  { label: t("overview.lan.ports"), value: lanCount },
-                  { label: t("overview.lan.active"), value: data.lan.online },
-                  { label: t("overview.lan.discovered"), value: data.lan.discovered },
-                  { label: t("overview.lan.boundLabel"), value: data.lan.bound },
-                ]}
-              >
+              <GuideHoverCard topic="lan" facts={lanGuideFacts}>
                 {t("overview.topology.lanColumn")}
               </GuideHoverCard>
             </span>
             <span className="w-[260px] shrink-0 pl-0.5 text-left @min-[82rem]/workspace:w-[296px]">
-              <GuideHoverCard
-                topic="wan"
-                facts={[
-                  { label: t("overview.topology.wanColumn"), value: `${wanActiveCount}/${wanTotalCount}` },
-                ]}
-              >
+              <GuideHoverCard topic="wan" facts={wanGuideFacts}>
                 {t("overview.topology.wanColumn")}
               </GuideHoverCard>
             </span>
@@ -606,7 +615,11 @@ export function TopologyStrip({
 
         <div className="ml-2 grid gap-2.5 border-l border-hairline pl-3 md:ml-0 md:grid-cols-2 md:gap-3 md:border-l-0 md:pl-0">
           <div className="min-w-0 space-y-2">
-            <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
+            <p className="text-xs font-medium text-hint">
+              <GuideHoverCard topic="lan" facts={lanGuideFacts}>
+                {t("overview.topology.lanColumn")}
+              </GuideHoverCard>
+            </p>
             {visibleLans.map((port) => (
               <LanNodeRow
                 key={port.ifaceName}
@@ -621,7 +634,11 @@ export function TopologyStrip({
           </div>
 
           <div className="min-w-0 space-y-2">
-            <p className="text-xs font-medium text-hint">{t("overview.topology.wanColumn")}</p>
+            <p className="text-xs font-medium text-hint">
+              <GuideHoverCard topic="wan" facts={wanGuideFacts}>
+                {t("overview.topology.wanColumn")}
+              </GuideHoverCard>
+            </p>
             {visibleWans.length > 0 ? (
               visibleWans.map((link) => (
                 <WanNodeRow

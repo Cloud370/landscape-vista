@@ -1,10 +1,10 @@
 {
   "guide": {
     "geoRulesets": {
-      "title": "地区与名单缓存",
-      "description": "把域名库（GeoSite）与网段库（GeoIP）解析成缓存键，供全站规则复用。",
-      "detail": "运作方式：支持远程 DAT / TXT、AdGuard Home 清单与本地内联规则，自动构建成可复用的分组键。\n对照其他路由：类似 Clash / V2Ray 的 geosite.dat 与 geoip.dat，在 Landscape 中同时服务 DNS、分流与防火墙。",
-      "tip": "不确定域名或 IP 会命中哪个键，先用顶部实时命中测试验证，再核对来源同步状态。"
+      "title": "GeoSite 与 GeoIP 规则集",
+      "description": "把远程或本地的域名库（GeoSite）与网段库（GeoIP）编译为缓存键，供全站规则复用。",
+      "detail": "分工区别：GeoSite 面向域名，供「DNS 解析」与重定向引用；GeoIP 面向 IP/CIDR 网段，供「智能分流」目标 IP 与「防火墙黑名单」引用。\n数据来源：支持远程 DAT / TXT、AdGuard Home 清单以及直接手写的本地内联规则。\n对照其他路由：类似 Clash / V2Ray 的 geosite.dat 与 geoip.dat，在 Landscape 中统一维护、多模块共享。",
+      "tip": "不确定域名或 IP 会落入哪个分组键时，先打开顶部「命中测试」验证，再引用到分流或 DNS 规则。"
     }
   },
   "geo": {

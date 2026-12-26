@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { SortMenu } from "@/components/ui/data-view/sort-menu";
@@ -139,7 +140,19 @@ export function DevicesWorkbench() {
           onToggleSubnet={(key) => setScope(scope === key ? allSubnets : key)} />
       } bar={
         <WorkbenchBar
-          heading={<h1 className="text-sm font-semibold text-ink">{t("devices.title")}</h1>}
+          heading={
+            <h1 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <GuideHoverCard
+                topic="deviceFlowAssignment"
+                facts={[
+                  { label: t("devices.presets.all"), value: `${summary.onlineCount}/${rows.length}` },
+                  { label: t("devices.presets.staticShort"), value: rows.filter((row) => row.ipSource === "static").length },
+                ]}
+              >
+                {t("devices.title")}
+              </GuideHoverCard>
+            </h1>
+          }
           headingMeta={
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span data-slot="device-online-summary" className="text-xs tabular-nums text-muted">

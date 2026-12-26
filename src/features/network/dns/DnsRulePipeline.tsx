@@ -4,6 +4,7 @@ import { AlertTriangle, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FlowChip } from "@/components/ui/cells/flow-chip";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
@@ -61,7 +62,15 @@ export function DnsRulePipeline({
     <div data-slot="dns-rule-pipeline" className="@container/dns-rules min-w-0">
       <LedgerFrame label={t("networkDns.pipeline.title")}
         headerClassName={cn(ruleGrid, "hidden @min-[40rem]/dns-rules:grid")}
-        header={columnKeys.map((key) => <span key={key} data-ledger-actions={key === "actions" || undefined}>{t(`networkDns.columns.${key}`)}</span>)}
+        header={columnKeys.map((key) => (
+          <span key={key} data-ledger-actions={key === "actions" || undefined}>
+            {key === "action" ? (
+              <GuideHoverCard topic="dnsRuleAction" facts={[]}>
+                {t(`networkDns.columns.${key}`)}
+              </GuideHoverCard>
+            ) : t(`networkDns.columns.${key}`)}
+          </span>
+        ))}
         state={rules.length ? undefined : {
           kind: filtered ? "filteredEmpty" : "unconfigured",
           message: t(filtered ? "networkDns.pipeline.noResults" : "networkDns.pipeline.emptyTitle"),

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DialogClose, ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type {
@@ -200,8 +201,9 @@ export function LanNetworkModal({
         </FormField>
 
         <div className="grid gap-1.5">
-          <span className="text-[13px] font-medium text-ink">
-            {t("networkTopology.modals.lanModeLabel")}
+          <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+            <span>{t("networkTopology.modals.lanModeLabel")}</span>
+            <GuideHoverCard topic="bridgeAndVlan" facts={[]} triggerSlot="field-hint" />
           </span>
           <SegmentedControl
             variant="field"
@@ -276,7 +278,7 @@ export function LanNetworkModal({
           </div>
         )}
 
-        <SwitchRow id={routingId} label={t("networkTopology.modals.lanRoutingLabel")} checked={enableRouting} onChange={setEnableRouting} disabled={busy} />
+        <SwitchRow id={routingId} label={t("networkTopology.modals.lanRoutingLabel")} guideTopic="lanDhcpIpv6Service" checked={enableRouting} onChange={setEnableRouting} disabled={busy} />
 
         <FormField
           htmlFor={macId}

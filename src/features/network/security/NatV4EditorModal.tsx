@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -714,8 +715,18 @@ export function NatV4EditorModal({
         {/* Port Pairs & Port Range Builder */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-ink">
-              {t("networkSecurity.editor.portsSectionLabel")}
+            <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+              <span>{t("networkSecurity.editor.portsSectionLabel")}</span>
+              <GuideHoverCard
+                topic="staticNatExposure"
+                facts={[
+                  { label: t("networkSecurity.editor.portsSectionLabel"), value: form.pairs.length },
+                  ...(preflightState.status === "conflict"
+                    ? [{ label: t("networkSecurity.editor.preflight.badge"), value: preflightState.conflicts.length }]
+                    : []),
+                ]}
+                triggerSlot="field-hint"
+              />
             </span>
             <button
               type="button"

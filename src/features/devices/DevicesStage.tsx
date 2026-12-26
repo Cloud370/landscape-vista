@@ -54,16 +54,42 @@ export function DevicesScanSummary({ lanes, selectedKeys, trafficAvailable, onTo
   onToggleSubnet: (key: string) => void;
 }) {
   const { t } = useTranslation();
-  const subnetCount = lanes.filter((lane) => !lane.isUnassigned).length;
+  const subnetLanes = lanes.filter((lane) => !lane.isUnassigned);
+  const subnetCount = subnetLanes.length;
+  const onlineTotal = lanes.reduce((sum, lane) => sum + lane.onlineCount, 0);
+  const deviceTotal = lanes.reduce((sum, lane) => sum + lane.totalCount, 0);
+  const subnetFacts = [
+    { label: t("devices.scope.label"), value: subnetCount },
+    ...(lanes.length > 0 ? [{
+      label: t("devices.stage.colSubnetPulse"),
+      kind: "tags" as const,
+      chips: lanes.slice(0, 4).map((lane) => ({
+        text: `${lane.name} (${lane.onlineCount}/${lane.totalCount})`,
+        tone: (selectedKeys.includes(lane.key) ? "accent" : lane.isUnassigned ? "muted" : "default") as "accent" | "muted" | "default",
+      })),
+    }] : []),
+  ];
 
   return (
     <Card padding="sm" data-slot="devices-scan-summary">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
           <h2 className="font-semibold text-ink">
-            <GuideHoverCard topic="devicePresence" facts={[]}>{t("devices.stage.scanTitle")}</GuideHoverCard>
+            <GuideHoverCard
+              topic="devicePresence"
+              facts={[
+                { label: t("devices.presets.online"), value: `${onlineTotal}/${deviceTotal}` },
+                { label: t("devices.scope.label"), value: subnetCount },
+              ]}
+            >
+              {t("devices.stage.scanTitle")}
+            </GuideHoverCard>
           </h2>
-          <span className="text-muted">{t("devices.stage.subnetCount", { count: subnetCount })}</span>
+          <span className="text-muted">
+            <GuideHoverCard topic="deviceSubnetSummary" facts={subnetFacts}>
+              {t("devices.stage.subnetCount", { count: subnetCount })}
+            </GuideHoverCard>
+          </span>
         </div>
         <WorkbenchPopover label={t("devices.stage.scanTitle")} width="wide" opaque trigger={{
           "data-action": "toggle-subnet-pulse",
@@ -114,7 +140,12 @@ function SubnetDetails({ lanes, selectedKeys, trafficAvailable, onToggleSubnet }
     <section data-slot="devices-stage" aria-label={t("devices.stage.colSubnetPulse")} className="space-y-2">
       <div className="flex items-center gap-1.5">
         <h2 className="font-medium text-ink">{t("devices.stage.colSubnetPulse")}</h2>
-        <GuideHoverCard topic="devicePresence" facts={[]} />
+        <GuideHoverCard
+          topic="deviceSubnetSummary"
+          facts={[
+            { label: t("devices.scope.label"), value: lanes.filter((lane) => !lane.isUnassigned).length },
+          ]}
+        />
       </div>
       <p className="text-muted">{t("devices.stage.pulseExplanation")}</p>
       {lanes.length === 0 && <p className="py-2 text-muted">{t("devices.empty.title")}</p>}

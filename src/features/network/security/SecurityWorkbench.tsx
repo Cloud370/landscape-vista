@@ -441,7 +441,7 @@ export function SecurityWorkbench() {
     </>}>
       <div data-slot="security-workbench" className="@container/security min-w-0" aria-busy={isFetching}>
         <h1 className="sr-only">{t("networkSecurity.title")}</h1>
-        <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns tab={activeTab} />}
+        <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns tab={activeTab} counts={bundle ? counts : undefined} />}
           headerClassName={`${SECURITY_GRID} hidden @min-[42rem]/security:grid`}
           state={isLoading && !bundle ? { kind: "loading", message: t("networkSecurity.loading") }
             : isError && !bundle ? { kind: "error", message: t("networkSecurity.errorTitle"),

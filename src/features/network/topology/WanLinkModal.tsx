@@ -449,13 +449,13 @@ function WanLinkEditor({
                     </div>
                   </div>
                 ) : null}
-                <SwitchRow label={t("networkTopology.modals.wanV4DefaultRoute")} checked={v4DefaultRoute} onChange={(value) => edit("v4DefaultRoute", value)} disabled={busy} />
+                <SwitchRow label={t("networkTopology.modals.wanV4DefaultRoute")} guideTopic="wanHealthDefaultRoute" checked={v4DefaultRoute} onChange={(value) => edit("v4DefaultRoute", value)} disabled={busy} />
               </div>
             ) : null}
           </div>
 
           <div className="space-y-2.5 border-t border-hairline pt-3">
-            <SwitchRow label={t("networkTopology.modals.wanPdEnable")} checked={pdEnable} onChange={(value) => edit("pdEnable", value)} disabled={busy} />
+            <SwitchRow label={t("networkTopology.modals.wanPdEnable")} guideTopic="ipv6PdMatrix" checked={pdEnable} onChange={(value) => edit("pdEnable", value)} disabled={busy} />
 
             {pdEnable ? (
               <div className="space-y-2.5">
@@ -505,7 +505,7 @@ function WanLinkEditor({
             <SwitchRow label={t("networkTopology.modals.wanNat")} checked={natEnable} onChange={(value) => edit("natEnable", value)} disabled={busy} />
             <SwitchRow label={t("networkTopology.modals.wanFirewall")} checked={firewallEnable} onChange={(value) => edit("firewallEnable", value)} disabled={busy} />
             <div>
-              <SwitchRow label={t("networkTopology.modals.wanHealthCheck")} checked={healthEnable}
+              <SwitchRow label={t("networkTopology.modals.wanHealthCheck")} guideTopic="wanHealthDefaultRoute" checked={healthEnable}
                 onChange={(value) => edit("healthEnable", value)} disabled={busy} />
               {healthEnable ? (
                 <SwitchRow label={t("networkTopology.modals.wanProbeGateway")} checked={probeGateway}
@@ -513,7 +513,7 @@ function WanLinkEditor({
               ) : null}
               {errors.healthEnable ? <FormError>{errors.healthEnable}</FormError> : null}
             </div>
-            <SwitchRow label={t("networkTopology.modals.wanMss")} checked={mssEnable} onChange={(value) => edit("mssEnable", value)} disabled={busy} />
+            <SwitchRow label={t("networkTopology.modals.wanMss")} guideTopic="wanHealthDefaultRoute" checked={mssEnable} onChange={(value) => edit("mssEnable", value)} disabled={busy} />
           </div>
           {mssEnable ? (
             <div className="max-w-48 pt-1">

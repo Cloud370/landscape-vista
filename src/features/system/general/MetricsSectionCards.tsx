@@ -460,6 +460,27 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
       icon={BarChart3}
       title={t("general.metrics.dnsTitle")}
       description={t("general.metrics.dnsHint")}
+      titleAddon={
+        <GuideHoverCard
+          topic="metricStorage"
+          facts={[
+            {
+              label: t("general.metrics.backend"),
+              value: draft
+                ? t(
+                    displayedBackend === "sqlite"
+                      ? "general.metrics.backendSqlite"
+                      : "general.metrics.backendMemory",
+                  )
+                : t("about.notReported"),
+            },
+            {
+              label: t("general.metrics.retentionDays"),
+              value: draft?.retentionDays || String(defaults.retentionDays),
+            },
+          ]}
+        />
+      }
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}

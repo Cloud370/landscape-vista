@@ -176,6 +176,7 @@ export function DeviceModalFormFields({
         <FormField
           htmlFor="device-lan-network"
           label={t("devices.modal.form.lanNetwork")}
+          guideTopic="deviceFlowAssignment"
           error={fieldErrors.lan_network_id}
         >
           <SelectMenu
@@ -200,6 +201,7 @@ export function DeviceModalFormFields({
           <FormField
             htmlFor="device-static-ipv4"
             label={t("devices.modal.form.staticIpv4")}
+            guideTopic="deviceIpSource"
             error={ipv4Error}
           >
             <Input

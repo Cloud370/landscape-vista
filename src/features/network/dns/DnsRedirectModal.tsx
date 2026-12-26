@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -421,8 +422,10 @@ export function DnsRedirectModal({
         {/* Answer Mode & Result IPs */}
         <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-ink">
-              {t("networkDns.redirectModal.answerMode")}
+            <span className="flex items-center gap-1 text-xs font-medium text-ink">
+              <GuideHoverCard topic="dnsRedirects" facts={[]}>
+                {t("networkDns.redirectModal.answerMode")}
+              </GuideHoverCard>
             </span>
             <SegmentedControl
               variant="field"
@@ -473,6 +476,7 @@ export function DnsRedirectModal({
           <SwitchRow
             label={t("networkDns.redirectModal.blockMetadata")}
             info={t("networkDns.redirectModal.blockMetadataHint")}
+            guideTopic="dnsRedirects"
             disabled={saving}
             checked={draft.blockMetadataQueries}
             onChange={(blockMetadataQueries) => setDraft((prev) => ({ ...prev, blockMetadataQueries }))}

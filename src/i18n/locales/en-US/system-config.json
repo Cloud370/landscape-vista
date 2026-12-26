@@ -282,10 +282,10 @@
       "tip": "If sync stays in fallback or error, verify NTP host reachability and outbound UDP port 123."
     },
     "metricStorage": {
-      "title": "Metric storage & retention",
-      "description": "Chooses whether connection and DNS stats stay in RAM or persist on disk.",
-      "detail": "Memory mode: Minimal disk I/O, cleared whenever the router restarts.\nPersistent mode: Retains 1m, 1h, and 1d buckets and prunes oldest records by age and disk cap.",
-      "tip": "If disk space runs low, shorten 1-minute retention or lower the storage cap first."
+      "title": "Metric storage and retention ruler",
+      "description": "Chooses whether connection and DNS stats stay in RAM or persist on disk with bucketed retention limits.",
+      "detail": "Memory vs persistent: Memory mode avoids disk I/O and resets on reboot; persistent mode unlocks historical queries in Insights.\nRetention ruler: Compares connection (1m / 1h / 1d / summary) and DNS (logs / 1m) horizons on one shared time axis.\nDisk cap: Once records expire or hit the size cap, Landscape prunes the oldest slices automatically.",
+      "tip": "If disk space runs tight, shorten 1-minute retention or lower the storage cap under Advanced first."
     }
   }
 }

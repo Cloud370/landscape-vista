@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { LedgerFrame, ledgerGridRow } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -27,11 +28,35 @@ export function DnsUpstreamIndex({
   const { t } = useTranslation();
   const [deleteTarget, setDeleteTarget] = useState<DnsUpstreamIndexItem | null>(null);
 
+  const protocolTags = [...new Set(upstreams.map((item) => item.modeKind))];
+  const protocolLabel = (mode: DnsUpstreamIndexItem["modeKind"]) =>
+    mode === "https" ? t("networkDns.upstreams.protocolDoh")
+    : mode === "tls" ? t("networkDns.upstreams.protocolDot")
+    : mode === "quic" ? t("networkDns.upstreams.protocolDoq")
+    : t("networkDns.upstreams.protocolPlain");
+
   return (
     <div data-slot="dns-upstream-index">
       <LedgerFrame label={t("networkDns.upstreams.title")}
         headerClassName="grid grid-cols-[minmax(0,1fr)_3.5rem] gap-2"
-        header={<><span>{t("networkDns.upstreams.title")}</span><span data-ledger-actions="">{t("networkDns.columns.actions")}</span></>}
+        header={<>
+          <span className="flex items-center gap-1">
+            <GuideHoverCard
+              topic="dnsUpstreams"
+              facts={[
+                { label: t("networkDns.kpi.upstreams"), value: upstreams.length },
+                ...(protocolTags.length > 0 ? [{
+                  label: t("networkDns.upstreamModal.mode"),
+                  kind: "tags" as const,
+                  chips: protocolTags.map((mode) => ({ text: protocolLabel(mode), tone: mode === "plaintext" ? "muted" as const : "accent" as const })),
+                }] : []),
+              ]}
+            >
+              {t("networkDns.upstreams.title")}
+            </GuideHoverCard>
+          </span>
+          <span data-ledger-actions="">{t("networkDns.columns.actions")}</span>
+        </>}
         state={upstreams.length ? undefined : { kind: "unconfigured", message: t("networkDns.upstreams.emptyTitle") }}>
         <ul>
           {upstreams.map((item) => {
