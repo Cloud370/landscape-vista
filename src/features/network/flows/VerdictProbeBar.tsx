@@ -266,8 +266,8 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, syncing =
     const previous = (item === result?.readings[0] ? result?.addressChangedFrom : undefined)
       ?? result?.lastByIp.get(verdictIpKey(verdict.dst_ip));
     const compare = previous && compareTrace(previous, item);
-    const { egressSimulated, cacheLabel } = traceQueryHints(item, lane, result?.portQuery ?? "scan");
-    const { ruleStale, exitStale } = verdictCatalogState(item, staleCatalog);
+    const { egressSimulated, cacheLabel } = traceQueryHints(item, lane, result?.portQuery ?? "scan", staleCatalog?.flows);
+    const { ruleStale, exitStale } = verdictCatalogState(item, staleCatalog, syncing);
     return <div data-slot="flow-verdict-banner" data-family={verdict.dst_ip.includes(":") ? "ipv6" : "ipv4"} className="space-y-4">
       {staleNotice}
       {catalogNotice}

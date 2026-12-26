@@ -930,6 +930,20 @@ test("query hints separate unspecified-protocol scans, port-forced L2 lookups, a
   assert.deepEqual(traceQueryHints(dropPortHit, portLane, "scan"), {
     egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
   });
+  // When flows catalog refresh failed, conservatively mark incomplete-port cache misses as simulated without touching exact/hit/unchecked.
+  const noPortLane = { ...portLane, destinations: [] };
+  assert.deepEqual(traceQueryHints(dropPortHit, noPortLane, "simulated", true), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheMissSimulated",
+  });
+  assert.deepEqual(traceQueryHints({ ...dropPortHit, verdict: { ...dropPortHit.verdict, has_cache: true } }, noPortLane, "simulated", true), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheHit",
+  });
+  assert.deepEqual(traceQueryHints({ ...dropPortHit, source: undefined }, noPortLane, "simulated", true), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheUnchecked",
+  });
+  assert.deepEqual(traceQueryHints(dropPortHit, noPortLane, "exact", true), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
 });
 
 test("stale catalog tracking blocks rule/exit edits during refetch failure and recovers after retry", async () => {
@@ -995,6 +1009,11 @@ test("stale catalog tracking blocks rule/exit edits during refetch failure and r
     });
     assert.deepEqual(verdictCatalogState(ipVerdict, { flows: recoveredFlows.isRefetchError, dns: failedDns.isRefetchError }), {
       ruleStale: false, exitStale: false, anyStale: true,
+    });
+
+    // Active or paused background sync also disables catalog-linked rule and exit actions without showing a failure banner.
+    assert.deepEqual(verdictCatalogState(ipVerdict, { flows: false, dns: false }, true), {
+      ruleStale: true, exitStale: true, anyStale: false,
     });
 
     // Full recovery clears stale flags.

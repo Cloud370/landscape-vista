@@ -46,15 +46,20 @@ export interface VerdictCatalogStale {
   dns?: boolean;
 }
 
-export function verdictCatalogState(reading: TraceReading, stale?: VerdictCatalogStale) {
+export function verdictCatalogState(reading: TraceReading, stale?: VerdictCatalogStale, syncing = false) {
   const { winner } = traceFacts(reading);
   const flowsStale = Boolean(stale?.flows);
   const dnsStale = Boolean(stale?.dns);
-  const ruleStale = winner === "dns" ? dnsStale : winner === "destination" ? flowsStale : flowsStale || dnsStale;
-  return { ruleStale, exitStale: flowsStale, anyStale: flowsStale || dnsStale };
+  const ruleStale = syncing || (winner === "dns" ? dnsStale : winner === "destination" ? flowsStale : flowsStale || dnsStale);
+  return { ruleStale, exitStale: syncing || flowsStale, anyStale: flowsStale || dnsStale };
 }
 
-export function traceQueryHints(reading: TraceReading, lane: FlowLane | undefined, portQuery: TracePortQuery) {
+export function traceQueryHints(
+  reading: TraceReading,
+  lane: FlowLane | undefined,
+  portQuery: TracePortQuery,
+  flowsStale = false,
+) {
   const { egress, ip, dns, tie, winner, cache } = traceFacts(reading);
   const local = egress.kind === "lan";
   const noEgress = local || egress.kind === "drop";
@@ -65,7 +70,7 @@ export function traceQueryHints(reading: TraceReading, lane: FlowLane | undefine
     return min === null || rule.index < min ? rule.index : min;
   }, null) ?? null;
   const bestPriority = Math.min(ip?.priority ?? 65535, dns?.priority ?? 65535);
-  const portForcedL2 = !local && ((minPortPriority !== null && bestPriority >= minPortPriority)
+  const portForcedL2 = !local && (flowsStale || (minPortPriority !== null && bestPriority >= minPortPriority)
     || (tie && winner === "destination"));
   const egressSimulated = fiveTuple && (reading.verdict.egress?.candidates.length ?? 2) > 1 && portQuery === "simulated";
   const l2Simulated = (fiveTuple || portForcedL2) && portQuery === "simulated";
