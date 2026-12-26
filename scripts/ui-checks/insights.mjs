@@ -15,9 +15,9 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   await table.waitFor();
   // The lazy diagram moves every row below it when its fallback unmounts.
   const toggleDiagram = table.locator('[data-action="toggle-traffic-diagram"]');
-  if (await toggleDiagram.getAttribute("aria-expanded") === "true") {
-    await table.locator("#traffic-diagram svg defs").first().waitFor({ state: "attached" });
-  }
+  assert.equal(await toggleDiagram.getAttribute("aria-expanded"), "true");
+  await table.locator(isMobile ? "#traffic-diagram svg:visible" : "#traffic-diagram svg defs")
+    .first().waitFor({ state: "attached" });
   const toolbar = table.locator('[data-slot="workbench-bar"]');
   const windowPicker = toolbar.getByRole("button", { name: new RegExp(copy.insights.traffic.windowLabel) });
   assert.ok((await windowPicker.getAttribute("aria-label")).endsWith(copy.insights.traffic.windows["5m"]));
@@ -170,10 +170,36 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
     assert.equal(Number(await sidebarDeviceCount.innerText()), online);
   }
   const scan = workbench.locator('[data-slot="devices-scan-summary"]');
-  await scan.getByText(copy.devices.stage.recentScans, { exact: true }).waitFor();
+  const subnetTrend = scan.locator('[data-slot="subnet-scan-trend"]:visible');
+  await subnetTrend.first().waitFor();
+  assert.ok(await subnetTrend.evaluateAll((charts) => charts.every((chart) => chart.querySelectorAll("rect").length === 12)));
+  await scan.locator('[data-action="select-summary-subnet"]').first().click();
+  assert.equal(await scan.locator('[data-action="select-summary-subnet"]').first().getAttribute("aria-pressed"), "true");
+  await scan.locator('[data-action="select-summary-subnet"]').first().click();
   const details = scan.getByRole("button", { name: copy.devices.stage.viewDetails, exact: true });
   const first = workbench.locator('[data-ledger-row]').first();
   await assertZeroHoverDisplacement(page, first, ['[data-slot="workspace-card"]', '[data-slot="workbench-bar"]'], { expectTooltip: false });
+  const presence = first.locator('[data-slot="presence-ribbon"]:visible');
+  if (await presence.count()) assert.equal(await presence.locator("rect").count(), 12);
+  const network = workbench.locator('tbody [data-slot="device-network-tracks"]');
+  if (!isMobile) {
+    const positions = await network.evaluateAll((tracks) => tracks.map((track) => ({
+      ip: track.firstElementChild.getBoundingClientRect().left,
+      badge: track.querySelector('[data-slot="ip-source-badge"]')?.getBoundingClientRect().left,
+      copy: track.querySelector('[data-slot="copy-chip"] svg')?.getBoundingClientRect().right,
+    })));
+    for (const key of ["ip", "badge", "copy"]) {
+      const readings = positions.map((track) => track[key]).filter(Number.isFinite);
+      assert.ok(readings.length > 1 && Math.max(...readings) - Math.min(...readings) <= 1, `Aligned ${key} tracks`);
+    }
+    const sample = network.filter({ has: page.locator('[data-slot="ip-source-badge"]') }).first();
+    const sampleCopy = sample.locator('[data-slot="copy-chip"]');
+    const badge = sample.locator('[data-slot="ip-source-badge"]');
+    const bounds = await badge.boundingBox();
+    await sampleCopy.hover();
+    assert.deepEqual(await badge.boundingBox(), bounds, "Copy affordance leaves the source badge in place");
+    assert.equal(await workbench.locator('[data-slot="device-live-rate"] .vista-smooth-bar').count(), 0);
+  }
   const rowY = (await first.boundingBox()).y;
   await details.click();
   await workbench.locator('[data-slot="devices-stage"]:visible').waitFor();
@@ -265,6 +291,7 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   }
   await dialog.waitFor();
   await dialog.locator('[data-slot="presence-ribbon"]').waitFor();
+  assert.equal(await dialog.locator('[data-presence-slot]').count(), 24);
   const dialogHeaderText = await dialog.innerText();
   assert.ok(!dialogHeaderText.includes(`${copy.status.online} · ${copy.status.online}`));
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
@@ -380,6 +407,18 @@ async function checkLedgerDensity(workbench, ledger, viewport) {
   assert.ok(row.y >= bar.y + bar.height - 1, "Controls precede the first row");
 }
 
+async function checkDefaultChart(container, panelId, stage = `#${panelId}`) {
+  const toggle = container.locator(`[aria-controls="${panelId}"]`);
+  const chart = container.locator(stage);
+  await chart.waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  await toggle.click();
+  await chart.waitFor({ state: "hidden" });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await toggle.click();
+  await chart.waitFor();
+}
+
 export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   const isMobile = viewport.width < 768;
 
@@ -389,7 +428,16 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   const liveView = connWorkbench.locator('[data-slot="connections-live-view"]');
   await liveView.waitFor();
   await connWorkbench.locator('[data-slot="connections-global-strip"]').waitFor();
+  await checkDefaultChart(connWorkbench, "connections-scatter");
   await checkLedgerDensity(connWorkbench, liveView, viewport);
+  if (!isMobile) {
+    for (const name of ["connection-path-protocol", "connection-path-arrow", "connection-path-destination", "connection-route-interface"]) {
+      const targets = liveView.locator(`[data-slot="${name}"]:visible`);
+      if (name === "connection-route-interface" && await targets.count() === 0) continue;
+      const positions = await targets.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left));
+      assert.ok(positions.length > 1 && Math.max(...positions) - Math.min(...positions) <= 1, `Aligned ${name}`);
+    }
+  }
 
   const filterTrigger = connWorkbench.locator('[data-action="open-insight-filters"]');
   assert.equal((await filterTrigger.innerText()).trim(), copy.collection.filterAndSort);
@@ -447,6 +495,7 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   const histView = page.locator('[data-slot="connections-history-view"]');
   await histView.waitFor();
   await histView.locator('[data-slot="server-pager"]').waitFor();
+  await checkDefaultChart(connWorkbench, "history-volume-panel", '[data-slot="history-volume-stage"]');
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Verify `sort_key=port` affordance sits on Source column (NOT Destination) on desktop.
@@ -494,6 +543,7 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   // Switch to IP Stats and Interface Metrics tabs.
   await page.getByRole("button", { name: copy.connections.tabs.ip, exact: true }).click();
   await page.locator('[data-slot="connections-ip-view"]').waitFor();
+  await checkDefaultChart(connWorkbench, "ip-ranking-panel");
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Verify the request parameters once for each list/table implementation.
@@ -527,14 +577,18 @@ export async function checkDnsLogsFlow(page, baseUrl, viewport, copy) {
   const charts = dnsWorkbench.locator('[data-action="toggle-dns-charts"]');
   const summary = dnsWorkbench.locator('[data-slot="dns-summary-strip"]');
   const resultCount = dnsWorkbench.locator('[data-slot="dns-filtered-result-count"]');
-  assert.equal(await charts.getAttribute("aria-expanded"), "false");
-  assert.equal(await summary.count(), 0);
+  assert.equal(await charts.getAttribute("aria-expanded"), "true");
+  assert.equal(await charts.innerText(), copy.dnsLogs.stage.hideCharts);
   await resultCount.waitFor();
-  await charts.click();
   await summary.getByText(copy.dnsLogs.summary.windowTitle.replace("{{window}}", copy.dnsLogs.windows["5m"])).waitFor();
   await summary.locator('[data-slot="dns-dual-stage"]').waitFor();
   await resultCount.waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await charts.click();
+  await summary.waitFor({ state: "hidden" });
+  assert.equal(await charts.innerText(), copy.dnsLogs.stage.showCharts);
+  await charts.click();
+  await summary.locator('[data-slot="dns-dual-stage"]').waitFor();
   await charts.click();
 
   // The outcome picker has labels only. Counts belong to log results and the window summary.
@@ -612,7 +666,6 @@ export async function checkDnsLogsFlow(page, baseUrl, viewport, copy) {
 export async function checkMetricAvailability(page, baseUrl) {
   const connWorkbench = page.locator('[data-slot="connections-workbench"]');
   const dnsWorkbench = page.locator('[data-slot="dns-logs-workbench"]');
-  const summary = dnsWorkbench.locator('[data-slot="dns-summary-strip"]');
   // Aggregate metric status `failed` (unrelated collector error) shows non-blocking warning while keeping data live.
   await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/connections`);
   await page.locator('[data-slot="metric-status-warning"]').waitFor();
@@ -654,8 +707,7 @@ export async function checkMetricAvailability(page, baseUrl) {
   await page.locator('[data-slot="dns-summary-strip"]').waitFor();
   await page.locator('[data-slot="dns-history-unavailable"]').waitFor();
   assert.doesNotMatch(await dnsWorkbench.innerText(), /metric_persistent/);
-  await dnsWorkbench.locator('[data-action="toggle-dns-charts"]').click();
-  await summary.locator('[data-slot="dns-dual-stage"]').waitFor();
+  await checkDefaultChart(dnsWorkbench, "dns-summary-charts", '[data-slot="dns-dual-stage"]');
 }
 
 async function checkHistoryIpDrilldown(page, baseUrl, copy, isMobile) {

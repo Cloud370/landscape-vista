@@ -155,9 +155,9 @@
     },
     "routerHostPty": {
       "title": "Router host shell",
-      "description": "Opens an interactive shell directly on the Landscape router host rather than inside a container.",
-      "detail": "Explicit opt-in: Opening the dock creates no live WebSocket until you click Connect host shell inside the terminal canvas.\nNo auto-reconnect: Closed sessions stay disconnected until you explicitly reconnect, preventing stray input across restarts.",
-      "tip": "Drag the top 1px hairline to resize the dock, or split panes from the slim right rail to watch logs side-by-side."
+      "description": "Open an interactive shell directly on the Landscape router host.",
+      "detail": "Opening the terminal connects to the router. Hiding the panel keeps the shell and its output running in the background.\nWhen a connection ends, use Reconnect to start a fresh shell in the same pane.",
+      "tip": "Use the toolbar to split panes or switch dock edges. Drag the dock divider or use its arrow keys to resize."
     },
     "dockerRegistryPorts": {
       "title": "Docker registry ports",

@@ -88,7 +88,7 @@ export function HistoryConnectionsView({
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [draft, setDraft] = useState<HistoryFilterDraft>(filters);
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchRef, persistenceState === "available");
 

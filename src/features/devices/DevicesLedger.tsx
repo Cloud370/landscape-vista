@@ -11,15 +11,14 @@ import type { DeviceRowView } from "./devices-model";
 
 const columns = [
   { key: "device", label: "devices.columns.device", width: "w-auto", right: false },
-  { key: "ipv4", label: "devices.columns.network", width: "w-[34%] @min-[55rem]/dataview:w-56", right: false },
-  { key: "rate", label: "devices.columns.liveRate", width: "w-[24%] @min-[55rem]/dataview:w-44", right: true },
-  { key: "lastActive", label: "devices.columns.trail", width: "hidden w-50 @min-[55rem]/dataview:table-cell", right: true },
+  { key: "ipv4", label: "devices.columns.network", width: "w-[36%] @min-[55rem]/dataview:w-64", right: false },
+  { key: "rate", label: "devices.columns.liveRate", width: "w-[26%] @min-[55rem]/dataview:w-40", right: true },
+  { key: "lastActive", label: "devices.columns.trail", width: "hidden w-53 @min-[55rem]/dataview:table-cell", right: true },
 ] as const;
 
-export function DevicesLedger({ rows, nowMs, maxRateBps, desktop, sort, onSort, onOpen, onRename, onLock }: {
+export function DevicesLedger({ rows, nowMs, desktop, sort, onSort, onOpen, onRename, onLock }: {
   rows: readonly DeviceRowView[];
   nowMs: number;
-  maxRateBps: number;
   desktop: boolean;
   sort: SortSpec;
   onSort: (key: string) => void;
@@ -111,8 +110,8 @@ export function DevicesLedger({ rows, nowMs, maxRateBps, desktop, sort, onSort, 
                   }}>
                   <td className="px-2"><DeviceIdentityCell row={row} onOpen={onOpen} onQuickName={onRename} /></td>
                   <td className="px-2"><DeviceNetworkCell row={row} nowMs={nowMs} /></td>
-                  <td className="px-2 text-right"><DeviceRateCell row={row} maxDeviceRateBps={maxRateBps} /></td>
-                  <td className="hidden px-2 text-right @min-[55rem]/dataview:table-cell">
+                  <td className="px-2 text-right"><DeviceRateCell row={row} /></td>
+                  <td className="hidden py-0 pr-2 pl-6 text-right @min-[55rem]/dataview:table-cell">
                     <DeviceActivityTrailCell row={row} nowMs={nowMs} />
                   </td>
                   <td data-ledger-actions="" className="px-2">

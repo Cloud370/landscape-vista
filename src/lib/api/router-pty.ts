@@ -22,9 +22,9 @@ function parsePtyFrame(raw: unknown): PtyOutMessage | null {
   return null;
 }
 
-export function openRouterPty(cols: number, rows: number, events: PtyEvents) {
+export function openRouterPty(cols: number, rows: number, events: PtyEvents, shell?: string) {
   const encoder = new TextEncoder();
-  const socket = connectWebPty({ cols, rows }, {
+  const socket = connectWebPty({ cols, rows, shell }, {
     reconnect: false,
     onOpen: events.onOpen,
     onMessage: ({ data }) => {
@@ -32,7 +32,7 @@ export function openRouterPty(cols: number, rows: number, events: PtyEvents) {
       if (frame?.t === "data") events.onData(Uint8Array.from(frame.data));
       if (frame?.t === "exit") finish(false);
     },
-    onClose: () => events.onClose(false),
+    onClose: (event) => events.onClose(!event.wasClean || (event.code !== 1000 && event.code !== 1001)),
     onError: () => finish(true),
   });
 

@@ -1,4 +1,4 @@
-/* global document, getComputedStyle */
+/* global document, getComputedStyle, window */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -120,77 +120,77 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   let ptyRequests = 0;
   const countPty = (socket) => { if (new URL(socket.url()).pathname === "/api/ws/pty/sessions") ptyRequests++; };
   page.on("websocket", countPty);
-  await page.locator(action("toggle-router-terminal")).click();
   const dock = page.locator(dockSelector);
   const canvas = dock.locator(slot("terminal-canvas"));
-  const pane = canvas.locator(slot("terminal-pane"));
-  await pane.locator(action("connect-host-shell")).waitFor();
-  assert.equal(await pane.getAttribute("data-state"), "idle");
-  assert.equal(await dock.locator("form, input").count(), 0);
+  const emulators = canvas.locator('.xterm-helper-textarea');
+  const desktop = viewport.width >= 768;
+  assert.equal(await dock.count(), 0, "Dock is mounted on first use");
+  await page.locator(action("toggle-router-terminal")).click();
+  const demo = canvas.locator(`${slot("terminal-pane")}[data-state="demo"]`);
+  await demo.getByText(/root@router-host/).first().waitFor();
   const dockBox = await dock.boundingBox();
-  assert.equal(Math.round(dockBox.height), 300);
-  assert.ok(Math.abs(dockBox.y + dockBox.height - viewport.height) <= 1, "Dock reaches the viewport bottom");
-  assert.equal(await dock.evaluate((node) => getComputedStyle(node).boxShadow), "none");
-  if (viewport.width >= 1400) await checkDesktopCanvas(page, dock, canvas, viewport, locale);
+  assert.equal(Math.round(dockBox.height), 320);
+  assert.equal(Math.round(dockBox.y + dockBox.height), viewport.height - (desktop ? 0 : 56));
+  assert.equal(Math.round((await dock.locator(slot("terminal-toolbar")).boundingBox()).height), 40);
+  assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
+  if (desktop) {
+    await dock.locator(action("split-terminal")).click();
+  } else {
+    assert.equal(await dock.locator(action("split-terminal")).count(), 0);
+    assert.equal(await dock.locator(action("switch-terminal-edge")).count(), 0);
+    await dock.locator(slot("terminal-keybar")).waitFor();
+    await dock.locator(action("new-terminal-session")).click();
+  }
+  await demo.nth(1).getByText(/root@router-host/).first().waitFor();
+  assert.equal(await emulators.count(), 2);
+  if (desktop) await checkSplitGeometry(demo, false);
+  else assert.equal(await canvas.locator(`${slot("terminal-pane")}:visible`).count(), 1);
+  assert.equal(await ptyRequests, 0, "Demo sessions use a read-only transcript");
 
-  await canvas.locator(action("connect-host-shell")).focus();
-  await page.keyboard.press("/");
-  assert.equal(await canvas.locator(action("connect-host-shell")).evaluate((button) => document.activeElement === button), true);
-  await page.keyboard.press("Enter");
-  await canvas.locator('[data-state="demo"]').waitFor();
-  await dock.locator(action("split-terminal")).click();
-  await canvas.locator('[data-state="idle"]').waitFor();
-  const [first, second] = await canvas.getByRole("group").all();
-  const a = await first.boundingBox();
-  const b = await second.boundingBox();
-  assert.ok(Math.abs(a.y - b.y) <= 1 && Math.abs(a.x + a.width - b.x) <= 2, "Split panes share one canvas");
-  assert.equal(await ptyRequests, 0);
-  const resize = await dock.getByRole("separator").boundingBox();
+  const separator = dock.getByRole("separator");
+  const resize = await separator.boundingBox();
   await page.mouse.move(resize.x + resize.width / 2, resize.y + 3);
   await page.mouse.down();
   await page.mouse.move(resize.x + resize.width / 2, resize.y - 21);
   await page.mouse.up();
-  assert.equal(Math.round((await dock.boundingBox()).height), 324);
+  assert.equal(Math.round((await dock.boundingBox()).height), 344);
   await dock.locator(action("maximize-terminal")).click();
-  assert.ok(Math.abs((await dock.boundingBox()).height - viewport.height * 0.72) < 2);
+  assert.ok((await dock.boundingBox()).height > 344);
   await dock.locator(action("maximize-terminal")).click();
-
+  assert.equal(Math.round((await dock.boundingBox()).height), 344);
+  if (desktop) {
+    await dock.locator(action("switch-terminal-edge")).click();
+    await checkSplitGeometry(demo, true);
+    const width = Math.round((await dock.boundingBox()).width);
+    await separator.press("ArrowLeft");
+    assert.equal(Math.round((await dock.boundingBox()).width), width + 24);
+    await dock.locator(action("switch-terminal-edge")).click();
+    await checkSplitGeometry(demo, false);
+    assert.equal(Math.round((await dock.boundingBox()).height), 344);
+    await dock.locator(action("switch-terminal-edge")).click();
+    assert.equal(Math.round((await dock.boundingBox()).width), width + 24);
+    await dock.locator(action("switch-terminal-edge")).click();
+  }
   await captureContainers(page, viewport, locale, "terminal");
+  await dock.locator(action("close-terminal")).click();
+  await dock.waitFor({ state: "hidden" });
+  assert.equal(await emulators.count(), 2, "Hiding retains both xterm instances");
+  await page.locator(action("toggle-terminal-header")).click();
+  await demo.nth(1).waitFor();
   await dock.locator(action("close-terminal")).click();
   await dock.waitFor({ state: "hidden" });
   page.off("websocket", countPty);
 }
 
-async function checkDesktopCanvas(page, dock, canvas, viewport, locale) {
-  const rail = dock.locator(slot("terminal-rail"));
-  const test = async (width) => {
-    const sidebar = page.locator(`${slot("sidebar")}[data-mode="expanded"]`);
-    await sidebar.waitFor();
-    assert.equal(Math.round((await sidebar.boundingBox()).width), 236);
-    const dockBox = await dock.boundingBox();
-    const canvasBox = await canvas.boundingBox();
-    const railBox = await rail.boundingBox();
-    assert.equal(Math.round(dockBox.width), width - 236);
-    if (dockBox.width >= 1340) {
-      assert.equal(Math.round(railBox.width), 156);
-      assert.ok(Math.abs(railBox.y - canvasBox.y) < 1);
-    } else {
-      assert.equal(Math.round(railBox.width), Math.round(dockBox.width));
-      assert.ok(Math.abs(railBox.y - canvasBox.y - canvasBox.height) < 1);
-    }
-    const area = canvasBox.width * canvasBox.height / (dockBox.width * dockBox.height) * 100;
-    assert.ok(area >= 90, `Terminal canvas at ${width}px occupies only ${area.toFixed(2)}%`);
-    console.log(`  Terminal canvas · ${width}px · ${locale} · ${area.toFixed(2)}%`);
-  };
-  await test(viewport.width);
-  if (viewport.width !== 1920) return;
-  try {
-    for (const width of [1400, 1440]) {
-      await page.setViewportSize({ width, height: viewport.height });
-      await test(width);
-    }
-  } finally {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+async function checkSplitGeometry(panes, stacked) {
+  const [a, b] = await Promise.all([panes.nth(0).boundingBox(), panes.nth(1).boundingBox()]);
+  assert.ok(a && b);
+  if (stacked) {
+    const [top, bottom] = a.y <= b.y ? [a, b] : [b, a];
+    assert.ok(Math.abs(top.x - bottom.x) <= 1 && Math.abs(top.y + top.height - bottom.y) <= 2, "Split panes stack vertically");
+  } else {
+    const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+    assert.ok(Math.abs(left.y - right.y) <= 1 && Math.abs(left.x + left.width - right.x) <= 2, "Split panes sit side by side");
   }
 }
 
@@ -243,6 +243,115 @@ async function captureContainers(page, viewport, locale, name) {
   }
 }
 
+async function installPtyFixture(page) {
+  await page.addInitScript(() => {
+    const identity = btoa(JSON.stringify({ sub: "fixture" }));
+    localStorage.setItem("landscape_vista_token", `fixture.${identity}.fixture`);
+    localStorage.setItem("landscape_vista_locale", "en-US");
+  });
+  const nativeRequests = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.startsWith("/api/v1/container/")) nativeRequests.push(pathname);
+    let data = [];
+    if (pathname === "/api/v1/docker/service") data = { t: "running" };
+    if (pathname === "/api/v1/system/info") data = { landscape_version: "0.29.2" };
+    if (pathname.startsWith("/api/v1/docker/") || pathname.startsWith("/api/v1/system/info")) {
+      await route.fulfill({ json: { data } });
+    } else {
+      await route.fulfill({ status: 404, json: { error_id: "fixture.unavailable" } });
+    }
+  });
+
+  const connections = [];
+  const input = [];
+  const disconnected = [];
+  await page.routeWebSocket("**/api/ws/**", (socket) => {
+    if (new URL(socket.url()).pathname !== "/api/ws/pty/sessions") return;
+    const session = connections.length;
+    connections.push(socket);
+    socket.onMessage((message) => input.push({ session, ...JSON.parse(message) }));
+    socket.onClose(() => disconnected.push(session));
+  });
+  return { nativeRequests, connections, input, disconnected };
+}
+
+export async function checkMobileRouterTerminal(browser, baseUrl) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
+  });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+      Object.defineProperty(window, "visualViewport", { value: viewport });
+    });
+    const { connections, input } = await installPtyFixture(page);
+    await page.goto(`${baseUrl}/#/devices`);
+    const header = page.locator(action("toggle-terminal-header"));
+    await header.tap();
+    const dock = page.locator(dockSelector);
+    const pane = dock.locator(`${slot("terminal-pane")}[data-state="open"]:visible`);
+    await pane.waitFor();
+    const field = pane.locator("textarea");
+    assert.equal(await field.evaluate((node) => getComputedStyle(node).fontSize), "16px");
+    for (const attribute of ["autocapitalize", "autocorrect", "autocomplete"]) {
+      assert.equal(await field.getAttribute(attribute), "off");
+    }
+    assert.equal(await field.getAttribute("spellcheck"), "false");
+    assert.equal(await dock.locator(action("split-terminal")).count(), 0);
+    assert.equal(await dock.locator(action("switch-terminal-edge")).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    const bottom = () => dock.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+    assert.equal(await bottom(), 788);
+    const initialRows = Number(new URL(connections[0].url()).searchParams.get("rows"));
+    await field.focus();
+    await page.evaluate(() => {
+      Object.assign(window.visualViewport, { height: 300, offsetTop: 53 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    assert.equal(await bottom(), 353);
+    await page.evaluate(() => {
+      Object.assign(window.visualViewport, { offsetTop: 77 });
+      window.visualViewport.dispatchEvent(new Event("scroll"));
+    });
+    assert.equal(await bottom(), 377);
+    assert.ok(await dock.evaluate((node) => node.getBoundingClientRect().top >= 77));
+    const key = (id) => pane.locator(`[data-terminal-key="${id}"]`);
+    await key("control").tap();
+    assert.equal(await key("control").getAttribute("aria-pressed"), "true");
+    await page.keyboard.type("d");
+    assert.equal(await key("control").getAttribute("aria-pressed"), "false");
+    await key("escape").tap();
+    await key("tab").tap();
+    await key("up").tap();
+    await key("down").tap();
+    await key("left").tap();
+    await key("right").tap();
+    await key("interrupt").tap();
+    await key("tilde").tap();
+    await key("pipe").tap();
+    await key("slash").tap();
+    await key("dash").tap();
+    assert.ok(await field.evaluate((node) => document.activeElement === node), "Touch keys retain the keyboard focus");
+    const keyEvents = input.filter((frame) => frame.t === "data").map((frame) => Buffer.from(frame.data).toString());
+    assert.deepEqual(keyEvents, ["\x04", "\x1b", "\t", "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C", "\x03", "~", "|", "/", "-"]);
+    assert.ok(input.some((frame) => frame.t === "size" && frame.size.rows < initialRows), "The PTY fits above the keyboard");
+    assert.equal(connections.length, 1);
+    await page.evaluate(() => {
+      Object.assign(window.visualViewport, { height: window.innerHeight, offsetTop: 0 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    assert.equal(await bottom(), 788);
+    await dock.locator(action("new-terminal-session")).tap();
+    await pane.filter({ has: page.locator('textarea[aria-label="Terminal 2"]') }).waitFor();
+    assert.equal(await pane.count(), 1);
+    assert.equal(connections.length, 2);
+  } finally {
+    await context.close();
+  }
+}
+
 export async function checkLiveRouterTerminal(browser) {
   const dir = path.resolve("dist/web");
   if (!fs.existsSync(path.join(dir, "index.html"))) return;
@@ -250,77 +359,119 @@ export async function checkLiveRouterTerminal(browser) {
   try {
     const context = await browser.newContext({ viewport: { width: 1920, height: 920 } });
     try {
-      await context.addInitScript(() => {
-        const identity = btoa(JSON.stringify({ sub: "fixture" }));
-        localStorage.setItem("landscape_vista_token", `fixture.${identity}.fixture`);
-        localStorage.setItem("landscape_vista_locale", "en-US");
-      });
       const page = await context.newPage();
-      const nativeRequests = [];
-      await page.route("**/api/v1/**", async (route) => {
-        const pathname = new URL(route.request().url()).pathname;
-        if (pathname.startsWith("/api/v1/container/")) nativeRequests.push(pathname);
-        let data = [];
-        if (pathname === "/api/v1/docker/service") data = { t: "running" };
-        if (pathname === "/api/v1/system/info") data = { landscape_version: "0.29.2" };
-        if (pathname.startsWith("/api/v1/docker/") || pathname.startsWith("/api/v1/system/info")) {
-          await route.fulfill({ json: { data } });
-        } else {
-          await route.fulfill({ status: 404, json: { error_id: "fixture.unavailable" } });
-        }
-      });
+      const { connections, input, disconnected, nativeRequests } = await installPtyFixture(page);
 
-      const connections = [];
-      const input = [];
-      await page.routeWebSocket("**/api/ws/**", (socket) => {
-        if (new URL(socket.url()).pathname !== "/api/ws/pty/sessions") return;
-        connections.push(socket);
-        socket.onMessage((message) => input.push(JSON.parse(message)));
-      });
-      await page.goto(`${baseUrl}/#/services/containers`, { waitUntil: "networkidle" });
-      await page.locator(action("toggle-router-terminal")).click();
       const dock = page.locator(dockSelector);
-      const idle = dock.locator('[data-state="idle"]');
-      await idle.waitFor();
-      assert.equal(connections.length, 0, "Opening the dock alone opens no PTY");
-      assert.equal(await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: /^Native/ }).count(), 0);
-      assert.deepEqual(nativeRequests, []);
-      await idle.locator(action("connect-host-shell")).click();
-      const open = dock.locator('[data-state="open"]');
+      const open = dock.locator(`${slot("terminal-pane")}[data-state="open"]:visible`);
+      const headerEntry = page.locator(action("toggle-terminal-header"));
+      const unloadAllowed = () => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+      function write(session, text) {
+        connections[session].send(JSON.stringify({ t: "data", data: [...Buffer.from(text)] }));
+      }
+
+      await page.goto(`${baseUrl}/#/devices`);
+      await headerEntry.waitFor();
+      assert.equal(await unloadAllowed(), true);
+      const loadedXterm = await page.evaluate(() => performance.getEntriesByType("resource")
+        .some(({ name }) => /RouterTerminalDock|xterm/.test(name)));
+      assert.equal(loadedXterm, false);
+      await page.keyboard.press("Control+`");
       await open.waitFor();
-      assert.equal(connections.length, 1);
+      assert.equal(connections.length, 1, "Opening outside Containers immediately connects");
       const dimensions = new URL(connections[0].url()).searchParams;
       assert.ok(Number(dimensions.get("cols")) > 120 && Number(dimensions.get("rows")) > 10);
-      const prompt = Buffer.from("\x1b[32mfixture@router\x1b[0m$ ");
-      connections[0].send(JSON.stringify({ t: "data", data: [...prompt] }));
-      await open.getByText(/fixture@router/).first().waitFor();
+      assert.equal(await unloadAllowed(), false);
 
+      write(0, "\x1b[32mfixture@router\x1b[0m$ ");
+      await open.getByText(/fixture@router/).first().waitFor();
       const terminalInput = open.locator("textarea");
       await terminalInput.focus();
       await page.keyboard.press("/");
-      await page.waitForFunction(() => Boolean(document.activeElement?.closest('[data-terminal-input="true"]')));
-      assert.ok(input.some((frame) => frame.t === "data" && frame.data[0] === 47), "Slash reaches the shell as PTY data");
-      assert.equal(await page.locator("#containers-search").evaluate((node) => node === document.activeElement), false);
+      await page.keyboard.press("Control+`");
+      assert.ok(await dock.isVisible(), "Shortcut defers to xterm input");
+      assert.ok(input.some((frame) => frame.session === 0 && frame.t === "data" && frame.data[0] === 47));
+
+      await dock.locator(action("terminal-settings")).click();
+      await page.getByRole("textbox", { name: "Shell", exact: true }).fill("sh");
+      await page.keyboard.press("Escape");
       await dock.locator(action("split-terminal")).click();
-      await idle.waitFor();
-      assert.equal(connections.length, 1, "A fresh split pane opens idle");
-      await idle.locator(action("connect-host-shell")).click();
-      await idle.waitFor({ state: "hidden" });
-      assert.equal(connections.length, 2, "The second pane connects only after opt-in");
-      connections[0].send(JSON.stringify({ t: "exit", msg: "0" }));
-      const closed = dock.locator(`${slot("terminal-pane")}[data-state="closed"]`);
-      await closed.locator(action("connect-host-shell")).waitFor();
-      await closed.getByText(/# session closed/).first().waitFor();
-      await page.waitForTimeout(850);
-      assert.equal(connections.length, 2, "A closed pane never automatically reconnects");
-      await closed.locator(action("connect-host-shell")).click();
-      await closed.waitFor({ state: "hidden" });
-      assert.equal(connections.length, 3);
+      await open.nth(1).waitFor();
+      assert.equal(connections.length, 2, "The second pane connects automatically");
+      assert.equal(new URL(connections[1].url()).searchParams.get("shell"), "sh");
+      await checkSplitGeometry(open, false);
+      await open.nth(1).locator("textarea").press("a");
+      await dock.locator(action("split-terminal")).click();
+      assert.equal(await open.count(), 1);
+      await dock.locator(action("split-terminal")).click();
+      await open.nth(1).waitFor();
+      assert.equal(connections.length, 2, "Re-enabling the split reuses the existing session");
+
+      await dock.locator(action("switch-terminal-edge")).click();
+      await checkSplitGeometry(open, true);
+      assert.equal(connections.length, 2, "Docking does not replace either WebSocket");
+
+      await page.goto(`${baseUrl}/#/services/containers`);
+      await page.locator(action("toggle-router-terminal")).waitFor();
+      await open.nth(0).getByText(/fixture@router/).first().waitFor();
+      assert.equal(connections.length, 2);
+      assert.equal(await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: /^Native/ }).count(), 0);
+      assert.deepEqual(nativeRequests, []);
+      assert.ok(input.some((frame) => frame.session === 1 && frame.t === "data" && frame.data[0] === 97), "Split input stays in its own WebSocket");
+      assert.ok(input.some((frame) => frame.session === 0 && frame.t === "size" && frame.size.cols < Number(dimensions.get("cols"))));
+
       await dock.locator(action("close-terminal")).click();
       await dock.waitFor({ state: "hidden" });
+      await headerEntry.locator('[data-terminal-indicator="live"]').waitFor();
+      assert.deepEqual(disconnected, []);
+      write(0, "\r\nbackground output");
+      await headerEntry.locator('[data-terminal-indicator="unread"]').waitFor();
+      await page.locator(action("toggle-router-terminal")).click();
+      await open.nth(0).getByText(/background output/).first().waitFor();
+      await headerEntry.locator('[data-terminal-indicator="live"]').waitFor();
+      assert.equal(connections.length, 2);
+
+      connections[0].send(JSON.stringify({ t: "exit", msg: "0" }));
+      const closed = dock.locator(`${slot("terminal-pane")}[data-state="closed"]`);
+      await closed.locator(action("reconnect-host-shell")).waitFor();
+      await closed.getByText(/background output/).first().waitFor();
+      await page.waitForTimeout(750);
+      assert.equal(connections.length, 2, "A closed pane waits for explicit reconnect");
+      await closed.locator(action("reconnect-host-shell")).click();
+      await open.nth(1).waitFor();
+      assert.equal(connections.length, 3);
+      await dock.locator(action("close-terminal-session")).nth(1).click();
+      assert.equal(await open.count(), 1);
+      await dock.locator(action("new-terminal-session")).click();
+      await open.waitFor();
+      assert.equal(connections.length, 4);
+      await dock.locator(action("terminal-settings")).click();
+      await page.getByRole("button", { name: "Disconnect all sessions" }).click();
+      await dock.waitFor({ state: "hidden" });
+      assert.equal(await dock.locator(slot("terminal-pane")).count(), 0);
+      await page.waitForFunction(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+      assert.deepEqual([...new Set(disconnected)].sort(), [0, 1, 2, 3]);
+
+      await page.keyboard.press("Control+k");
+      const command = page.locator(slot("drawer")).getByRole("textbox");
+      await command.fill("terminal");
+      await page.locator(action("open-terminal-command")).click();
+      await open.waitFor();
+      assert.equal(connections.length, 5);
+      await connections[4].close({ code: 1011, reason: "fixture transport failure" });
+      const interrupted = dock.locator(`${slot("terminal-pane")}[data-state="error"]`);
+      await interrupted.locator(action("reconnect-host-shell")).click();
+      await open.waitFor();
+      assert.equal(connections.length, 6);
+      await page.locator(slot("sidebar")).getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Sign out" }).click();
+      await page.waitForURL(/#\/login/);
+      assert.ok(disconnected.includes(5), "Signing out closes the remaining PTY");
+      assert.equal(await unloadAllowed(), true);
     } finally {
       await context.close();
     }
+    await checkMobileRouterTerminal(browser, baseUrl);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -360,13 +511,22 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   assert.equal(await page.locator("[data-ledger-row]").count(), initialCoverageCount);
   const timeline = page.getByRole("region", { name: domains.ruler });
   const toggleTimeline = page.getByRole("button", { name: domains.timeline, exact: true });
-  assert.equal(await timeline.count(), 0);
-  await toggleTimeline.click();
   await timeline.waitFor();
+  assert.equal(await toggleTimeline.getAttribute("aria-expanded"), "true");
+  await timeline.getByRole("heading", { name: domains.rulerTitle }).waitFor();
+  const controlsBox = await timeline.locator(slot("certificate-expiry-controls")).boundingBox();
+  const scaleBox = await timeline.locator(slot("certificate-expiry-scale")).boundingBox();
+  assert.ok(scaleBox.y >= controlsBox.y + controlsBox.height + 8, "Filters have a separate row above the scale");
+  const ticks = await timeline.locator(slot("certificate-expiry-tick")).evaluateAll((nodes) =>
+    nodes.map((node) => [node.getBoundingClientRect().left, node.getBoundingClientRect().right]));
+  assert.equal(ticks.length, 5);
+  assert.ok(ticks.every(([left], index) => index === 0 || left >= ticks[index - 1][1]), "Expiry labels do not collide");
   await timeline.getByRole("button", { name: /Edge wildcard/ }).click();
   assert.ok(await page.locator("[data-ledger-row]").count() > 0);
   await toggleTimeline.click();
   await timeline.waitFor({ state: "hidden" });
+  await toggleTimeline.click();
+  await timeline.waitFor();
 
   await page.goto(`${gatewayUrl}?rule=proxy-archive`);
   await legacy.waitFor();

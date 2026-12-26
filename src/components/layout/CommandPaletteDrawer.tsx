@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowUpRight, BookOpen, ChevronRight, Compass, Monitor, Search } from "lucide-react";
+import { TerminalIcon } from "@/components/icons/TerminalIcon";
+import { useGlobalTerminal } from "@/features/terminal/GlobalTerminalProvider";
 import { useTranslation } from "react-i18next";
 import { useDevicesQuery } from "@/features/devices/useDevicesQuery";
 import { filterDevices, sortDevices, type DeviceRecord } from "@/lib/domain/devices";
@@ -22,6 +24,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { show: showTerminal } = useGlobalTerminal();
   const [query, setQuery] = useState("");
   const trace = useDomainTrace(data);
   const { data: directory, isPending: devicesPending } = useDevicesQuery({ paused: true });
@@ -63,6 +66,16 @@ export function CommandPaletteDrawer({ data, onClose }: {
       ? filterDevices(directory.devices, { keyword: normalizedQuery })
       : sortDevices(directory.devices, "traffic").slice(0, 4);
   }, [directory, normalizedQuery]);
+  const terminalMatch = [t("containers.terminal.title", { lng: "zh-CN" }),
+    t("containers.terminal.title", { lng: "en-US" }), ...guides.routerHostPty.keywords]
+    .join(" ").toLowerCase();
+  const showTerminalResult = normalizedQuery.split(/\s+/).every((term) => terminalMatch.includes(term));
+
+  function openTerminal() {
+    onClose();
+    showTerminal();
+  }
+
   const matches = useMemo(() => searchGuideTopics(query, t), [query, t]);
 
   function go(path: string) {
@@ -130,6 +143,8 @@ export function CommandPaletteDrawer({ data, onClose }: {
               if (event.key === "Enter" && !event.nativeEvent.isComposing && normalizedQuery) {
                 if (activeTraceDomain) {
                   trace.run(activeTraceDomain);
+                } else if (showTerminalResult) {
+                  openTerminal();
                 } else if (matches[0]) {
                   openGuide(matches[0]);
                 } else if (filteredRoutes[0]) {
@@ -147,6 +162,13 @@ export function CommandPaletteDrawer({ data, onClose }: {
             className="h-9 w-full rounded-[var(--radius-control)] border border-hairline bg-surface pr-3 pl-8 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
           />
         </div>
+
+        {showTerminalResult && (
+          <Button type="button" variant="secondary" size="sm" data-action="open-terminal-command" onClick={openTerminal}>
+            <TerminalIcon className="size-4 text-accent" />
+            {t("containers.terminal.title")}
+          </Button>
+        )}
 
         {data && activeTraceDomain ? (
           <div className="space-y-1.5">
@@ -244,7 +266,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
         ) : null}
         {!normalizedQuery ? guideResults : null}
 
-        {!devicesPending && !activeTraceDomain && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
+        {!devicesPending && !activeTraceDomain && !showTerminalResult && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted">{t("command.noResults")}</p>
         ) : null}
       </div>

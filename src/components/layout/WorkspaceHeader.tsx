@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppearancePanel } from "@/features/appearance/AppearancePanel";
 import { SignOutControl } from "@/features/auth/SignOutControl";
+import { TerminalEntry } from "@/features/terminal/TerminalEntry";
 import type { OverviewShellSummary } from "@/features/overview/useOverviewQuery";
 import { findRouteMatch } from "@/router/routes";
 import { SidebarToggle } from "./SidebarToggle";
@@ -155,6 +156,7 @@ export function WorkspaceHeader({ summary, pending, versionPill, onCommand, onTr
             <span className="lg:max-xl:sr-only">{t("sidebar.traceDomain")}</span>
           </Button>
         </div>
+        <TerminalEntry location="header" />
       </div>
     </header>
   );

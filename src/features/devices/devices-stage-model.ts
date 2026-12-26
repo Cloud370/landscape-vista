@@ -6,12 +6,6 @@ const SUBNET_PULSE_SLOTS = 24;
 
 const NATURAL_COLLATOR = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-interface RateBarSegments {
-  totalPct: number;
-  downloadPct: number;
-  uploadPct: number;
-}
-
 interface SubnetPresencePulse {
   known: boolean;
   slotCount: number;
@@ -70,29 +64,17 @@ export function computeLeaseRemainingRatio(
   return Math.min(1, Math.max(0, remaining / duration));
 }
 
-/**
- * Scales a device or subnet's download/upload rate against a shared max rate using
- * gentle logarithmic compression (monotonic, honest zero silence, legible small flows).
- */
-export function computeRateBarSegments(
-  downloadBps: number | null,
-  uploadBps: number | null,
-  maxTotalBps: number,
-): RateBarSegments {
-  const dl = downloadBps !== null && Number.isFinite(downloadBps) && downloadBps > 0 ? downloadBps : 0;
-  const ul = uploadBps !== null && Number.isFinite(uploadBps) && uploadBps > 0 ? uploadBps : 0;
-  const total = dl + ul;
-  if (total <= 0 || !Number.isFinite(maxTotalBps) || maxTotalBps <= 0) {
-    return { totalPct: 0, downloadPct: 0, uploadPct: 0 };
+/** Pair readings from the most recent end, excluding scans without observations. */
+export function pairScanRates(responses: readonly number[], observations?: readonly number[]): number[] {
+  const rates: number[] = [];
+  for (let end = responses.length - 1; end >= 0; end -= 2) {
+    const observed = observations
+      ? (observations[end] ?? 0) + (observations[end - 1] ?? 0)
+      : end > 0 ? 2 : 1;
+    if (observed === 0) continue;
+    rates.push(((responses[end] ?? 0) + (responses[end - 1] ?? 0)) / observed);
   }
-
-  const ratio = Math.min(1, total / maxTotalBps);
-  // log1p(9 * r) / log(10): maps 0 -> 0, 0.1 -> 0.28, 0.5 -> 0.74, 1.0 -> 1.0
-  const scaled = Math.log1p(ratio * 9) / Math.LN10;
-  const totalPct = Math.min(100, Math.max(6, scaled * 100));
-  const downloadPct = (totalPct * dl) / total;
-  const uploadPct = (totalPct * ul) / total;
-  return { totalPct, downloadPct, uploadPct };
+  return rates.reverse();
 }
 
 /**

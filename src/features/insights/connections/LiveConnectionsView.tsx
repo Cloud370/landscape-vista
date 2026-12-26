@@ -87,7 +87,7 @@ export function LiveConnectionsView({
 }: LiveConnectionsViewProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const [showScatter, setShowScatter] = useState(false);
+  const [showScatter, setShowScatter] = useState(true);
 
   const [regionFilter, setRegionFilter] = useState<ScatterRegionId | null>(null);
   const [durationBucket, setDurationBucket] = useState<MobileDurationBucketId | null>(null);

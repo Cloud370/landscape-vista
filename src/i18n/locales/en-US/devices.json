@@ -60,7 +60,6 @@
     },
     "stage": {
       "viewDetails": "View details",
-      "recentScans": "Last 24 scans",
       "subnetCount": "{{count}} subnets",
       "subnetCount_one": "{{count}} subnet",
       "scanTitle": "Subnets & scans",
@@ -69,11 +68,12 @@
       "subnetRateCoverage": "Live rates observed on {{measured}} of {{online}} online devices in this subnet",
       "subnetRateNoSamples": "No attributable live rate readings in this subnet",
       "colSubnetPulse": "Subnet & recent 24 scans",
-      "pulseSlotReadout": "Scan {{slot}}/{{total}}: {{active}} of {{tracked}} devices responded",
-      "pulseSlotNoSample": "Scan {{slot}}/{{total}}: no observation recorded",
       "pulseSummaryTooltip": "Recent {{slots}} ARP scans: peak {{peak}} of {{tracked}} responded, latest {{latest}} of {{tracked}}",
       "pulseUnknownTooltip": "No ARP scan trail recorded for this subnet yet",
-      "noRateSamples": "No attributable live rates"
+      "noRateSamples": "No attributable live rates",
+      "onlineShare": "{{online}}/{{total}} online",
+      "onlinePercent": "{{percent}} online",
+      "pulseExplanation": "Each bar shows the share of scanned devices that responded across two scans. The latest pair is on the right."
     },
     "columns": {
       "liveRate": "Live rate",
@@ -84,7 +84,7 @@
       "rate": "Total rate",
       "activity": "Live activity",
       "presence": "Recent 24 scans",
-      "trail": "Scan trail & last seen",
+      "trail": "Online & activity",
       "lastActive": "Last active"
     },
     "identity": {
@@ -130,7 +130,9 @@
     "presence": {
       "unknown": "No trail",
       "unknownTooltip": "No ARP scan trail has been recorded for this device yet.",
-      "summaryTooltip": "Responded in {{active}} of the last {{total}} ARP scans (oldest → latest).",
+      "summaryTooltip": "Responded in {{active}} of the last {{total}} scans ({{percent}})",
+      "stable": "Stable online",
+      "intermittent": "Intermittent",
       "activeRatio": "{{active}}/{{total}} scans active",
       "oldest": "Oldest",
       "latest": "Now",

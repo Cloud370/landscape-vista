@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Plus, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import { ScopePicker } from "@/components/ui/scope-picker";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
+import { useGlobalTerminal } from "@/features/terminal/GlobalTerminalProvider";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import {
   deleteNativeContainer,
@@ -30,7 +31,6 @@ import {
   stopNativeContainer,
 } from "@/lib/api/containers";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { cn } from "@/lib/utils";
 import { ContainerWorkbenchActions, runtimeCount } from "./ContainerWorkbenchActions";
 import { DockerBerthsPanel } from "./DockerBerthsPanel";
 import { DockerRunModal } from "./DockerRunModal";
@@ -57,7 +57,6 @@ import {
   useLivePullTaskStreams,
 } from "./useContainersWorkbench";
 
-const RouterTerminalDock = lazy(() => import("./RouterTerminalDock").then(({ RouterTerminalDock }) => ({ default: RouterTerminalDock })));
 
 export function ContainersWorkbench() {
   const { t } = useTranslation();
@@ -75,7 +74,6 @@ export function ContainersWorkbench() {
   // Filters
   const [search, setSearch] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const terminalToggle = useRef<HTMLButtonElement>(null);
   const [dockerFilter, setDockerFilter] = useState<DockerStatusFilter>("all");
   const [nativeFilter, setNativeFilter] = useState<NativeStatusFilter>("all");
 
@@ -111,10 +109,10 @@ export function ContainersWorkbench() {
     id: null,
   });
   const openTerminalGuide = guide === "routerHostPty";
-  const [terminalOpen, setTerminalOpen] = useState(openTerminalGuide);
+  const { show: showTerminal } = useGlobalTerminal();
   useEffect(() => {
-    if (openTerminalGuide) setTerminalOpen(true);
-  }, [openTerminalGuide]);
+    if (openTerminalGuide) showTerminal();
+  }, [openTerminalGuide, showTerminal]);
 
   const anyEditorOpen = dockerRunOpen || nativeEditor.open || nativeNetModal.open;
 
@@ -176,11 +174,6 @@ export function ContainersWorkbench() {
   function openDockerRun(image = "") {
     setRunImage(image);
     setDockerRunOpen(true);
-  }
-
-  function closeTerminal() {
-    setTerminalOpen(false);
-    terminalToggle.current?.focus();
   }
 
   function selectSibling() {
@@ -441,8 +434,8 @@ export function ContainersWorkbench() {
   }[activeTab];
 
   return (
-    <div data-slot="containers-workbench" className={cn("min-w-0", terminalOpen && "md:flex md:h-[var(--workspace-height)] md:flex-col md:overflow-hidden")}>
-      <div className={cn("min-h-0 min-w-0", terminalOpen && "md:flex-1 md:overflow-y-auto")}>
+    <div data-slot="containers-workbench" className="min-w-0">
+      <div className="min-w-0">
         <WorkspaceFrame bar={
           <WorkbenchBar
             heading={<h1 className="text-sm font-semibold text-ink">{t("containers.title")}</h1>}
@@ -484,9 +477,8 @@ export function ContainersWorkbench() {
               value={search} onChange={(event) => setSearch(event.currentTarget.value)} />}
             actions={<>
               <ContainerWorkbenchActions summary={stageSummary} isFetching={query.isFetching} dockerServiceBusy={dockerServiceBusy}
-                terminalOpen={terminalOpen} terminalToggle={terminalToggle} onRefresh={() => void query.refetch()}
-                onStartDocker={() => void handleStartDockerService()} onStopDocker={() => void handleStopDockerService()}
-                onToggleTerminal={() => terminalOpen ? closeTerminal() : setTerminalOpen(true)} />
+                onRefresh={() => void query.refetch()}
+                onStartDocker={() => void handleStartDockerService()} onStopDocker={() => void handleStopDockerService()} />
               {showPrimary && <Tooltip content={primaryLabel}>
                 <Button type="button" variant="primary" size="sm" disabled={primaryDisabled} aria-label={primaryLabel}
                   aria-expanded={activeTab === "images" ? pullOpen : undefined}
@@ -578,7 +570,6 @@ export function ContainersWorkbench() {
         </>
       ) : null}
 
-      {terminalOpen ? <Suspense fallback={null}><RouterTerminalDock onClose={closeTerminal} /></Suspense> : null}
     </div>
   );
 }

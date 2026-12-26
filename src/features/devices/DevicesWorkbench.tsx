@@ -115,7 +115,6 @@ export function DevicesWorkbench() {
     ...scopes,
     ...unknownScopes.map((key) => ({ value: key, label: key })),
   ];
-  const maxRate = collection.allMatchedItems.reduce((max, row) => Math.max(max, row.totalBps ?? 0), 0);
   const isFiltered = collection.activeConditions.length > 0;
   if (!data && query.isPending) return <WorkspaceLoading />;
 
@@ -136,7 +135,7 @@ export function DevicesWorkbench() {
   return (
     <section data-slot="devices-workbench" className="min-w-0">
       <WorkspaceFrame summary={
-        <DevicesScanSummary rows={rows} lanes={lanes} selectedKeys={selectedKeys} trafficAvailable={trafficAvailable}
+        <DevicesScanSummary lanes={lanes} selectedKeys={selectedKeys} trafficAvailable={trafficAvailable}
           onToggleSubnet={(key) => setScope(scope === key ? allSubnets : key)} />
       } bar={
         <WorkbenchBar
@@ -200,7 +199,7 @@ export function DevicesWorkbench() {
         />
         {collection.visibleItems.length > 0 ? (
           <>
-            <DevicesLedger rows={collection.visibleItems} nowMs={nowMs} maxRateBps={maxRate}
+            <DevicesLedger rows={collection.visibleItems} nowMs={nowMs}
               desktop={desktop} sort={collection.sort} onSort={collection.toggleSort}
               onOpen={openDevice} onRename={renameDevice} onLock={setAutoLock} />
             <LoadMoreBar summary={t("collection.showingSummary", {

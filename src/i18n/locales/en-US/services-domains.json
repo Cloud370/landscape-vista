@@ -1,6 +1,7 @@
 {
   "domains": {
     "ruler": "Certificate expiry, next 90 days",
+    "rulerTitle": "Certificate expiry distribution",
     "rulerRenewOn": "Auto-renew on",
     "rulerRenewOff": "Auto-renew off",
     "clearExpiry": "Clear expiry filter",

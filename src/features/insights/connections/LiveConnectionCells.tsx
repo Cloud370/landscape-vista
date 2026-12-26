@@ -46,72 +46,43 @@ export function buildLiveConnectionColumns(
                 className="pointer-events-none absolute inset-y-1 left-0 w-[3px] rounded-r-full bg-accent"
               />
             ) : null}
-            <div className={cn("flex min-w-0 items-center gap-1.5", isHighlighted && "text-accent")}>
-              {/* Source identity + endpoint */}
-              <div className="flex min-w-0 max-w-[16rem] items-center gap-1">
-                {row.srcDeviceName ? (
-                  <span className="hidden max-w-[7.5rem] shrink-0 truncate text-xs font-medium text-ink @min-[72rem]/dataview:inline">
-                    {row.srcDeviceName}
-                  </span>
-                ) : null}
-                <CopyChip
-                  value={srcEp}
-                  display={srcEp}
-                  size="sm"
-                  copyLabel={t("collection.copyValue", { value: srcEp })}
-                  copiedLabel={t("collection.copied")}
-                />
+            <div data-slot="connection-path-tracks"
+              className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-1.5 @min-[60rem]/dataview:grid-cols-[minmax(0,10rem)_4.5rem_minmax(0,1fr)] @min-[72rem]/dataview:grid-cols-[minmax(0,11rem)_4.5rem_minmax(0,1fr)] @min-[86rem]/dataview:grid-cols-[minmax(0,13rem)_4.5rem_minmax(0,1fr)]",
+                isHighlighted && "text-accent")}>
+              <div className="flex min-w-0 flex-col items-start">
+                {row.srcDeviceName && <span className="max-w-full truncate pl-1 text-xs font-medium text-ink">{row.srcDeviceName}</span>}
+                <CopyChip value={srcEp} size="sm" copyLabel={t("collection.copyValue", { value: srcEp })}
+                  copiedLabel={t("collection.copied")} />
               </div>
 
-              {/* Flow-tinted directional protocol connector */}
-              <span className="inline-flex shrink-0 items-center gap-0.5" aria-hidden="true">
-                <span
-                  className="h-px w-2.5 sm:w-3.5"
-                  style={{ backgroundColor: row.flowColor, opacity: row.flowId === 0 ? 0.35 : 0.65 }}
-                />
-                <span
-                  className={cn(
-                    "rounded-badge border px-1 py-px font-mono text-[0.625rem] leading-tight font-medium",
-                    row.l4Proto === 6
-                      ? "border-accent/25 bg-accent-soft text-accent"
-                      : row.l4Proto === 17
-                        ? "border-upload/25 bg-surface-subtle text-upload"
-                        : "border-hairline bg-surface-subtle text-muted",
-                  )}
-                >
+              <span className="grid grid-cols-[minmax(0,1fr)_2.375rem_minmax(0,1fr)_auto] items-center gap-px @min-[60rem]/dataview:grid-cols-[minmax(0,1fr)_2.625rem_minmax(0,1fr)_auto]">
+                <span aria-hidden="true" className="h-px"
+                  style={{ backgroundColor: row.flowColor, opacity: row.flowId === 0 ? 0.35 : 0.65 }} />
+                <span data-slot="connection-path-protocol"
+                  className={cn("truncate rounded-badge border px-0.5 py-px text-center font-mono text-[0.625rem] leading-tight font-medium",
+                    row.l4Proto === 6 ? "border-accent/25 bg-accent-soft text-accent"
+                      : row.l4Proto === 17 ? "border-upload/25 bg-surface-subtle text-upload"
+                      : "border-hairline bg-surface-subtle text-muted")}>
                   {protoLabel}
                 </span>
-                <span
-                  className="h-px w-2 sm:w-3"
-                  style={{ backgroundColor: row.flowColor, opacity: row.flowId === 0 ? 0.35 : 0.65 }}
-                />
-                <ArrowRight
-                  className="-ml-0.5 size-3 shrink-0"
-                  strokeWidth={2}
-                  style={{ color: row.flowColor, opacity: row.flowId === 0 ? 0.6 : 0.9 }}
-                />
+                <span aria-hidden="true" className="h-px"
+                  style={{ backgroundColor: row.flowColor, opacity: row.flowId === 0 ? 0.35 : 0.65 }} />
+                <ArrowRight data-slot="connection-path-arrow" className="-ml-0.5 size-3 shrink-0" strokeWidth={2}
+                  style={{ color: row.flowColor, opacity: row.flowId === 0 ? 0.6 : 0.9 }} aria-hidden="true" />
               </span>
 
-              {/* Destination endpoint */}
-              <div className="flex min-w-0 max-w-[14rem] items-center gap-1">
-                <CopyChip
-                  value={dstEp}
-                  display={dstEp}
-                  size="sm"
-                  copyLabel={t("collection.copyValue", { value: dstEp })}
-                  copiedLabel={t("collection.copied")}
-                />
+              <div data-slot="connection-path-destination" className="flex min-w-0 flex-col items-start">
+                <CopyChip value={dstEp} size="sm" copyLabel={t("collection.copyValue", { value: dstEp })}
+                  copiedLabel={t("collection.copied")} />
+                <div className="flex w-full min-w-0 items-center gap-1 pl-1">
+                  {row.status !== "active" && (
+                    <Badge variant="neutral" size="sm">{t(`connections.status.${row.status}`)}</Badge>
+                  )}
+                  <span className="truncate text-[0.6875rem] text-muted @min-[60rem]/dataview:hidden">
+                    {row.flowLabel} · {row.ifaceName}
+                  </span>
+                </div>
               </div>
-
-              {row.status !== "active" ? (
-                <Badge variant="neutral" size="sm">
-                  {t(`connections.status.${row.status}`)}
-                </Badge>
-              ) : null}
-            </div>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted @min-[72rem]/dataview:hidden">
-              {row.srcDeviceName ? <span className="truncate font-medium text-ink">{row.srcDeviceName}</span> : null}
-              <span className="truncate @min-[60rem]/dataview:hidden">{row.flowLabel} · {row.ifaceName}</span>
             </div>
           </div>
         );
@@ -123,14 +94,10 @@ export function buildLiveConnectionColumns(
       priority: 2,
       widthClass: "w-36 @min-[72rem]/dataview:w-44",
       renderCell: (row) => (
-        <div className="flex min-w-0 items-center gap-1.5">
-          <FlowChip
-            label={row.flowLabel}
-            color={row.flowColor}
-            muted={row.flowId === 0}
-            onClick={() => onFilterFlow(row.flowId)}
-          />
-          <span className="truncate font-mono text-[0.6875rem] text-hint">{row.ifaceName}</span>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1.5 @min-[72rem]/dataview:grid-cols-[minmax(0,1fr)_3rem]">
+          <FlowChip label={row.flowLabel} color={row.flowColor} muted={row.flowId === 0}
+            tooltip={row.flowLabel} className="max-w-full justify-self-start" onClick={() => onFilterFlow(row.flowId)} />
+          <span data-slot="connection-route-interface" className="truncate font-mono text-[0.6875rem] text-hint">{row.ifaceName}</span>
         </div>
       ),
     },

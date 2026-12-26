@@ -349,9 +349,8 @@
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
       "quickScopeNote": "Window summary · separate from log filters",
-      "chartsAndTopHits": "Trends & top hits",
-      "showCharts": "Show charts",
-      "hideCharts": "Hide charts"
+      "showCharts": "Show trends",
+      "hideCharts": "Hide trends"
     },
     "presetsLabel": "Quick filters",
     "presets": {

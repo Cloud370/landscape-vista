@@ -66,7 +66,7 @@ export function IpStatsView({
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(true);
   const directionOptions = [
     { value: "source", label: t("connections.ip.source") },
     { value: "destination", label: t("connections.ip.destination") },

@@ -66,7 +66,7 @@ export function DomainsPage() {
   const linkedCertificate = params.get("cert")?.trim() || null;
   const currentView = linkedCertificate ? "certificates" : linkedDomain ? "coverage" : view;
   const [scope, setScope] = useState<DomainScope>("all");
-  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
   const timelineId = useId();
   const [expiry, setExpiry] = useState<ExpiryFilter | null>(null);
   const [editor, setEditor] = useState<EditorRequest | null>(null);
@@ -131,6 +131,7 @@ export function DomainsPage() {
 
   const now = Date.now();
   const bundle = query.data;
+  const hasCertificates = (bundle?.certificates.length ?? 0) > 0;
   const allCoverage = bundle ? coverageRows(bundle.chains, bundle.gateway, now) : [];
   const scopeOptions = domainScopes.map((value) => ({
     value,
@@ -205,8 +206,8 @@ export function DomainsPage() {
         actions={<>
           <Tooltip content={t("domains.ruler")}>
             <Button type="button" variant={timelineOpen ? "subtle" : "secondary"} size="sm"
-              aria-label={t("domains.timeline")} aria-expanded={timelineOpen} aria-controls={timelineOpen ? timelineId : undefined}
-              disabled={!bundle} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
+              aria-label={t("domains.timeline")} aria-expanded={timelineOpen && hasCertificates} aria-controls={hasCertificates && timelineOpen ? timelineId : undefined}
+              disabled={!hasCertificates} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
               <CalendarDays className="size-3.5" aria-hidden="true" />{t("domains.timeline")}
             </Button>
           </Tooltip>
@@ -221,7 +222,7 @@ export function DomainsPage() {
       />
     }>
       <section data-slot="domains-workbench" aria-label={label} className="@container min-w-0">
-        {bundle && timelineOpen && <div id={timelineId}>
+        {bundle && hasCertificates && timelineOpen && <div id={timelineId}>
           <ExpiryRuler certificates={bundle.certificates} now={now} filter={expiry} onChange={(next) => { clearLink(); setScope("all"); setExpiry(next); }} />
         </div>}
         {query.isError && <LedgerFrame label={label} state={{ kind: "error", message: t("domains.loadError"),

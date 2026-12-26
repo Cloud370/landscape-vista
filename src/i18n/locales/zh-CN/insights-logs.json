@@ -349,9 +349,8 @@
       "topDomainsTab": "热门域名",
       "topClientsTab": "活跃客户端",
       "quickScopeNote": "窗口摘要 · 独立于下方日志筛选",
-      "chartsAndTopHits": "趋势与排行",
-      "showCharts": "展开统计图",
-      "hideCharts": "收起统计图"
+      "showCharts": "展开趋势",
+      "hideCharts": "收起趋势"
     },
     "presetsLabel": "快捷视图",
     "presets": {

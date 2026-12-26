@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { Tooltip } from "./tooltip";
 import { closeControlPopover, followControlPopover, positionControlPopover } from "./control-popover";
 
-export function WorkbenchPopover({ trigger, label, width = "compact", opaque = false, onOpenChange, children }: {
+export function WorkbenchPopover({ trigger, label, triggerTooltip, width = "compact", opaque = false, onOpenChange, children }: {
   trigger: Omit<ComponentProps<typeof Button>, "ref" | "popoverTarget"> & { "data-action"?: string };
   label: string;
+  triggerTooltip?: string;
   width?: "compact" | "wide";
   opaque?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -22,10 +24,12 @@ export function WorkbenchPopover({ trigger, label, width = "compact", opaque = f
   }, [open]);
   const close = () => { if (panelRef.current) closeControlPopover(panelRef.current); };
 
+  const control = <Button type="button" variant="secondary" size="sm" {...trigger} ref={anchorRef} popoverTarget={id}
+    aria-controls={id} aria-expanded={open} />;
+
   return (
     <>
-      <Button type="button" variant="secondary" size="sm" {...trigger} ref={anchorRef} popoverTarget={id}
-        aria-controls={id} aria-expanded={open} />
+      {triggerTooltip ? <Tooltip content={triggerTooltip}>{control}</Tooltip> : control}
       <div id={id} ref={panelRef} popover="auto" data-slot="workbench-popover" role="group" aria-label={label}
         data-width={width}
         className={cn("invisible fixed inset-auto m-0 w-64 overflow-y-auto overscroll-contain rounded-card border border-hairline p-3 text-xs text-ink shadow-overlay data-[positioned]:visible data-[width=wide]:w-lg", opaque ? "bg-surface" : "glass-surface")}

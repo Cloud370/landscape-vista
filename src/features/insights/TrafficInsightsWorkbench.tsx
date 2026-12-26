@@ -16,7 +16,6 @@ import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
 import type { WatershedModel } from "@/lib/domain/watershed";
-import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { InsightToolbarAction } from "./InsightToolbarAction";
 import { TrafficAttributionTable } from "./TrafficAttributionTable";
 import { TrafficHeadline } from "./TrafficHeadline";
@@ -52,9 +51,7 @@ export function TrafficInsightsWorkbench() {
   const [expandIdleExits, setExpandIdleExits] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<WatershedFilter | null>(null);
   const [drawer, setDrawer] = useState<TrafficDrawer | null>(null);
-  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
-  const [diagramExpanded, setDiagramExpanded] = useState<boolean | null>(null);
-  const showDiagram = diagramExpanded ?? !constrained;
+  const [showDiagram, setShowDiagram] = useState(true);
 
   const vm = useTrafficInsightsData({
     expandIdleExits,
@@ -115,7 +112,7 @@ export function TrafficInsightsWorkbench() {
           {activeView && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined}
             label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
             data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
-            onClick={() => setDiagramExpanded(!showDiagram)} />}
+            onClick={() => setShowDiagram(!showDiagram)} />}
           {vm.isLiveMode && <Button type="button" size="xs" variant={vm.livePaused ? "subtle" : "ghost"}
             data-action="pause-traffic-live" onClick={vm.handleTogglePause}>
             {t(vm.livePaused ? "collection.resumeLive" : "collection.pauseLive")}

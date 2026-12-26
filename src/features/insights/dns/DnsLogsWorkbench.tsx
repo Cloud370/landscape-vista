@@ -64,7 +64,7 @@ export function DnsLogsWorkbench() {
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
   const [autoLocks, setAutoLocks] = useState({ focus: false, hover: false });
   const [manualPaused, setManualPaused] = useState(false);
-  const [showCharts, setShowCharts] = useState(false);
+  const [showCharts, setShowCharts] = useState(true);
   const [traceTarget, setTraceTarget] = useState<{ query: LoggedDnsQuery; device: TopDeviceSummary | null } | null>(null);
 
   const searchParamsRef = useRef(searchParams);
@@ -345,7 +345,7 @@ export function DnsLogsWorkbench() {
           )}
           actions={
             <>
-              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
+              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t(showCharts ? "dnsLogs.stage.hideCharts" : "dnsLogs.stage.showCharts")}
                 data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
                 onClick={() => setShowCharts(!showCharts)} />}
               {hasLiveFeed && <Button type="button" size="xs" variant={manualPaused ? "subtle" : "ghost"}

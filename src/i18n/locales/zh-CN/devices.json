@@ -60,7 +60,6 @@
     },
     "stage": {
       "viewDetails": "查看详情",
-      "recentScans": "最近 24 次扫描",
       "subnetCount": "{{count}} 个网段",
       "subnetCount_one": "{{count}} 个网段",
       "scanTitle": "网段与扫描",
@@ -69,11 +68,12 @@
       "subnetRateCoverage": "该网段已统计 {{measured}} / {{online}} 台在线设备的实时速率",
       "subnetRateNoSamples": "该网段暂无可归因的实时速率读数",
       "colSubnetPulse": "网段与最近 24 次扫描",
-      "pulseSlotReadout": "第 {{slot}}/{{total}} 次扫描：{{active}} / {{tracked}} 台设备有响应",
-      "pulseSlotNoSample": "第 {{slot}}/{{total}} 次扫描：该槽位无观测记录",
       "pulseSummaryTooltip": "最近 {{slots}} 次 ARP 扫描：峰值 {{peak}} / {{tracked}} 台响应，最近一次 {{latest}} / {{tracked}} 台",
       "pulseUnknownTooltip": "该网段暂无 ARP 扫描轨迹记录",
-      "noRateSamples": "暂无可归属的实时速率"
+      "noRateSamples": "暂无可归属的实时速率",
+      "onlineShare": "{{online}}/{{total}} 在线",
+      "onlinePercent": "{{percent}} 在线",
+      "pulseExplanation": "每格显示两次扫描中有应答的比例，最右侧是最近两次。"
     },
     "columns": {
       "liveRate": "实时速率",
@@ -84,7 +84,7 @@
       "rate": "总速率",
       "activity": "实时活动",
       "presence": "最近 24 次扫描",
-      "trail": "活跃轨迹与最近活跃",
+      "trail": "在线与活跃度",
       "lastActive": "最近活跃"
     },
     "identity": {
@@ -130,7 +130,9 @@
     "presence": {
       "unknown": "暂无轨迹",
       "unknownTooltip": "该设备尚未记录 ARP 扫描轨迹。",
-      "summaryTooltip": "最近 {{total}} 次 ARP 扫描中响应 {{active}} 次（从左到右：早 → 近）。",
+      "summaryTooltip": "最近 {{total}} 次扫描应答 {{active}} 次（{{percent}}）",
+      "stable": "稳定在线",
+      "intermittent": "偶有离线",
       "activeRatio": "近 {{total}} 次扫描响应 {{active}} 次",
       "oldest": "较早",
       "latest": "现在",

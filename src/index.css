@@ -155,6 +155,125 @@
 }
 
 /* Utility aliases keep component markup independent of the palette. */
+/* Terminal colors remain distinct from telemetry and status colors. */
+:root {
+  --vista-term-background: var(--vista-surface);
+  --vista-term-foreground: var(--vista-text-primary);
+  --vista-term-selection: #c9d8ff;
+  --vista-term-black: #283548;
+  --vista-term-red: #a72f3c;
+  --vista-term-green: #206c44;
+  --vista-term-yellow: #875408;
+  --vista-term-blue: #2e55b6;
+  --vista-term-magenta: #764697;
+  --vista-term-cyan: #146a75;
+  --vista-term-white: #48566c;
+  --vista-term-bright-black: #627089;
+  --vista-term-bright-red: #bd3749;
+  --vista-term-bright-green: #187948;
+  --vista-term-bright-yellow: #91600d;
+  --vista-term-bright-blue: #2d5fd5;
+  --vista-term-bright-magenta: #884db0;
+  --vista-term-bright-cyan: #117782;
+  --vista-term-bright-white: #27354d;
+}
+
+.dark {
+  --vista-term-selection: #30497d;
+  --vista-term-black: #8896aa;
+  --vista-term-red: #ef929a;
+  --vista-term-green: #79d7a5;
+  --vista-term-yellow: #e4ba78;
+  --vista-term-blue: #8eafff;
+  --vista-term-magenta: #cc9bec;
+  --vista-term-cyan: #80d0db;
+  --vista-term-white: #c9d2e0;
+  --vista-term-bright-black: #a1aec3;
+  --vista-term-bright-red: #ffb1b7;
+  --vista-term-bright-green: #9ce5bc;
+  --vista-term-bright-yellow: #f7d5a0;
+  --vista-term-bright-blue: #b3c9ff;
+  --vista-term-bright-magenta: #e3b8fa;
+  --vista-term-bright-cyan: #a6e9ed;
+  --vista-term-bright-white: #f0f4fa;
+}
+
+[data-slot="terminal-workspace"] {
+  --terminal-bottom: 0px;
+  --terminal-right: 0px;
+}
+
+[data-terminal-edge="bottom"] {
+  --terminal-bottom: clamp(176px, var(--terminal-size), 72dvh);
+  padding-bottom: var(--terminal-bottom);
+}
+
+[data-terminal-edge="bottom"][data-terminal-maximized="true"] {
+  --terminal-bottom: max(176px, calc(100dvh - 3rem));
+}
+
+[data-terminal-edge="right"] {
+  --terminal-right: clamp(320px, var(--terminal-size), 52vw);
+  padding-right: var(--terminal-right);
+}
+
+.router-terminal-dock:not([hidden]) {
+  display: flex;
+}
+
+.router-terminal-dock .xterm-viewport {
+  overscroll-behavior: contain;
+}
+
+.router-terminal-dock[data-edge="bottom"] {
+  inset: auto 0 0;
+  height: var(--terminal-bottom);
+  border-top: 1px solid var(--vista-hairline);
+}
+
+@media (width < 48rem) {
+  [data-terminal-edge="bottom"][data-terminal-maximized="true"] {
+    --terminal-bottom: max(176px, calc(100dvh - 6.5rem - env(safe-area-inset-bottom)));
+  }
+
+  .router-terminal-dock[data-edge="bottom"] {
+    --terminal-nav-inset: calc(3.5rem + env(safe-area-inset-bottom));
+    --terminal-available: max(0px, calc(var(--terminal-viewport-height, 100dvh) - var(--terminal-nav-inset) - 3rem - env(safe-area-inset-top)));
+    bottom: calc(var(--terminal-viewport-inset, 0px) + var(--terminal-nav-inset));
+    height: min(var(--terminal-bottom), var(--terminal-available));
+  }
+
+  .router-terminal-dock[data-edge="bottom"][data-keyboard-open] {
+    --terminal-nav-inset: 0px;
+  }
+
+  .router-terminal-dock .xterm .xterm-helper-textarea {
+    font-size: 16px;
+    text-size-adjust: none;
+    -webkit-text-size-adjust: none;
+  }
+
+  .router-terminal-dock .xterm-viewport {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (width >= 48rem) {
+  .router-terminal-dock[data-edge="bottom"] {
+    left: var(--terminal-sidebar);
+  }
+}
+
+.router-terminal-dock[data-edge="right"] {
+  inset: 0 0 0 auto;
+  width: var(--terminal-right);
+  border-left: 1px solid var(--vista-hairline);
+}
+
+.router-terminal-dock[data-edge="right"][data-maximized="true"] {
+  width: calc(100vw - var(--terminal-sidebar));
+}
+
 @theme {
   --color-canvas: var(--vista-canvas);
   --color-sidebar: var(--vista-sidebar);
