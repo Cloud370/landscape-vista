@@ -444,10 +444,21 @@ async function checkDeviceHistory(page, baseUrl, workbench, dialog, copy, isMobi
 
 async function checkLedgerDensity(workbench, ledger, viewport) {
   if (viewport.width < 1024) return;
-  const bar = await workbench.locator('[data-slot="workbench-bar"]').boundingBox();
-  const first = ledger.locator('tbody tr[data-row-id]').first();
-  await first.waitFor();
-  const row = await first.boundingBox();
+  const barLocator = workbench.locator('[data-slot="workbench-bar"]');
+  await barLocator.waitFor();
+  await ledger.locator("tbody tr[data-row-id]").first().waitFor();
+  const ledgerSlot = await ledger.getAttribute("data-slot");
+  const { bar, row } = await workbench.evaluate((root, slot) => {
+    const rect = (el) => {
+      if (!el) return null;
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 ? { y: box.y, height: box.height } : null;
+    };
+    const barEl = root.querySelector('[data-slot="workbench-bar"]');
+    const scope = slot ? root.querySelector(`[data-slot="${slot}"]`) : root;
+    const rowEl = scope?.querySelector("tbody tr[data-row-id]") ?? null;
+    return { bar: rect(barEl), row: rect(rowEl) };
+  }, ledgerSlot);
   assert.ok(bar && row);
   assert.ok(row.y >= bar.y + bar.height - 1, "Controls precede the first row");
 }
