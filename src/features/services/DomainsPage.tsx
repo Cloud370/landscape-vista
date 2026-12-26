@@ -110,13 +110,14 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   const matches = (...values: (string | number | null | undefined)[]) => values.some((value) =>
     String(value ?? "").toLocaleLowerCase(i18n.language).includes(text));
   const allCoverage = bundle ? coverageRows(bundle.chains, bundle.gateway, now) : [];
-  const scopedDomains = expiry && new Set(scoped?.chains.map(({ domain }) => domain));
+  const scopedCertificates = expiry && new Map(scoped?.chains.map(({ domain, certificates }) => [domain, certificates]));
   const filteredCoverage = allCoverage.filter((item) =>
-    (!scopedDomains || scopedDomains.has(item.domain)) && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
+    (!scopedCertificates || scopedCertificates.has(item.domain)) && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
       ...item.certificates.map(({ name }) => name), ...(item.rules?.map(({ name }) => name) ?? [])))
     .map((item) => {
-      if (!expiry || !scoped) return item;
-      const certificate = selectCoverageCertificate(item, item.certificates.filter((cert) => scoped.certificates.includes(cert)), now);
+      const matching = scopedCertificates?.get(item.domain);
+      if (!matching) return item;
+      const certificate = selectCoverageCertificate(item, matching, now);
       return { ...item, certificate, days: certificate ? certificateDays(certificate, now) : null };
     });
   const jobs = scoped?.ddns.filter((job) => matches(job.name, job.zone, ...job.records.map(({ domain }) => domain),

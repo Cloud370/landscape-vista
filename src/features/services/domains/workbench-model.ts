@@ -28,6 +28,10 @@ export function certificateDays(cert: Certificate, now: number) {
   return daysUntil(cert.expiresAt, now);
 }
 
+export function certificateKey({ id, name }: Pick<Certificate, "id" | "name">) {
+  return id ? `id:${id}` : `name:${name}`;
+}
+
 export function compareExpiry(a: Certificate, b: Certificate, now: number, descending = false) {
   const aDays = certificateDays(a, now);
   const bDays = certificateDays(b, now);
@@ -91,8 +95,14 @@ export function selectExpiry(bundle: DomainBundle, filter: ExpiryFilter, now: nu
   const certificates = bundle.certificates.filter((item) => "bucket" in filter
     ? expiryBucket(certificateDays(item, now)) === filter.bucket
     : filter.certificates.some((cert) => cert.id ? cert.id === item.id : cert.name === item.name));
-  const matched = new Set(certificates);
-  const chains = bundle.chains.filter((chain) => chain.certificates.some((item) => matched.has(item)));
+  const byCertificateKey = new Map(certificates.map((cert) => [certificateKey(cert), cert]));
+  const chains = bundle.chains.flatMap((chain) => {
+    const matches = chain.certificates.flatMap((cert) => {
+      const latest = byCertificateKey.get(certificateKey(cert));
+      return latest ? [latest] : [];
+    });
+    return matches.length ? [{ ...chain, certificates: matches }] : [];
+  });
   const ddnsIds = new Set(chains.flatMap((chain) => chain.ddns.map((record) => record.job.id)));
   const ddns = bundle.ddns.filter((job) => ddnsIds.has(job.id));
   const providerIds = new Set([...ddns.map((job) => job.providerId), ...certificates.map((cert) => cert.providerId)]);

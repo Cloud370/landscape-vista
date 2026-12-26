@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { QueryClient } from "@tanstack/react-query";
 import { buildDomainChains, parsedCertificate, prepareCertificate, prepareDdns } from "../src/lib/domain/domains.ts";
 import {
   aggregateFamily, certificateDays, compareExpiry, coverageRows, dayMs, expiryBucket, matchingWildcard,
@@ -20,7 +21,7 @@ const job = { id: "d", name: "Edge", zone_name: zone, provider_profile_id: "p", 
 const ok = { status: "success", reason: "published", ips: ["192.0.2.1"], lastSyncAt: now / 1000 };
 const failed = { status: "error", reason: "timeout", ips: ["2001:db8::1"], lastSyncAt: now / 1000 };
 
-function sample() {
+function sample(wildcardDays = 4) {
   const cert = (id, days, domains, for_gateway = true) => ({
     id, name: id, domains, for_gateway, cert_type: {
       t: "acme", account_id: "a", auto_renew: true, challenge_type: { dns: { provider_profile_id: "p" } },
@@ -45,7 +46,7 @@ function sample() {
     }],
     ddnsTasks: [], certTasks: [],
     certs: [
-      cert("wildcard", 4, ["*.example.net"]),
+      cert("wildcard", wildcardDays, ["*.example.net"]),
       cert("healthy", 82, ["example.net"]),
       cert("retired", -2, ["archive.home.arpa"]),
       cert("long", 92, ["new.home.arpa"]),
@@ -118,6 +119,29 @@ test("expiry selections scope all five ledgers through certificate associations"
   const dot = selectExpiry(bundle, { certificates: [{ ...bundle.certificates.find(({ id }) => id === "long") }] }, now);
   assert.deepEqual(dot.certificates.map(({ id }) => id), ["long"]);
   assert.deepEqual(dot.ddns, []);
+});
+
+test("an expiry bucket keeps Coverage matches when a refresh replaces certificate objects", (t) => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const key = ["domains", "workbench"];
+  const filter = { bucket: "urgent" };
+  const initial = client.setQueryData(key, sample(50));
+  assert.deepEqual(selectExpiry(initial, filter, now).chains, []);
+
+  const refreshed = client.setQueryData(key, sample(5));
+  const latest = refreshed.certificates.find(({ id }) => id === "wildcard");
+  const coverage = refreshed.chains.find(({ domain }) => domain === "vpn.example.net");
+  assert.notStrictEqual(coverage.certificates[0], latest);
+  assert.equal(coverage.certificates[0].id, latest.id);
+
+  const scoped = selectExpiry(refreshed, filter, now);
+  assert.deepEqual(scoped.certificates.map(({ id }) => id), ["wildcard"]);
+  const matched = scoped.chains.find(({ domain }) => domain === coverage.domain);
+  assert.ok(matched);
+  assert.equal(matched.certificates[0], latest);
+  assert.equal(certificateDays(selectCoverageCertificate(coverage, matched.certificates, now), now), 5);
+  assert.deepEqual(scoped.ddns.map(({ id }) => id), ["d"]);
 });
 
 test("ledger projections and certificate details omit credentials, private material and raw error messages", () => {

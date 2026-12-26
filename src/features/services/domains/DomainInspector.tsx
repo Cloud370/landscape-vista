@@ -8,7 +8,7 @@ import { KeyValueRow } from "@/components/ui/key-value-row";
 import { fetchCertificateInfo } from "@/lib/api/domains";
 import { queryKeys } from "@/lib/query-keys";
 import { ExpiryValue } from "./DomainLedgers";
-import { certificateDays, matchingWildcard, type Certificate, type coverageRows, type FamilyReading } from "./workbench-model";
+import { certificateDays, certificateKey, matchingWildcard, type Certificate, type coverageRows, type FamilyReading } from "./workbench-model";
 
 type CoverageRow = ReturnType<typeof coverageRows>[number];
 
@@ -61,6 +61,9 @@ export function DomainInspector({ coverage, certificate, now, onClose }: {
   const { t } = useTranslation();
   const cert = coverage?.certificate ?? certificate;
   const wildcard = coverage && cert && matchingWildcard(cert, coverage.domain);
+  const otherCertificates = coverage && cert
+    ? coverage.certificates.filter((item) => certificateKey(item) !== certificateKey(cert))
+    : [];
   return (
     <ResponsiveDrawer open title={coverage?.domain ?? cert?.name ?? t("domains.certificate")}
       subtitle={t(coverage ? "domains.views.coverage" : "domains.fields.parsedInfo")}
@@ -85,8 +88,8 @@ export function DomainInspector({ coverage, certificate, now, onClose }: {
           <h3 className="text-sm font-semibold">{coverage ? t("domains.certificate") : cert?.name}</h3>
           {coverage && cert && <p className="text-xs text-muted">{wildcard ? t("domains.certVia", { name: cert.name, wildcard }) : cert.name}</p>}
           {cert ? <CertificateDetails cert={cert} now={now} /> : <p className="text-xs text-muted">{t("domains.value.unconfigured")}</p>}
-          {coverage && coverage.certificates.length > 1 && (
-            <dl><KeyValueRow label={t("domains.fields.otherCertificates")}>{coverage.certificates.filter((item) => item !== cert).map(({ name }) => name).join(", ")}</KeyValueRow></dl>
+          {otherCertificates.length > 0 && (
+            <dl><KeyValueRow label={t("domains.fields.otherCertificates")}>{otherCertificates.map(({ name }) => name).join(", ")}</KeyValueRow></dl>
           )}
         </section>
         {coverage && <section className="grid gap-1.5">
