@@ -440,7 +440,7 @@ export function LiveConnectionsView({
                 pendingReorderCount={view.liveLock.pendingReorderCount}
                 liveLabel={t("collection.live")}
                 frozenLabel={t("connections.live.orderLocked")}
-                pendingLabel={t("collection.pendingUpdates", { count: view.liveLock.pendingReorderCount })}
+                pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
                 tooltip={liveLockTooltip}
                 onToggleManual={view.liveLock.toggleManualLock}
                 onApplyOrder={view.liveLock.applyPendingOrder}

@@ -59,7 +59,7 @@
     "liveLock": {
       "live": "实时排序",
       "locked": "顺序已锁定",
-      "pending": "{{count}} 项待重排",
+      "pending": "{{displayCount}} 项待重排",
       "tipLive": "行序随实时速率自动更新，悬停或点击可锁定顺序",
       "tipLocked": "行序已锁定以方便查看，速率数值仍实时刷新，点击解除",
       "tipPending": "已有 {{count}} 台设备速率排名变化，点击立即重排"

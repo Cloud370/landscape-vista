@@ -908,7 +908,7 @@ export function TrafficAttributionTable({
                 pendingReorderCount={totalPendingReorders}
                 liveLabel={t("collection.live")}
                 frozenLabel={t("collection.frozen")}
-                pendingLabel={t("collection.pendingUpdates", { count: totalPendingReorders })}
+                pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
                 tooltip={liveLockTooltip}
                 onToggleManual={collection.liveLock.toggleManualLock}
                 onApplyOrder={handleApplyAllPendingOrder}

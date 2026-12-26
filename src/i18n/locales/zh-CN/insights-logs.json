@@ -400,9 +400,6 @@
       "timestamp": "查询时间",
       "answers": "返回结果",
       "noAnswers": "无返回记录",
-      "policyHint": "当前匹配规则",
-      "policyUpstream": "配置上游",
-      "policyDisclaimer": "以上为路由器当前规则配置参考，实际结果以本次查询日志为准。",
       "filterClient": "搜此客户端日志",
       "traceDomain": "追踪此域名"
     }

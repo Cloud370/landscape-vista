@@ -162,7 +162,7 @@ export function AppShell() {
             } : undefined}
           />
           <main className={cn(
-            "min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0",
+            "min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] has-[>[data-slot=workspace-frame]]:bg-surface md:pb-0",
             "[--workspace-top:calc(3rem+var(--notice-height,0px))] [--workspace-height:calc(100dvh-var(--workspace-top))]",
             banner && "xl:[--notice-height:2.125rem]",
           )}>

@@ -70,7 +70,7 @@ test("reading DNS config and running a live diagnostic never modifies service st
   });
   const result = await api.fetchDnsConfigBundle(signal);
   assert.deepEqual([result.service.phase, result.flowStatuses, result.dynamic], ["stopped", null, null]);
-  const diagnostic = await diagnostics.fetchDomainTrace("app.example", [], signal, null, 2);
+  const diagnostic = await diagnostics.fetchDomainTrace("app.example", [], signal, 2);
   assert.equal(diagnostic.policy.upstream, "DoH dns.example:443");
   assert.ok(requests.every((r) => r.method === "get" && !r.url.includes("/cache") && r.signal === signal));
   delete responses["dns/upstreams"];

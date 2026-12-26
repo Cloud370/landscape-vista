@@ -8,7 +8,7 @@ interface LiveLockProps {
   pendingReorderCount: number;
   liveLabel: string;
   frozenLabel: string;
-  pendingLabel: string;
+  pendingLabel: (displayCount: string) => string;
   tooltip: string;
   onToggleManual: () => void;
   onApplyOrder: () => void;
@@ -29,6 +29,17 @@ export function LiveLock({
 }: LiveLockProps) {
   const hasPending = isFrozen && pendingReorderCount > 0;
   const state = hasPending ? "pending" : isFrozen ? "frozen" : "live";
+  const count = pendingReorderCount > 99 ? "99+" : String(pendingReorderCount);
+  const labels = {
+    live: liveLabel,
+    frozen: frozenLabel,
+    pending: pendingLabel(count),
+  };
+  const icons = {
+    live: <span className="vista-status-pulse size-1.5 rounded-full bg-healthy" />,
+    frozen: <Lock className="size-3 text-muted" strokeWidth={1.8} />,
+    pending: <ArrowUpDown className="size-3" strokeWidth={1.9} />,
+  };
 
   const handleClick = () => {
     if (hasPending) {
@@ -45,6 +56,7 @@ export function LiveLock({
         data-slot="live-lock"
         data-state={state}
         aria-pressed={manualPaused}
+        aria-label={labels[state]}
         onClick={handleClick}
         className={cn(
           "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent tabular-nums",
@@ -56,25 +68,25 @@ export function LiveLock({
           className,
         )}
       >
-        {hasPending ? (
-          <>
-            <ArrowUpDown className="size-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>{pendingLabel}</span>
-          </>
-        ) : isFrozen ? (
-          <>
-            <Lock className="size-3 shrink-0 text-muted" strokeWidth={1.8} aria-hidden="true" />
-            <span>{frozenLabel}</span>
-          </>
-        ) : (
-          <>
+        <span aria-hidden="true" className="inline-grid items-center">
+          {(["live", "frozen", "pending"] as const).map((item) => (
             <span
-              aria-hidden="true"
-              className="vista-status-pulse size-1.5 shrink-0 rounded-full bg-healthy"
-            />
-            <span>{liveLabel}</span>
-          </>
-        )}
+              key={item}
+              className={cn(
+                "col-start-1 row-start-1 inline-flex items-center gap-1.5",
+                state !== item && "invisible pointer-events-none",
+              )}
+            >
+              <span className="inline-flex size-3 shrink-0 items-center justify-center">{icons[item]}</span>
+              <span className="inline-grid items-center">
+                <span className="col-start-1 row-start-1">{labels[item]}</span>
+                {item === "pending" && (
+                  <span className="invisible col-start-1 row-start-1">{pendingLabel("99+")}</span>
+                )}
+              </span>
+            </span>
+          ))}
+        </span>
       </button>
     </Tooltip>
   );

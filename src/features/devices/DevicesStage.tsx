@@ -683,7 +683,7 @@ export function DevicesStage({
             pendingReorderCount={liveLock.pendingReorderCount}
             liveLabel={t("devices.liveLock.live")}
             frozenLabel={t("devices.liveLock.locked")}
-            pendingLabel={t("devices.liveLock.pending", { count: liveLock.pendingReorderCount })}
+            pendingLabel={(displayCount) => t("devices.liveLock.pending", { displayCount })}
             tooltip={liveLockTooltip}
             onToggleManual={liveLock.toggleManualLock}
             onApplyOrder={liveLock.applyPendingOrder}

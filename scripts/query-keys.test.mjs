@@ -25,13 +25,14 @@ test("all module prefixes are distinct and system probes can refresh independent
 
 test("trace cache identity follows the submitted domain, flow and device match inputs", () => {
   const device = { entryId: "a", ip: "192.0.2.7", ipv6: "2001:db8::7", mac: "02:00:00:00:00:07" };
-  const key = queryKeys.trace.domain;
+  const { domain, device: match } = queryKeys.trace;
   const client = new QueryClient();
-  client.setQueryData(key("a.example", 1, device), "match");
-  assert.equal(client.getQueryData(key("a.example", 1, { ...device, name: "Renamed" })), "match");
+  client.setQueryData(domain("a.example", 1, "A"), "answer");
+  client.setQueryData(match(device), "match");
+  assert.equal(client.getQueryData(match({ ...device, name: "Renamed" })), "match");
   for (const other of [
-    key("a.example", 1), key("a.example", 0, device), key("b.example", 1, device),
-    ...Object.keys(device).map((field) => key("a.example", 1, { ...device, [field]: null })),
+    domain("a.example", 1, "AAAA"), domain("a.example", 0, "A"), domain("b.example", 1, "A"),
+    ...Object.keys(device).map((field) => match({ ...device, [field]: null })),
   ]) assert.equal(client.getQueryData(other), undefined);
   client.clear();
 });

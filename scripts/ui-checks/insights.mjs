@@ -308,6 +308,17 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert.ok(!page.url().includes("device="));
+
+  await page.goto(`${baseUrl}/#/services/gateway`);
+  await page.keyboard.press("Control+k");
+  const command = page.getByRole("textbox", { name: copy.command.triggerLabel });
+  await command.fill("Cold Backup Box");
+  await page.getByRole("button", { name: /Cold Backup Box/ }).click();
+  await dialog.waitFor();
+  await dialog.getByText("Cold Backup Box", { exact: true }).first().waitFor();
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("device"), "device:dev-offline-backup");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 

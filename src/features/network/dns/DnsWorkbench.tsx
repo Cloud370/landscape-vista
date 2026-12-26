@@ -243,7 +243,6 @@ export function DnsWorkbench() {
           normalized,
           overview?.wanLinks ?? [],
           controller.signal,
-          null,
           targetFlowId,
         );
         if (controller.signal.aborted) return;

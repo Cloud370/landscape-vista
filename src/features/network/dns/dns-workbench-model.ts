@@ -6,7 +6,7 @@
  */
 
 import type { buildDnsConfigBundle } from "../../../lib/domain/dns.ts";
-import { FLOW_COLOR_CSS, type FlowColorKey } from "../../../lib/domain/flow-identity.ts";
+import { flowColorForId } from "../../../lib/domain/flow-colors.ts";
 import { normalizeDomainInput } from "../../../lib/domain/overview.ts";
 import type { mapLiveTrace } from "../../../lib/domain/trace.ts";
 
@@ -89,13 +89,6 @@ export function normalizeDnsServiceStatus(service: DnsConfigBundle["service"]): 
     idleFlows: service.idle_flows,
     advertisedDoh: service.advertised_doh ?? null,
   };
-}
-
-function flowColorForId(flowId: number): string {
-  if (flowId === 0) return FLOW_COLOR_CSS["0"];
-  const idx = (((flowId - 1) % 4) + 4) % 4;
-  const key = String(idx + 1) as FlowColorKey;
-  return FLOW_COLOR_CSS[key] ?? FLOW_COLOR_CSS.slate;
 }
 
 function formatHostPort(host: string, port: number): string {

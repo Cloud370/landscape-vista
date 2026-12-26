@@ -7,18 +7,13 @@
 
 import type { traceFlowEntryMatch, traceFlowVerdict } from "../../../lib/api/flows.ts";
 import type { DeviceRecord } from "../../../lib/domain/devices.ts";
-import {
-  FLOW_COLOR_CSS,
-  normalizeIp,
-  normalizeMac,
-  type FlowColorKey,
-} from "../../../lib/domain/flow-identity.ts";
+export { flowColorForId as colorForFlowLane } from "../../../lib/domain/flow-colors.ts";
+import { normalizeIp, normalizeMac } from "../../../lib/domain/flow-identity.ts";
 import type { buildFlowsBundle } from "../../../lib/domain/flows.ts";
 import type { LinkHealthState, LinkMediaKind } from "../../../lib/domain/overview.ts";
 
 type FlowsBundle = ReturnType<typeof buildFlowsBundle>;
 export type FlowLane = FlowsBundle["lanes"][number];
-type FlowLaneState = FlowLane["state"];
 export type FlowRuleConfig = NonNullable<FlowLane["flow"]>;
 export type FlowEntryMatchRule = FlowRuleConfig["flow_match_rules"][number];
 export type FlowEntryMatchModeKind = FlowEntryMatchRule["mode"]["t"];
@@ -112,16 +107,6 @@ function exitKeyForTarget(target: FlowWeightedTarget["target"]): string {
   return target.t === "interface"
     ? `interface:${target.link_id}`
     : `netns:${target.container_name}`;
-}
-
-export function colorForFlowLane(flowId: number, state: FlowLaneState, customOrderIndex: number): string {
-  if (flowId === 0 || state === "default") return FLOW_COLOR_CSS["0"];
-  if (state === "disabled" || state === "unknown" || state === "blocked") {
-    return FLOW_COLOR_CSS.slate;
-  }
-  const palette: readonly FlowColorKey[] = ["1", "2", "3", "4"];
-  const key = palette[Math.abs(customOrderIndex) % palette.length] ?? "1";
-  return FLOW_COLOR_CSS[key];
 }
 
 export function resolveBalanceMode(flow: FlowRuleConfig | null): FlowBalanceModeKind {

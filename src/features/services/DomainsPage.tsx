@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -58,6 +59,9 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   });
   const [view, setView] = useState<View>("coverage");
   const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const linkedDomain = params.get("domain")?.trim().toLowerCase().replace(/\.+$/, "") || null;
+  const currentView = linkedDomain ? "coverage" : view;
   const [expiry, setExpiry] = useState<ExpiryFilter | null>(null);
   const [editor, setEditor] = useState<EditorRequest | null>(null);
   const [inspector, setInspector] = useState<{ domain: string } | { certificate: string } | null>(null);
@@ -103,16 +107,24 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
     },
   };
 
+  function clearDomainLink() {
+    if (!linkedDomain) return;
+    const next = new URLSearchParams(params);
+    next.delete("domain");
+    setParams(next, { replace: true });
+  }
+
   const now = Date.now();
   const bundle = query.data;
   const scoped = bundle && expiry ? selectExpiry(bundle, expiry, now) : bundle;
-  const text = search.trim().toLocaleLowerCase(i18n.language);
+  const text = linkedDomain ? "" : search.trim().toLocaleLowerCase(i18n.language);
   const matches = (...values: (string | number | null | undefined)[]) => values.some((value) =>
     String(value ?? "").toLocaleLowerCase(i18n.language).includes(text));
   const allCoverage = bundle ? coverageRows(bundle.chains, bundle.gateway, now) : [];
   const scopedCertificates = expiry && new Map(scoped?.chains.map(({ domain, certificates }) => [domain, certificates]));
   const filteredCoverage = allCoverage.filter((item) =>
-    (!scopedCertificates || scopedCertificates.has(item.domain)) && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
+    (!linkedDomain || item.domain.toLowerCase() === linkedDomain)
+    && (!scopedCertificates || scopedCertificates.has(item.domain)) && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
       ...item.certificates.map(({ name }) => name), ...(item.rules?.map(({ name }) => name) ?? [])))
     .map((item) => {
       const matching = scopedCertificates?.get(item.domain);
@@ -125,7 +137,7 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   const certificates = scoped?.certificates.filter((cert) => matches(cert.name, ...cert.domains, cert.account?.name, cert.provider?.name)) ?? [];
   const providers = scoped?.providers.filter((provider) => matches(provider.name, t(`domains.providerType.${provider.type}`, { defaultValue: "" }))) ?? [];
   const accounts = scoped?.accounts.filter((account) => matches(account.name, account.email, t(`domains.accountType.${account.type}`))) ?? [];
-  const total = { coverage: filteredCoverage.length, ddns: jobs.length, certificates: certificates.length, providers: providers.length, accounts: accounts.length }[view];
+  const total = { coverage: filteredCoverage.length, ddns: jobs.length, certificates: certificates.length, providers: providers.length, accounts: accounts.length }[currentView];
   const inspectedCoverage = inspector && "domain" in inspector
     ? filteredCoverage.find(({ domain }) => domain === inspector.domain) ?? allCoverage.find(({ domain }) => domain === inspector.domain)
     : undefined;
@@ -158,20 +170,20 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
             ))}
           </dl>
           <div className="flex w-full min-w-0 items-center gap-2 @min-[43rem]:w-auto">
-            <Input className="flex-1 @min-[43rem]:w-56" ref={searchControl} type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+            <Input className="flex-1 @min-[43rem]:w-56" ref={searchControl} type="search" value={linkedDomain ?? search} onChange={(event) => { clearDomainLink(); setSearch(event.target.value); }}
               aria-label={t("domains.search")} placeholder={t("domains.search")}
               leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
               trailing={<kbd aria-hidden="true" className="shrink-0 font-mono text-xs text-muted">/</kbd>} />
-            <LedgerCreate view={view} onCreate={(kind) => setEditor({ kind })} />
+            <LedgerCreate view={currentView} onCreate={(kind) => setEditor({ kind })} />
           </div>
         </div>
         {bundle && <ExpiryRuler certificates={bundle.certificates} now={now} filter={expiry} onChange={setExpiry} />}
         <div className="flex min-w-0 items-center gap-1 border-b border-hairline">
           <nav aria-label={t("domains.views.label")} className="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto @min-[38rem]:gap-2">
             {views.map((item) => (
-              <button type="button" key={item} aria-pressed={view === item} onClick={() => setView(item)}
+              <button type="button" key={item} aria-pressed={currentView === item} onClick={() => { clearDomainLink(); setView(item); }}
                 className={cn("min-h-9 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-1.5 text-xs font-medium outline-accent focus-visible:-outline-offset-2 focus-visible:outline-2 @min-[38rem]:px-2.5",
-                  view === item ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink")}>
+                  currentView === item ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink")}>
                 {t(`domains.views.${item}`)}
               </button>
             ))}
@@ -186,14 +198,14 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
         {query.isPending && <p role="status" className="px-2 py-6 text-sm text-muted">{t("domains.loading")}</p>}
         {bundle && <>
           {total === 0 && <div className="flex flex-wrap items-center gap-2 px-2 py-6 text-sm text-muted">
-            {t(search.trim() || expiry ? "domains.noMatches" : `domains.empty.${view}`)}
-            {(search.trim() || expiry) && <Button type="button" size="xs" onClick={() => { setSearch(""); setExpiry(null); }}>{t("domains.clearFilters")}</Button>}
+            {t(search.trim() || expiry || linkedDomain ? "domains.noMatches" : `domains.empty.${currentView}`)}
+            {(search.trim() || expiry || linkedDomain) && <Button type="button" size="xs" onClick={() => { setSearch(""); setExpiry(null); clearDomainLink(); }}>{t("domains.clearFilters")}</Button>}
           </div>}
-          {total > 0 && view === "coverage" && <CoverageLedger rows={filteredCoverage} onInspect={(domain) => setInspector({ domain })} />}
-          {total > 0 && view === "ddns" && <DdnsLedger jobs={jobs} providers={bundle.providers} actions={actions} />}
-          {total > 0 && view === "certificates" && <CertificateLedger certificates={certificates} now={now} actions={actions} onInfo={(cert) => setInspector({ certificate: cert.id ?? cert.name })} />}
-          {total > 0 && view === "providers" && <ProviderLedger providers={providers} actions={actions} />}
-          {total > 0 && view === "accounts" && <AccountLedger accounts={accounts} actions={actions} />}
+          {total > 0 && currentView === "coverage" && <CoverageLedger rows={filteredCoverage} onInspect={(domain) => setInspector({ domain })} />}
+          {total > 0 && currentView === "ddns" && <DdnsLedger jobs={jobs} providers={bundle.providers} actions={actions} />}
+          {total > 0 && currentView === "certificates" && <CertificateLedger certificates={certificates} now={now} actions={actions} onInfo={(cert) => setInspector({ certificate: cert.id ?? cert.name })} />}
+          {total > 0 && currentView === "providers" && <ProviderLedger providers={providers} actions={actions} />}
+          {total > 0 && currentView === "accounts" && <AccountLedger accounts={accounts} actions={actions} />}
           {editor && <DomainEditor key={`${editor.kind}:${editor.id ?? "new"}`} request={editor} bundle={bundle} onClose={() => setEditor(null)} />}
           {(inspectedCertificate || inspectedCoverage) && <DomainInspector coverage={inspectedCoverage} certificate={inspectedCertificate}
             now={now} onClose={() => setInspector(null)} />}

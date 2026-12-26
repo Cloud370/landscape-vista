@@ -462,7 +462,6 @@ export function FlowsWorkbench() {
 
   if (!bundle || !summary) return null;
 
-  let customColorCursor = 0;
 
   const activeFilters = [deviceFilter, effectiveSelectedExitKey, actionFilter].filter(Boolean).length;
   const filterFields = (
@@ -578,8 +577,7 @@ export function FlowsWorkbench() {
           ) : (
             <div className="space-y-2.5">
               {visibleLanes.map((lane) => {
-                const colorIdx = lane.state === "routed" ? customColorCursor++ : 0;
-                const laneColor = colorForFlowLane(lane.flowId, lane.state, colorIdx);
+                const laneColor = colorForFlowLane(lane.flowId);
                 const isVerdictEntry = Boolean(verdictHighlight?.entryFlowIds.has(lane.flowId));
                 const isVerdictFinal = Boolean(verdictHighlight?.finalFlowIds.has(lane.flowId));
                 const matchedPriorities =

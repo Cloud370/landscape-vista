@@ -293,6 +293,20 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   const dialog = page.locator(slot("dialog"));
   await nas.waitFor();
   assert.equal(await rows.count(), 12);
+  await page.goto(`${gatewayUrl}?host=NAS.Example.Net.`);
+  await nas.waitFor();
+  assert.equal(await rows.count(), 1);
+  const host = nas.getByRole("link", { name: "nas.example.net", exact: true });
+  assert.equal(await host.getAttribute("href"), "#/services/domains?domain=nas.example.net");
+  await host.click();
+  const domainSearch = page.getByRole("searchbox", { name: domains.search });
+  await domainSearch.waitFor();
+  assert.equal(await domainSearch.inputValue(), "nas.example.net");
+  await page.goto(`${gatewayUrl}?rule=proxy-archive`);
+  await legacy.waitFor();
+  assert.equal(await rows.count(), 1);
+  await page.goto(gatewayUrl);
+  await rows.nth(11).waitFor();
   assert.equal(await nas.getByText(gateway.cert.missing, { exact: true }).count(), 0);
   assert.ok(await legacy.getByRole("switch").isDisabled());
 

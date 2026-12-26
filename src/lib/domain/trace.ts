@@ -1,8 +1,27 @@
 import type {
-  ApiFlowConfig, ApiWeightedFlowTarget, CheckChainDnsResult, DNSRuleConfig, DnsUpstreamConfig, FlowMark,
+  ApiFlowConfig, ApiWeightedFlowTarget, CheckChainDnsResult, DNSRuleConfig, DnsUpstreamConfig, FlowMark, LandscapeDnsRecordType,
 } from "@landscape-router/types/api/schemas/index.ts";
 import { extractFlowExits } from "./flow-identity.ts";
 import { normalizeDomainInput, type OverviewSnapshot, type WanLinkSummary } from "./overview.ts";
+
+export interface LoggedDnsQuery {
+  domain: string;
+  recordType: string;
+  flowId: number;
+  client: string;
+}
+
+interface DeviceFlowMatch {
+  effective_flow_id_v4: number;
+  effective_flow_id_v6: number;
+}
+
+export function resolveTraceQuery(queryType = "A", explicitFlowId?: number, device?: DeviceFlowMatch | null) {
+  const type = queryType.trim().toUpperCase();
+  const recordType: LandscapeDnsRecordType | null = type === "A" || type === "AAAA" || type === "HTTPS" ? type : null;
+  const deviceFlowId = recordType === "AAAA" ? device?.effective_flow_id_v6 : device?.effective_flow_id_v4;
+  return { recordType, flowId: explicitFlowId ?? deviceFlowId ?? 0 };
+}
 
 interface TraceSource {
   check: CheckChainDnsResult;

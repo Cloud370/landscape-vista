@@ -246,6 +246,45 @@ async function checkContrast(page) {
   assert.deepEqual(violations, []);
 }
 
+async function checkWorkbenchControls(page) {
+  const bar = page.locator('[data-slot="workbench-bar"]');
+  const lock = bar.locator('[data-slot="live-lock"]');
+  const scope = bar.getByRole("button", { name: /^Scope/ });
+  for (const width of [390, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const tabs = bar.locator('[data-slot="workbench-view-tabs"]');
+    const tabBounds = await tabs.boundingBox();
+    await scope.click();
+    await bar.getByRole("combobox").fill("#11");
+    assert.equal(await bar.getByRole("option").count(), 1);
+    await bar.getByRole("combobox").press("Enter");
+    assert.match(await scope.getAttribute("aria-label"), /scope 11$/);
+    assert.deepEqual(await tabs.boundingBox(), tabBounds);
+    await scope.click();
+    await bar.getByRole("combobox").fill("#0");
+    await bar.getByRole("combobox").press("Enter");
+
+    for (const locale of ["en-US", "zh-CN"]) {
+      await page.getByRole("button", { name: locale, exact: true }).click();
+      await page.locator(`html[lang="${locale}"]`).waitFor();
+      let geometry;
+      for (const count of [-1, 0, 1, 99, 140]) {
+        await page.getByRole("button", { name: `State ${count}`, exact: true }).click();
+        assert.equal(await lock.getAttribute("data-state"), count < 0 ? "live" : count === 0 ? "frozen" : "pending");
+        const current = await lock.evaluate((button) => {
+          const { width, height } = button.getBoundingClientRect();
+          const bar = button.closest('[data-slot="workbench-bar"]');
+          const icon = button.querySelector(".row-start-1:not(.invisible) > span").getBoundingClientRect();
+          return { width, height, barHeight: bar.clientHeight, iconOffset: icon.top - button.getBoundingClientRect().top };
+        });
+        geometry ??= current;
+        assert.deepEqual(current, geometry, `${locale} at ${width}px, count ${count}`);
+      }
+      assert.match(await lock.getAttribute("aria-label"), /99\+/);
+    }
+  }
+}
+
 export async function checkSharedControls(browser) {
   const vite = await createServer({ mode: "test", server: { host: "127.0.0.1", port: 0, hmr: false } });
   const page = await browser.newPage();
@@ -265,6 +304,7 @@ export async function checkSharedControls(browser) {
     await checkScrollingRowPopovers(page);
     await checkSheetPopover(page);
     await checkContrast(page);
+    await checkWorkbenchControls(page);
   } finally {
     await page.close();
     await vite.close();

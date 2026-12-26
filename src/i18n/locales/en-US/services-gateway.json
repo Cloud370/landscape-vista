@@ -13,7 +13,7 @@
     "tlsReady": "TLS ready",
     "tlsNotReady": "TLS not ready",
     "ruleRatio": "{{enabled}} / {{total}}",
-    "rulesEnabled": "enabled",
+    "rulesEnabled": "Enabled rules",
     "lastError": "Last error",
     "readingError": "Reading the last service error…",
     "noErrorDetail": "No recent error details are available.",
@@ -23,7 +23,7 @@
     "restartHint": "Active proxy connections may drop while the service restarts.",
     "restarted": "Restart requested.",
     "empty": "No proxy rules yet. Add a rule to route a public host to a local service.",
-    "noMatches": "No rules match this search.",
+    "noMatches": "No rules match these filters.",
     "anyHost": "Any host",
     "unnamed": "Unnamed rule",
     "paused": "Paused",
@@ -58,13 +58,12 @@
       "failed": "Failed"
     },
     "columns": {
-      "enabled": "On",
-      "host": "Public host / SNI",
+      "enabled": "Enabled",
+      "host": "Rule / host",
       "mode": "Mode",
-      "cert": "Cert",
-      "paths": "Routes",
+      "cert": "Certificate",
       "upstream": "Upstream",
-      "policy": "Policy"
+      "actions": "Actions"
     },
     "mode": {
       "host": "TLS terminate",
@@ -157,6 +156,13 @@
         "conflict": "This rule conflicts with a configured host or path. Check for overlaps.",
         "error": "The router couldn’t save this rule."
       }
+    },
+    "ruleCount": "{{count}} rules",
+    "ruleCount_one": "{{count}} rule",
+    "scope": {
+      "label": "Rule status",
+      "all": "All rules",
+      "enabled": "Enabled"
     }
   }
 }

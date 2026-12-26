@@ -1,12 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, ChevronDown, Plus, RotateCw, Search, TriangleAlert } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { Plus, RotateCw, Search, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchBar } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import { deleteGatewayRule, fetchDomainsAndGatewayBundle, fetchGatewayLastError, fetchGatewayRule, restartGateway, saveGatewayRule } from "@/lib/api/domains";
@@ -17,7 +22,7 @@ import type { VistaSectionMeta } from "@/router/routes";
 import { GatewayInspector, GatewayLedger } from "./gateway/GatewayLedger";
 import { GatewayRuleEditor, type GatewayEditorRequest } from "./gateway/GatewayRuleEditor";
 import {
-  gatewayCertificateIndex, isGatewayRuleEditable, matchesGatewayRule, supportsGateway,
+  gatewayCertificateIndex, isGatewayRuleEditable, matchesGatewayRule, matchesGatewayScope, readGatewayScope, supportsGateway,
   type GatewayBundle, type GatewayRule, type GatewaySummary,
 } from "./gateway/gateway-model";
 
@@ -34,18 +39,22 @@ function LastError({ id }: { id: string }) {
     return () => controller.abort();
   }, []);
   return (
-    <p id={id} role="status" className="border-t border-hairline bg-surface-subtle/45 px-3 py-2 text-xs break-words whitespace-pre-wrap text-muted md:px-4">
+    <p id={id} role="status" className="border-b border-hairline bg-surface-subtle/50 px-2 py-2 text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
       {detail === undefined ? t("servicesGateway.readingError") : detail || t("servicesGateway.noErrorDetail")}
     </p>
   );
 }
 
-function GatewayStatusStrip({ summary, search, searchRef, busy, onSearch, onNew, onRestart }: {
+type RuleScope = "all" | "enabled" | "paused";
+
+function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope, onNew, onRestart }: {
   summary: GatewaySummary;
   search: string;
   searchRef: RefObject<HTMLInputElement | null>;
+  scope: RuleScope;
   busy: boolean;
   onSearch: (search: string) => void;
+  onScope: (scope: RuleScope) => void;
   onNew: () => void;
   onRestart: () => void;
 }) {
@@ -53,65 +62,83 @@ function GatewayStatusStrip({ summary, search, searchRef, busy, onSearch, onNew,
   const [errorOpen, setErrorOpen] = useState(false);
   const errorId = useId();
   const enabled = summary.rules.filter((rule) => rule.enabled).length;
+  const scopes: ScopePickerOption<RuleScope>[] = [
+    { value: "enabled", label: t("servicesGateway.scope.enabled"), count: enabled },
+    { value: "paused", label: t("servicesGateway.paused"), count: summary.rules.length - enabled },
+  ];
   const stateTone = summary.state === "running" ? "bg-healthy"
-    : summary.state === "staring" || summary.state === "stopping" || summary.state === "failed" ? "bg-warn" : "bg-muted";
+    : summary.state === "failed" ? "bg-danger"
+    : summary.state === "staring" || summary.state === "stopping" ? "bg-warn" : "bg-muted";
   const exposeError = summary.hasError && errorOpen;
   if (!summary.hasError && errorOpen) setErrorOpen(false);
 
   return (
-    <div className="@container/proxy-strip border-b border-hairline">
-      <div data-slot="proxy-status" className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 px-3 py-1.5 md:px-4 @min-[44rem]/proxy-strip:py-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs whitespace-nowrap @min-[67rem]/proxy-strip:gap-x-4">
-          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", stateTone)} />
-            {t(`servicesGateway.state.${summary.state}`, { defaultValue: t("status.unknownService") })}
-          </span>
-          <span className="text-muted">
-            {t("servicesGateway.http")} <span className="font-mono text-ink">{summary.httpPort > 0 ? `:${summary.httpPort}` : "\u2014"}</span>
-          </span>
-          <span className="text-muted">
-            {t("servicesGateway.https")} <span className="font-mono text-ink">{summary.httpsPort > 0 ? `:${summary.httpsPort}` : "\u2014"}</span>
-          </span>
-          <span className="inline-flex items-center gap-0.5 text-muted">
-            {t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady")}
-            <span className="@min-[44rem]/proxy-strip:hidden"><GuideHoverCard topic="gatewayReverseProxy" facts={[]} /></span>
-          </span>
-          <span className="inline-flex items-baseline gap-1 text-muted">
-            <strong className="font-mono font-semibold tracking-tight text-ink">{t("servicesGateway.ruleRatio", { enabled, total: summary.rules.length })}</strong>
-            {t("servicesGateway.rulesEnabled")}
-          </span>
-          {summary.hasError && (
-            <Button variant={exposeError ? "subtle" : "secondary"} size="xs" type="button"
-              aria-expanded={exposeError} aria-controls={exposeError ? errorId : undefined}
-              onClick={() => setErrorOpen((open) => !open)}>
-              <TriangleAlert className="size-3.5 text-warn" aria-hidden="true" />
-              {t("servicesGateway.lastError")}
-              <ChevronDown className={cn("size-3", exposeError && "rotate-180")} aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-        <div className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 @min-[54rem]/proxy-strip:flex-initial">
+    <div data-slot="proxy-status">
+      <WorkbenchBar
+        scope={
+          <ScopePicker<RuleScope>
+            label={t("servicesGateway.scope.label")} value={scope} onChange={onScope}
+            all={{ value: "all", label: t("servicesGateway.scope.all") }}
+            options={scopes}
+          />
+        }
+        search={
           <Input ref={searchRef} type="search" aria-label={t("servicesGateway.search")} placeholder={t("servicesGateway.search")}
-            leading={<Search className="size-3.5" aria-hidden="true" />}
-            trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs @min-[54rem]/proxy-strip:inline">{" / "}</kbd>}
-            className="min-w-[7rem] flex-1 @min-[54rem]/proxy-strip:w-44"
+            leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
+            trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
             value={search} onChange={(event) => onSearch(event.target.value)} />
-          <Button type="button" size="sm" disabled={busy} aria-label={t("servicesGateway.restartLabel")} onClick={onRestart}>
-            <RotateCw className="size-3.5" aria-hidden="true" />
-            {t("servicesGateway.restart")}
-          </Button>
-          <Button type="button" size="sm" variant="primary" onClick={onNew}>
-            <Plus className="size-3.5" aria-hidden="true" />
-            {t("servicesGateway.editor.new")}
-          </Button>
-        </div>
-      </div>
+        }
+        meta={
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="flex w-32 min-w-0 items-center gap-1.5 sm:w-36">
+              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", stateTone)} />
+              <span className="truncate">
+                <strong className="font-medium text-ink">
+                  {t(`servicesGateway.state.${summary.state}`, { defaultValue: t("status.unknownService") })}
+                </strong>
+                {` · ${t("servicesGateway.ruleCount", { count: summary.rules.length })}`}
+              </span>
+            </span>
+            <GuideHoverCard topic="gatewayReverseProxy" facts={[
+              { label: t("servicesGateway.http"), value: summary.httpPort > 0 ? `:${summary.httpPort}` : "--" },
+              { label: t("servicesGateway.https"), value: summary.httpsPort > 0 ? `:${summary.httpsPort}` : "--" },
+              { label: t("servicesGateway.rulesEnabled"), value: t("servicesGateway.ruleRatio", { enabled, total: summary.rules.length }) },
+              { label: t("servicesGateway.columns.cert"), value: t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady") },
+            ]} />
+            {summary.hasError && (
+              <Tooltip content={t("servicesGateway.lastError")}>
+                <Button variant={exposeError ? "subtle" : "ghost"} size="xs" type="button"
+                  aria-label={t("servicesGateway.lastError")} aria-expanded={exposeError}
+                  aria-controls={exposeError ? errorId : undefined} onClick={() => setErrorOpen((open) => !open)}>
+                  <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("servicesGateway.lastError")}</span>
+                </Button>
+              </Tooltip>
+            )}
+          </div>
+        }
+        actions={
+          <>
+            <Tooltip content={t("servicesGateway.restartLabel")}>
+              <Button type="button" size="icon-sm" variant="ghost" disabled={busy}
+                aria-label={t("servicesGateway.restartLabel")} onClick={onRestart}>
+                <RotateCw className="size-3.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Button type="button" size="sm" variant="primary" onClick={onNew}>
+              <Plus className="size-3.5" aria-hidden="true" />
+              {t("servicesGateway.editor.new")}
+            </Button>
+          </>
+        }
+      />
       {exposeError && <LastError id={errorId} />}
     </div>
   );
 }
 
-function GatewayWorkbench({ summary, chains, onReload }: {
+function GatewayWorkbench({ section, summary, chains, onReload }: {
+  section: VistaSectionMeta;
   summary: GatewaySummary;
   chains: GatewayBundle["chains"];
   onReload: () => Promise<unknown>;
@@ -119,6 +146,10 @@ function GatewayWorkbench({ summary, chains, onReload }: {
   const { t } = useTranslation();
   const { notify } = useToast();
   const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<RuleScope>("all");
+  const [params, setParams] = useSearchParams();
+  const linkScope = readGatewayScope(params);
+  const hasLinkScope = linkScope.host !== null || linkScope.ruleId !== null;
   const [editor, setEditor] = useState<GatewayEditorRequest | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ kind: "restart" } | { kind: "delete"; id: string; name: string } | null>(null);
@@ -128,7 +159,9 @@ function GatewayWorkbench({ summary, chains, onReload }: {
   useSearchShortcut(searchRef);
 
   const certificates = useMemo(() => gatewayCertificateIndex(chains), [chains]);
-  const visibleRules = summary.rules.filter((rule) => matchesGatewayRule(rule, search));
+  const visibleRules = summary.rules.filter((rule) => matchesGatewayScope(rule, linkScope)
+    && matchesGatewayRule(rule, search)
+    && (scope === "all" || rule.enabled === (scope === "enabled")));
   const inspected = selected === null ? null : summary.rules.find((rule, index) => (rule.id ?? `row-${index}`) === selected) ?? null;
 
   async function perform(work: () => Promise<{ kind: string }>, successKey: string) {
@@ -179,10 +212,31 @@ function GatewayWorkbench({ summary, chains, onReload }: {
     }
   }
 
+  function clearFilters() {
+    setSearch("");
+    setScope("all");
+    if (hasLinkScope) {
+      const next = new URLSearchParams(params);
+      next.delete("host");
+      next.delete("rule");
+      setParams(next, { replace: true });
+    }
+  }
+
+  const filtered = hasLinkScope || search.trim() !== "" || scope !== "all";
+
   return (
-    <div className="min-w-0 rounded-card border border-hairline bg-surface text-ink">
-      <GatewayStatusStrip summary={summary} search={search} searchRef={searchRef} onSearch={setSearch} busy={busy}
+    <WorkspaceFrame section={section} bar={
+      <GatewayBar summary={summary} search={search} searchRef={searchRef} onSearch={setSearch}
+        scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
+    }>
+      {hasLinkScope && (
+        <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline py-1 text-xs text-muted">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
+          <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
+        </div>
+      )}
       {visibleRules.length ? (
         <GatewayLedger rules={visibleRules} certificates={certificates} busy={busy}
           onInspect={(rule) => setSelected(rule.id ?? `row-${summary.rules.indexOf(rule)}`)}
@@ -193,9 +247,13 @@ function GatewayWorkbench({ summary, chains, onReload }: {
             if (rule.id) setConfirmation({ kind: "delete", id: rule.id, name: rule.name || rule.domains[0] || t("servicesGateway.unnamed") });
           }} />
       ) : (
-        <p role="status" className="px-4 py-8 text-center text-sm text-muted">
-          {t(search.trim() ? "servicesGateway.noMatches" : "servicesGateway.empty")}
-        </p>
+        <LedgerFrame label={t("servicesGateway.ledger")} state={{
+          kind: filtered ? "filteredEmpty" : "unconfigured",
+          message: t(filtered ? "servicesGateway.noMatches" : "servicesGateway.empty"),
+          action: filtered && !hasLinkScope
+            ? <Button size="xs" type="button" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
+            : undefined,
+        }} />
       )}
       <GatewayInspector rule={inspected} certificates={certificates} onClose={() => setSelected(null)} />
       <GatewayRuleEditor request={editor} onClose={() => setEditor(null)} />
@@ -205,7 +263,7 @@ function GatewayWorkbench({ summary, chains, onReload }: {
           ? t("servicesGateway.deleteHint", { name: confirmation.name }) : t("servicesGateway.restartHint")}
         confirmLabel={t(confirmation?.kind === "delete" ? "servicesGateway.delete" : "servicesGateway.restart")}
         onConfirm={confirm} />
-    </div>
+    </WorkspaceFrame>
   );
 }
 
@@ -222,31 +280,26 @@ export function GatewayPage({ section }: { section: VistaSectionMeta }) {
   const pending = system.capabilities === undefined || (hasGatewayCapability && bundle.isPending);
   const failed = system.capabilitiesError || (hasGatewayCapability && bundle.isError);
 
+  if (summary && bundle.data) {
+    return <GatewayWorkbench section={section} summary={summary} chains={bundle.data.chains} onReload={() => bundle.refetch({ cancelRefetch: false })} />;
+  }
+
   return (
-    <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <div className="mx-auto w-full max-w-[102rem] p-3 md:px-4 xl:px-6">
-        {summary && bundle.data ? (
-          <GatewayWorkbench summary={summary} chains={bundle.data.chains} onReload={() => bundle.refetch({ cancelRefetch: false })} />
-        ) : (
-          <section data-slot="proxy-unavailable" className="rounded-card border border-hairline bg-surface px-4 py-6">
-            <div className="flex items-center gap-2">
-              <ArrowLeftRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-ink">{t("servicesGateway.title")}</h2>
-              <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
-            </div>
-            <p role="status" className="mt-1 text-sm text-muted">
-              {t(pending ? "servicesGateway.loading" : failed ? "servicesGateway.loadFailed" : "servicesGateway.unavailable")}
-            </p>
-            {failed && (
-              <Button size="sm" className="mt-3" type="button"
-                onClick={() => { if (hasGatewayCapability) void bundle.refetch(); else system.refresh(); }}>
-                {t("servicesGateway.retry")}
-              </Button>
-            )}
-          </section>
-        )}
+    <WorkspaceFrame section={section}>
+      <div data-slot="proxy-unavailable" className="flex items-center gap-2 border-b border-hairline py-3 text-sm font-semibold">
+        {t("servicesGateway.title")}
+        <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
       </div>
-    </div>
+      <LedgerFrame label={t("servicesGateway.ledger")} state={{
+        kind: failed ? "error" : pending ? "loading" : "unavailable",
+        message: t(failed ? "servicesGateway.loadFailed" : pending ? "servicesGateway.loading" : "servicesGateway.unavailable"),
+        action: failed ? (
+          <Button size="sm" type="button"
+            onClick={() => { if (hasGatewayCapability) void bundle.refetch(); else system.refresh(); }}>
+            {t("servicesGateway.retry")}
+          </Button>
+        ) : undefined,
+      }} />
+    </WorkspaceFrame>
   );
 }

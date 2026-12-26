@@ -23,7 +23,7 @@ interface SelectMenuProps<T extends string> {
   onChange: (value: T) => void;
   triggerLabel?: string;
   disabled?: boolean;
-  variant?: "compact" | "field";
+  variant?: "compact" | "field" | "scope";
   searchable?: boolean;
   searchPlaceholder?: string;
 }
@@ -99,7 +99,9 @@ export function SelectMenu<T extends string>({
         aria-invalid={invalid}
         aria-describedby={describedBy}
         className={
-          variant === "field"
+          variant === "scope"
+            ? "inline-flex h-8 min-w-0 max-w-[16rem] cursor-pointer items-center gap-1.5 rounded-control bg-surface-subtle px-2 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+            : variant === "field"
             ? "flex h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control border border-hairline bg-surface px-3 text-sm font-normal text-ink shadow-card outline-none transition-[border-color,box-shadow,color] hover:border-muted/40 focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger/60"
             : "inline-flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-2 rounded-control bg-surface-subtle px-2.5 text-xs font-medium text-ink outline-accent transition-colors hover:bg-hairline/55 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-48"
         }
@@ -120,6 +122,9 @@ export function SelectMenu<T extends string>({
           {selected?.icon}
           <span className="truncate">{caption}</span>
         </span>
+        {variant === "scope" && selected?.meta != null && (
+          <span className="shrink-0 font-mono text-[0.6875rem] text-muted tabular-nums">{selected.meta}</span>
+        )}
         <ChevronDown className={cn("size-3.5 shrink-0 text-muted", open && "rotate-180")} />
       </button>
       <div

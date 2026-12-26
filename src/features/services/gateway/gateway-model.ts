@@ -36,6 +36,18 @@ export function matchesGatewayRule(rule: GatewayRule, search: string) {
   ].some((value) => value?.toLowerCase().includes(query));
 }
 
+export function readGatewayScope(params: URLSearchParams) {
+  return {
+    host: params.get("host")?.trim().toLowerCase().replace(/\.+$/, "") || null,
+    ruleId: params.get("rule")?.trim() || null,
+  };
+}
+
+export function matchesGatewayScope(rule: Pick<GatewayRule, "id" | "domains">, scope: ReturnType<typeof readGatewayScope>) {
+  return (!scope.ruleId || rule.id === scope.ruleId)
+    && (!scope.host || rule.domains.some((domain) => domain.toLowerCase().replace(/\.+$/, "") === scope.host));
+}
+
 export function gatewayCertificateIndex(chains: GatewayBundle["chains"]) {
   return new Map(chains.map(({ domain, certificates }) => {
     const matching = certificates.filter((cert) => cert.forGateway);

@@ -216,8 +216,8 @@ test("historical stats merge IPv4 + IPv6 per device, respect enrolled naming pri
   // Descending [HK Stream, Default, Work] -> Center-outward [Default, HK Stream, Work]
   assert.deepEqual(totalView.model.routes.map((r) => r.flowId), [0, 102, 104]);
   // Deterministic mineral palette: HK Stream (102) = "0", Work (104) = "1", Default (0) = "slate"
-  assert.equal(totalView.model.routes.find((r) => r.flowId === 102)?.colorKey, "0");
-  assert.equal(totalView.model.routes.find((r) => r.flowId === 104)?.colorKey, "1");
+  assert.equal(totalView.model.routes.find((r) => r.flowId === 102)?.colorKey, "2");
+  assert.equal(totalView.model.routes.find((r) => r.flowId === 104)?.colorKey, "4");
   assert.equal(totalView.model.routes.find((r) => r.flowId === 0)?.colorKey, "slate");
   // Connected exits align with centered routes (main trunk mi-01 dead-center, zero crossings), idle WAN at bottom
   assert.deepEqual(totalView.model.exits.map((e) => e.id), [
@@ -297,8 +297,8 @@ test("right-side exits and live flows center the main trunk with strong hysteres
   const geo1 = computeWatershedGeometry(s1.view.model);
   assert.deepEqual(s1.view.model.routes.map((r) => r.flowId), [104, 102, 0]);
   assert.equal(s1.view.model.routes.filter((r) => r.flowId === 0).length, 1);
-  assert.equal(s1.view.model.routes.find((r) => r.flowId === 102)?.colorKey, "0");
-  assert.equal(s1.view.model.routes.find((r) => r.flowId === 104)?.colorKey, "1");
+  assert.equal(s1.view.model.routes.find((r) => r.flowId === 102)?.colorKey, "2");
+  assert.equal(s1.view.model.routes.find((r) => r.flowId === 104)?.colorKey, "4");
   assert.equal(s1.view.model.routes.find((r) => r.flowId === 0)?.colorKey, "slate");
   assert.deepEqual(s1.view.model.exits.map((e) => e.id), [
     "container:xray",
@@ -1098,7 +1098,7 @@ test("historical and live traffic flows distinguish router WAN source and extern
   const blockedRoute = hist.model.routes.find((r) => r.flowId === 250);
   assert.ok(blockedRoute);
   assert.equal(blockedRoute.blocked, true);
-  assert.equal(blockedRoute.colorKey, "slate");
+  assert.equal(blockedRoute.colorKey, "2");
   assert.deepEqual(blockedRoute.exitIds, []);
   assert.ok(hist.model.exitEdges.every((e) => e.routeId !== blockedRoute.id));
   assert.ok(hist.model.exits.every((e) => e.id !== "exit:default"));

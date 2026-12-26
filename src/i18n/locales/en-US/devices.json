@@ -59,7 +59,7 @@
     "liveLock": {
       "live": "Live order",
       "locked": "Order locked",
-      "pending": "{{count}} pending",
+      "pending": "{{displayCount}} pending",
       "tipLive": "Row order updates live. Hover or click to lock order.",
       "tipLocked": "Row order is locked while reading; live rates keep updating. Click to unlock.",
       "tipPending": "{{count}} devices changed rank. Click to re-sort now."

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TFunction } from "i18next";
+import { flowColorForId } from "@/lib/domain/flow-colors";
 import { FLOW_COLOR_CSS, isDefaultFlow } from "@/lib/domain/flow-identity";
 import type { OverviewSnapshot, RouteTraffic } from "@/lib/domain/overview";
 import {
@@ -45,7 +46,11 @@ export function buildFlowColorMap(
         ? `flow:${route.flowId}`
         : `label:${route.routeLabel}`;
     if (colors.has(key)) continue;
-    if (route.isUnattributed || route.blocked || isDefaultFlow(route)) {
+    if (route.isUnattributed) {
+      colors.set(key, FLOW_COLOR_CSS.slate);
+    } else if (route.flowId !== undefined) {
+      colors.set(key, flowColorForId(route.flowId));
+    } else if (route.blocked || isDefaultFlow(route)) {
       colors.set(key, FLOW_COLOR_CSS.slate);
     } else {
       colors.set(key, FLOW_PALETTE[paletteIdx % FLOW_PALETTE.length]!);
