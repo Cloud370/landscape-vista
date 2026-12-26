@@ -58,7 +58,8 @@
       "moreTargets": "+{{count}} 更多目标",
       "collapseTargets": "收起目标",
       "targetPausedAllPortsTip": "该主机的 IPv6 全端口放行规则已停用",
-      "targetAllPortsTip": "该主机包含已启用的 IPv6 全端口放行规则"
+      "targetAllPortsTip": "该主机包含已启用的 IPv6 全端口放行规则",
+      "activeRules": "{{count}} 条规则启用"
     },
     "tabs": {
       "ariaLabel": "安全规则视图",

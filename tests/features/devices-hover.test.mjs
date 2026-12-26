@@ -65,8 +65,7 @@ async function verifyHover(page, target, extraSelectors) {
   return max;
 }
 
-async function populate55Devices(page, rowCount) {
-  assert.ok(rowCount < 20);
+async function addDeepLinkDevices(page) {
   const targetId = await page.evaluate(async (count) => {
     const devices = Array.from({ length: count }, (_, index) => {
       const number = index + 1;
@@ -85,7 +84,7 @@ async function populate55Devices(page, rowCount) {
     if (responses.some((response) => !response.ok)) throw new Error("Unable to seed demo device inventory");
     const result = await window.fetch("/api/v1/devices/all").then((response) => response.json());
     return result.data.find((device) => device.name === devices.at(-1).name)?.id;
-  }, 55 - rowCount);
+  }, 24);
   assert.ok(targetId);
   await page.locator('[data-action="refresh-devices"]').click();
   await page.locator(row).nth(19).waitFor();
@@ -199,7 +198,7 @@ test("devices workbench has zero hover shift across viewports, locales and theme
         await shot("ledger");
 
         const largeInventory = width === 1366 && locale === "zh-CN" && theme === "light";
-        const targetId = largeInventory ? await populate55Devices(page, await page.locator(row).count()) : null;
+        const targetId = largeInventory ? await addDeepLinkDevices(page) : null;
         let max = await verifyHover(page, first, track);
         max = Math.max(max, await verifyHover(page, page.locator(sort), track));
         await page.locator('[data-action="toggle-subnet-pulse"]').click();
@@ -241,7 +240,7 @@ test("devices workbench has zero hover shift across viewports, locales and theme
         assert.deepEqual(await inspectPageInvariants(page, viewport), []);
         await shot("modal");
         assert.deepEqual(pageErrors, []);
-        surface.diagnostic(`First row y=${firstBounds.y.toFixed(2)}px, maximum hover delta=${max.toFixed(2)}px${largeInventory ? ", 55-device inventory" : ""}`);
+        surface.diagnostic(`First row y=${firstBounds.y.toFixed(2)}px, maximum hover delta=${max.toFixed(2)}px${largeInventory ? ", large inventory and filtered deep link" : ""}`);
       },
     )));
     await Promise.all(tasks);

@@ -95,7 +95,7 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface TrafficAttributionTableProps {
-  renderBar: (controls: { scope: ReactNode; search: ReactNode }) => ReactNode;
+  renderBar: (controls: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => ReactNode;
   renderStage: (filteredModel: WatershedModel | null, focus: FocusTarget | null) => ReactNode;
   diagramModel: WatershedModel;
   livePaused: boolean;
@@ -888,24 +888,25 @@ export function TrafficAttributionTable({
           </div>
         ),
         search: (
-          <div className="flex min-w-0 items-center gap-1">
-            <QuerySearch value={collection.rawQuery} onChange={collection.setQuery}
-              placeholder={t("insights.traffic.table.searchPlaceholder")} clearLabel={t("collection.searchClear")}
-              suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
-              onSelectToken={collection.upsertToken} onFocusChange={handleSearchFocusChange}
-              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
-            <InsightsFilters facets={collection.computedFacets}
-              toggleFacetValue={collection.toggleFacetValue} clearFacet={collection.clearFacet}
-              clearAllFacets={collection.clearAllFacets}
-              sort={collection.sort} sortOptions={sortOptions} toggleSort={collection.toggleSort}
-              onOpenChange={handlePopoverOpenChange}>
-              <ViewPresets items={presetItems} value={collection.effectivePreset} onChange={collection.setPreset}
-                ariaLabel={t("insights.traffic.table.presetsLabel")} />
-            </InsightsFilters>
-          </div>
+          <QuerySearch value={collection.rawQuery} onChange={collection.setQuery}
+            placeholder={t("insights.traffic.table.searchPlaceholder")} clearLabel={t("collection.searchClear")}
+            suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
+            onSelectToken={collection.upsertToken} onFocusChange={handleSearchFocusChange}
+            className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
+        ),
+        tools: (
+          <InsightsFilters facets={collection.computedFacets}
+            toggleFacetValue={collection.toggleFacetValue} clearFacet={collection.clearFacet}
+            clearAllFacets={collection.clearAllFacets}
+            sort={collection.sort} sortOptions={sortOptions} toggleSort={collection.toggleSort}
+            onOpenChange={handlePopoverOpenChange}>
+            <ViewPresets wrap items={presetItems} value={collection.effectivePreset} onChange={collection.setPreset}
+              ariaLabel={t("insights.traffic.table.presetsLabel")} />
+          </InsightsFilters>
         ),
       })}
       {renderStage(filteredModel, activeSubRowFocus ?? parentFocus)}
+      <h2 className="border-b border-hairline px-4 py-3 text-sm font-semibold text-ink sm:px-5">{t("insights.traffic.table.title")}</h2>
       {collection.activeConditions.length > 0 && (
         <div className="py-1.5">
         <ActiveFilterBar

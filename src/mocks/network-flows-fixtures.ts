@@ -360,6 +360,43 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
     },
   ];
 
+  if (scenario === "power") {
+    baseDestinations.push({
+      id: "70000000-0000-4000-8000-000000000220",
+      flow_id: 220,
+      index: 10,
+      enable: true,
+      override_dns: false,
+      qos: null,
+      remark: "Lab address exception awaiting channel setup",
+      mark: { action: { t: "redirect" }, flow_id: 219, allow_reuse_port: false },
+      source: [{ t: "config", ip: "2001:db8:241::48", prefix: 128 }],
+      update_at: BASE_TS + 21,
+    });
+  }
+
+  const studioFlows: ApiFlowConfig[] = scenario === "power"
+    ? [
+        "Studio previews", "Backup uplink", "Build artifacts", "Guest displays",
+        "Device enrollment", "Lab updates", "Monitoring and home automation", "Conference room",
+      ].map((name, index) => {
+        const flowId = 210 + index;
+        return {
+          id: `60000000-0000-4000-8000-${String(flowId).padStart(12, "0")}`,
+          flow_id: flowId,
+          enable: true,
+          name,
+          remark: "",
+          balance_mode: { t: "five_tuple" },
+          flow_match_rules: index === 0 ? [] : [
+            { mode: { t: "ip", ip: `198.51.100.${101 + index}`, prefix_len: 32 }, qos: null },
+          ],
+          flow_targets: [{ target: { t: "interface", link_id: index % 2 === 0 ? WAN_FIBER_ID : WAN_5G_ID }, weight: 1 }],
+          update_at: BASE_TS + 20 + index,
+        };
+      })
+    : [];
+
   return {
     flows: [
       {
@@ -428,6 +465,7 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
         ],
         update_at: BASE_TS + 3,
       },
+      ...studioFlows,
     ],
     destinations: baseDestinations,
     shapers: [

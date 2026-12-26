@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { KeyRound, Monitor, UserRound } from "lucide-react";
 import { SectionPage } from "@/components/layout/SectionSubNav";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormError, FormField, PasswordInput } from "@/components/ui/input";
@@ -30,7 +31,9 @@ function SessionCard() {
             <Badge variant="healthy" dot>{t("security.signedIn")}</Badge>
           </KeyValueRow>
           <KeyValueRow label={t("about.hostname")} mono>
-            {info === undefined ? t("about.loading") : info?.hostname ?? t("about.notReported")}
+            {info === undefined ? (
+              <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="ml-auto w-24 max-w-full" /></div>
+            ) : info?.hostname ?? t("about.notReported")}
           </KeyValueRow>
         </dl>
         <div className="flex min-w-0 flex-col justify-center gap-1.5 p-4 text-[13px] leading-5 sm:px-5">

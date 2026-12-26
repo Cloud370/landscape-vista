@@ -58,7 +58,7 @@
     },
     "probe": {
       "checkedScope": "Flow {{id}} · {{time}}",
-      "label": "Test domain",
+      "label": "Test resolution",
       "placeholder": "Enter a domain, e.g. app.example.com",
       "flowLabel": "Probe flow",
       "run": "Probe",
@@ -210,7 +210,7 @@
     },
     "cache": {
       "button": "Cache",
-      "title": "Domain Cache Control",
+      "title": "DNS cache",
       "desc": "Invalidate a cached domain entry or refresh it directly from the matched upstream.",
       "domain": "Domain",
       "domainPlaceholder": "e.g. app.example.com",

@@ -14,6 +14,7 @@ interface ViewPresetsProps {
   value: string | null;
   onChange: (id: string) => void;
   ariaLabel: string;
+  wrap?: boolean;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export function ViewPresets({
   value,
   onChange,
   ariaLabel,
+  wrap = false,
   className,
 }: ViewPresetsProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -29,7 +31,7 @@ export function ViewPresets({
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
-    if (!scroller) return;
+    if (!scroller || wrap) return;
 
     const update = () => {
       const left = scroller.scrollLeft > 1;
@@ -46,7 +48,7 @@ export function ViewPresets({
       observer.disconnect();
       scroller.removeEventListener("scroll", update);
     };
-  }, [items]);
+  }, [items, wrap]);
 
   if (items.length === 0) return null;
 
@@ -57,7 +59,9 @@ export function ViewPresets({
         data-slot="view-presets"
         role="tablist"
         aria-label={ariaLabel}
-        className="flex max-w-full items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={cn("flex max-w-full items-center gap-1 py-0.5",
+          wrap ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        )}
       >
         {items.map((item) => {
           const active = item.id === value;
@@ -101,10 +105,10 @@ export function ViewPresets({
           );
         })}
       </div>
-      {canScroll.left ? (
+      {!wrap && canScroll.left ? (
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-linear-to-r from-surface to-transparent" />
       ) : null}
-      {canScroll.right ? (
+      {!wrap && canScroll.right ? (
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-linear-to-l from-surface to-transparent" />
       ) : null}
     </div>

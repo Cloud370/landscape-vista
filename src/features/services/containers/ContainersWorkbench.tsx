@@ -445,6 +445,15 @@ export function ContainersWorkbench() {
       <div className={cn("min-h-0 min-w-0", terminalOpen && "md:flex-1 md:overflow-y-auto")}>
         <WorkspaceFrame bar={
           <WorkbenchBar
+            heading={<h1 className="text-sm font-semibold text-ink">{t("containers.title")}</h1>}
+            headingMeta={<div className="flex flex-wrap gap-x-3 gap-y-1">
+              {stageSummary.dockerTotal !== null && <span>
+                {t("containers.stage.runningCount", { name: t("containers.tabs.docker"), running: stageSummary.dockerRunning, total: stageSummary.dockerTotal })}
+              </span>}
+              {stageSummary.nativeTotal !== null && <span>
+                {t("containers.stage.runningCount", { name: t("containers.tabs.native"), running: stageSummary.nativeRunning, total: stageSummary.nativeTotal })}
+              </span>}
+            </div>}
             views={<WorkbenchViewTabs label={t("containers.tabs.label")} items={tabs.map((value) => ({ value, label: tabLabel(value) }))}
                 value={activeTab} onChange={setTab} />}
             scope={activeTab === "docker" ? (
@@ -484,7 +493,7 @@ export function ContainersWorkbench() {
                   aria-controls={activeTab === "images" && pullOpen ? "containers-pull-form" : undefined}
                   onClick={primaryAction}>
                   {activeTab === "images" ? <Download className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
-                  <span className="hidden lg:inline">{primaryLabel}</span>
+                  {primaryLabel}
                 </Button>
               </Tooltip>}
             </>}

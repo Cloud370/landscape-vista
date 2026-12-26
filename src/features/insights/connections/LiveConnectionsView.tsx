@@ -6,12 +6,13 @@ import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { LiveSortMenu } from "@/components/ui/data-view/live-sort-menu";
+import { SortMenu } from "@/components/ui/data-view/sort-menu";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { DataTable } from "@/components/ui/data-view/table";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { WorkbenchBar } from "@/components/ui/workbench-bar";
+import { LedgerSkeleton } from "@/components/ui/workbench-skeleton";
 import {
   matchesIp,
   matchesText,
@@ -381,6 +382,7 @@ export function LiveConnectionsView({
   return (
     <>
       <WorkbenchBar
+        heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
         views={views}
         scope={available && (
           <div className="flex min-w-0 items-center gap-1.5 @min-[44rem]/workbench-bar:w-32">
@@ -390,27 +392,27 @@ export function LiveConnectionsView({
           </div>
         )}
         search={available && (
-          <div className="flex min-w-0 items-center gap-1">
-            <QuerySearch
-              value={view.rawQuery}
-              onChange={view.setQuery}
-              placeholder={t("connections.live.searchPlaceholder")}
-              clearLabel={t("collection.searchClear")}
-              suggestionsLabel={t("collection.suggestionsLabel")}
-              suggestions={suggestionGroups}
-              onSelectToken={view.upsertToken}
-              onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
-              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden"
-            />
-            <InsightsFilters facets={view.computedFacets}
-              toggleFacetValue={view.toggleFacetValue} clearFacet={view.clearFacet}
-              onOpenChange={(open) => view.liveLock.setAutoLock("popover", open)} />
-          </div>
+          <QuerySearch
+            value={view.rawQuery}
+            onChange={view.setQuery}
+            placeholder={t("connections.live.searchPlaceholder")}
+            clearLabel={t("collection.searchClear")}
+            suggestionsLabel={t("collection.suggestionsLabel")}
+            suggestions={suggestionGroups}
+            onSelectToken={view.upsertToken}
+            onFocusChange={(focused) => view.liveLock.setAutoLock("search", focused)}
+            className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden"
+          />
         )}
-        tools={available && <LiveSortMenu sort={view.sort} options={sortOptions} onSort={view.toggleSort} liveLock={view.liveLock} />}
+        tools={available && <>
+          <InsightsFilters facets={view.computedFacets}
+            toggleFacetValue={view.toggleFacetValue} clearFacet={view.clearFacet}
+            onOpenChange={(open) => view.liveLock.setAutoLock("popover", open)} />
+          <SortMenu sort={view.sort} options={sortOptions} onSort={view.toggleSort} liveLock={view.liveLock} />
+        </>}
         actions={
           <>
-            {available && <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")}
+            {available && <InsightToolbarAction visibleLabel icon={Network} label={t("connections.scatter.analysis")}
               data-action="toggle-connection-analysis" aria-expanded={showScatter} aria-controls="connections-scatter"
               onClick={() => {
                 setShowScatter(!showScatter);
@@ -454,7 +456,7 @@ export function LiveConnectionsView({
         )}
         <InsightsLedger label={t("connections.tabs.live")}>
           {isLoading ? (
-            <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+            <LedgerSkeleton label={t("common.loading")} />
           ) : isUnavailable ? (
             <div data-slot="connections-live-unavailable" role="status"
               className="flex flex-col items-center gap-2 px-5 py-12 text-center">

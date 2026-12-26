@@ -42,7 +42,7 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   await emptyFiltered.waitFor({ state: "hidden" });
 
   await toolbar.getByRole("button", { name: copy.collection.filterAndSort }).click();
-  const drawer = page.locator('[data-slot="drawer"]');
+  const drawer = page.locator(isMobile ? '[data-slot="drawer"]' : '[data-slot="workbench-popover"]:popover-open');
   await drawer.waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   if (isMobile) {
@@ -67,7 +67,11 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
     await facets.nth(1).and(page.locator('[aria-expanded="true"]')).waitFor();
     await facets.nth(1).click();
   }
-  await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+  if (isMobile) {
+    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
   await drawer.waitFor({ state: "hidden" });
   assert.equal(await table.locator('[data-slot="active-filter-bar"]').count(), 0);
   assert.ok(!page.url().includes("route=") && !page.url().includes("exit="));
@@ -156,6 +160,15 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await workbench.locator('[data-slot="query-search"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
+  const onlineSummary = workbench.locator('[data-slot="device-online-summary"]');
+  await onlineSummary.waitFor();
+  const [online, total] = (await onlineSummary.innerText()).match(/\d+/g).map(Number);
+  assert.ok(total >= 50 && online < total, "Power includes a realistic mix of online and offline devices");
+  if (viewport.width >= 1366) {
+    const sidebarDeviceCount = page.locator('[data-slot="sidebar"] a[href="#/devices"] > span').last();
+    await sidebarDeviceCount.waitFor();
+    assert.equal(Number(await sidebarDeviceCount.innerText()), online);
+  }
   const scan = workbench.locator('[data-slot="devices-scan-summary"]');
   await scan.getByText(copy.devices.stage.recentScans, { exact: true }).waitFor();
   const details = scan.getByRole("button", { name: copy.devices.stage.viewDetails, exact: true });
@@ -237,6 +250,8 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await activeBar.waitFor({ state: "hidden" });
 
   if (!isMobile) await sortFirstColumn(workbench);
+  await searchInput.fill("Living Room TV");
+  await searchInput.blur();
 
   // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
   const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
@@ -376,6 +391,15 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   await connWorkbench.locator('[data-slot="connections-global-strip"]').waitFor();
   await checkLedgerDensity(connWorkbench, liveView, viewport);
 
+  const filterTrigger = connWorkbench.locator('[data-action="open-insight-filters"]');
+  assert.equal((await filterTrigger.innerText()).trim(), copy.collection.filterAndSort);
+  await filterTrigger.click();
+  const filters = page.locator(isMobile ? '[data-slot="drawer"]' : '[data-slot="workbench-popover"]:popover-open');
+  await filters.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await filters.waitFor({ state: "hidden" });
+
   const sortTrigger = connWorkbench.locator('[data-action="open-live-sort"]');
   await sortTrigger.click();
   const sortMenu = connWorkbench.locator('[data-slot="workbench-popover"]:popover-open');
@@ -434,6 +458,18 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   } else {
     await histView.locator('[data-slot="data-list"] li button').first().waitFor();
   }
+
+  const historySort = connWorkbench.locator('[data-action="open-sort"]');
+  await historySort.click();
+  const historySortMenu = connWorkbench.locator('[data-slot="workbench-popover"]:popover-open');
+  const sorted = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/v1/metrics/connections/history" && url.searchParams.get("sort_key") === "port";
+  });
+  await historySortMenu.getByRole("button", { name: copy.connections.history.filterSrcPort, exact: true }).click();
+  await sorted;
+  await historySortMenu.waitFor({ state: "hidden" });
+  assert.ok((await historySort.getAttribute("aria-label")).includes(copy.connections.history.filterSrcPort));
 
   // Paging keeps anchored `end_time` steady rather than sliding with Date.now().
   const histNextBtn = histView.locator('[data-slot="server-pager"]').getByRole("button", { name: copy.connections.history.nextPage });

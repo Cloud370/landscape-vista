@@ -201,6 +201,11 @@ export async function inspectPageInvariants(page, viewport) {
       }
     }
 
+    const workspace = document.querySelector('[data-slot="workspace-main"]');
+    if (workspace && window.getComputedStyle(workspace).backgroundColor !== window.getComputedStyle(document.body).backgroundColor) {
+      issues.push("Workspace background differs from the page canvas.");
+    }
+
     for (const card of document.querySelectorAll('[data-slot="workspace-card"]')) {
       const frame = card.closest('[data-slot="workspace-frame"]');
       const cardStyle = window.getComputedStyle(card);

@@ -4,7 +4,7 @@
     "rulerRenewOn": "已启用自动续签",
     "rulerRenewOff": "未启用自动续签",
     "clearExpiry": "清除到期筛选",
-    "new": "+ 新建",
+    "new": "新建",
     "search": "搜索当前视图",
     "certificate": "证书",
     "webGateway": "域名反向代理",
@@ -315,6 +315,10 @@
       "attention": "需关注",
       "expiring": "30 天内到期",
       "healthy": "正常"
-    }
+    },
+    "timeline": "到期时间线",
+    "expirySoon": "30 天内到期 {{count}} 张",
+    "expiryExpired": "已到期 {{count}} 张",
+    "expiryUnknown": "未获知到期日 {{count}} 张"
   }
 }

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-const skeletonSizes = { title: "h-4", control: "h-9", field: "h-10" } as const;
+const skeletonSizes = { text: "h-3", title: "h-4", control: "h-9", field: "h-10" } as const;
 
 export function Skeleton({ className, size }: { className?: string; size?: keyof typeof skeletonSizes }) {
   return <div aria-hidden="true" className={cn("rounded-control bg-surface-subtle motion-safe:animate-pulse", size && skeletonSizes[size], className)} />;

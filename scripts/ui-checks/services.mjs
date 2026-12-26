@@ -345,7 +345,7 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   await page.getByRole("option", { name: new RegExp(`^${domains.scope.all}`) }).click();
   assert.equal(await page.locator("[data-ledger-row]").count(), initialCoverageCount);
   const timeline = page.getByRole("region", { name: domains.ruler });
-  const toggleTimeline = page.getByRole("button", { name: domains.ruler, exact: true });
+  const toggleTimeline = page.getByRole("button", { name: domains.timeline, exact: true });
   assert.equal(await timeline.count(), 0);
   await toggleTimeline.click();
   await timeline.waitFor();

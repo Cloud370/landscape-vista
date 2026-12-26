@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { closeControlPopover, followControlPopover, positionControlPopover } from "./control-popover";
 
-export function WorkbenchPopover({ trigger, label, width = "compact", onOpenChange, children }: {
+export function WorkbenchPopover({ trigger, label, width = "compact", opaque = false, onOpenChange, children }: {
   trigger: Omit<ComponentProps<typeof Button>, "ref" | "popoverTarget"> & { "data-action"?: string };
   label: string;
   width?: "compact" | "wide";
+  opaque?: boolean;
   onOpenChange?: (open: boolean) => void;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
@@ -26,7 +28,7 @@ export function WorkbenchPopover({ trigger, label, width = "compact", onOpenChan
         aria-controls={id} aria-expanded={open} />
       <div id={id} ref={panelRef} popover="auto" data-slot="workbench-popover" role="group" aria-label={label}
         data-width={width}
-        className="glass-surface invisible fixed inset-auto m-0 w-64 overflow-y-auto overscroll-contain rounded-card border border-hairline p-3 text-xs text-ink shadow-overlay data-[positioned]:visible data-[width=wide]:w-lg"
+        className={cn("invisible fixed inset-auto m-0 w-64 overflow-y-auto overscroll-contain rounded-card border border-hairline p-3 text-xs text-ink shadow-overlay data-[positioned]:visible data-[width=wide]:w-lg", opaque ? "bg-surface" : "glass-surface")}
         onBeforeToggle={(event) => {
           if (event.target !== event.currentTarget) return;
           delete event.currentTarget.dataset.positioned;

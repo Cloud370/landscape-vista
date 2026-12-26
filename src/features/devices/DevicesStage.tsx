@@ -96,7 +96,7 @@ export function DevicesScanSummary({ rows, lanes, selectedKeys, trafficAvailable
             }))} />
         </div>
         <div>
-          <WorkbenchPopover label={t("devices.stage.scanTitle")} width="wide" trigger={{
+          <WorkbenchPopover label={t("devices.stage.scanTitle")} width="wide" opaque trigger={{
             "data-action": "toggle-subnet-pulse",
             children: t("devices.stage.viewDetails"),
           }}>

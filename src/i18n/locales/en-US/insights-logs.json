@@ -115,7 +115,6 @@
       "searchPlaceholder": "IP, device, flow",
       "scopeLabel": "Flow or interface",
       "scopeAll": "All connections",
-
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
       "facetProto": "Protocol",
@@ -287,8 +286,6 @@
       "6h": "6h",
       "24h": "24h"
     },
-
-
     "refresh": "Refresh",
     "partialCollectorWarning": "Another router metric collector reported an error. DNS metrics remain available.",
     "collectorDisabledTitle": "DNS metrics are disabled",
@@ -352,7 +349,7 @@
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
       "quickScopeNote": "Window summary · separate from log filters",
-      "chartsAndTopHits": "Charts & top hits",
+      "chartsAndTopHits": "Trends & top hits",
       "showCharts": "Show charts",
       "hideCharts": "Hide charts"
     },

@@ -94,8 +94,8 @@
         "showMoreBatch": "Show {{next}} more ({{total}} total)",
         "showLess": "Show less"
       },
-      "showDiagram": "Show traffic diagram",
-      "hideDiagram": "Hide traffic diagram"
+      "showDiagram": "Traffic chart",
+      "hideDiagram": "List"
     }
   },
   "memory": {

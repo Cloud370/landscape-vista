@@ -90,6 +90,7 @@ After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when 
 - Operational pages use `WorkspaceFrame` on the canvas, with 12px mobile gutters and 20–24px on wider screens. An optional summary sits above the main work card. The card groups the toolbar, data and any docked inspector and ends with the content. Use `Card padding="none"` for other edge-to-edge work cards.
 - `WorkbenchBar` supports a heading with primary actions and a wrapping controls row with 12–16px vertical padding. Give search enough room to type. `WorkbenchViewTabs` keeps short fixed views together. `ScopePicker` handles a changing list of flows, interfaces or similar scopes.
 - `LedgerFrame` works with CSS grid and native tables. Use 36–40px headers and 56–60px two-line rows that can grow with content. Mark native headers, rows and actions with `data-ledger-header`, `data-ledger-row` and `data-ledger-actions`. Distinguish missing configuration, empty filters, unavailable features and read errors.
+- Put service state, inventory totals and measured risk beside the workbench title. Keep view tabs, scope and search in the controls row. Show text for diagnostics, cache controls, certificate expiry, analysis and restarting a service. Use an anchored creation menu when one button opens several editors.
 - Use structure-matched loading placeholders for work cards, canvases and settings. Keep the shell and section navigation visible during route loading. Background requests keep cached content in view. Query changes preserve scroll position, cross-page navigation starts at the top, and browser history restores the saved position.
 - **Primitive layout & anti-overflow contracts**:
   - `Button` (`data-slot="button"`): Always `shrink-0 whitespace-nowrap [&_svg]:shrink-0` so flex siblings never crush or wrap button labels outside fixed heights.
@@ -127,6 +128,8 @@ After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when 
 - Never use raw `title="..."` attributes on HTML elements (`vista/no-native-title-tooltip`); use `Tooltip`.
 
 The Playwright layout checks require every workbench view tab to fit its text, toolbar and viewport. Cards must stand out from the canvas and controls must wrap without clipping. Keep section navigation visible while scrolling and verify that core tasks have visible labels. Use `assertZeroHoverDisplacement` to sample control and layout rectangles through hover entry and exit.
+
+The public `power` demo exercises more than 50 devices and 10 routing channels across dense ledgers. The `home` demo covers DNS redirection from the default channel without destination IP exceptions, a missing channel configuration, and different IPv4 and IPv6 route observations. These fixtures use independently generated names and documentation addresses.
 
 ## Benchmark Reference Pages
 

@@ -6,7 +6,7 @@ import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { EmptyResult } from "@/components/ui/data-view/empty";
-import { LiveSortMenu } from "@/components/ui/data-view/live-sort-menu";
+import { SortMenu } from "@/components/ui/data-view/sort-menu";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch } from "@/components/ui/data-view/search-field";
 import { RefreshButton } from "@/components/ui/refresh-button";
@@ -175,7 +175,7 @@ export function DevicesWorkbench() {
               className="w-full" />
           }
           tools={<>
-            <LiveSortMenu sort={collection.sort} options={sortOptions} onSort={collection.toggleSort} liveLock={liveLock} />
+            <SortMenu sort={collection.sort} options={sortOptions} onSort={collection.toggleSort} liveLock={liveLock} />
             <DeviceFilters {...controls} />
           </>}
           actions={<>

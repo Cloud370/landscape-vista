@@ -1,7 +1,3 @@
-main:has(> [data-slot="containers-workbench"]) {
-  background-color: var(--vista-surface);
-}
-
 .container-ledger {
   position: relative;
   container-type: inline-size;

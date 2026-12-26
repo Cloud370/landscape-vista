@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Gauge } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Card } from "@/components/ui/card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -258,7 +259,7 @@ export function GeneralPostureRail({
             {lanState === "error" ? (
               <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
             ) : lanState === "pending" ? (
-              <span className="text-xs text-hint">{t("about.loading")}</span>
+              <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
             ) : lanEnabled ? (
               <div className="min-w-0">
                 <Tooltip content={t("general.lanHostname.example", { host: lanSampleHost })}>
@@ -284,7 +285,7 @@ export function GeneralPostureRail({
             {cacheState === "error" ? (
               <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
             ) : cacheState === "pending" ? (
-              <span className="text-xs text-hint">{t("about.loading")}</span>
+              <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
             ) : (
               <div className="font-mono text-xs tabular-nums">
                 <span className="font-medium text-ink">{cacheCap!.toLocaleString()}</span>
@@ -306,7 +307,7 @@ export function GeneralPostureRail({
             {dohState === "error" ? (
               <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
             ) : dohState === "pending" ? (
-              <span className="text-xs text-hint">{t("about.loading")}</span>
+              <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
             ) : (
               <Tooltip content={dohTargetText!}>
                 <span className="block max-w-[9.5rem] truncate font-mono text-xs font-medium text-ink tabular-nums">
@@ -325,7 +326,7 @@ export function GeneralPostureRail({
             {metricsState === "error" ? (
               <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
             ) : metricsState === "pending" ? (
-              <span className="text-xs text-hint">{t("about.loading")}</span>
+              <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
             ) : (
               <span className="text-xs font-medium text-ink">{backendSummary}</span>
             )}
@@ -341,7 +342,7 @@ export function GeneralPostureRail({
               {selfMonitorState === "error" ? (
                 <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
               ) : selfMonitorState === "pending" ? (
-                <span className="text-xs text-hint">{t("about.loading")}</span>
+                <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
               ) : selfMonitorEnabled ? (
                 <span className="font-mono text-xs font-medium text-ink tabular-nums">
                   {selfMonitorHistory && persistentSupported !== false
@@ -364,7 +365,7 @@ export function GeneralPostureRail({
               {gatewayState === "error" ? (
                 <span className="text-xs text-warn">{t("general.posture.unavailableTag")}</span>
               ) : gatewayState === "pending" ? (
-                <span className="text-xs text-hint">{t("about.loading")}</span>
+                <div role="status" aria-label={t("about.loading")}><Skeleton size="text" className="w-16" /></div>
               ) : gatewayEnabled ? (
                 <span className="font-mono text-xs font-medium text-ink tabular-nums">
                   {gatewayHttpPort} / {gatewayHttpsPort}

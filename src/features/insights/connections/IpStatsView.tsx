@@ -219,7 +219,7 @@ export function IpStatsView({
           </span>
         ),
         actions: topRanking.rows.length > 0 && (
-          <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")} aria-expanded={showAnalysis}
+          <InsightToolbarAction visibleLabel icon={Network} label={t("connections.scatter.analysis")} aria-expanded={showAnalysis}
             aria-controls="ip-ranking-panel" onClick={() => setShowAnalysis(!showAnalysis)} />
         ),
       })}

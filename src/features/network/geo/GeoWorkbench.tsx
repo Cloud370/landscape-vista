@@ -423,7 +423,6 @@ export function GeoWorkbench() {
   const isFiltered = Boolean(catalogQuery.trim() || scope !== "all");
   const searchLabel = t("geo.toolbar.searchPlaceholder");
   const createLabel = t("geo.toolbar.addSource");
-  const lookupLabel = t("geo.probe.title");
 
   return (
     <WorkspaceFrame bar={
@@ -436,48 +435,40 @@ export function GeoWorkbench() {
           value={catalogQuery} placeholder={searchLabel} onChange={(event) => setCatalogQuery(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
-        meta={
-          <span className="hidden lg:inline-flex">
-            <GuideHoverCard topic="geoRulesets" facts={[
-              { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
-              { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
-              { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
-              { label: t("geo.stage.activeTasks"), value: stageSummary.activeTaskCount === null ? t("geo.stage.tasksUnavailable")
-                : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}` },
-            ]} />
-          </span>
-        }
-        actions={
-          <>
-            <Tooltip content={lookupLabel}>
-              <Button type="button" variant={probeOpen ? "subtle" : "ghost"} size="icon-sm"
-                aria-label={lookupLabel} aria-expanded={probeOpen} onClick={() => setProbeOpen((open) => !open)}>
-                <Radar className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-            <Tooltip content={t("geo.toolbar.browseKeys")}>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.toolbar.browseKeys")}
-                data-action="open-key-catalog"
-                onClick={() => setCatalogModal({ open: true, kind: kindFilter, sourceName: null, key: null })}>
-                <BookOpen className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-            <Tooltip content={t("geo.stage.refreshAll")}>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.stage.refreshAll")}
-                disabled={refreshingSites || refreshingIps}
-                onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-            <Tooltip content={createLabel}>
-              <Button type="button" variant="primary" size={desktop ? "sm" : "icon"} aria-label={createLabel}
-                onClick={() => setEditorModal({ open: true, kind: kindFilter, sourceId: null })}>
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span className="hidden lg:inline">{createLabel}</span>
-              </Button>
-            </Tooltip>
-          </>
-        }
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic="geoRulesets" facts={[
+            { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
+            { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
+          ]}>{t("geo.title")}</GuideHoverCard>
+        </h1>}
+        headingMeta={data && <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>{t("geo.stage.activeSources")} {stageSummary.enabledSources}/{stageSummary.totalSources}</span>
+          <span>{stageSummary.activeTaskCount === null ? t("geo.stage.tasksUnavailable")
+            : `${t("geo.stage.activeTasks")} ${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}`}</span>
+        </div>}
+        tools={<>
+          <Button type="button" variant={probeOpen ? "subtle" : "secondary"} size="sm"
+            aria-expanded={probeOpen} onClick={() => setProbeOpen((open) => !open)}>
+            <Radar className="size-3.5" aria-hidden="true" />{t("geo.probe.title")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" data-action="open-key-catalog"
+            onClick={() => setCatalogModal({ open: true, kind: kindFilter, sourceName: null, key: null })}>
+            <BookOpen className="size-3.5" aria-hidden="true" />{t("geo.toolbar.browseKeys")}
+          </Button>
+        </>}
+        actions={<>
+          <Tooltip content={t("geo.stage.refreshAll")}>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.stage.refreshAll")}
+              disabled={refreshingSites || refreshingIps}
+              onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Button type="button" variant="primary" size="sm"
+            onClick={() => setEditorModal({ open: true, kind: kindFilter, sourceId: null })}>
+            <Plus className="size-3.5" aria-hidden="true" />{createLabel}
+          </Button>
+        </>}
       />
     }>
       <div data-slot="geo-workbench" className="@container/geo-ledger min-w-0">

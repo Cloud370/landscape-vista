@@ -28,7 +28,7 @@ export function ContainerWorkbenchActions({ summary, isFetching, dockerServiceBu
           data-action="toggle-router-terminal" aria-label={t("containers.stage.openTerminal")}
           aria-pressed={terminalOpen} onClick={onToggleTerminal}>
           <Terminal aria-hidden="true" className="size-3.5" />
-          <span className="hidden xl:inline">{t("containers.stage.openTerminal")}</span>
+          {t("containers.stage.openTerminal")}
         </Button>
       </Tooltip>
       <RowActionMenu label={t("containers.stage.actions")} items={[

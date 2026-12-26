@@ -34,7 +34,7 @@
       "refreshing": "Refreshing..."
     },
     "probe": {
-      "title": "Look up IP or domain",
+      "title": "Look up address",
       "readOnlyHint": "Read-only cache lookup",
       "modeLabel": "Match lookup mode",
       "modes": {
@@ -70,7 +70,7 @@
     "toolbar": {
       "filterKindLabel": "Filter by ruleset kind",
       "searchPlaceholder": "Search sources",
-      "browseKeys": "Browse keys",
+      "browseKeys": "Browse lists",
       "addSite": "GeoSite Source",
       "addIp": "GeoIP Source",
       "addSource": "Add source",

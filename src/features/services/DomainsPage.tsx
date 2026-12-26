@@ -176,14 +176,24 @@ export function DomainsPage() {
   const linked = Boolean(linkedDomain || linkedCertificate);
   const filtered = Boolean(search.trim() || expiry || scope !== "all" || linked);
   const label = t("nav.sub.servicesDomains");
+  const certificateReadings = bundle?.certificates.map((certificate) => certificateDays(certificate, now));
+  const expired = certificateReadings?.filter((days) => days !== null && days <= 0).length ?? 0;
+  const unknownExpiry = certificateReadings?.filter((days) => days === null).length ?? 0;
+  const expiringSoon = certificateReadings?.filter((days) => days !== null && days > 0 && days <= 30).length ?? 0;
 
   return (
     <WorkspaceFrame bar={
       <WorkbenchBar
-        views={<div className="max-w-[calc(100cqw-8rem)] overflow-x-auto [scrollbar-width:none] @min-[44rem]/workbench-bar:max-w-none">
+        heading={<h1 className="text-sm font-semibold text-ink">{label}</h1>}
+        headingMeta={certificateReadings && <div data-slot="certificate-expiry-summary" className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>{t("domains.expirySoon", { count: expiringSoon })}</span>
+          {expired > 0 && <span className="font-medium text-warn">{t("domains.expiryExpired", { count: expired })}</span>}
+          {unknownExpiry > 0 && <span>{t("domains.expiryUnknown", { count: unknownExpiry })}</span>}
+        </div>}
+        views={
           <WorkbenchViewTabs<View> label={t("domains.views.label")} items={views.map((value) => ({ value, label: t(`domains.views.${value}`) }))}
             value={currentView} onChange={(next) => { clearLink(); setView(next); }} />
-        </div>}
+        }
         scope={<ScopePicker<DomainScope> label={t("domains.scope.label")} value={linked ? "all" : scope}
           onChange={(value) => { clearLink(); setExpiry(null); setScope(value); }}
           options={scopeOptions.map(({ readings, ...option }) => ({ ...option, count: readings?.[currentView].length }))} />}
@@ -194,10 +204,10 @@ export function DomainsPage() {
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
         actions={<>
           <Tooltip content={t("domains.ruler")}>
-            <Button type="button" variant={timelineOpen ? "subtle" : "ghost"} size="icon-sm"
-              aria-label={t("domains.ruler")} aria-expanded={timelineOpen} aria-controls={timelineOpen ? timelineId : undefined}
+            <Button type="button" variant={timelineOpen ? "subtle" : "secondary"} size="sm"
+              aria-label={t("domains.timeline")} aria-expanded={timelineOpen} aria-controls={timelineOpen ? timelineId : undefined}
               disabled={!bundle} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
-              <CalendarDays className="size-3.5" aria-hidden="true" />
+              <CalendarDays className="size-3.5" aria-hidden="true" />{t("domains.timeline")}
             </Button>
           </Tooltip>
           <Tooltip content={t("domains.action.refresh")}>

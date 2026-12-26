@@ -44,7 +44,8 @@
       "stopDockerTitle": "停止 Docker 服务？",
       "stopDockerDesc": "停止后会中止 Landscape 的 Docker 事件监听，已注册的 Docker netns 分流出口也将断开。",
       "stopDockerConfirm": "确认停止",
-      "actions": "工作台操作"
+      "actions": "工作台操作",
+      "runningCount": "{{name}} 运行中 {{running}} / {{total}}"
     },
     "docker": {
       "filterLabel": "筛选 Docker 容器状态",

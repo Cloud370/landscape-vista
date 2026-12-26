@@ -18,8 +18,10 @@ export function WorkbenchBar({ heading, headingMeta, views, scope, search, meta,
     <div data-slot="workbench-bar" className="@container/workbench-bar grid min-w-0 gap-2 border-b border-hairline px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
       {heading && (
         <div data-slot="workbench-heading" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          {heading}
-          {headingMeta && <div className="order-2 min-w-0 basis-full sm:order-none sm:basis-auto">{headingMeta}</div>}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            {heading}
+            {headingMeta && <div className="min-w-0 text-xs tabular-nums text-muted">{headingMeta}</div>}
+          </div>
           {actions && <div className="ml-auto flex flex-wrap items-center gap-1.5">{actions}</div>}
         </div>
       )}

@@ -87,23 +87,24 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
             trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>}
             value={search} onChange={(event) => onSearch(event.target.value)} />
         }
-        meta={
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="flex w-32 min-w-0 items-center gap-1.5 sm:w-36">
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic="gatewayReverseProxy" facts={[
+            { label: t("servicesGateway.http"), value: summary.httpPort > 0 ? `:${summary.httpPort}` : "--" },
+            { label: t("servicesGateway.https"), value: summary.httpsPort > 0 ? `:${summary.httpsPort}` : "--" },
+            { label: t("servicesGateway.columns.cert"), value: t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady") },
+          ]}>{t("servicesGateway.title")}</GuideHoverCard>
+        </h1>}
+        headingMeta={
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", stateTone)} />
-              <span className="truncate">
+              <span>
                 <strong className="font-medium text-ink">
                   {t(`servicesGateway.state.${summary.state}`, { defaultValue: t("status.unknownService") })}
                 </strong>
-                {` · ${t("servicesGateway.ruleCount", { count: summary.rules.length })}`}
+                {` · ${t("servicesGateway.ruleRatio", { enabled, total: summary.rules.length })}`}
               </span>
             </span>
-            <GuideHoverCard topic="gatewayReverseProxy" facts={[
-              { label: t("servicesGateway.http"), value: summary.httpPort > 0 ? `:${summary.httpPort}` : "--" },
-              { label: t("servicesGateway.https"), value: summary.httpsPort > 0 ? `:${summary.httpsPort}` : "--" },
-              { label: t("servicesGateway.rulesEnabled"), value: t("servicesGateway.ruleRatio", { enabled, total: summary.rules.length }) },
-              { label: t("servicesGateway.columns.cert"), value: t(summary.httpsReady ? "servicesGateway.tlsReady" : "servicesGateway.tlsNotReady") },
-            ]} />
             {summary.hasError && (
               <Tooltip content={t("servicesGateway.lastError")}>
                 <Button variant={exposeError ? "subtle" : "ghost"} size="xs" type="button"
@@ -119,9 +120,9 @@ function GatewayBar({ summary, search, searchRef, scope, busy, onSearch, onScope
         actions={
           <>
             <Tooltip content={t("servicesGateway.restartLabel")}>
-              <Button type="button" size="icon-sm" variant="ghost" disabled={busy}
+              <Button type="button" size="sm" variant="secondary" disabled={busy}
                 aria-label={t("servicesGateway.restartLabel")} onClick={onRestart}>
-                <RotateCw className="size-3.5" aria-hidden="true" />
+                <RotateCw className="size-3.5" aria-hidden="true" />{t("servicesGateway.restart")}
               </Button>
             </Tooltip>
             <Button type="button" size="sm" variant="primary" onClick={onNew}>
@@ -229,6 +230,12 @@ function GatewayWorkbench({ summary, chains, onReload }: {
         scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
     }>
+      {hasLinkScope && (
+        <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline px-4 py-2 sm:px-5 text-xs text-muted">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
+          <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
+        </div>
+      )}
       {visibleRules.length ? (
         <GatewayLedger rules={visibleRules} certificates={certificates} busy={busy}
           onInspect={(rule) => setSelected(rule.id ?? `row-${summary.rules.indexOf(rule)}`)}
@@ -248,12 +255,6 @@ function GatewayWorkbench({ summary, chains, onReload }: {
         }} />
       )}
       <GatewayInspector rule={inspected} certificates={certificates} onClose={() => setSelected(null)} />
-      {hasLinkScope && (
-        <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline py-1 text-xs text-muted">
-          <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
-          <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
-        </div>
-      )}
       <GatewayRuleEditor request={editor} onClose={() => setEditor(null)} />
       <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}
         title={t(confirmation?.kind === "delete" ? "servicesGateway.confirmDelete" : "servicesGateway.confirmRestart")}

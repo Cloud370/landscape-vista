@@ -194,7 +194,8 @@ export function ConnectionsWorkbench() {
     </div>
   ) : null;
   const renderBar = ({ actions, ...controls }: ComponentProps<typeof WorkbenchBar> = {}) => (
-    <WorkbenchBar views={views} {...controls} actions={<>{actions}{refresh}</>} />
+    <WorkbenchBar heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
+      views={views} {...controls} actions={<>{actions}{refresh}</>} />
   );
   const matchedDevice = (address: string) => vm.deviceTargetByIp.get(normalizeIp(address));
 

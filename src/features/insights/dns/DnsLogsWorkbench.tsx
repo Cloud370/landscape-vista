@@ -323,6 +323,7 @@ export function DnsLogsWorkbench() {
     <section data-slot="dns-logs-workbench" aria-busy={vm.isFetching}>
       <WorkspaceFrame bar={
         <WorkbenchBar
+          heading={<h1 className="text-sm font-semibold text-ink">{t("dnsLogs.title")}</h1>}
           views={
             <ScopePicker label={t("dnsLogs.windowLabel")} value={vm.effectiveWindow}
               options={windows} onChange={handleWindowChange} />
@@ -337,14 +338,14 @@ export function DnsLogsWorkbench() {
               onSelectToken={handleSelectToken}
               className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
           )}
-          meta={vm.logsPage && !vm.logsPlaceholder && (
+          headingMeta={vm.logsPage && (
             <span data-slot="dns-filtered-result-count">
               {t("dnsLogs.table.filteredResults", { count: formatNumber(vm.logsPage.total) })}
             </span>
           )}
           actions={
             <>
-              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
+              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
                 data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
                 onClick={() => setShowCharts(!showCharts)} />}
               {hasLiveFeed && <Button type="button" size="xs" variant={manualPaused ? "subtle" : "ghost"}

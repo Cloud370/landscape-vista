@@ -34,7 +34,7 @@
       "refreshing": "刷新中..."
     },
     "probe": {
-      "title": "查询 IP 或域名",
+      "title": "查询归属",
       "readOnlyHint": "只读查询当前缓存",
       "modeLabel": "命中测试模式",
       "modes": {
@@ -70,7 +70,7 @@
     "toolbar": {
       "filterKindLabel": "按清单类型筛选",
       "searchPlaceholder": "搜索数据源",
-      "browseKeys": "检索缓存键",
+      "browseKeys": "浏览名单",
       "addSite": "新建 GeoSite",
       "addIp": "新建 GeoIP",
       "addSource": "新增数据源",

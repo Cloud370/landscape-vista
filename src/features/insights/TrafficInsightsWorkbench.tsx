@@ -1,3 +1,4 @@
+import { CanvasSkeleton } from "@/components/ui/workbench-skeleton";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { AlertTriangle, ChartNoAxesCombined, Info } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -97,8 +98,9 @@ export function TrafficInsightsWorkbench() {
     navigate(`/devices?device=${encodeURIComponent(target)}`);
   };
 
-  const renderBar = (controls?: { scope: ReactNode; search: ReactNode }) => (
+  const renderBar = (controls?: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => (
     <WorkbenchBar
+      heading={<h1 className="text-sm font-semibold text-ink">{t("nav.sub.insightsTraffic")}</h1>}
       views={
         <div className="flex min-w-0 items-center gap-1.5">
           {!vm.isCaptureReplay && <ScopePicker label={t("insights.traffic.windowLabel")} value={vm.effectiveWindow}
@@ -110,7 +112,7 @@ export function TrafficInsightsWorkbench() {
       {...controls}
       actions={
         <>
-          {activeView && <InsightToolbarAction icon={ChartNoAxesCombined}
+          {activeView && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined}
             label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
             data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
             onClick={() => setDiagramExpanded(!showDiagram)} />}
@@ -181,14 +183,14 @@ export function TrafficInsightsWorkbench() {
         ) : null}
 
         {vm.historyPendingInitial ? (
-          <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+          <CanvasSkeleton label={t("common.loading")} />
         ) : null}
         {model && (
-          <div id="traffic-diagram" hidden={!showDiagram} className="flow-root border-b border-hairline bg-surface-subtle/35 px-2 pb-2">
+          <div id="traffic-diagram" hidden={!showDiagram} className="flow-root border-b border-hairline bg-surface-subtle/45 px-3 py-3 sm:px-5">
             {showDiagram && (filteredModel && model.mode === "zero" ? (
               <EmptyResult kind="filtered" title={t("insights.traffic.table.emptyFiltered")} />
             ) : (
-              <Suspense fallback={<p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>}>
+              <Suspense fallback={<CanvasSkeleton label={t("common.loading")} />}>
                 <WatershedFlow
                   data={liveData}
                   model={model}

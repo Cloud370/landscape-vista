@@ -4,7 +4,7 @@
     "rulerRenewOn": "Auto-renew on",
     "rulerRenewOff": "Auto-renew off",
     "clearExpiry": "Clear expiry filter",
-    "new": "+ New",
+    "new": "New",
     "search": "Search this view",
     "certificate": "Certificate",
     "webGateway": "Web Gateway",
@@ -315,6 +315,10 @@
       "attention": "Attention",
       "expiring": "Expiring ≤ 30d",
       "healthy": "Healthy"
-    }
+    },
+    "timeline": "Expiry timeline",
+    "expirySoon": "{{count}} expire in 30 days",
+    "expiryExpired": "{{count}} expired",
+    "expiryUnknown": "{{count}} with unknown expiry"
   }
 }

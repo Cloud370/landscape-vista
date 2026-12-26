@@ -58,7 +58,7 @@
     },
     "probe": {
       "checkedScope": "流 {{id}} · {{time}}",
-      "label": "测试域名",
+      "label": "诊断解析",
       "placeholder": "输入域名，例如 app.example.com",
       "flowLabel": "探测通道",
       "run": "测试",
@@ -210,7 +210,7 @@
     },
     "cache": {
       "button": "缓存控制",
-      "title": "域名缓存控制",
+      "title": "域名缓存",
       "desc": "手动清除指定域名的运行时缓存，或直接向上游刷新并写入新记录。",
       "domain": "域名",
       "domainPlaceholder": "例如 app.example.com",

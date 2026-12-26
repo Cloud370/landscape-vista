@@ -7,11 +7,11 @@ import { WorkbenchPopover } from "@/components/ui/workbench-popover";
 import type { SortSpec } from "@/lib/domain/collection";
 import type { ToolbarSortOption } from "./data-toolbar";
 
-export function LiveSortMenu({ sort, options, onSort, liveLock }: {
+export function SortMenu({ sort, options, onSort, liveLock }: {
   sort: SortSpec;
   options: readonly ToolbarSortOption[];
   onSort: (key: string) => void;
-  liveLock: { manualPaused: boolean; toggleManualLock: () => void; applyPendingOrder: () => void };
+  liveLock?: { manualPaused: boolean; toggleManualLock: () => void; applyPendingOrder: () => void };
 }) {
   const { t } = useTranslation();
   const switchId = useId();
@@ -20,7 +20,7 @@ export function LiveSortMenu({ sort, options, onSort, liveLock }: {
 
   return (
     <WorkbenchPopover label={t("collection.sortLabel")} trigger={{
-      "data-action": "open-live-sort",
+      "data-action": liveLock ? "open-live-sort" : "open-sort",
       "aria-label": t("collection.currentSort", {
         field: current?.label ?? t("collection.sortLabel"),
         direction: t(sort.dir === "asc" ? "collection.sortAscending" : "collection.sortDescending"),
@@ -33,19 +33,24 @@ export function LiveSortMenu({ sort, options, onSort, liveLock }: {
           {options.map((option) => (
             <Button key={option.key} variant={option.key === sort.key ? "subtle" : "ghost"} size="sm"
               className="w-full justify-between" aria-pressed={option.key === sort.key}
-              onClick={() => onSort(option.key)}>
+              onClick={() => {
+                onSort(option.key);
+                if (!liveLock) close();
+              }}>
               {option.label}
               {option.key === sort.key && <Direction className="size-3.5" aria-hidden="true" />}
             </Button>
           ))}
-          <div className="mt-1 flex items-center justify-between gap-2 border-t border-hairline px-2 py-2">
-            <label htmlFor={switchId}>{t("collection.autoSort")}</label>
-            <Switch id={switchId} size="sm" checked={!liveLock.manualPaused} onCheckedChange={liveLock.toggleManualLock} />
-          </div>
-          <Button variant="ghost" size="sm" className="w-full justify-start"
-            onClick={() => { liveLock.applyPendingOrder(); close(); }}>
-            {t("collection.sortNow")}
-          </Button>
+          {liveLock && <>
+            <div className="mt-1 flex items-center justify-between gap-2 border-t border-hairline px-2 py-2">
+              <label htmlFor={switchId}>{t("collection.autoSort")}</label>
+              <Switch id={switchId} size="sm" checked={!liveLock.manualPaused} onCheckedChange={liveLock.toggleManualLock} />
+            </div>
+            <Button variant="ghost" size="sm" className="w-full justify-start"
+              onClick={() => { liveLock.applyPendingOrder(); close(); }}>
+              {t("collection.sortNow")}
+            </Button>
+          </>}
         </div>
       )}
     </WorkbenchPopover>

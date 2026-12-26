@@ -44,7 +44,8 @@
       "stopDockerTitle": "Stop Docker service?",
       "stopDockerDesc": "Stopping halts Landscape's Docker event listener and disconnects registered Docker netns routing exits.",
       "stopDockerConfirm": "Stop service",
-      "actions": "Workbench actions"
+      "actions": "Workbench actions",
+      "runningCount": "{{name}} {{running}} of {{total}} running"
     },
     "docker": {
       "filterLabel": "Filter Docker containers by state",

@@ -6,7 +6,7 @@ import "../../src/index.css";
 import "../../src/lib/theme/palettes.css";
 import { CellOverflow } from "../../src/components/ui/cells/cell-overflow.tsx";
 import { ChipOverflow } from "../../src/components/ui/chip-overflow.tsx";
-import { LiveSortMenu } from "../../src/components/ui/data-view/live-sort-menu.tsx";
+import { SortMenu } from "../../src/components/ui/data-view/sort-menu.tsx";
 import { QuerySearch } from "../../src/components/ui/data-view/search-field.tsx";
 import { ModalDialog } from "../../src/components/ui/dialog.tsx";
 import { RowActionMenu } from "../../src/components/ui/row-action-menu.tsx";
@@ -43,7 +43,7 @@ function WorkbenchFixture() {
     h(WorkbenchBar, {
       views: h(WorkbenchViewTabs, { label: "Views", items: views, value: view, onChange: setView }),
       scope: h(ScopePicker, { label: "Scope", options: scopes, value: scope, onChange: setScope }),
-      tools: h(LiveSortMenu, {
+      tools: h(SortMenu, {
         sort,
         options: sortOptions,
         onSort: (key) => setSort({ key, dir: key === sort.key && sort.dir === "asc" ? "desc" : "asc" }),

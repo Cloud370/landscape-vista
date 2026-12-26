@@ -536,6 +536,29 @@ function createScenarioStore(scenario: MockScenarioId): ScenarioDeviceStore {
     },
   ];
 
+  if (scenario === "power") {
+    for (let index = 0; index < 46; index++) {
+      const number = String(index + 1).padStart(2, "0");
+      const iface = index < 10 ? "br0" : index < 28 ? "ld_sw.20" : "ld_sw.30";
+      const prefix = iface === "ld_sw.20" ? "198.51.100" : "192.0.2";
+      const address = `${prefix}.${101 + index}`;
+      const online = index % 5 !== 0;
+      discovered.push({
+        entry_id: `ent-demo-${number}`,
+        hostname: index % 11 === 0 ? undefined : index % 9 === 0
+          ? `demo-studio-shared-workbench-monitoring-station-${number}`
+          : `demo-device-${number}`,
+        mac: `02:ee:f3:00:00:${index.toString(16).padStart(2, "0")}`,
+        iface_name: iface,
+        ipv4: index % 7 === 0 ? undefined : { ip: address, source: "arp" },
+        ipv6_addrs: index % 3 === 0 ? [{ ip: `2001:db8:200::f${number}`, source: "slaac" }] : [],
+        arp_presence: presencePattern(online ? "001100011100111100111111" : "111100000000000000000000"),
+        last_active: now - (online ? index * 11_000 : 5 * HOUR),
+        online,
+      });
+    }
+  }
+
   const stats: IpRealtimeStat[] = [
     stat("192.0.2.30", 68_400_000, 2_400_000, 32),
     stat("192.0.2.10", 24_800_000, 9_100_000, 94),

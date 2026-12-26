@@ -29,19 +29,10 @@ async function checkDialogLayout(dialog, viewport) {
   assert.deepEqual(await inspectPageInvariants(dialog.page(), viewport), []);
 }
 
-async function openDnsCache(page, viewport, copy) {
-  if (viewport.width >= 768) {
-    await page.locator('[data-action="open-dns-cache"]').click();
-  } else {
-    await page.getByRole("button", { name: copy.workbench.more, exact: true }).click();
-    await page.getByRole("menuitem", { name: copy.cache.title, exact: true }).click();
-  }
-}
-
 async function checkDnsFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/network/dns`);
   await checkLedgerRows(page.locator('[data-slot="dns-rule-step"]'));
-  await openDnsCache(page, viewport, copy.networkDns);
+  await page.getByRole("button", { name: copy.networkDns.cache.title, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: copy.networkDns.cache.title, exact: true });
   const trigger = dialog.locator('[data-slot="select-menu"] > button[aria-haspopup="listbox"]');
   await trigger.click();
@@ -149,18 +140,19 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
 
   const create = page.locator('[data-action="primary-add-security"]');
   await create.click();
-  const choices = page.getByRole("dialog", { name: copy.networkSecurity.addRule, exact: true });
-  assert.deepEqual((await choices.getByRole("button").allTextContents()).filter(Boolean), [
+  const choices = page.getByRole("menu", { name: copy.networkSecurity.addRule, exact: true });
+  await choices.waitFor();
+  assert.deepEqual((await choices.getByRole("menuitem").allTextContents()).filter(Boolean), [
     copy.networkSecurity.stage.natV4Label, copy.networkSecurity.stage.natV6Label, copy.networkSecurity.stage.blacklistLabel,
   ]);
-  await choices.getByRole("button", { name: copy.networkSecurity.stage.natV6Label, exact: true }).click();
+  await choices.getByRole("menuitem", { name: copy.networkSecurity.stage.natV6Label, exact: true }).click();
   const newV6 = page.getByRole("dialog", { name: copy.networkSecurity.editor.createNat6Title, exact: true });
   await newV6.waitFor();
   await checkDialogLayout(newV6, viewport);
   await page.keyboard.press("Escape");
   await newV6.waitFor({ state: "hidden" });
   await create.click();
-  await choices.getByRole("button", { name: copy.networkSecurity.stage.blacklistLabel, exact: true }).click();
+  await choices.getByRole("menuitem", { name: copy.networkSecurity.stage.blacklistLabel, exact: true }).click();
   const blacklist = page.getByRole("dialog", { name: copy.networkSecurity.editor.createBlacklistTitle, exact: true });
   const geoTrigger = blacklist.getByRole("button", { name: copy.networkSecurity.editor.geoSourcePlaceholder });
   await geoTrigger.click();
@@ -181,6 +173,8 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
   await scope.click();
   await page.getByRole("option", { name: copy.networkSecurity.stage.clearTargetFilter, exact: true }).click();
   const views = page.locator('[data-slot="workbench-view-tabs"]');
+  await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.blacklist}`) }).click();
+  await scope.waitFor({ state: "hidden" });
   await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.nat4}`) }).click();
 
   const row = page.locator('[data-slot="nat-v4-card"]').first();
@@ -531,7 +525,11 @@ async function seedPolicyFlows(page, count) {
     const [flows, dns, destinations] = await Promise.all([
       get("/api/v1/flow/rules"), get("/api/v1/dns/rules"), get("/api/v1/flow/dst_ip_rules"),
     ]);
-    const used = new Set([0, ...[...flows, ...dns, ...destinations].map((rule) => rule.flow_id)]);
+    const used = new Set([0, ...flows.map((flow) => flow.flow_id)]);
+    for (const rule of [...dns, ...destinations]) {
+      used.add(rule.flow_id);
+      if (rule.mark.action.t === "redirect") used.add(rule.mark.flow_id);
+    }
     let last = 0;
     for (let id = 120; used.size < targetCount; id += 1) {
       if (used.has(id)) continue;
@@ -592,18 +590,20 @@ async function checkPolicyBar(page, row, dns) {
   return { bar: bounds.height, rowY: box.y, clipping: Math.max(0, ...bounds.buttonClipping), scrollbars: bounds.scroll };
 }
 
-export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, { sizes = [11, 25], editors = false } = {}) {
+export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, { sizes = [18, 25], editors = false } = {}) {
   const dns = copy.networkDns;
   const flows = copy.networkFlows;
   const measurements = [];
   await page.goto(`${baseUrl}/#/network/flows`);
-  await page.locator('[data-slot="flows-workbench"] [data-ledger-row]').first().waitFor();
+  const cards = page.locator('[data-slot="policy-swimlane"]');
+  await cards.locator("[data-ledger-row]").first().waitFor();
+  assert.ok(await cards.count() > 10);
+  assert.equal(await cards.and(page.locator('[data-flow-id="218"], [data-flow-id="219"], [data-flow-id="220"]')).count(), 3);
   for (const count of sizes) {
     const last = await seedPolicyFlows(page, count);
 
     // Reload reads through each workbench toolbar while preserving the isolated demo store.
     await page.locator('[data-action="refresh-flows"]').click();
-    const cards = page.locator('[data-slot="policy-swimlane"]');
     const match = page.locator(`[data-slot="policy-swimlane"][data-flow-id="${last}"]`);
     await match.waitFor();
     assert.equal(await cards.count(), count);
@@ -760,7 +760,7 @@ async function checkPolicyEditors(page, baseUrl, viewport, copy, last) {
   await upstream.getByText(dns.errors.invalidIps, { exact: true }).waitFor();
   await close(upstream, dns.upstreamModal.create);
 
-  await openDnsCache(page, viewport, dns);
+  await page.getByRole("button", { name: dns.cache.title, exact: true }).click();
   await close(page.getByRole("dialog", { name: dns.cache.title, exact: true }));
 
   await page.goto(`${baseUrl}/#/network/flows`);
