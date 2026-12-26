@@ -25,7 +25,13 @@ interface LedgerActions {
 }
 
 const coverageColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.4fr_1fr_1fr_1.1fr_1fr_1rem] @min-[66rem]:grid-cols-[1.4fr_1fr_1fr_1.1fr_1fr_1fr_1rem]";
-const ddnsColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.25fr_0.8fr_1fr_1fr_0.9fr_7rem] @min-[66rem]:grid-cols-[1.25fr_0.8fr_1fr_1fr_1.1fr_0.9fr_7rem]";
+const ddnsColumns = [
+  "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]",
+  "@min-[38rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_7rem]",
+  "@min-[66rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_7rem]",
+].join(" ");
+const ddnsIpv4 = "col-start-1 row-start-2 min-w-0 @min-[38rem]:col-start-3 @min-[38rem]:row-start-1";
+const ddnsIpv6 = "col-start-2 row-start-2 min-w-0 @min-[38rem]:col-start-4 @min-[38rem]:row-start-1";
 const certColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[2fr_0.65fr_0.8fr_0.7fr_1fr_5rem]";
 const settingsColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_1fr_6.5rem]";
 const providerColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_6.5rem]";
@@ -165,8 +171,8 @@ export function DdnsLedger({ jobs, providers, actions }: {
                 <TextCell title={name} subtitle={job.zone} />
               </button>
               <span className={desktop}><TextCell title={providers.find(({ id }) => id === job.providerId)?.name ?? t("domains.value.unavailable")} /></span>
-              <span className="col-start-1 row-start-2 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto"><FamilyCell family="IPv4" reading={aggregateFamily(job.records, "ipv4")} paused={!job.enabled} /></span>
-              <span className="col-start-2 row-start-2 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto"><FamilyCell family="IPv6" reading={aggregateFamily(job.records, "ipv6")} paused={!job.enabled} /></span>
+              <span className={ddnsIpv4}><FamilyCell family="IPv4" reading={aggregateFamily(job.records, "ipv4")} paused={!job.enabled} /></span>
+              <span className={ddnsIpv6}><FamilyCell family="IPv6" reading={aggregateFamily(job.records, "ipv6")} paused={!job.enabled} /></span>
               <span className={wider}>
                 <TextCell title={date(job.lastUpdateAt, i18n.language) ?? t("domains.value.unknown")}
                   subtitle={job.nextRetryAt ? t("domains.retryAt", { time: date(job.nextRetryAt, i18n.language) }) : undefined} />
@@ -189,10 +195,10 @@ export function DdnsLedger({ jobs, providers, actions }: {
             </div>
             {open && <div className="bg-surface-subtle/45">
               {job.records.map((record) => (
-                <div key={record.domain} className="grid min-h-10 min-w-0 grid-cols-2 items-center gap-x-2 gap-y-1 border-b border-hairline py-1 pl-5 pr-2 @min-[38rem]:grid-cols-[1.5fr_1fr_1fr]">
-                  <span className="col-span-2 min-w-0 @min-[38rem]:col-span-1"><TextCell title={record.domain} mono /></span>
-                  <FamilyCell family="IPv4" reading={record.ipv4} paused={!job.enabled || !record.enabled} />
-                  <FamilyCell family="IPv6" reading={record.ipv6} paused={!job.enabled || !record.enabled} />
+                <div key={record.domain} className={cn(grid, ddnsColumns, "min-h-10 grid-cols-2 gap-y-1 border-b border-hairline py-1")}>
+                  <span className="col-span-2 min-w-0 pl-3 @min-[38rem]:col-span-1"><TextCell title={record.domain} mono /></span>
+                  <span className={ddnsIpv4}><FamilyCell family="IPv4" reading={record.ipv4} paused={!job.enabled || !record.enabled} /></span>
+                  <span className={ddnsIpv6}><FamilyCell family="IPv6" reading={record.ipv6} paused={!job.enabled || !record.enabled} /></span>
                 </div>
               ))}
               {(job.lastUpdateAt || job.nextRetryAt) && <div className="border-b border-hairline px-5 py-1 text-xs text-muted @min-[66rem]:hidden">
