@@ -128,6 +128,14 @@ const topics = {
     route: "/network/security", category: "concept", docsUrl: docs,
     keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
   },
+  topologyGuard: {
+    route: "/network/topology", category: "concept", docsUrl: docs,
+    keywords: ["拓扑", "逻辑拓扑", "物理网口", "管理链路", "防断网", "影响预演", "网桥", "VLAN", "RPS", "XPS", "topology", "caller path", "impact overlay", "backplane", "bridge"],
+  },
+  ipv6PdMatrix: {
+    route: "/network/topology", category: "metrics", docsUrl: docs,
+    keywords: ["IPv6-PD", "前缀委派", "前缀矩阵", "子网", "/56", "/60", "/64", "ipv6 pd", "prefix delegation", "matrix", "unobserved"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;
