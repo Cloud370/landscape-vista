@@ -8,10 +8,12 @@ import {
   buildUpstreamIndex,
   canonicalSourceSignature,
   classifyRedirectVerdict,
+  extractApiErrorId,
   extractProbeSampleDomains,
   EMPTY_DNS_SOURCE_TEXT,
   findEarlierDnsRule,
   filterDnsRules,
+  hasDnsRuleIndexConflict,
   resolveDnsFlowScope,
   matchProbeOutcomeToBundle,
   normalizeDnsServiceStatus,
@@ -21,6 +23,7 @@ import {
   toggleDnsFlowToken,
   validateDnsRuleDraft,
 } from "../../src/features/network/dns/dns-workbench-model.ts";
+import { classifyWriteError } from "../../src/lib/domain/concurrency.ts";
 import { buildDnsConfigBundle } from "../../src/lib/domain/dns.ts";
 import { mapLiveTrace } from "../../src/lib/domain/trace.ts";
 
@@ -604,6 +607,53 @@ test("DNS priority suggestion finds an unused index before the enabled catch-all
   assert.equal(findEarlierDnsRule(rules, 98, []), undefined);
   assert.equal(findEarlierDnsRule(rules, 101, []), catchAll);
   assert.equal(findEarlierDnsRule(rules, 101, [], "fallback"), undefined);
+});
+
+test("DNS priority uniqueness reserves disabled rules, allows legacy in-place edits, and breaks ties by UUID", () => {
+  const lowerUuid = "0195be11-257b-7001-8cc8-39a04a4e3012";
+  const higherUuid = "0195be11-257b-7001-9c24-1b71dbe6c98b";
+  const disabledRule = { index: 10, config: { id: lowerUuid, enable: false, source: [] } };
+  const legacyA = { index: 20, config: { id: lowerUuid, enable: true, source: [] } };
+  const legacyB = { index: 20, config: { id: higherUuid, enable: true, source: [{ t: "config", match_type: "domain", value: "example.org" }] } };
+  const rules = [disabledRule, legacyA, legacyB];
+
+  // Disabled rule still reserves its priority for new rules in the same flow.
+  assert.equal(hasDnsRuleIndexConflict(0, 10, rules, null), true);
+  assert.equal(hasDnsRuleIndexConflict(0, 15, rules, null), false);
+
+  // Legacy duplicates can edit in place at their original index, but cannot move to an occupied index.
+  assert.equal(hasDnsRuleIndexConflict(0, 20, rules, { id: higherUuid, flow_id: 0, index: 20 }), false);
+  assert.equal(hasDnsRuleIndexConflict(0, 10, rules, { id: higherUuid, flow_id: 0, index: 20 }), true);
+  assert.equal(hasDnsRuleIndexConflict(0, 30, rules, { id: higherUuid, flow_id: 0, index: 20 }), false);
+
+  // Stale list entry belonging to the edited rule itself does not cause a self-conflict.
+  const staleSelf = [{ index: 30, config: { id: higherUuid, enable: true, source: [] } }];
+  assert.equal(hasDnsRuleIndexConflict(0, 30, staleSelf, { id: higherUuid, flow_id: 0, index: 20 }), false);
+
+  // Equal-priority legacy rules break ties by ascending UUID (matching Landscape #362).
+  const bundle = buildDnsConfigBundle({
+    upstreams: [UP_DOH],
+    rules: [
+      makeRule({ id: higherUuid, index: 20, source: [{ t: "config", match_type: "domain", value: "example.org" }] }),
+      makeRule({ id: lowerUuid, index: 20, source: [] }),
+    ],
+    redirects: [],
+    dynamic: [],
+    service: null,
+    flowStatuses: null,
+  });
+  const annotated = annotateFlowRules(bundle.rules);
+  assert.deepEqual(annotated.map((r) => r.id), [lowerUuid, higherUuid]);
+  assert.equal(annotated[0].shadowedBy, null);
+  assert.equal(annotated[1].shadowedBy?.id, lowerUuid);
+  assert.equal(findEarlierDnsRule(rules, 20, legacyB.config.source, higherUuid), legacyA);
+  assert.equal(findEarlierDnsRule(rules, 20, [], lowerUuid), undefined);
+
+  // 409 dns_rule.index_conflict is classified as domain conflict rather than stale revision.
+  const conflictErr = { status: 409, errorId: "dns_rule.index_conflict" };
+  assert.equal(classifyWriteError(conflictErr), "conflict");
+  assert.equal(extractApiErrorId(conflictErr), "dns_rule.index_conflict");
+  assert.equal(extractApiErrorId(new Error("offline")), null);
 });
 
 test("DNS redirect flow chips preserve unfinished text while toggling valid flow IDs", () => {

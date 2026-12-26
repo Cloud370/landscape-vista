@@ -57,8 +57,16 @@ export const indexedRule = {
   }),
 };
 
-export function byFlowIndex(a: { flow_id: number; index: number }, b: { flow_id: number; index: number }) {
-  return a.flow_id - b.flow_id || a.index - b.index;
+export function compareRuleIds(a?: string | null, b?: string | null) {
+  if (!a || !b || a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+export function byFlowIndex(
+  a: { flow_id: number; index: number; id?: string },
+  b: { flow_id: number; index: number; id?: string },
+) {
+  return a.flow_id - b.flow_id || a.index - b.index || compareRuleIds(a.id, b.id);
 }
 
 export type ConfigEdit<T> = [original: null, draft: T] | [original: T, patch: Patch<T>];
