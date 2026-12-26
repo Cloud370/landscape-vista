@@ -6,6 +6,8 @@ import { defineConfig, loadEnv } from "vite";
 
 // Match resolved packages, including pnpm paths, without forcing optional mock modules into production.
 function vendorChunk(id: string) {
+  if (id.includes("/src/i18n/locales/zh-CN/")) return "locale-zh";
+  if (id.includes("/src/i18n/locales/en-US/")) return "locale-en";
   if (!id.includes("/node_modules/")) return;
   const pkg = id.slice(id.lastIndexOf("/node_modules/") + "/node_modules/".length);
   if (/^(react|react-dom|scheduler|react-router)\//.test(pkg)) return "react";

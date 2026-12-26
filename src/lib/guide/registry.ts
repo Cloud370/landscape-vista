@@ -120,6 +120,14 @@ const topics = {
     route: "/network/geo", category: "routing", docsUrl: docs,
     keywords: ["地区与名单", "规则集", "GeoSite", "GeoIP", "缓存键", "域名命中", "IP命中", "AdGuard", "CIDR", "geo lists", "ruleset", "cache key", "lookup"],
   },
+  staticNatExposure: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["端口映射", "静态映射", "公网暴露", "防火墙", "黑名单", "动态 NAT", "冲突预检", "static nat", "port forwarding", "exposure", "firewall", "blacklist"],
+  },
+  ipv6InboundAllow: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;
