@@ -5,6 +5,7 @@ import { networkDnsMockHandlers } from "./network-dns-fixtures";
 import { networkGeoMockHandlers } from "./network-geo-fixtures";
 import { networkSecurityMockHandlers } from "./network-security-fixtures";
 import { getOverviewForCurrentScenario } from "./scenarios";
+import { servicesDomainsMockHandlers } from "./services-domains-fixtures";
 import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
@@ -179,4 +180,5 @@ export const handlers = [
   ...networkDnsMockHandlers,
   ...networkGeoMockHandlers,
   ...networkSecurityMockHandlers,
+  ...servicesDomainsMockHandlers,
 ];

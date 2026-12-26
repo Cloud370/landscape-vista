@@ -818,9 +818,9 @@ test("DNS breakdown denominator matches total_queries and semantic palette reser
   assert.equal(parts.hits + parts.misses + parts.filtered + parts.blocked + parts.errors, dns.queries);
 
   const css = fs.readFileSync(path.resolve("src/index.css"), "utf8");
-  assert.match(css, /--palette-cache:\s*#1e9455;/);
+  assert.match(css, /--palette-cache:\s*#167342;/);
   assert.match(css, /--palette-dns-miss:\s*#cbd5e1;/);
-  assert.match(css, /--palette-dns-filter:\s*#c47a0a;/);
+  assert.match(css, /--palette-dns-filter:\s*#9a5c04;/);
   assert.match(css, /--palette-dns-block:\s*#5d6bc0;/);
   assert.match(css, /--palette-cache:\s*#3bbf78;/);
   assert.match(css, /--palette-dns-miss:\s*#3e4d66;/);

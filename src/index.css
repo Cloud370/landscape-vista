@@ -23,9 +23,9 @@
   --palette-c: #0e98a6;
   --palette-cpu: #2f5be0;
   --palette-memory: #0e98a6;
-  --palette-cache: #1e9455;
+  --palette-cache: #167342;
   --palette-dns-miss: #cbd5e1;
-  --palette-dns-filter: #c47a0a;
+  --palette-dns-filter: #9a5c04;
   --palette-dns-block: #5d6bc0;
   --palette-flow-0: #3463e8;
   --palette-flow-1: #0f9eae;
@@ -33,11 +33,11 @@
   --palette-flow-3: #5d6bc0;
   --palette-flow-4: #7e98c6;
   --palette-flow-slate: #6b788d;
-  --palette-green: #146436;
-  --palette-amber: #885004;
+  --palette-green: #167342;
+  --palette-amber: #9a5c04;
   --palette-red: #b62a33;
-  --palette-cache-text: #146436;
-  --palette-dns-filter-text: #885004;
+  --palette-cache-text: #167342;
+  --palette-dns-filter-text: #9a5c04;
   --palette-dns-block-text: #484fa0;
   --palette-data-ink: 30%;
   --palette-tint: 10%;

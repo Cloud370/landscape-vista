@@ -110,6 +110,18 @@
     },
     "copyLink": "Copy guide link",
     "copied": "Copied",
-    "copyManually": "Select and copy link"
+    "copyManually": "Select and copy link",
+    "domainCoverageChain": {
+      "title": "Domain coverage",
+      "description": "See how router settings connect each hostname to DNS updates, certificates and proxy rules.",
+      "detail": "Matching: An exact name or a one-label certificate wildcard can cover a hostname.\nEvidence: Configured proxy rules and published records do not verify live DNS or a TLS handshake.",
+      "tip": "Open the hostname’s details to compare IPv4, IPv6 and its assigned certificate."
+    },
+    "certExpiryRuler": {
+      "title": "Certificate expiry",
+      "description": "See when the router’s certificates are due to expire.",
+      "detail": "Time: Positions use the saved expiry timestamp, with remaining days rounded up in labels.\nRenewal: Auto-renew shows a setting. Check the order state for actual issuance progress.",
+      "tip": "Choose an expiry range, then check the matching certificate orders."
+    }
   }
 }
