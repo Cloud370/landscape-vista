@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ interface DnsLogsTableProps {
   onChangeOffset: (next: number) => void;
   onRetry: () => void;
   onSelectRow: (item: DnsLogItem) => void;
-  onRowFocusChange: (focused: boolean) => void;
+  onRowFocusLockChange: (locked: boolean) => void;
 }
 
 export function DnsLogsTable({
@@ -114,7 +114,7 @@ export function DnsLogsTable({
   onChangeOffset,
   onRetry,
   onSelectRow,
-  onRowFocusChange,
+  onRowFocusLockChange,
 }: DnsLogsTableProps) {
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -132,6 +132,13 @@ export function DnsLogsTable({
       return { item, rowId: `${identity}:${occurrence}` };
     });
   }, [items]);
+
+  const mobileRowsVisible = !isDesktop && !isLoading && !isError && indexedRows.length > 0;
+  const onRowFocusLockChangeRef = useRef(onRowFocusLockChange);
+  onRowFocusLockChangeRef.current = onRowFocusLockChange;
+  useEffect(() => {
+    if (mobileRowsVisible) return () => onRowFocusLockChangeRef.current(false);
+  }, [mobileRowsVisible]);
 
   const columns = useMemo<DataTableColumn<IndexedDnsLogRow>[]>(
     () => [
@@ -387,12 +394,13 @@ export function DnsLogsTable({
     >
       <div
         onFocusCapture={(event) => {
-          if (event.target.closest("[data-row-id]")) onRowFocusChange(true);
+          if (!isDesktop && event.target.matches("button[data-row-id]")) {
+            onRowFocusLockChange(event.target.matches(":focus-visible"));
+          }
         }}
         onBlurCapture={(event) => {
-          const next = event.relatedTarget;
-          if (!(next instanceof Element && event.currentTarget.contains(next) && next.closest("[data-row-id]"))) {
-            onRowFocusChange(false);
+          if (!isDesktop && event.target.matches("button[data-row-id]")) {
+            onRowFocusLockChange(false);
           }
         }}
       >
@@ -420,6 +428,7 @@ export function DnsLogsTable({
             getRowId={(r) => r.rowId}
             sort={sortSpec}
             onToggleSort={onToggleSort}
+            onFocusLockChange={onRowFocusLockChange}
             onRowActivate={(r) => onSelectRow(r.item)}
             onRowClick={(r) => onSelectRow(r.item)}
           />

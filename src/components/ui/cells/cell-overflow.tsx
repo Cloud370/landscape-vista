@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { positionControlPopover } from "../control-popover";
+import { followControlPopover, positionControlPopover } from "../control-popover";
 
 export function CellOverflow({ count, clipped, children }: { count: number; clipped?: boolean; children: ReactNode }) {
   const { t } = useTranslation();
@@ -12,9 +12,9 @@ export function CellOverflow({ count, clipped, children }: { count: number; clip
   const visible = count > 0 || clipped;
 
   useLayoutEffect(() => {
-    if (visible && open && panel.current && trigger.current) {
-      positionControlPopover(panel.current, trigger.current);
-    }
+    if (!visible || !open || !panel.current || !trigger.current) return;
+    if (!positionControlPopover(panel.current, trigger.current)) return;
+    return followControlPopover(panel.current, trigger.current);
   }, [open, visible]);
 
   if (!visible) return null;
@@ -38,7 +38,10 @@ export function CellOverflow({ count, clipped, children }: { count: number; clip
         popover="auto"
         data-control-popover
         className="glass-surface invisible fixed inset-auto m-0 w-max max-w-72 overflow-y-auto overscroll-contain rounded-card border border-hairline p-2.5 text-xs text-ink shadow-overlay [overflow-wrap:anywhere] data-[positioned]:visible"
-        onBeforeToggle={(event) => { delete event.currentTarget.dataset.positioned; }}
+        onBeforeToggle={(event) => {
+          delete event.currentTarget.dataset.positioned;
+          delete event.currentTarget.dataset.side;
+        }}
         onToggle={(event) => setOpen(event.currentTarget.matches(":popover-open"))}
       >
         {open ? children : null}

@@ -54,7 +54,7 @@ export function DnsLogsWorkbench() {
   const [offset, setOffset] = useState(0);
   const [windowAnchorMs, setWindowAnchorMs] = useState(() => Date.now());
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
-  const [rowFocused, setRowFocused] = useState(false);
+  const [rowFocusLocked, setRowFocusLocked] = useState(false);
   const [traceTarget, setTraceTarget] = useState<{
     domain: string;
     flowId: number;
@@ -121,15 +121,15 @@ export function DnsLogsWorkbench() {
     offset,
     pageSize: PAGE_SIZE,
     windowAnchorMs,
-    pauseLiveLogs: rowFocused || selectedLog !== null || traceTarget !== null,
+    pauseLiveLogs: rowFocusLocked || selectedLog !== null || traceTarget !== null,
     onLivePollTimestamp: (ms) => {
       livePollAnchorRef.current = ms;
     },
   });
 
-  const handleRowFocusChange = (focused: boolean) => {
-    if (focused) vm.cancelLiveRefresh();
-    setRowFocused(focused);
+  const handleRowFocusLockChange = (locked: boolean) => {
+    if (locked) vm.cancelLiveRefresh();
+    setRowFocusLocked(locked);
   };
 
   const handleSelectLog = (item: DnsLogItem) => {
@@ -419,7 +419,7 @@ export function DnsLogsWorkbench() {
                 onChangeOffset={handleChangeOffset}
                 onRetry={vm.refreshAll}
                 onSelectRow={handleSelectLog}
-                onRowFocusChange={handleRowFocusChange}
+                onRowFocusLockChange={handleRowFocusLockChange}
               />
             )}
           </>

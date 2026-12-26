@@ -8,7 +8,7 @@ import {
   launchBrowser, loadLocaleCopy, startStaticServer,
 } from "./ui-checks/browser.mjs";
 import { checkSharedControls } from "./ui-checks/controls.mjs";
-import { checkDevicesFlow, checkInsightsFlows, checkMemoryFlow, checkTrafficAttributionFlow } from "./ui-checks/insights.mjs";
+import { checkDevicesFlow, checkDnsLivePolling, checkInsightsFlows, checkMemoryFlow, checkTrafficAttributionFlow } from "./ui-checks/insights.mjs";
 import { inspectPageInvariants } from "./ui-checks/invariants.mjs";
 import { checkNetworkFlows } from "./ui-checks/network.mjs";
 import { checkSidebarFlow } from "./ui-checks/sidebar.mjs";
@@ -18,7 +18,6 @@ import {
 } from "./ui-checks/system.mjs";
 
 const failDir = path.join(os.tmpdir(), "vista-check-ui-failures");
-
 async function checkSurface(browser, baseUrl, routes, viewport, locale, copy, failures) {
   console.log(`Checking ${viewport.name} · ${locale}`);
   const context = await browser.newContext({
@@ -90,6 +89,7 @@ async function main() {
   try {
     browser = await launchBrowser();
     await checkSharedControls(browser);
+    await checkDnsLivePolling(browser, baseUrl);
     const copies = LOCALES.map((locale) => [locale, loadLocaleCopy(locale)]);
     for (const viewport of VIEWPORTS) {
       const results = await Promise.allSettled(copies.map(([locale, copy]) =>

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "../src/i18n/index.ts";
 import "../src/index.css";
 import "../src/lib/theme/palettes.css";
+import { CellOverflow } from "../src/components/ui/cells/cell-overflow.tsx";
 import { ChipOverflow } from "../src/components/ui/chip-overflow.tsx";
 import { QuerySearch } from "../src/components/ui/data-view/search-field.tsx";
 import { ModalDialog } from "../src/components/ui/dialog.tsx";
@@ -52,6 +53,14 @@ function Controls() {
     }),
     h(Switch, { "aria-label": "Test switch", checked, onCheckedChange: setChecked }),
     h("output", { id: "action" }, action),
+    h("div", { id: "scrolling-rows", className: "h-36 w-72 overflow-y-auto" },
+      h("div", { className: "h-16", "aria-hidden": true }),
+      h("div", { className: "flex items-center justify-end gap-2 px-3" },
+        rowMenu("Scrolling row actions"),
+        h(CellOverflow, { count: 2 }, h("p", null, "Remaining cells")),
+      ),
+      h("div", { className: "h-56", "aria-hidden": true }),
+    ),
     h(ModalDialog, { open: sheet, onOpenChange: setSheet, title: "Positioning", description: "Check a scrollable sheet", size: "wide" },
       h("button", { type: "button" }, "Sheet start"),
       h("div", { className: "h-80", "aria-hidden": true }),

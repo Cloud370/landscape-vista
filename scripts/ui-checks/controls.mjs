@@ -59,7 +59,7 @@ async function checkControlInteractions(page) {
   await dialog.waitFor({ state: "hidden" });
   await expectFocus(opener);
 
-  const row = page.getByRole("button", { name: "Row actions" });
+  const row = page.getByRole("button", { name: "Row actions", exact: true });
   const edit = page.getByRole("menuitem", { name: "Edit" });
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await row.press("ArrowUp");
@@ -105,6 +105,38 @@ async function checkControlInteractions(page) {
   assert.equal(await query.inputValue(), "flow:");
   await query.press("Enter");
   assert.equal(await query.inputValue(), "flow:42");
+}
+
+async function checkScrollingRowPopovers(page) {
+  const scrollBody = page.locator("#scrolling-rows");
+  const triggers = [
+    scrollBody.getByRole("button", { name: "Scrolling row actions" }),
+    scrollBody.locator('[data-slot="cell-overflow"]'),
+  ];
+
+  for (const trigger of triggers) {
+    await scrollBody.evaluate((element) => { element.scrollTop = 0; });
+    await trigger.click();
+    const id = await trigger.getAttribute("popovertarget");
+    const panel = page.locator(`[id="${id}"]:popover-open`);
+    await panel.waitFor();
+    const start = await trigger.boundingBox();
+    await scrollBody.evaluate((element) => { element.scrollTop = 32; });
+    await page.waitForFunction(({ id, y }) => {
+      const popup = document.getElementById(id);
+      const button = document.querySelector(`[popovertarget="${id}"]`);
+      const menu = popup.getBoundingClientRect();
+      const anchor = button.getBoundingClientRect();
+      const gap = popup.dataset.side === "top" ? anchor.top - menu.bottom : menu.top - anchor.bottom;
+      return popup.matches(":popover-open") && Math.abs(anchor.top - y + 32) < 1 && Math.abs(gap - 6) < 1;
+    }, { id, y: start.y });
+
+    await scrollBody.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await panel.waitFor({ state: "hidden" });
+    await trigger.and(page.locator('[aria-expanded="false"]')).waitFor({ state: "attached" });
+    assert.ok(await trigger.evaluate((button) =>
+      button.getBoundingClientRect().bottom <= button.closest("#scrolling-rows").getBoundingClientRect().top));
+  }
 }
 
 async function checkSheetPopover(page) {
@@ -230,6 +262,7 @@ export async function checkSharedControls(browser) {
     });
     await page.goto(url);
     await checkControlInteractions(page);
+    await checkScrollingRowPopovers(page);
     await checkSheetPopover(page);
     await checkContrast(page);
   } finally {

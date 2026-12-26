@@ -1,8 +1,8 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { closeControlPopover, positionControlPopover } from "./control-popover";
+import { closeControlPopover, followControlPopover, positionControlPopover } from "./control-popover";
 
 interface RowActionItem {
   id: string;
@@ -29,7 +29,15 @@ export function RowActionMenu({ label, items, icon: Icon = Ellipsis, caption, di
   const menu = useRef<HTMLDivElement>(null);
   const openAtEnd = useRef(false);
   const [open, setOpen] = useState(false);
-  if (!items.length) return null;
+  const hasItems = items.length > 0;
+
+  useEffect(() => {
+    if (open && hasItems && menu.current && trigger.current) {
+      return followControlPopover(menu.current, trigger.current);
+    }
+  }, [open, hasItems]);
+
+  if (!hasItems) return null;
 
   return (
     <div data-slot="row-action-menu" className="contents">

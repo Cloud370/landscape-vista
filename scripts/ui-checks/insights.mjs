@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { VIEWPORTS, loadLocaleCopy } from "./browser.mjs";
 import { inspectPageInvariants } from "./invariants.mjs";
 
 export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
@@ -521,6 +522,59 @@ export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
   await page.locator('[data-slot="dns-summary-strip"]').waitFor();
   await page.locator('[data-slot="dns-history-unavailable"]').waitFor();
   assert.doesNotMatch(await dnsWorkbench.innerText(), /metric_persistent/);
+}
+
+export async function checkDnsLivePolling(browser, baseUrl) {
+  const locale = "en-US";
+  const copy = loadLocaleCopy(locale);
+  const isDnsHistory = (url) => new URL(url).pathname === "/api/v1/metrics/dns/history";
+  for (const { width, height } of VIEWPORTS.filter(({ width }) => width === 390 || width === 1024)) {
+    const page = await browser.newPage({ locale, viewport: { width, height }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(8000);
+    try {
+      await page.addInitScript(() => localStorage.setItem("landscape_vista_mock_scenario", "power"));
+      await page.clock.install();
+      let requests = 0;
+      page.on("request", (request) => { if (isDnsHistory(request.url())) requests++; });
+      const pollTick = () => page.clock.fastForward(5100);
+      async function expectPoll() {
+        await Promise.all([
+          page.waitForResponse((response) => isDnsHistory(response.url()) && response.ok()),
+          pollTick(),
+        ]);
+      }
+      async function expectPaused(message) {
+        const before = requests;
+        await pollTick();
+        assert.equal(requests, before, `${width}px: ${message}`);
+      }
+
+      await page.goto(`${baseUrl}/#/insights/dns`);
+      const isMobile = width < 768;
+      const rows = page.locator(isMobile ? 'button[data-row-id]' : 'tr[data-row-id]');
+      const row = page.locator('[data-slot="dns-logs-table"]').locator(rows).first();
+      await row.waitFor();
+      await expectPoll();
+
+      await (isMobile ? row : row.locator("td").nth(3)).click();
+      const dialog = page.locator('[data-slot="dialog"]');
+      await dialog.waitFor();
+      await expectPaused("DNS logs polled while the detail dialog was open");
+      await dialog.getByRole("button", { name: copy.dnsLogs.detail.close, exact: true }).first().click();
+      await dialog.waitFor({ state: "hidden" });
+      await row.and(page.locator(":focus")).waitFor();
+      await expectPoll();
+
+      await page.keyboard.press("Tab");
+      await row.focus();
+      await row.and(page.locator(":focus-visible")).waitFor();
+      await expectPaused("DNS logs polled while a row had keyboard focus");
+      await page.keyboard.press(isMobile ? "Shift+Tab" : "Escape");
+      await expectPoll();
+    } finally {
+      await page.close();
+    }
+  }
 }
 
 export async function checkMemoryFlow(page, baseUrl, copy) {

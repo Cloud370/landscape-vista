@@ -24,15 +24,19 @@ export function positionControlPopover(
     if (overflowX === "visible" && overflowY === "visible") continue;
     const bounds = parent.getBoundingClientRect();
     if (overflowX !== "visible") {
-      clipLeft = Math.max(clipLeft, bounds.left);
-      clipRight = Math.min(clipRight, bounds.right);
+      const left = bounds.left + parent.clientLeft;
+      clipLeft = Math.max(clipLeft, left);
+      clipRight = Math.min(clipRight, left + parent.clientWidth);
     }
     if (overflowY !== "visible") {
-      clipTop = Math.max(clipTop, bounds.top);
-      clipBottom = Math.min(clipBottom, bounds.bottom);
+      const top = bounds.top + parent.clientTop;
+      clipTop = Math.max(clipTop, top);
+      clipBottom = Math.min(clipBottom, top + parent.clientHeight);
     }
   }
-  if (anchor.bottom <= clipTop || anchor.top >= clipBottom || anchor.right <= clipLeft || anchor.left >= clipRight) {
+  const visibleWidth = Math.min(anchor.right, clipRight) - Math.max(anchor.left, clipLeft);
+  const visibleHeight = Math.min(anchor.bottom, clipBottom) - Math.max(anchor.top, clipTop);
+  if (visibleWidth <= 0 || visibleHeight <= 0) {
     popover.hidePopover();
     return false;
   }
@@ -40,12 +44,14 @@ export function positionControlPopover(
   const below = Math.max(0, bottomEdge - anchor.bottom - gutter - gap);
   const above = Math.max(0, anchor.top - topEdge - gutter - gap);
   const availableWidth = Math.max(0, rightEdge - leftEdge - 2 * gutter);
+  const scrollTop = popover.scrollTop;
   popover.style.maxWidth = `${availableWidth}px`;
   if (matchTriggerWidth) popover.style.minWidth = `${Math.min(anchor.width, availableWidth)}px`;
   popover.style.maxHeight = "";
   const height = popover.offsetHeight;
   const up = (popover.dataset.side === "top" && height <= above) || (height > below && above > below);
   popover.style.maxHeight = `${up ? above : below}px`;
+  popover.scrollTop = scrollTop;
   const width = popover.offsetWidth;
   const left = align === "start" ? anchor.left : anchor.right - width;
   popover.style.left = `${Math.max(leftEdge + gutter, Math.min(rightEdge - width - gutter, left))}px`;
@@ -58,8 +64,8 @@ export function positionControlPopover(
 export function followControlPopover(
   popover: HTMLElement,
   trigger: HTMLElement,
-  align: "start" | "end",
-  matchTriggerWidth: boolean,
+  align: "start" | "end" = "end",
+  matchTriggerWidth = false,
 ) {
   const viewport = window.visualViewport;
   const dialog = trigger.closest('[data-slot="dialog"]');
@@ -68,6 +74,10 @@ export function followControlPopover(
   function update() {
     if (!popover.matches(":popover-open")) return;
     positionControlPopover(popover, trigger, align, matchTriggerWidth);
+  }
+
+  function onScroll(event: Event) {
+    if (!(event.target instanceof Node) || event.target.contains(trigger)) update();
   }
 
   function followEntry() {
@@ -80,7 +90,7 @@ export function followControlPopover(
   const observer = new ResizeObserver(update);
   observer.observe(popover);
   observer.observe(trigger);
-  window.addEventListener("scroll", update, true);
+  window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", update);
   viewport?.addEventListener("resize", update);
   viewport?.addEventListener("scroll", update);
@@ -88,7 +98,7 @@ export function followControlPopover(
   return () => {
     cancelAnimationFrame(frame);
     observer.disconnect();
-    window.removeEventListener("scroll", update, true);
+    window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", update);
     viewport?.removeEventListener("resize", update);
     viewport?.removeEventListener("scroll", update);
