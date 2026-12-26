@@ -6,7 +6,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 }
 
 export function Tooltip({ content, children, side }: {
-  content: string;
+  content: ReactNode;
   children: ReactNode;
   side?: ComponentProps<typeof TooltipPrimitive.Content>["side"];
 }) {

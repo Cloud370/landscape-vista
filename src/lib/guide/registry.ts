@@ -12,6 +12,14 @@ interface GuideDefinition {
 
 // Topic IDs are public URL fragments. Keep labels and explanations in both locales.
 const topics = {
+  domainCoverageChain: {
+    route: "/services/domains", category: "routing",
+    keywords: ["域名覆盖", "动态域名", "通配符", "反向代理", "hostname", "wildcard", "DDNS", "TLS"],
+  },
+  certExpiryRuler: {
+    route: "/services/domains", category: "metrics",
+    keywords: ["证书到期", "续签", "时标", "expiry", "certificates", "renewal", "SAN"],
+  },
   wan: {
     route: "/", category: "concept", docsUrl: docs,
     keywords: ["宽带", "外网", "主线", "备线", "线路", "WAN", "PPPoE", "uplink", "ISP"],

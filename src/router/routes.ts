@@ -265,7 +265,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.servicesDomains",
         descriptionKey: "placeholder.sub.servicesDomainsDesc",
         icon: KeyRound,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "domain",
           "ddns",

@@ -8,6 +8,7 @@ import { networkSecurityMockHandlers } from "./network-security-fixtures";
 import { networkTopologyMockHandlers } from "./network-topology-fixtures";
 import { getOverviewForCurrentScenario } from "./scenarios";
 import { servicesContainersMockHandlers } from "./services-containers-fixtures";
+import { servicesDomainsMockHandlers } from "./services-domains-fixtures";
 import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
@@ -185,4 +186,5 @@ export const handlers = [
   ...networkSecurityMockHandlers,
   ...networkTopologyMockHandlers,
   ...servicesContainersMockHandlers,
+  ...servicesDomainsMockHandlers,
 ];
