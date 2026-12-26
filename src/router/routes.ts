@@ -103,7 +103,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkTopology",
         descriptionKey: "placeholder.sub.networkTopologyDesc",
         icon: Network,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "topology",
           "logical",
