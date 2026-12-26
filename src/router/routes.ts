@@ -168,7 +168,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkDns",
         descriptionKey: "placeholder.sub.networkDnsDesc",
         icon: Globe,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "dns",
           "upstream",
