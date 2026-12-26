@@ -346,7 +346,7 @@
       "validationFailed": "配置校验未通过，请检查标红字段。",
       "saveFailed": "保存失败，请检查路由器连接后重试。",
       "cannotChangeFlow": "已有规则无法更改所属通道。",
-      "invalidIndex": "请输入不小于 0 的整数序号。",
+      "invalidIndex": "请输入 0 至 65535 之间的整数序号。",
       "invalidFlowId": "请输入 0 到 255 之间的通道 ID。",
       "invalidUpstream": "请选择有效的上游解析器。",
       "invalidIps": "请至少输入一个合法的 IPv4 或 IPv6 地址。",

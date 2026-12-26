@@ -262,24 +262,27 @@
 
   .router-terminal-dock[data-edge="bottom"] {
     --terminal-nav-inset: calc(3.5rem + env(safe-area-inset-bottom));
-    --terminal-available: max(0px, calc(var(--terminal-viewport-height, 100dvh) - var(--terminal-nav-inset) - 3rem - env(safe-area-inset-top)));
-    bottom: calc(var(--terminal-viewport-inset, 0px) + var(--terminal-nav-inset));
-    height: min(var(--terminal-bottom), var(--terminal-available));
   }
+}
 
-  .router-terminal-dock[data-edge="bottom"][data-keyboard-open] {
-    --terminal-nav-inset: 0px;
-  }
+.router-terminal-dock[data-touch="true"][data-edge="bottom"] {
+  --terminal-available: max(0px, calc(var(--terminal-viewport-height, 100dvh) - var(--terminal-nav-inset, 0px) - 3rem - env(safe-area-inset-top)));
+  bottom: calc(var(--terminal-viewport-inset, 0px) + var(--terminal-nav-inset, 0px));
+  height: min(var(--terminal-bottom), var(--terminal-available));
+}
 
-  .router-terminal-dock .xterm .xterm-helper-textarea {
-    font-size: 16px;
-    text-size-adjust: none;
-    -webkit-text-size-adjust: none;
-  }
+.router-terminal-dock[data-touch="true"][data-edge="bottom"][data-keyboard-open] {
+  --terminal-nav-inset: 0px;
+}
 
-  .router-terminal-dock .xterm-viewport {
-    -webkit-overflow-scrolling: touch;
-  }
+.router-terminal-dock[data-touch="true"] .xterm .xterm-helper-textarea {
+  font-size: 16px;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+}
+
+.router-terminal-dock[data-touch="true"] .xterm-viewport {
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (width >= 48rem) {
@@ -292,6 +295,11 @@
   inset: 0 0 0 auto;
   width: var(--terminal-right);
   border-left: 1px solid var(--vista-hairline);
+}
+
+.router-terminal-dock[data-touch="true"][data-edge="right"] {
+  top: var(--terminal-viewport-top, 0px);
+  bottom: var(--terminal-viewport-inset, 0px);
 }
 
 .router-terminal-dock[data-edge="right"][data-maximized="true"] {

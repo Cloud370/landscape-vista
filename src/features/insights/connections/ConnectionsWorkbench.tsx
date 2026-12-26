@@ -1,5 +1,5 @@
 import { RefreshButton } from "@/components/ui/refresh-button";
-import { lazy, Suspense, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { AlertTriangle, CircleAlert } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -50,13 +50,14 @@ export function ConnectionsWorkbench() {
 
   const guide = searchParams.get("guide");
   const rawTab = searchParams.get("tab");
-  const activeTab: ConnectionsTabId = rawTab
-    ? parseConnectionsTab(rawTab)
-    : guide === "connectionHistory"
-      ? "history"
-      : guide === "ifaceIpStats"
-        ? "iface"
-        : "live";
+  const guideTab = guide === "connectionHistory" ? "history" : guide === "ifaceIpStats" ? "iface" : null;
+  const activeTab: ConnectionsTabId = guideTab ?? (rawTab ? parseConnectionsTab(rawTab) : "live");
+  useEffect(() => {
+    if (!guideTab || guideTab === rawTab) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", guideTab);
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  }, [guideTab, rawTab, searchParams, setSearchParams]);
   const narrowTabs = useMediaQuery("(max-width: 389px)");
 
   const historyFilters = useMemo(() => readInitialHistoryFiltersFromParams(searchParams), [searchParams]);
@@ -135,6 +136,7 @@ export function ConnectionsWorkbench() {
 
   const handleTabChange = (nextTab: ConnectionsTabId) => {
     const next = new URLSearchParams(searchParams);
+    if (guideTab && guideTab !== nextTab) next.delete("guide");
     if (nextTab === "live") {
       next.delete("tab");
       next.delete("end");

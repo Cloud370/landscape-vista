@@ -1,3 +1,4 @@
+import { normalizeIp } from "../../../lib/domain/flow-identity.ts";
 import { routeRules } from "./flow-directory-model.ts";
 import { resolveVerdictEgress, type FlowLane, type SingleVerdict } from "./flows-workbench-model.ts";
 
@@ -5,6 +6,24 @@ export interface TraceReading {
   entry: number;
   verdict: SingleVerdict;
   source?: string;
+}
+
+// Called with validated IPs from the form or router. Canonicalize IPv6 spelling for retests.
+export function verdictIpKey(ip: string) {
+  const value = normalizeIp(ip);
+  if (!value.includes(":")) return value;
+  try {
+    return new URL(`http://[${value}]`).hostname.slice(1, -1);
+  } catch {
+    return value;
+  }
+}
+
+export function retainTraceAddress(readings: TraceReading[], previous: TraceReading[], selected: string) {
+  const lastByIp = new Map(previous.map((reading) => [verdictIpKey(reading.verdict.dst_ip), reading]));
+  const retained = readings.some(({ verdict }) => verdictIpKey(verdict.dst_ip) === selected);
+  const address = retained ? selected : readings[0] ? verdictIpKey(readings[0].verdict.dst_ip) : "";
+  return { address, lastByIp, addressChangedFrom: retained ? undefined : lastByIp.get(selected) };
 }
 
 export function traceFacts({ entry, verdict, source }: TraceReading) {
@@ -36,7 +55,7 @@ export function traceCandidates(lane: FlowLane | undefined, reading: TraceReadin
 }
 
 export function compareTrace(previous: TraceReading, current: TraceReading) {
-  if (previous.verdict.dst_ip !== current.verdict.dst_ip) return "addressChanged";
+  if (verdictIpKey(previous.verdict.dst_ip) !== verdictIpKey(current.verdict.dst_ip)) return "addressChanged";
   const before = traceFacts(previous);
   const after = traceFacts(current);
   if (before.egress.kind !== "selected" || after.egress.kind !== "selected") return "compared";

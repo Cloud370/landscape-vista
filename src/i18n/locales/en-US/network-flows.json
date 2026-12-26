@@ -40,6 +40,10 @@
       "flowLabel": "Device or Smart Route",
       "dstIpPlaceholder": "Destination IP(s), comma-separated, e.g. 203.0.113.27",
       "dstPortPlaceholder": "Port",
+      "srcPortPlaceholder": "Source port (optional)",
+      "invalidSrcPort": "Enter a whole source port from 1 to 65535.",
+      "sourcePortDefault": "The five-tuple simulation used source port 0. A live connection may use a different port.",
+      "inputChanged": "Test inputs changed. This result is for the previous inputs. Run the test again.",
       "protocolLabel": "Protocol",
       "protoAny": "Any",
       "protoTcp": "TCP",
@@ -208,7 +212,8 @@
       "priority": "Priority",
       "flowIdLocked": "DNS and destination IP rules reference this fixed Smart Route ID.",
       "name": "Smart Route name",
-      "namePlaceholder": "e.g. Media Stream"
+      "namePlaceholder": "e.g. Media Stream",
+      "deviceWithoutLan": "No LAN assignment. The router skips this device match."
     },
     "dstModal": {
       "createTitle": "Add destination IP rule",
@@ -297,8 +302,8 @@
       "tooManyTargets": "A Smart Route can have at most 16 exit targets.",
       "missingTarget": "Select a WAN link or enter a container name for each exit.",
       "cannotChangeFlow": "Cannot change the Smart Route ID of an existing destination rule.",
-      "invalidIndex": "Enter a non-negative integer index.",
-      "portIndexLimit": "Rules with port sources require an index below 65535.",
+      "invalidIndex": "Enter a whole number from 0 to 65535.",
+      "portIndexLimit": "Rules with port matches require a whole number from 0 to 65534.",
       "portRangeInvalid": "Port range must be 1 to 65535 with start <= end.",
       "portTupleLimit": "Each Smart Route can enable up to 32 distinct protocol and port-range entries.",
       "invalidGeoSource": "Enter both GeoIP file name and key.",
@@ -550,7 +555,8 @@
       "family": "Address family",
       "noAddress": "No address available for testing",
       "targets": "{{route}}’s exits · {{name}}",
-      "noRoute": "No route observed"
+      "noRoute": "No route observed",
+      "disabledRedirects": "{{count}} disabled"
     }
   }
 }

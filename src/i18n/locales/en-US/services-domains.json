@@ -60,7 +60,8 @@
       "soon": "8–30d",
       "later": "31–90d",
       "beyond": ">90d",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "within30Days": "Within 30 days"
     },
     "finding": {
       "coverageGap": "Coverage gap",

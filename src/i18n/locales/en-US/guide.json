@@ -96,7 +96,7 @@
     "mark": {
       "title": "DNS-to-eBPF kernel routing marks",
       "description": "As soon as Landscape's DNS resolves a domain to real IPs, it writes those IPs and a routing mark directly into that route's kernel eBPF map.",
-      "detail": "Kernel domain steering: Subsequent packets to those IPs steer by kernel map lookup at line rate without Fake-IP or HTTPS decryption.\nSingle-hop redirect: A redirect mark jumps straight to the target route's exits without re-evaluating the target route's rules.\nWhy it is cleaner: Replaces fragile DNS-to-ipset plus iptables policy routing with one atomic kernel lookup.",
+      "detail": "Kernel domain steering: Subsequent packets to those IPs steer by kernel map lookup at line rate without Fake-IP or HTTPS decryption.\nSingle-hop redirect: A redirect mark jumps straight to the target route's exits without re-evaluating the target route's rules.\nKernel precedence: Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.",
       "tip": "Mark changes apply to fresh resolutions and new connections; reconnect long-lived flows or flush the route cache to switch immediately."
     },
     "cores": {
@@ -126,7 +126,7 @@
     "flowSwimlanes": {
       "title": "Smart Route pipeline and precedence",
       "description": "Landscape classifies inbound packets into a Smart Route in eBPF first, then evaluates port, DNS, and target IP rules inside that route.",
-      "detail": "Fixed rule precedence: Within a route, lower index numbers win; across types, kernel precedence is strictly Port > DNS > Target IP.\nRoute numbering: #0 is the built-in default route following default WANs; #1–#255 are custom routes where an empty exit list drops traffic.\nFailover order trap: Rule indices rank smaller numbers first, whereas failover exit priority ranks larger positive numbers first (0 excluded).",
+      "detail": "Rule precedence: Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.\nRoute numbering: #0 is the built-in default route following default WANs; #1–#255 are custom routes where an empty exit list drops traffic.\nFailover order trap: Rule indices rank smaller numbers first, whereas failover exit priority ranks larger positive numbers first (0 excluded).",
       "tip": "When traffic takes an unexpected path, run a read-only Route Test to verify the winning rule type, index, and cache alignment."
     },
     "cakeEgressShaper": {
@@ -137,8 +137,8 @@
     },
     "topologyGuard": {
       "title": "Lockout guard",
-      "description": "Landscape identifies which interface, bridge, and VLAN carry your active admin session and previews downstream blast radius before risky edits.",
-      "detail": "Path tracing: Matches your request source IP against router forwarding state to highlight the management link; when unknown, active link edits require confirmation.\nBlast radius preview: Before disabling ports, changing zones, or editing bridges and VLANs, Landscape calculates every affected subnet, WAN, and Smart Route exit.\nLockout prevention: Prevents the classic router mistake of detaching your own management bridge and losing console access.",
+      "description": "Lockout guard matches the management request’s source against the LAN device directory and asks for confirmation before risky topology changes.",
+      "detail": "Management path: The request’s source IP identifies a device and interface in the LAN directory. Topology relationships identify its bridge and VLAN. Edits to active links require confirmation when the source is unknown.\nImpact preview: Before disabling ports, editing bridge membership or VLANs, or changing zones, the guard checks affected bridges, VLANs, subnets and WANs.",
       "tip": "Before altering the bridge or VLAN carrying your active session, ensure you have a secondary port or fallback access path."
     },
     "ipv6PdMatrix": {
@@ -156,7 +156,7 @@
     "routerHostPty": {
       "title": "Router host pseudo-terminal (PTY)",
       "description": "Streams an interactive Linux host shell from the Landscape router over WebSocket for direct diagnostics without setting up SSH.",
-      "detail": "On-demand and persistent: Spawns a host shell when first opened and keeps sessions and output alive in the background across page navigation or collapse.\nHost privilege scope: Commands execute directly on the router host OS with immediate effect; demo builds run read-only.\nMulti-session layout: Open multiple tabs or split panes to watch packet captures alongside live logs.",
+      "detail": "On-demand and persistent: The shell starts when you explicitly open the terminal. Sessions and output persist across page navigation or collapse.\nHost privilege scope: Commands execute directly on the router host OS with immediate effect; demo builds run read-only.\nMulti-session layout: Open multiple tabs or split panes to watch packet captures alongside live logs.",
       "tip": "Before running host commands that restart interfaces or networking, verify they will not sever your management session."
     },
     "dockerRegistryPorts": {
@@ -186,7 +186,7 @@
     "routeCache": {
       "title": "Three-layer route cache and flush",
       "description": "To forward at line rate, Landscape caches routing decisions in L1, L2, and WAN exit pinning (WanPin), so edits may lag on active destinations.",
-      "detail": "Cache layers: L1/L2 cache recent destination verdicts while WanPin pins multi-WAN exit choices so ongoing flows do not flap across links.\nWhy drift happens: After editing rules, weights, or failover priorities, recently seen destinations keep hitting cached exits until expiry.\nFlush effect: Clearing the cache resets all three layers so arriving packets immediately re-evaluate current rules and link health.",
+      "detail": "Cache layers: L1/L2 cache recent destination verdicts while WanPin pins multi-WAN exit choices so ongoing flows do not flap across links.\nWhy drift happens: After editing rules, weights, or failover priorities, recently seen destinations keep hitting cached exits until expiry.\nFlush effect: Clearing the cache resets all three layers so arriving packets immediately re-evaluate current rules and link health.\nConsistency check: Route Test compares L1 and L2 decisions. Use a live connection to verify the effect of WanPin.",
       "tip": "Flush the route cache whenever you edit rules or Route Test flags Cache drift, then re-test immediately."
     },
     "dnsRecordCache": {
@@ -204,8 +204,8 @@
     "firewallBlacklist": {
       "title": "Bidirectional WAN eBPF blacklist",
       "description": "Landscape compiles blacklist CIDRs and GeoIP keys into an eBPF longest-prefix-match table on WAN hooks, dropping matched traffic before NAT.",
-      "detail": "Both directions checked: Outbound checks destination IP and inbound checks source IP directly in kernel space, saving conntrack and forwarding work.\nMixing and inversion: One rule can mix CIDRs and GeoIP keys (any match drops); enabling Inverse on a GeoIP key blocks everything outside that region.\nCache dependency: GeoIP keys stay inactive until their source finishes syncing and compiling in Regions & Lists.",
-      "tip": "If legitimate services fail to connect, audit active blacklist rules for overly broad CIDRs or an unintended GeoIP Inverse flag."
+      "detail": "Both directions checked: Outbound checks destination IP and inbound checks source IP directly in kernel space, saving conntrack and forwarding work.\nMatch scope: A rule can mix CIDRs and GeoIP keys. Any match is blocked. The router matches the networks included in the GeoIP key even if a saved entry has Inverse enabled.\nCache dependency: GeoIP keys stay inactive until their source finishes syncing and compiling in Regions & Lists.",
+      "tip": "If a legitimate service fails to connect, check whether an enabled rule includes its address. Turn off Inverse on legacy GeoIP entries."
     },
     "ipv6AllPorts": {
       "title": "IPv6 direct exposure and all-ports risk",
@@ -270,13 +270,13 @@
     "flowEntryMatch": {
       "title": "Inbound classification and QoS tagging",
       "description": "The first gate of Landscape's Smart Route pipeline, deciding which LAN hosts enter this custom route instead of Default Route #0.",
-      "detail": "Three anchors: Enrolled Device is best because it tracks both IPv4 and IPv6 across IP or prefix changes; raw MAC and source CIDR also work.\nLeaving it empty: A route with no inbound matches accepts no devices directly, acting cleanly as a pure exit target for redirects.\nQoS with CAKE: Optional per-entry QoS tags map traffic into WAN CAKE diffserv4 priority tins for low-latency voice or critical hosts.",
+      "detail": "Device and MAC matching: An enrolled device needs a LAN assignment. The router resolves the device to a MAC rule, which survives IP and prefix changes. It skips enrolled devices without a LAN assignment. You can also match a MAC address or source CIDR directly.\nLeaving it empty: A route with no inbound matches accepts no devices directly, acting cleanly as a pure exit target for redirects.\nQoS with CAKE: Optional per-entry QoS tags map traffic into WAN CAKE diffserv4 priority tins for low-latency voice or critical hosts.",
       "tip": "If randomized Wi-Fi MACs on phones break device matching, disable private MAC for your home Wi-Fi and enroll the device."
     },
     "flowVerdictTest": {
       "title": "Read-only routing test and cache drift",
       "description": "Runs Landscape's exact routing policy on the router without sending business traffic, then checks live route caches for drift.",
-      "detail": "Full policy trace: Domains first evaluate that route's DNS rules to get target IPs, then kernel precedence (Port > DNS > Target IP) picks the winner.\nCache drift check: Compares the fresh policy verdict against L1, L2, and WanPin caches, warning whenever cached exits lag behind edits.\nRead-only scope: Verifies router forwarding decisions only and never probes whether the remote destination server is up.",
+      "detail": "Policy trace: A domain is first resolved using that route’s DNS rules. Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.\nCache consistency: The test compares L1 and L2 decisions. WanPin entries can appear in the details and are excluded from the consistency check.\nFive-tuple simulation: Supply the live connection’s source port for a closer match. Leaving it blank uses port 0 and may pick a different exit.\nRead-only scope: The test evaluates router forwarding without sending application traffic to the destination.",
       "tip": "Whenever Cache drift shows up, flush the route cache and re-run the test to confirm live alignment."
     },
     "dnsRuleAction": {
@@ -318,7 +318,7 @@
     "dnsProviders": {
       "title": "Shared DNS provider API profiles",
       "description": "Stores DNS hosting API credentials once on the router to drive both DDNS record updates and ACME DNS-01 certificate challenges.",
-      "detail": "Dual reuse: DDNS updates A/AAAA records while ACME writes temporary _acme-challenge TXT records for wildcard issuance, all from one profile.\nSecret redaction: Secret tokens stay hidden in list responses and only changed fields submit on save.\nLive token test: Validate queries the provider API directly so broken credentials surface immediately rather than during renewal.",
+      "detail": "Dual reuse: DDNS updates A/AAAA records while ACME writes temporary _acme-challenge TXT records for wildcard issuance, all from one profile.\nDisplay and saving: The UI masks sensitive fields. Saving submits an update based on the existing configuration. Protect administrator sessions and backup files.\nLive token test: Validate queries the provider API directly so broken credentials surface immediately rather than during renewal.",
       "tip": "Restrict each API token to DNS record edits on the target zone only, then run Validate right after saving."
     },
     "gatewayPathForks": {
@@ -390,7 +390,7 @@
     "dstIpRouteRules": {
       "title": "Kernel eBPF target IP and port rules",
       "description": "Compiles destination CIDRs, GeoIP keys, and destination ports straight into kernel eBPF maps to steer direct-IP and port-bound flows.",
-      "detail": "Kernel precedence: Within each Smart Route, evaluation is strictly Port rules > DNS rules > Target IP rules, with smaller index numbers winning ties.\nPort table quota: Distinct destination ports inside one route share a fixed kernel table quota to keep eBPF lookups fast.\nComplements DNS: Use DNS rules for domain steering and target IP/port rules for gaming ports, raw IPs, or apps bypassing router DNS.",
+      "detail": "Rule precedence: Within a route, the lowest rule index wins. Equal indices favor destination port, then DNS, then ordinary destination IP.\nPort table quota: Distinct destination ports inside one route share a fixed kernel table quota to keep eBPF lookups fast.\nComplements DNS: Use DNS rules for domain steering and target IP/port rules for gaming ports, raw IPs, or apps bypassing router DNS.",
       "tip": "For raw-IP game servers, fixed-port traversal, or apps using built-in DoH, steer them directly via target IP or port rules."
     }
   }

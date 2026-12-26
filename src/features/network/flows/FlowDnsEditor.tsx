@@ -6,7 +6,8 @@ import { FormField, FormError, Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-import { saveDnsRule } from "@/lib/api/dns";
+import { parseRulePriority, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
+import type { saveDnsRule } from "@/lib/api/dns";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { DnsSourceBuilder } from "../dns/DnsSourceBuilder";
 import { PolicyCatalogField } from "../dns/PolicyCatalogField";
@@ -21,6 +22,8 @@ import { FlowPage } from "./FlowStack";
 
 interface Props {
   id: number; names: ReadonlyMap<number, string>; rule?: FlowDnsRule; target?: number;
+  isSaving: (id?: string) => boolean;
+  saveRule: (...args: Parameters<typeof saveDnsRule>) => Promise<Awaited<ReturnType<typeof saveDnsRule>> | undefined>;
   onClose: () => void; onSaved: () => void; onExit: (id: number) => void;
 }
 
@@ -34,14 +37,15 @@ export function FlowDnsEditor(props: Props) {
   return <RuleForm {...props} lanes={buildFlowLanes(query.data, props.names)} upstreams={buildUpstreamIndex(query.data)} />;
 }
 
-function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose, onExit }: Props & {
+function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose, onExit, isSaving, saveRule }: Props & {
   lanes: readonly DnsFlowLane[]; upstreams: readonly DnsUpstreamIndexItem[];
 }) {
   const { t } = useTranslation();
   const { notify } = useToast();
   const form = useId();
   const session = useEditorSession(form);
-  const [saving, setSaving] = useState(false);
+  const [snapshot, setSnapshot] = useState(rule);
+  const saving = isSaving(snapshot?.id);
   const [error, setError] = useState("");
   const [text, setText] = useState(EMPTY_DNS_SOURCE_TEXT);
   const [pending, setPending] = useState<"domain" | "geo" | null>(null);
@@ -57,7 +61,9 @@ function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose,
   const [reuse, setReuse] = useState(rule?.mark.allow_reuse_port ?? false);
   const [action, setAction] = useState<FlowDnsRule["mark"]["action"]["t"]>(rule?.mark.action.t ?? (target !== undefined ? "redirect" : "keep_going"));
   const [redirect, setRedirect] = useState(String(rule?.mark.flow_id ?? target ?? 0));
-  const earlier = enabled && findEarlierDnsRule(rules(Number(sourceId)), Number(index), source, rule?.id);
+  const priority = parseRulePriority(index);
+  const indexError = priority === null ? t("networkDns.errors.invalidIndex") : undefined;
+  const earlier = enabled && priority !== null && findEarlierDnsRule(rules(Number(sourceId)), priority, source, snapshot?.id);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -66,26 +72,25 @@ function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose,
     const to = action === "redirect" ? parseDnsInteger(redirect, 255) : 0;
     setPending(parsed.pendingSource);
     if (parsed.index === null || parsed.flowId === null || to === null || !upstream || parsed.pendingSource) {
-      setError(t(parsed.index === null ? "networkDns.errors.invalidIndex" : !upstream ? "networkDns.errors.invalidUpstream"
+      setError(parsed.index === null ? "" : t(!upstream ? "networkDns.errors.invalidUpstream"
         : parsed.pendingSource ? "networkDns.errors.validationFailed" : "networkDns.errors.invalidFlowId"));
       return;
     }
     const current = session.current;
-    setSaving(true);
     const data = { name: name.trim(), index: parsed.index, enable: enabled, upstream_id: upstream, filter, source,
       mark: { action: { t: action }, flow_id: to, allow_reuse_port: reuse } };
-    const result = rule ? await saveDnsRule(rule, data) : await saveDnsRule(null, { ...data, flow_id: parsed.flowId, qos: null });
-    if (session.current !== current) return;
-    setSaving(false);
+    const result = snapshot ? await saveRule(snapshot, data) : await saveRule(null, { ...data, flow_id: parsed.flowId, qos: null });
+    if (!result) return;
     if (result.kind === "success") {
-      notify(t(rule ? "networkDns.ruleModal.savedToast" : "networkDns.ruleModal.createdToast", { name: name || `#${index}` }), "success");
+      if (session.current === current) setSnapshot(result.data);
+      notify(t(snapshot ? "networkDns.ruleModal.savedToast" : "networkDns.ruleModal.createdToast", { name: name || `#${index}` }), "success");
       onSaved();
-    } else setError(t(result.kind === "stale" ? "networkFlows.errors.stale" : "networkFlows.errors.saveFailed"));
+    } else if (session.current === current) setError(t(result.kind === "stale" ? "networkFlows.errors.stale" : "networkFlows.errors.saveFailed"));
   }
-  return <FlowPage title={t(rule ? "networkDns.ruleModal.editTitle" : "networkDns.ruleModal.createTitle")} footer={<>
+  return <FlowPage title={t(snapshot ? "networkDns.ruleModal.editTitle" : "networkDns.ruleModal.createTitle")} footer={<>
     <Button type="button" className="mr-auto" onClick={onClose}>{t("forms.cancel")}</Button>
     <Button type="submit" form={form} variant="primary" disabled={saving || !upstreams.length} data-action="submit-dns-rule">
-      {t(rule ? "networkDns.ruleModal.save" : "networkDns.ruleModal.create")}
+      {t(snapshot ? "networkDns.ruleModal.save" : "networkDns.ruleModal.create")}
     </Button>
   </>}>
     <form id={form} onSubmit={save} noValidate className="space-y-4">
@@ -94,12 +99,13 @@ function RuleForm({ id, rule, target, names, lanes, upstreams, onSaved, onClose,
         <FormField htmlFor={form+"-name"} label={t("networkDns.ruleModal.name")}>
           <Input id={form+"-name"} value={name} onChange={(e) => setName(e.target.value)} />
         </FormField>
-        <FormField htmlFor={form+"-index"} label={t("networkDns.ruleModal.index")}>
-          <Input id={form+"-index"} type="number" min={0} value={index} onChange={(e) => setIndex(e.target.value)} />
+        <FormField htmlFor={form+"-index"} label={t("networkDns.ruleModal.index")} error={indexError}>
+          <Input id={form+"-index"} type="number" min={0} max={RULE_PRIORITY_MAX} value={index} aria-invalid={!!indexError}
+            aria-describedby={indexError ? form+"-index-error" : undefined} onChange={(e) => setIndex(e.target.value)} />
           {earlier && <p className="text-xs text-warn">{t("networkDns.ruleModal.shadowWarning", { index: earlier.index })}</p>}
         </FormField>
         <FormField htmlFor={form+"-source"} label={t("networkFlows.dstModal.flowId")}>
-          <SelectMenu variant="field" searchable id={form+"-source"} label={t("networkFlows.dstModal.flowId")} value={sourceId} options={options} disabled={!!rule}
+          <SelectMenu variant="field" searchable id={form+"-source"} label={t("networkFlows.dstModal.flowId")} value={sourceId} options={options} disabled={!!snapshot}
             onChange={(value) => {
               if (Number(index) === suggestNextRuleIndex(rules(Number(sourceId)))) setIndex(String(suggestNextRuleIndex(rules(Number(value)))));
               setSourceId(value);

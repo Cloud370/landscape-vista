@@ -92,7 +92,19 @@ const v6Schema = z.object({
 });
 
 export const prepareBlacklist = (...edit: ConfigEdit<FirewallBlacklistConfig>) =>
-  prepareConfig<FirewallBlacklistConfig>(edit, blacklistSchema);
+  prepareConfig<FirewallBlacklistConfig>(edit, blacklistSchema, ({ source }, original) => {
+    const existing = (original?.source ?? []).filter((src): src is Extract<FirewallBlacklistConfig["source"][number], { t: "geo_key" }> =>
+      src.t === "geo_key" && src.inverse === true);
+    const issues: string[] = [];
+    source.forEach((src, index) => {
+      if (src.t !== "geo_key" || !src.inverse) return;
+      const match = existing.findIndex((old) => old.name === src.name && old.key === src.key
+        && (old.attribute_key ?? null) === (src.attribute_key ?? null));
+      if (match < 0) issues.push(`source.${index}.inverse`);
+      else existing.splice(match, 1);
+    });
+    return issues;
+  });
 
 const nil = "00000000-0000-0000-0000-000000000000";
 

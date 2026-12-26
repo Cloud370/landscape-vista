@@ -269,7 +269,8 @@
       "historyExitScopeNote": "统计窗口内活跃连接的流量，长连接计入全程。范围仅含已配置或活跃的通道，宽带出口显示当前速率。",
       "flowMeta_one": "{{count}} 台 · {{pct}}%",
       "flowMeta_other": "{{count}} 台 · {{pct}}%"
-    }
+    },
+    "trafficScopeWan": "所选线路"
   },
   "events": {
     "wanRestoredTitle": "{{link}} 已恢复在线",

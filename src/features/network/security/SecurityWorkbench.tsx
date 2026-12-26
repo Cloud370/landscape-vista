@@ -445,6 +445,10 @@ export function SecurityWorkbench() {
     </>}>
       <div data-slot="security-workbench" className="@container/security min-w-0" aria-busy={isFetching}>
         <h1 className="sr-only">{t("networkSecurity.title")}</h1>
+        {isError && bundle && <div className="flex flex-wrap items-center gap-2 border-b border-hairline bg-warn-soft px-4 py-2 text-xs text-warn sm:px-5">
+          <p role="status">{t("networkSecurity.refreshStale")}</p>
+          <Button type="button" size="xs" disabled={isFetching} onClick={handleRefresh}>{t("common.retry")}</Button>
+        </div>}
         <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns tab={activeTab} counts={bundle ? counts : undefined} />}
           headerClassName={`${SECURITY_GRID} hidden @min-[42rem]/security:grid`}
           state={isLoading && !bundle ? { kind: "loading", message: t("networkSecurity.loading") }

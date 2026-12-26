@@ -130,6 +130,11 @@ export function routeRules(lane: FlowLane) {
   ];
 }
 export type RouteRule = ReturnType<typeof routeRules>[number];
+export type RuleStatus = "" | "enabled" | "disabled";
+
+export function isDefaultDnsRule({ kind, rule }: RouteRule) {
+  return kind === "dns" && rule.source.length === 0 && rule.index === 10000;
+}
 
 export function matchingRules(lanes: readonly FlowLane[], scope: RuleScope) {
   const unique = new Map(lanes.map((lane) => [lane.flowId, lane]));
@@ -163,10 +168,10 @@ export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFun
     : lane.state === "default" ? exits.map(exitName).join(" · ")
     : t("networkFlows.ui.multi", { count: exits.length, mode: flowBalanceLabel(mode, t) });
   const families = ["ipv4Route", "ipv6Route"] as const;
-  const family = families.find((key) => exits.some((exit) => {
-    const route = exit[key];
-    return route.state === "observed" && route.health === "unhealthy";
-  }));
+  const observed = exits.flatMap((exit) => families.map((key) => exit[key]))
+    .filter((route) => route.state === "observed");
+  const family = families.find((key) => exits.some((exit) =>
+    exit[key].state === "observed" && exit[key].health === "unhealthy"));
   const absent = families.find((key) => exits.length && exits.every((exit) => exit[key].state === "not_observed"));
   const status = lane.state === "blocked" ? t("networkFlows.ui.blocked")
     : !context.routingRead ? t("networkFlows.ui.unread")
@@ -178,8 +183,9 @@ export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFun
     : exits.every((exit) => families.every((key) => exit[key].state === "observed"))
       ? t("networkFlows.detail.route.observed")
       : t("networkFlows.ui.partial");
-  const routed = context.routingRead && exits.some((exit) => families.some((key) => exit[key].state === "observed"));
-  return { label, status, exits, routed, partial: !!absent, fault: Boolean(family) };
+  const healthy = context.routingRead && !absent && observed.length > 0
+    && observed.every(({ health }) => health === "healthy");
+  return { label, status, exits, healthy, fault: Boolean(family) };
 }
 
 export function redirectTarget(id: number, context: FlowDirectoryContext, t: TFunction) {

@@ -18,8 +18,18 @@ export const domainPattern = z.object({
   match_type: z.enum(["plain", "regex", "domain", "full"]), value: z.string().trim().min(1),
 });
 export const flowId = z.int().min(0).max(255);
+export const RULE_PRIORITY_MAX = 65535;
+export const PORT_RULE_PRIORITY_MAX = RULE_PRIORITY_MAX - 1;
+const rulePriority = z.int().min(0).max(RULE_PRIORITY_MAX);
+
+export function parseRulePriority(input: string, max = RULE_PRIORITY_MAX): number | null {
+  const raw = input.trim();
+  const value = Number(raw);
+  return /^\d+$/.test(raw) && value <= max && rulePriority.safeParse(value).success ? value : null;
+}
+
 export const indexedRule = {
-  flow_id: flowId, index: z.uint32(), enable: z.boolean(),
+  flow_id: flowId, index: rulePriority, enable: z.boolean(),
   qos: z.enum(["bulk", "best_effort", "video", "voice"]).nullish(),
   mark: z.object({
     action: z.object({ t: z.enum(["direct", "redirect", "drop", "keep_going"]) }),

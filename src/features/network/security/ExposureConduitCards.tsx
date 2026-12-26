@@ -124,6 +124,12 @@ function WanCell({ id, context }: { id: string | null; context: SecurityContextI
   );
 }
 
+function targetLabel(target: ResolvedTargetRef, t: ReturnType<typeof useTranslation>["t"]) {
+  return target.kind === "unbound" ? t("networkSecurity.common.unboundTarget")
+    : target.kind === "local" ? t("networkSecurity.common.routerLocal")
+    : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.unresolvedDeviceId?.slice(0, 8) });
+}
+
 function TargetCell({ target, selectedTargetKey, onSelectTarget, showIpLine = true }: {
   target: ResolvedTargetRef;
   showIpLine?: boolean;
@@ -132,8 +138,7 @@ function TargetCell({ target, selectedTargetKey, onSelectTarget, showIpLine = tr
 }) {
   const { t } = useTranslation();
   if (target.kind === "unbound") return <span className="text-muted">{t("networkSecurity.common.unboundTarget")}</span>;
-  const label = target.kind === "local" ? t("networkSecurity.common.routerLocal")
-    : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.unresolvedDeviceId?.slice(0, 8) });
+  const label = targetLabel(target, t);
   const showAddress = Boolean(target.address && target.address !== label);
   const selected = selectedTargetKey === target.key;
   return (
@@ -161,7 +166,7 @@ function TargetCell({ target, selectedTargetKey, onSelectTarget, showIpLine = tr
 }
 
 function RuleLedgerRow({
-  kind, config, slot, busy, highlighted, portMode, wan, protocols, ports, targets, mixedView, onToggle, onEdit, onDelete,
+  kind, config, slot, busy, highlighted, portMode, wan, protocols, ports, targets, mixedView, affectedTargets, onToggle, onEdit, onDelete,
 }: {
   kind: RuleKind;
   config: { enable: boolean; remark: string; name?: string | null };
@@ -174,6 +179,7 @@ function RuleLedgerRow({
   ports: ReactNode;
   targets?: ReactNode;
   mixedView?: boolean;
+  affectedTargets?: readonly ResolvedTargetRef[];
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -245,7 +251,14 @@ function RuleLedgerRow({
         description={t(`networkSecurity.confirmDelete.${kind}Desc`, { name })}
         confirmLabel={t("networkSecurity.confirmDelete.confirm")}
         onConfirm={onDelete}
-      />
+      >
+        {affectedTargets && affectedTargets.length > 1 && <div className="space-y-1 text-sm">
+          <p className="font-medium">{t("networkSecurity.confirmDelete.affectedTargets")}</p>
+          <ul className="list-inside list-disc text-muted">
+            {affectedTargets.map((target) => <li key={target.key}>{targetLabel(target, t)}</li>)}
+          </ul>
+        </div>}
+      </ConfirmDialog>
     </article>
   );
 }
@@ -295,10 +308,11 @@ export function NatV6ConduitCard({
   const first = groupTarget ?? selected;
   const shown = first ? [first, ...targets.filter((target) => target !== first)] : targets;
   const allPorts = ports === "all";
+  const showShared = Boolean(first) && targets.length > 1;
   return (
     <RuleLedgerRow
       kind="nat6" slot="nat-v6-card" config={config} busy={busy} portMode={allPorts ? "all" : "ports"}
-      highlighted={Boolean(selected)}
+      highlighted={Boolean(selected)} affectedTargets={targets}
       onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
       wan={<WanCell id={wanLinkId} context={context} />}
       protocols={<ProtocolCell protocols={config.l4_protocols} />}
@@ -310,11 +324,12 @@ export function NatV6ConduitCard({
       targets={(
         <div className="flex min-w-0 items-center gap-1">
           <div className="grid min-w-0 gap-0.5">
-            {shown.slice(0, 2).map((target, index) => (
+            {shown.slice(0, showShared ? 1 : 2).map((target, index) => (
               <div key={target.key} className={cn("min-w-0", index === 1 && "hidden @min-[42rem]/security:block")}>
                 <TargetCell target={target} showIpLine={shown.length === 1} {...targetActions} />
               </div>
             ))}
+            {showShared && <span className="text-[11px] text-muted">{t("networkSecurity.conduit.sharedTargets", { count: targets.length })}</span>}
           </div>
           <div className="min-w-0 @min-[42rem]/security:hidden">
             <CellOverflow count={shown.length - 1}>
@@ -322,7 +337,7 @@ export function NatV6ConduitCard({
             </CellOverflow>
           </div>
           <div className="hidden min-w-0 @min-[42rem]/security:block">
-            <CellOverflow count={shown.length - 2}>
+            <CellOverflow count={shown.length - (showShared ? 1 : 2)}>
               <div className="grid gap-2">{shown.map((target) => <TargetCell key={target.key} target={target} {...targetActions} />)}</div>
             </CellOverflow>
           </div>

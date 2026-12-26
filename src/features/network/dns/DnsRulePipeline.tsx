@@ -60,6 +60,9 @@ export function DnsRulePipeline({
 
   return (
     <div data-slot="dns-rule-pipeline" className="@container/dns-rules min-w-0">
+      <div className="border-b border-hairline px-4 py-2 text-xs text-muted @min-[40rem]/dns-rules:hidden">
+        <GuideHoverCard topic="dnsRuleAction" facts={[]}>{t("networkDns.columns.action")}</GuideHoverCard>
+      </div>
       <LedgerFrame label={t("networkDns.pipeline.title")}
         headerClassName={cn(ruleGrid, "hidden @min-[40rem]/dns-rules:grid")}
         header={columnKeys.map((key) => {

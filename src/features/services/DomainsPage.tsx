@@ -202,25 +202,25 @@ export function DomainsPage() {
     : currentView === "accounts" ? "acmeAccounts"
     : currentView === "providers" ? "dnsProviders"
     : "domainCoverageChain";
-  const headingFacts =
-    headingTopic === "dynamicDns"
+  const headingFacts = !bundle || query.isError ? []
+    : headingTopic === "dynamicDns"
       ? [
-          { label: t("domains.views.ddns"), value: String(bundle?.ddns.length ?? 0) },
-          { label: t("domains.views.providers"), value: String(bundle?.providers.length ?? 0) },
+          { label: t("domains.views.ddns"), value: String(bundle.ddns.length) },
+          { label: t("domains.views.providers"), value: String(bundle.providers.length) },
         ]
       : headingTopic === "acmeAccounts"
         ? [
-            { label: t("domains.views.accounts"), value: String(bundle?.accounts.length ?? 0) },
-            { label: t("domains.views.certificates"), value: String(bundle?.certificates.length ?? 0) },
+            { label: t("domains.views.accounts"), value: String(bundle.accounts.length) },
+            { label: t("domains.views.certificates"), value: String(bundle.certificates.length) },
           ]
         : headingTopic === "dnsProviders"
           ? [
-              { label: t("domains.views.providers"), value: String(bundle?.providers.length ?? 0) },
-              { label: t("domains.views.ddns"), value: String(bundle?.ddns.length ?? 0) },
+              { label: t("domains.views.providers"), value: String(bundle.providers.length) },
+              { label: t("domains.views.ddns"), value: String(bundle.ddns.length) },
             ]
           : [
               { label: t("domains.views.coverage"), value: String(allCoverage.length) },
-              { label: t("domains.views.certificates"), value: String(bundle?.certificates.length ?? 0) },
+              { label: t("domains.views.certificates"), value: String(bundle.certificates.length) },
               ...(expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(expired) }] : []),
             ];
 

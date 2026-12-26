@@ -187,8 +187,9 @@ export function OverviewPage() {
                     topic="traffic"
                     tip={data.capture ? t("overview.capture.scope") : undefined}
                     facts={[
-                      { label: t("overview.download"), value: formatBitRateInline(smoothed.rawTotalDownloadBps) },
-                      { label: t("overview.upload"), value: formatBitRateInline(smoothed.rawTotalUploadBps) },
+                      ...(activeWanLink ? [{ label: t("overview.trafficScopeWan"), value: activeWanLink.name }] : []),
+                      { label: t("overview.download"), value: formatBitRateInline(trafficView.downloadBps) },
+                      { label: t("overview.upload"), value: formatBitRateInline(trafficView.uploadBps) },
                     ]}
                   >
                     {t(chartTitleKey)}

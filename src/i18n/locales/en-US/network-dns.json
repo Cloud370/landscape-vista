@@ -346,7 +346,7 @@
       "validationFailed": "Validation failed. Review the highlighted fields.",
       "saveFailed": "Could not save changes. Check router connectivity and try again.",
       "cannotChangeFlow": "Cannot change the Flow ID of an existing rule.",
-      "invalidIndex": "Enter a non-negative integer index.",
+      "invalidIndex": "Enter a whole number from 0 to 65535.",
       "invalidFlowId": "Enter a Flow ID between 0 and 255.",
       "invalidUpstream": "Select a valid DNS upstream.",
       "invalidIps": "Enter at least one valid IPv4 or IPv6 address.",

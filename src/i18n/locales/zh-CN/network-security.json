@@ -132,7 +132,8 @@
       "filterByTarget": "点击按「{{target}}」联动筛选",
       "shieldSummary": "{{cidr}} 个网段 · {{geo}} 个 GeoIP",
       "emptySources": "未配置拦截来源",
-      "inversePrefix": "反选"
+      "inversePrefix": "反选",
+      "sharedTargets": "共 {{count}} 个目标"
     },
     "confirmDelete": {
       "nat4Title": "删除 IPv4 端口映射？",
@@ -141,7 +142,8 @@
       "nat6Desc": "删除「{{name}}」后，外网将无法再经此规则访问目标 IPv6 端口。",
       "blacklistTitle": "删除防火墙黑名单？",
       "blacklistDesc": "删除「{{name}}」后，其中包含的网段与 GeoIP 名单将不再被拦截。",
-      "confirm": "确认删除"
+      "confirm": "确认删除",
+      "affectedTargets": "删除将影响以下全部目标"
     },
     "toast": {
       "saved": "规则已保存",
@@ -263,7 +265,9 @@
         "geoInvalid": "请输入名单库名称与分组键（或使用 name:key 格式）。",
         "geoDuplicate": "该 GeoIP 条目已在列表中。",
         "generic": "部分配置未通过校验，请核对高亮字段。"
-      }
+      },
+      "geoInverseUnsupported": "当前路由器版本尚不支持 GeoIP 黑名单反选。",
+      "geoInverseRisk": "现有配置包含 GeoIP 反选，但路由器实际仍按正选网段拦截。建议关闭反选。"
     },
     "layout": {
       "label": "台账布局",
@@ -293,6 +297,7 @@
         "risk": "全端口风险",
         "custom": "自定义端口"
       }
-    }
+    },
+    "refreshStale": "刷新失败，当前显示缓存数据。"
   }
 }

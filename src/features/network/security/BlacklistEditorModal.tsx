@@ -60,7 +60,6 @@ export function BlacklistEditorModal({
   const [cidrError, setCidrError] = useState<string | null>(null);
   const [geoName, setGeoName] = useState("");
   const [geoKey, setGeoKey] = useState("");
-  const [geoInverse, setGeoInverse] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "conflict" | "error"; message: string } | null>(null);
@@ -85,7 +84,6 @@ export function BlacklistEditorModal({
       setCidrError(null);
       setGeoName("");
       setGeoKey("");
-      setGeoInverse(false);
       setGeoError(null);
       setSubmitError(null);
       setValidationError(null);
@@ -103,6 +101,13 @@ export function BlacklistEditorModal({
     () => form.source.filter((item): item is Extract<FirewallBlacklistSource, { t: "geo_key" }> => item.t === "geo_key"),
     [form.source],
   );
+
+  // TODO(upstream): firewall_blacklist_service expands GeoIpKey without applying inverse
+  const hasInverse = geoEntries.some((item) => item.inverse);
+  const clearInverse = () => setForm((prev) => ({
+    ...prev,
+    source: prev.source.map((item) => item.t === "geo_key" && item.inverse ? { ...item, inverse: false } : item),
+  }));
 
   const handleAddCidr = () => {
     setCidrError(null);
@@ -156,8 +161,7 @@ export function BlacklistEditorModal({
     const exists = geoEntries.some(
       (item) =>
         item.name.toLowerCase() === name.toLowerCase() &&
-        item.key.toLowerCase() === key.toLowerCase() &&
-        item.inverse === geoInverse,
+        item.key.toLowerCase() === key.toLowerCase(),
     );
     if (exists) {
       setGeoError(t("networkSecurity.editor.validation.geoDuplicate"));
@@ -172,14 +176,13 @@ export function BlacklistEditorModal({
           t: "geo_key",
           name,
           key,
-          inverse: geoInverse,
+          inverse: false,
           attribute_key: null,
         },
       ],
     }));
     setGeoName("");
     setGeoKey("");
-    setGeoInverse(false);
     setValidationError(null);
   };
 
@@ -454,9 +457,14 @@ export function BlacklistEditorModal({
           <SwitchRow
             label={t("networkSecurity.editor.geoInverseLabel")}
             guideTopic="firewallBlacklist"
-            checked={geoInverse}
-            onChange={setGeoInverse}
+            hint={t("networkSecurity.editor.geoInverseUnsupported")}
+            checked={hasInverse}
+            disabled={saving || !hasInverse}
+            onChange={clearInverse}
           />
+          {hasInverse && <p role="alert" className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">
+            {t("networkSecurity.editor.geoInverseRisk")}
+          </p>}
 
           {geoError ? <FormError id={`${geoId}-error`}>{geoError}</FormError> : null}
 

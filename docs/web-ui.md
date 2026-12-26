@@ -65,7 +65,9 @@ End with one concrete troubleshooting step. Reserve analogies for genuinely opaq
 
 Use metric facts for short readings, tags for sets and paths for directional relationships.
 Use the shared guide link builder for command results and docs. The shell scrolls to the
-visible trigger, respects reduced motion and removes the guide parameter on dismissal.
+visible trigger, respects reduced motion and removes the guide parameter on dismissal
+or when the destination cannot be opened. A guide can select a tab and leaves that tab
+selected when dismissed. The host terminal guide opens from the container workbench.
 Keep unrelated device IDs and diagnostic input out of copied links.
 
 ## Reading router data
@@ -100,10 +102,13 @@ Use focused modals for form tasks, drawers for cross-page tools and a docked ins
 keep the underlying workbench in reach. Mobile drawers follow the visual viewport above the keyboard.
 
 The authenticated shell owns the router terminal so diagnostics can start on any page.
-Connect on open. Reopening, resizing, maximizing, splitting or changing route keeps active
+Connect on explicit open. Reopening, resizing, maximizing, splitting or changing route keeps active
 sessions and output. Retain edge sizes and offer touch keys without stealing focus.
 Mark new background output. Closing a tab, disconnecting or signing out releases the
 appropriate sessions. Shell preferences apply to new sessions and reconnects. Demo sessions are read-only.
+Keep touch keys and visual viewport tracking on compact-height and coarse-pointer screens.
+Smart Routing keeps editor drafts mounted while switching between the docked panel and
+the drawer, and while a maximized terminal covers the workbench.
 
 Open useful DNS trends, connection analyses, IP rankings, traffic diagrams and certificate
 timelines as soon as data is available. A visible collapse control lets operators focus on the

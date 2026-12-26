@@ -6,6 +6,7 @@
  */
 
 import type { traceFlowEntryMatch, traceFlowVerdict } from "../../../lib/api/flows.ts";
+import { PORT_RULE_PRIORITY_MAX, RULE_PRIORITY_MAX } from "../../../lib/domain/policy.ts";
 import type { DeviceRecord } from "../../../lib/domain/devices.ts";
 export { flowColorForId as colorForFlowLane } from "../../../lib/domain/flow-colors.ts";
 import { normalizeIp, normalizeMac } from "../../../lib/domain/flow-identity.ts";
@@ -53,6 +54,7 @@ export interface FlowDeviceContext {
   ipv4: string | null;
   ipv6: string | null;
   online: boolean;
+  hasAssignedLan: boolean;
   icon?: NonNullable<DeviceRecord["binding"]>["icon"] | null;
 }
 
@@ -241,9 +243,10 @@ export function buildExitCrossbar(
         item.label = entry.info.iface_name;
       }
       const isDefault = entry.info.default_route === true;
-      item[family] = { state: "observed", health: entry.health, isDefault };
+      const health = entry.health === "healthy" && item.probeEnabled === false ? null : entry.health;
+      item[family] = { state: "observed", health, isDefault };
       item.isDefaultRoute ||= isDefault;
-      item.hasHealthyRoute ||= entry.health === "healthy";
+      item.hasHealthyRoute ||= health === "healthy";
       item.hasFailedRoute ||= entry.health === "unhealthy";
     }
   }
@@ -667,7 +670,7 @@ export function suggestNextDstRuleIndex(
   destinations: readonly Pick<DstIpRuleConfig, "index">[],
   hasPortSource = false,
 ): number {
-  const maxAllowed = hasPortSource ? 65534 : 65535;
+  const maxAllowed = hasPortSource ? PORT_RULE_PRIORITY_MAX : RULE_PRIORITY_MAX;
   if (destinations.length === 0) return 10;
   const maxIndex = Math.max(...destinations.map((rule) => rule.index));
   const next = maxIndex + 10;

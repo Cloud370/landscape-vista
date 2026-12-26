@@ -48,7 +48,7 @@ interface PaneProps {
   order: number;
   stacked: boolean;
   split: boolean;
-  mobile: boolean;
+  touch: boolean;
   shell: string;
   reconnect: number;
   onReconnect: () => void;
@@ -58,7 +58,7 @@ interface PaneProps {
 }
 
 export function RouterTerminalPane({
-  id, label, active, visible, shown, order, stacked, split, mobile, shell, reconnect, onReconnect, onFocus, onState, onOutput,
+  id, label, active, visible, shown, order, stacked, split, touch, shell, reconnect, onReconnect, onFocus, onState, onOutput,
 }: PaneProps) {
   const { t, i18n } = useTranslation();
   const appearance = useAppearance();
@@ -140,10 +140,10 @@ export function RouterTerminalPane({
   }, [label]);
 
   useLayoutEffect(() => {
-    if (!visible || !active || mobile) return;
+    if (!visible || !active || touch) return;
     const frame = requestAnimationFrame(() => terminal.current?.textarea?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [active, mobile, visible]);
+  }, [active, touch, visible]);
 
   useLayoutEffect(() => {
     const node = host.current;
@@ -213,10 +213,10 @@ export function RouterTerminalPane({
   }, [visible, reconnect, shell]);
 
   useLayoutEffect(() => {
-    if (visible && mobile && state === "open") return;
+    if (visible && touch && state === "open") return;
     armedControl.current = false;
     setControl(false);
-  }, [mobile, state, visible]);
+  }, [touch, state, visible]);
 
   function pressMobileKey(key: MobileTerminalKey) {
     const term = terminal.current;
@@ -260,7 +260,7 @@ export function RouterTerminalPane({
           </Button>}
         </div>
       )}
-      {mobile && shown && <MobileTerminalKeys enabled={state === "open"} control={control} onKey={pressMobileKey} />}
+      {touch && shown && <MobileTerminalKeys enabled={state === "open"} control={control} onKey={pressMobileKey} />}
     </div>
   );
 }

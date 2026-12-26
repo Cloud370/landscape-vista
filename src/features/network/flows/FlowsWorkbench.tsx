@@ -26,9 +26,11 @@ import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { useGlobalTerminal } from "@/features/terminal/GlobalTerminalProvider";
 import { FlowDirectory } from "./FlowDirectory";
-import { useDnsRuleActions } from "../dns/useDnsRules";
-import { routeReferences, type RouteRule } from "./flow-directory-model";
+import { saveDnsRule } from "@/lib/api/dns";
+import { useDnsRuleActions, useRuleWrites } from "../dns/useDnsRules";
+import { routeReferences, type RouteRule, type RuleStatus } from "./flow-directory-model";
 import {
   buildExitCrossbar,
   buildRedirectGraph,
@@ -58,6 +60,10 @@ export function FlowsWorkbench() {
   const compact = useMediaQuery("(max-width: 639px)");
   const narrow = useMediaQuery("(max-width: 1200px)");
   const { notify } = useToast();
+  const { maximized, rightDocked } = useGlobalTerminal();
+  const mobilePanel = !useMediaQuery("(min-width: 64rem)", false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const [narrowWorkspace, setNarrowWorkspace] = useState(false);
 
   const {
     bundle,
@@ -74,30 +80,39 @@ export function FlowsWorkbench() {
 
   const [params, setParams] = useSearchParams();
   const navigation = useFlowStack();
-  const { open, push, back, close, stack } = navigation;
+  const { open, push, back, close, stack, isTop } = navigation;
   const root = stack[0];
   const selectedId = root?.view === "rules" ? root.scope.id : root?.view === "config" ? root.flow?.flow_id ?? root.id
     : root && "id" in root ? root.id : undefined;
   const shortLabels = compact || (narrow && !!root);
   const guide = params.get("guide");
+  const workspaceReady = !!bundle && dnsRead !== "loading";
+  useLayoutEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!rightDocked || !workspaceReady || !workspace) return;
+    const measure = () => setNarrowWorkspace(workspace.clientWidth < 920);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [rightDocked, workspaceReady]);
+  const sheet = mobilePanel || (rightDocked && narrowWorkspace);
   const [view, setView] = useState<"routes" | "redirects">("routes");
   const [verdictIds, setVerdictIds] = useState<ReadonlySet<number>>();
   const [revision, setRevision] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [ruleStatus, setRuleStatus] = useState("");
+  const [ruleStatus, setRuleStatus] = useState<RuleStatus>("");
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [deviceFilter, setDeviceFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   useSearchShortcut(searchRef, Boolean(bundle));
-  // Action busy flags
-  const [resettingCache, setResettingCache] = useState(false);
-  const busyWrites = useRef(new Set<string>());
-  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const dnsActions = useDnsRuleActions();
+  const writes = useRuleWrites();
+  const { busyKeys, runWrite } = writes;
+  const resettingCache = busyKeys.has("route-cache");
+  const policyChanged = () => setRevision((value) => value + 1);
+  const dnsActions = useDnsRuleActions(writes, policyChanged);
   const [deletion, setDeletion] = useState<{ page: FlowView; flow: FlowRuleConfig; dns: number; destinations: number }>();
-  const currentPage = useRef<FlowView | undefined>(undefined);
-  useLayoutEffect(() => { currentPage.current = stack.at(-1); }, [stack]);
   const [ruleToDelete, setRuleToDelete] = useState<RouteRule | null>(null);
   const crossbarExits = useMemo(
     () => (bundle ? buildExitCrossbar(bundle, contextIndex) : []),
@@ -181,27 +196,16 @@ export function FlowsWorkbench() {
     await refetch();
   }, [refetch]);
 
-  const handleResetCache = useCallback(async () => {
-    setResettingCache(true);
-    const result = await resetRouteCache();
-    setResettingCache(false);
-    if (result.kind === "success") {
-      notify(t("networkFlows.actions.resetCacheToast"), "success");
-    } else {
-      notify(t("networkFlows.actions.resetCacheFailed"), "error");
-    }
-  }, [notify, t]);
-
-  async function runWrite(key: string, action: () => Promise<void>) {
-    if (busyWrites.current.has(key)) return;
-    busyWrites.current.add(key);
-    setBusyKeys(new Set(busyWrites.current));
-    try {
-      await action();
-    } finally {
-      busyWrites.current.delete(key);
-      setBusyKeys(new Set(busyWrites.current));
-    }
+  function handleResetCache() {
+    return runWrite("route-cache", async () => {
+      const result = await resetRouteCache();
+      if (result.kind === "success") {
+        policyChanged();
+        notify(t("networkFlows.actions.resetCacheToast"), "success");
+      } else {
+        notify(t("networkFlows.actions.resetCacheFailed"), "error");
+      }
+    });
   }
 
   function handleToggleFlow(flow: FlowRuleConfig, undo = false) {
@@ -212,6 +216,7 @@ export function FlowsWorkbench() {
         notify(t("networkFlows.lanes.toggleFailed"), "error");
         return;
       }
+      policyChanged();
       const name = flow.name?.trim() || flow.remark.trim() || `#${flow.flow_id}`;
       notify(t(enable ? "networkFlows.lanes.flowEnabledToast" : "networkFlows.lanes.flowDisabledToast", { name }),
         "success", undo ? undefined : { label: t("common.undo"), onSelect: () => void handleToggleFlow(result.data, true) });
@@ -222,7 +227,7 @@ export function FlowsWorkbench() {
     return runWrite(flow.id ?? `flow-${flow.flow_id}`, async () => {
       try {
         const result = await fetchFlowDeleteCounts(flow.flow_id);
-        if (currentPage.current === page) setDeletion({ page, flow, ...result });
+        if (isTop(page)) setDeletion({ page, flow, ...result });
       } catch {
         notify(t("networkFlows.lanes.deleteCountsError"), "error");
       }
@@ -235,7 +240,8 @@ export function FlowsWorkbench() {
       const result = await deleteFlowRule(flow.id!);
       if (result.kind === "success") {
         const name = flow.name?.trim() || flow.remark.trim() || `#${flow.flow_id}`;
-        if (currentPage.current === page) close();
+        policyChanged();
+        back(page);
         notify(t("networkFlows.lanes.flowDeletedToast", { name }), "success");
       } else {
         notify(t("networkFlows.lanes.deleteFailed"), "error");
@@ -252,6 +258,7 @@ export function FlowsWorkbench() {
         notify(t("networkFlows.lanes.toggleFailed"), "error");
         return;
       }
+      policyChanged();
       notify(t(enable ? "networkFlows.lanes.ruleEnabledToast" : "networkFlows.lanes.ruleDisabledToast", { index: rule.index }),
         "success", undo ? undefined : { label: t("common.undo"), onSelect: () => void handleToggleDstRule(result.data, true) });
     });
@@ -263,6 +270,7 @@ export function FlowsWorkbench() {
     return runWrite(id, async () => {
       const result = await deleteDstIpRule(id);
       if (result.kind === "success") {
+        policyChanged();
         notify(t("networkFlows.lanes.ruleDeletedToast", { index: rule.index }), "success");
       } else {
         notify(t("networkFlows.lanes.deleteFailed"), "error");
@@ -336,19 +344,17 @@ export function FlowsWorkbench() {
         trailing={<kbd className="hidden text-xs text-hint md:block">/</kbd>} leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
   );
 
-  function saved() {
-    setRevision((value) => value + 1);
-    const probe = stack.findIndex((page) => page.view === "probe");
-    if (probe >= 0) navigation.pop(probe + 1);
-    else back();
+  function saved(origin: FlowView) {
+    policyChanged();
+    back(origin);
   }
-  const editor = { open: true, onReload: handleReload, onOpenChange: (open: boolean) => { if (!open) back(); } };
   const onExit = (id: number) => push({ view: "exit", id });
   function renderPage(page: FlowView) {
+    const editor = { open: true, onReload: handleReload, onOpenChange: (open: boolean) => { if (!open) back(page); } };
     switch (page.view) {
       case "rules":
         return <FlowRulebook initial={page.scope} context={context} push={push} retry={() => void retryDns()}
-          busy={new Set([...busyKeys, ...dnsActions.busyRuleIds])} remove={setRuleToDelete}
+          busy={busyKeys} remove={setRuleToDelete}
           toggle={(item) => item.kind === "dns" ? void dnsActions.toggleRule(item.rule) : void handleToggleDstRule(item.rule)} />;
       case "exit":
       case "exits":
@@ -363,27 +369,37 @@ export function FlowsWorkbench() {
       }
       case "config": {
         const flow = page.flow;
-        return <FlowRuleModal {...editor} onSaved={saved} flow={flow} initialFlowId={flow ? null : page.id}
+        const menuFlow = flow?.id ? context.lanes.find((lane) => lane.flow?.id === flow.id)?.flow ?? flow : flow;
+        const key = flow?.id ?? (flow ? `flow-${flow.flow_id}` : "create-flow");
+        return <FlowRuleModal {...editor} onSaved={() => saved(page)} flow={flow} initialFlowId={flow ? null : page.id}
+          isSaving={(id) => busyKeys.has(id ?? key)}
+          save={(...args) => runWrite(args[0]?.id ?? key, () => saveFlowRuleConfig(...args))}
           directoryIncomplete={dnsRead !== "ready" || dnsStatusUnavailable}
           lanes={context.lanes} enrolledDevices={enrolledDevices} crossbarExits={crossbarExits}
-          tools={flow && <RowActionMenu label={t("networkFlows.lanes.flowActions")} disabled={busyKeys.has(flow.id ?? "")}
+          tools={menuFlow && <RowActionMenu label={t("networkFlows.lanes.flowActions")} disabled={busyKeys.has(key)}
             items={[
-              { id: "toggle", label: t(flow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable"),
-                onSelect: () => { void handleToggleFlow(flow); back(); } },
-              { id: "delete", tone: "danger", label: t("networkFlows.lanes.deleteFlow"), onSelect: () => void requestDeleteFlow(flow, page) },
+              { id: "toggle", label: t(menuFlow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable"),
+                onSelect: () => { void handleToggleFlow(menuFlow); back(page); } },
+              { id: "delete", tone: "danger", label: t("networkFlows.lanes.deleteFlow"), onSelect: () => void requestDeleteFlow(menuFlow, page) },
             ]} />} />;
       }
-      case "dns":
-        return <FlowDnsEditor {...page} names={references} onClose={back} onExit={onExit} onSaved={saved} />;
-      case "destination":
+      case "dns": {
+        const key = page.rule?.id ?? "create-dns";
+        return <FlowDnsEditor {...page} names={references} onClose={() => back(page)} onExit={onExit} onSaved={() => saved(page)}
+          isSaving={(id) => busyKeys.has(id ?? key)} saveRule={(...args) => runWrite(args[0]?.id ?? key, () => saveDnsRule(...args))} />;
+      }
+      case "destination": {
+        const key = page.rule?.id ?? "create-destination";
         return <DstIpRuleModal {...editor} references={references} rule={page.rule ?? null} defaultFlowId={page.id} target={page.target}
-          lanes={context.lanes} onExit={onExit} onSaved={saved} />;
+          lanes={context.lanes} onExit={onExit} onSaved={() => saved(page)}
+          isSaving={(id) => busyKeys.has(id ?? key)} save={(...args) => runWrite(args[0]?.id ?? key, () => saveDstIpRuleConfig(...args))} />;
+      }
 
     }
   }
 
   return (
-    <div data-flows-open={!!root} onTransitionEnd={(event) => {
+    <div ref={workspaceRef} data-flows-open={!!root && !sheet && !maximized} onTransitionEnd={(event) => {
       if (root && event.target === event.currentTarget && event.propertyName === "padding-right") {
         event.currentTarget.querySelector('[data-flow-selected="true"]')?.scrollIntoView({ block: "nearest" });
       }
@@ -448,11 +464,11 @@ export function FlowsWorkbench() {
       <GuideNavigation.Provider value={null}>
       <div data-slot="flows-workbench">
         {visibleLanes.length ? <FlowDirectory lanes={visibleLanes} context={context} contextIndex={contextIndex} push={open} selectedId={selectedId}
-          redirects={view === "redirects"} disabled={ruleStatus === "disabled"} verdictIds={verdictIds} /> :
+          redirects={view === "redirects"} ruleStatus={ruleStatus} verdictIds={verdictIds} /> :
           <p className="p-8 text-center text-sm text-muted">{t("networkFlows.lanes.filteredEmptyDesc")}</p>}
       </div>
       </GuideNavigation.Provider>
-      <FlowStack navigation={navigation}>{(page) =>
+      <FlowStack navigation={navigation} sheet={sheet} covered={maximized}>{(page) =>
         <Suspense fallback={<FlowPage title={t("common.loading")}>{t("common.loading")}</FlowPage>}>{renderPage(page)}</Suspense>}
       </FlowStack>
       {deletion && deletion.page === stack.at(-1) && <ConfirmDialog open onOpenChange={(visible) => { if (!visible) setDeletion(undefined); }}

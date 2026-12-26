@@ -6,6 +6,7 @@
  */
 
 import type { buildDnsConfigBundle } from "../../../lib/domain/dns.ts";
+import { parseRulePriority, RULE_PRIORITY_MAX } from "../../../lib/domain/policy.ts";
 import { flowColorForId } from "../../../lib/domain/flow-colors.ts";
 import { normalizeDomainInput } from "../../../lib/domain/overview.ts";
 import type { mapLiveTrace } from "../../../lib/domain/trace.ts";
@@ -741,7 +742,7 @@ export function validateDnsRuleDraft(
   flowText: string,
   sourceText: DnsSourceText,
 ) {
-  return { index: parseDnsInteger(indexText), flowId: parseDnsInteger(flowText, 255), pendingSource: pendingDnsSource(sourceText) };
+  return { index: parseRulePriority(indexText), flowId: parseDnsInteger(flowText, 255), pendingSource: pendingDnsSource(sourceText) };
 }
 
 type PrioritizedRule = { index: number; config?: Pick<DnsRuleConfig, "id" | "enable" | "source"> };
@@ -766,13 +767,17 @@ export function suggestNextRuleIndex(rulesInFlow: readonly PrioritizedRule[]): n
     .filter(({ config }) => config?.enable && config.source.length === 0)
     .map(({ index }) => index));
   if (Number.isFinite(catchAll)) {
-    let candidate = catchAll - 1;
+    let candidate = Math.min(catchAll - 1, RULE_PRIORITY_MAX);
     while (candidate >= 0 && used.has(candidate)) candidate -= 1;
     if (candidate >= 0) return candidate;
   }
   const maxIndex = Math.max(...used);
   const next = Math.floor(maxIndex / 10) * 10 + 10;
-  return Math.max(next, maxIndex + 1);
+  if (next <= RULE_PRIORITY_MAX) return next;
+  for (let candidate = RULE_PRIORITY_MAX; candidate >= 0; candidate -= 1) {
+    if (!used.has(candidate)) return candidate;
+  }
+  return RULE_PRIORITY_MAX;
 }
 
 export function toggleDnsFlowToken(raw: string, flowId: number): string {

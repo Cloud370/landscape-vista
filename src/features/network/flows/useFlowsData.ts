@@ -98,6 +98,7 @@ export function useFlowsData() {
       ipv4: dev.ipv4,
       ipv6: dev.ipv6[0] ?? null,
       online: dev.online,
+      hasAssignedLan: Boolean(dev.binding?.lan_network_id),
       icon: dev.binding?.icon ?? null,
     }));
   }, [devicesQuery.data?.devices]);

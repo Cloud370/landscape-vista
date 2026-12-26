@@ -1,5 +1,5 @@
 @media (min-width: 64rem) {
-  [data-flows-open], [data-slot="flow-panel"] {
+  [data-flows-open], [data-slot="flow-panel"][data-flow-sheet="false"] {
     --flow-panel-width: clamp(520px, 38vw, 620px);
   }
   [data-flows-open="true"] {
@@ -8,12 +8,15 @@
   [data-flows-open="true"] [data-slot="workspace-content"] {
     max-width: none;
   }
-  [data-slot="flow-panel"] {
+  [data-slot="flow-panel"][data-flow-sheet="false"] {
     width: var(--flow-panel-width);
     right: calc(1.5rem + var(--terminal-right));
     top: calc(var(--workspace-content-top) + 1.5rem);
     bottom: calc(1.5rem + var(--terminal-bottom));
     --flow-panel-shift: 2rem 0;
+  }
+  [data-slot="flow-panel"][data-flow-sheet="true"] {
+    height: calc(var(--panel-viewport-height, 100dvh) - 1.5rem);
   }
   @media (prefers-reduced-motion: no-preference) {
     [data-flows-open] {

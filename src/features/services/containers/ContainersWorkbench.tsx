@@ -11,7 +11,6 @@ import { ScopePicker } from "@/components/ui/scope-picker";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
-import { useGlobalTerminal } from "@/features/terminal/GlobalTerminalProvider";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import {
   deleteNativeContainer,
@@ -96,7 +95,7 @@ export function ContainersWorkbench() {
   const [busyAssets, setBusyAssets] = useState<Record<string, boolean>>({});
   const [pullSubmitting, setPullSubmitting] = useState(false);
 
-  // Modals & explicit opt-in Router Terminal Dock (NEVER auto-connects on load!)
+  // Editors and logs
   const [dockerRunOpen, setDockerRunOpen] = useState(false);
   const [runImage, setRunImage] = useState("");
   const [nativeEditor, setNativeEditor] = useState<{ open: boolean; id: string | null }>({
@@ -111,11 +110,6 @@ export function ContainersWorkbench() {
     open: false,
     id: null,
   });
-  const openTerminalGuide = guide === "routerHostPty";
-  const { show: showTerminal } = useGlobalTerminal();
-  useEffect(() => {
-    if (openTerminalGuide) showTerminal();
-  }, [openTerminalGuide, showTerminal]);
 
   const anyEditorOpen = dockerRunOpen || nativeEditor.open || nativeNetModal.open;
 
@@ -463,6 +457,7 @@ export function ContainersWorkbench() {
               </GuideHoverCard>
             </h1>}
             headingMeta={<div className="flex flex-wrap gap-x-3 gap-y-1">
+              <GuideHoverCard topic="routerHostPty" facts={[]}>{t("containers.terminal.title")}</GuideHoverCard>
               {stageSummary.dockerTotal !== null && <span>
                 {t("containers.stage.runningCount", { name: t("containers.tabs.docker"), running: stageSummary.dockerRunning, total: stageSummary.dockerTotal })}
               </span>}

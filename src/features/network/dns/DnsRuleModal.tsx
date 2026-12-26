@@ -10,6 +10,7 @@ import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmente
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
+import { parseRulePriority, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
 import { saveDnsRule } from "@/lib/api/dns";
 import { ProtocolPill } from "./DnsBadges";
 import { DnsFlowSelect } from "./DnsFlowSelect";
@@ -162,7 +163,8 @@ export function DnsRuleModal({
   );
 
   const currentFlow = parseDnsInteger(draft.flowId, 255);
-  const currentIndex = parseDnsInteger(draft.index);
+  const currentIndex = parseRulePriority(draft.index);
+  const indexError = currentIndex === null ? t("networkDns.errors.invalidIndex") : fieldErrors.index;
   const earlierRule = draft.enable && currentIndex !== null
     ? findEarlierDnsRule(flowLanes.find((lane) => lane.flowId === currentFlow)?.rules ?? [], currentIndex, draft.source, rule?.id)
     : undefined;
@@ -362,16 +364,17 @@ export function DnsRuleModal({
             htmlFor={`${formId}-index`}
             label={t("networkDns.ruleModal.index")}
             guideTopic="dnsRouting"
-            error={fieldErrors.index}
+            error={indexError}
           >
             <Input
               id={`${formId}-index`}
               type="number"
               min={0}
+              max={RULE_PRIORITY_MAX}
               step={1}
               disabled={saving}
-              aria-invalid={Boolean(fieldErrors.index)}
-              aria-describedby={fieldErrors.index ? `${formId}-index-error` : undefined}
+              aria-invalid={Boolean(indexError)}
+              aria-describedby={indexError ? `${formId}-index-error` : undefined}
               value={draft.index}
               onChange={(event) => setDraft((prev) => ({ ...prev, index: event.target.value }))}
             />

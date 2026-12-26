@@ -158,6 +158,7 @@ export function DevicesWorkbench() {
               <span data-slot="device-online-summary" className="text-xs tabular-nums text-muted">
                 {t("devices.onlineCountBadge", { online: summary.onlineCount, total: rows.length })}
               </span>
+              <GuideHoverCard topic="deviceIpSource" facts={[]}>{t("devices.facets.source")}</GuideHoverCard>
               <Tooltip content={t(summary.measuredOnlineCount ? "devices.stage.rateCoverageTooltip"
                 : trafficAvailable ? "devices.stage.noRateSamples" : "devices.stage.rateUnavailableTooltip",
                 { measured: summary.measuredOnlineCount, online: summary.onlineCount })}>

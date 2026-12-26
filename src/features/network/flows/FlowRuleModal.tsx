@@ -26,11 +26,13 @@ import {
   type FlowTargetKind,
   type FlowWeightedTarget,
 } from "./flows-workbench-model";
-import { saveFlowRuleConfig } from "./useFlowsData";
+import type { saveFlowRuleConfig } from "./useFlowsData";
 
 interface FlowRuleModalProps {
   tools?: React.ReactNode;
   onSaved: () => void;
+  isSaving: (id?: string) => boolean;
+  save: (...args: Parameters<typeof saveFlowRuleConfig>) => Promise<Awaited<ReturnType<typeof saveFlowRuleConfig>> | undefined>;
   open: boolean;
   flow: FlowRuleConfig | null;
   initialFlowId?: number | null;
@@ -140,13 +142,12 @@ export function FlowRuleModal({
   lanes,
   enrolledDevices,
   crossbarExits,
-  onOpenChange,
+  onOpenChange, isSaving, save,
   onReload,
 }: FlowRuleModalProps) {
   const { t } = useTranslation();
   const { notify } = useToast();
   const formId = useId();
-  const isEdit = Boolean(flow?.id);
 
   const wanExits = useMemo(
     () => crossbarExits.filter((exit) => exit.kind === "interface"),
@@ -158,12 +159,13 @@ export function FlowRuleModal({
   );
 
   const [snapshot, setSnapshot] = useState<FlowRuleConfig | null>(flow);
+  const isEdit = Boolean(snapshot?.id);
+  const saving = isSaving(snapshot?.id);
   const [draft, setDraft] = useState<FlowFormDraft>(() =>
     buildInitialDraft(flow, initialFlowId, lanes, enrolledDevices, wanExits),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? flow?.id ?? "new" : null;
@@ -178,7 +180,6 @@ export function FlowRuleModal({
     setDraft(buildInitialDraft(flow, initialFlowId, lanes, enrolledDevices, wanExits));
     setFieldErrors({});
     setSubmitError(null);
-    setSaving(false);
     setReloading(false);
   }, [openKey, flow, initialFlowId, lanes, enrolledDevices, wanExits]);
 
@@ -220,9 +221,10 @@ export function FlowRuleModal({
       enrolledDevices.map((dev) => ({
         value: dev.deviceId,
         label: dev.name,
+        description: dev.hasAssignedLan ? undefined : t("networkFlows.flowModal.deviceWithoutLan"),
         meta: dev.ipv4 ?? dev.mac,
       })),
-    [enrolledDevices],
+    [enrolledDevices, t],
   );
 
   const wanMenuOptions = useMemo(
@@ -385,14 +387,13 @@ export function FlowRuleModal({
     };
 
     const session = sessionRef.current;
-    setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
-    const result = await saveFlowRuleConfig(snapshot, payload);
-    if (sessionRef.current !== session) return;
-    setSaving(false);
+    const result = await save(snapshot, payload);
+    if (!result) return;
 
     if (result.kind === "success") {
+      if (sessionRef.current === session) setSnapshot(result.data);
       const displayName = payload.name || payload.remark || `#${payload.flow_id}`;
       notify(
         t(isEdit ? "networkFlows.flowModal.savedToast" : "networkFlows.flowModal.createdToast", {
@@ -403,6 +404,7 @@ export function FlowRuleModal({
       onSaved();
       return;
     }
+    if (sessionRef.current !== session) return;
 
     const issues = extractValidationIssues(result.error);
     if (issues.includes("flow.duplicate_flow_id")) {

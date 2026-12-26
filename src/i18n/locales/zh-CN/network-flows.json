@@ -40,6 +40,10 @@
       "flowLabel": "来源设备或通道",
       "dstIpPlaceholder": "目标 IP，逗号分隔，如 203.0.113.27",
       "dstPortPlaceholder": "端口",
+      "srcPortPlaceholder": "源端口（可选）",
+      "invalidSrcPort": "源端口必须是 1 至 65535 之间的整数。",
+      "sourcePortDefault": "未填源端口，本次按 0 模拟五元组哈希，真实连接端口可能不同。",
+      "inputChanged": "测试条件已变更。此结果对应上一次输入，请重新测试。",
       "protocolLabel": "传输协议",
       "protoAny": "不限",
       "protoTcp": "TCP",
@@ -208,7 +212,8 @@
       "priority": "优先级",
       "flowIdLocked": "已有通道的 ID 固定，DNS 和目标 IP 规则按此 ID 引用。",
       "name": "通道名称",
-      "namePlaceholder": "例如 影音流媒体"
+      "namePlaceholder": "例如 影音流媒体",
+      "deviceWithoutLan": "未分配 LAN，路由器会忽略此设备匹配项"
     },
     "dstModal": {
       "createTitle": "添加目标 IP 规则",
@@ -297,8 +302,8 @@
       "tooManyTargets": "单条通道最多配置 16 个出口目标。",
       "missingTarget": "请为每条出口目标选择有效宽带或填写容器名称。",
       "cannotChangeFlow": "已有目标规则无法更改所属通道。",
-      "invalidIndex": "请输入不小于 0 的整数序号。",
-      "portIndexLimit": "包含端口来源的规则序号必须小于 65535。",
+      "invalidIndex": "请输入 0 至 65535 之间的整数序号。",
+      "portIndexLimit": "包含端口匹配时，请输入 0 至 65534 之间的整数序号。",
       "portRangeInvalid": "起始端口需为 1 到 65535 且不大于结束端口。",
       "portTupleLimit": "同一通道最多启用 32 组不同的协议和端口范围。",
       "invalidGeoSource": "请填写 GeoIP 清单名称与键值。",
@@ -550,7 +555,8 @@
       "family": "地址族",
       "noAddress": "未获得可测试的地址",
       "targets": "{{route}} 的出口 · {{name}}",
-      "noRoute": "未观察到路由"
+      "noRoute": "未观察到路由",
+      "disabledRedirects": "{{count}} 条已停用"
     }
   }
 }

@@ -34,6 +34,8 @@ function readPreference(): TerminalPreference {
 const TerminalContext = createContext<{
   visible: boolean;
   mounted: boolean;
+  maximized: boolean;
+  rightDocked: boolean;
   liveCount: number;
   unread: boolean;
   show: (trigger?: HTMLElement) => void;
@@ -49,6 +51,8 @@ export function useGlobalTerminal() {
 
 export function GlobalTerminalProvider({ children, sidebarWidth }: { children: ReactNode; sidebarWidth: number }) {
   const desktop = useMediaQuery("(min-width: 48rem)", false);
+  const touchLayout = useMediaQuery("(pointer: coarse), (max-height: 500px)");
+  const touch = !desktop || touchLayout;
   const [preference, setPreference] = useState(readPreference);
   const [maximized, setMaximized] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -118,8 +122,11 @@ export function GlobalTerminalProvider({ children, sidebarWidth }: { children: R
     return () => { root.style.removeProperty("--terminal-size"); };
   }, [visible, size]);
 
-  const terminal = useMemo(() => ({ visible, mounted, liveCount, unread, show, hide, toggle }),
-    [visible, mounted, liveCount, unread, show, hide, toggle]);
+  const terminal = useMemo(() => ({
+    visible, mounted, liveCount, unread, show, hide, toggle,
+    maximized: visible && maximized,
+    rightDocked: visible && edge === "right",
+  }), [visible, mounted, liveCount, unread, show, hide, toggle, maximized, edge]);
 
   return (
     <TerminalContext.Provider value={terminal}>
@@ -128,7 +135,7 @@ export function GlobalTerminalProvider({ children, sidebarWidth }: { children: R
         style={{ "--terminal-sidebar": `${sidebarWidth}px` } as CSSProperties}>
         {children}
         {mounted && <Suspense fallback={null}>
-          <RouterTerminalDock edge={edge} desktop={desktop} maximized={maximized} shell={preference.shell}
+          <RouterTerminalDock edge={edge} desktop={desktop} touch={touch} maximized={maximized} shell={preference.shell}
             onSize={(pixels) => {
               setMaximized(false);
               setPreference((current) => ({ ...current, [edge]: pixels }));

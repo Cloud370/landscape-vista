@@ -10,7 +10,7 @@ import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { cn } from "@/lib/utils";
 import { FlowPage, type OpenView } from "./FlowStack";
-import { dnsRuleMatch, ipRuleMatch, matchingRules, redirectTarget, type FlowDirectoryContext, type RouteRule, type RuleScope } from "./flow-directory-model";
+import { dnsRuleMatch, ipRuleMatch, isDefaultDnsRule, matchingRules, redirectTarget, type FlowDirectoryContext, type RouteRule, type RuleScope } from "./flow-directory-model";
 
 const tracks = "grid items-center gap-2 md:gap-1.5 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(7rem,9.5rem)_2.75rem_2rem]";
 
@@ -47,7 +47,6 @@ export function FlowRulebook({ initial, context, push, busy, toggle, remove, ret
     return [name, match.text, actionText, reference(rule.flow_id), `#${rule.flow_id}`, action.t === "redirect" ? `#${flow_id}` : "", String(rule.index)].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()))
       ? [{ item, name, match, actionText, redirect }] : [];
   });
-  rows.sort((a, b) => Number(a.item.rule.index === 10000) - Number(b.item.rule.index === 10000));
   const create = (kind: "dns" | "destination") => push({ view: kind, id, target });
   return <FlowPage eyebrow={t("networkFlows.ui.rulesHeading")} title={incoming ? t("networkFlows.ui.incoming", { route: reference(id) }) : reference(id)}>
     <div data-slot="flow-rulebook" data-flow-tab={tab} className="space-y-4">
@@ -96,15 +95,16 @@ export function FlowRulebook({ initial, context, push, busy, toggle, remove, ret
         </div>
         {rows.map(({ item, name, match, actionText, redirect }) => {
           const { kind, key, rule } = item;
+          const fallback = isDefaultDnsRule(item);
           const targetId = rule.mark.flow_id;
           const RuleIcon = kind === "dns" ? Globe : Route;
           const pending = !rule.id || busy.has(rule.id);
           const edit = () => item.kind === "dns" ? push({ view: "dns", id: rule.flow_id, rule: item.rule })
             : push({ view: "destination", id: rule.flow_id, rule: item.rule });
           return <div key={key} data-slot={kind === "dns" ? "flow-dns-rule-row" : "dst-ip-rule-row"} data-rule-key={key}
-            className={cn(tracks, "relative min-h-14 grid-cols-[2.5rem_minmax(0,1fr)_auto] py-1 text-[13px] hover:bg-accent/5", rule.index === 10000 && "text-muted")}>
+            className={cn(tracks, "relative min-h-14 grid-cols-[2.5rem_minmax(0,1fr)_auto] py-1 text-[13px] hover:bg-accent/5", fallback && "text-muted")}>
             <span className="font-mono text-xs font-semibold tabular-nums">{rule.index}
-              {rule.index === 10000 && <span className="block font-sans text-[11px] font-normal">{t("networkFlows.ui.defaultRule")}</span>}
+              {fallback && <span className="block font-sans text-[11px] font-normal">{t("networkFlows.ui.defaultRule")}</span>}
             </span>
             <Tooltip content={match.text}>
               <button type="button" disabled={pending} data-action={kind === "dns" ? "edit-flow-dns-rule" : "edit-flow-ip-rule"}
@@ -122,7 +122,7 @@ export function FlowRulebook({ initial, context, push, busy, toggle, remove, ret
             </Tooltip>
             <div className="min-w-0 text-xs text-muted max-md:col-span-2 max-md:row-start-2">
               {redirect ?
-                <button type="button" className={cn("relative grid min-h-11 max-w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-1 text-left font-medium hover:text-accent", rule.index !== 10000 && "text-ink")}
+                <button type="button" className={cn("relative grid min-h-11 max-w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-1 text-left font-medium hover:text-accent", !fallback && "text-ink")}
                   data-target-flow-id={targetId} onClick={() => push({ view: "exit", id: targetId })}>
                   <ArrowUpRight aria-hidden="true" className="size-3" /><span className="truncate">{redirect.route}</span>
                   <span className="col-start-2 truncate font-mono text-[11px] font-normal text-muted">{redirect.name}</span>

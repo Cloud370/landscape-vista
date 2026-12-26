@@ -16,6 +16,7 @@ type Split = readonly [number, number];
 interface DockProps {
   edge: "bottom" | "right";
   desktop: boolean;
+  touch: boolean;
   maximized: boolean;
   shell: string;
   onSize: (pixels: number) => void;
@@ -27,7 +28,7 @@ interface DockProps {
 }
 
 export default function RouterTerminalDock({
-  edge, desktop, maximized, shell, onSize, onToggleEdge, onToggleMaximize, onShellChange, onLiveCount, onOutput,
+  edge, desktop, touch, maximized, shell, onSize, onToggleEdge, onToggleMaximize, onShellChange, onLiveCount, onOutput,
 }: DockProps) {
   const { t } = useTranslation();
   const { visible, hide } = useGlobalTerminal();
@@ -62,13 +63,14 @@ export default function RouterTerminalDock({
 
   useLayoutEffect(() => {
     const node = dock.current;
-    if (desktop || !visible || !node) return;
+    if (!touch || !visible || !node) return;
     const viewport = window.visualViewport;
 
     function followViewport() {
       if (!node) return;
       const height = viewport?.height ?? window.innerHeight;
       const bottom = (viewport?.offsetTop ?? 0) + height;
+      node.style.setProperty("--terminal-viewport-top", `${viewport?.offsetTop ?? 0}px`);
       node.style.setProperty("--terminal-viewport-height", `${height}px`);
       node.style.setProperty("--terminal-viewport-inset", `${Math.max(0, window.innerHeight - bottom)}px`);
       node.toggleAttribute("data-keyboard-open", window.innerHeight - height > 100 && (viewport?.scale ?? 1) <= 1.01);
@@ -82,11 +84,12 @@ export default function RouterTerminalDock({
       viewport?.removeEventListener("resize", followViewport);
       viewport?.removeEventListener("scroll", followViewport);
       window.removeEventListener("resize", followViewport);
+      node.style.removeProperty("--terminal-viewport-top");
       node.style.removeProperty("--terminal-viewport-height");
       node.style.removeProperty("--terminal-viewport-inset");
       node.removeAttribute("data-keyboard-open");
     };
-  }, [desktop, visible]);
+  }, [touch, visible]);
 
   function recordState(id: number, state: TerminalState) {
     setStates((current) => current[id] === state ? current : { ...current, [id]: state });
@@ -165,7 +168,7 @@ export default function RouterTerminalDock({
   const activeState = active === null ? undefined : states[active];
   return (
     <section id={TERMINAL_DOCK_ID} ref={dock} data-slot="router-terminal-dock" data-edge={edge}
-      data-maximized={maximized}
+      data-maximized={maximized} data-touch={touch}
       aria-label={t("containers.terminal.title")} hidden={!visible} inert={!visible}
       className="router-terminal-dock fixed z-40 min-h-0 min-w-0 flex-col bg-surface text-ink">
       <div role="separator" tabIndex={0} aria-orientation={right ? "vertical" : "horizontal"}
@@ -271,7 +274,7 @@ export default function RouterTerminalDock({
         {sessions.map((id) => (
           <RouterTerminalPane key={id} id={id} label={sessionLabel(id)} active={id === active}
             visible={visible && displayed.includes(id)} shown={displayed.includes(id)}
-            order={displayed.indexOf(id)} stacked={right} split={desktop && Boolean(split)} mobile={!desktop}
+            order={displayed.indexOf(id)} stacked={right} split={desktop && Boolean(split)} touch={touch}
             shell={shell} reconnect={reconnect[id] ?? 0} onReconnect={() => reconnectSession(id)}
             onFocus={() => select(id)} onState={(state) => recordState(id, state)} onOutput={onOutput} />
         ))}

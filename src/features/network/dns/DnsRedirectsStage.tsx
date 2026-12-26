@@ -84,20 +84,25 @@ export function DnsRedirectsStage({
   const [deleteTarget, setDeleteTarget] = useState<DnsStaticRedirectView | null>(null);
 
 
+  const redirectFacts = [
+    { label: t("networkDns.kpi.staticRedirects"), value: staticRedirects.length },
+    { label: t("networkDns.redirects.dynamicTitle"), value: dynamicState.status === "unavailable"
+      ? t("networkDns.redirects.dynamicUnavailableBadge") : dynamicState.totalRecords },
+  ];
+
   return (
     <div data-slot="dns-redirects-stage" className="@container/redirects divide-y divide-hairline">
       {/* Section 1: Static Redirects */}
       <section aria-label={t("networkDns.redirects.staticTitle")}>
+        <div className="border-b border-hairline px-4 py-2 text-xs text-muted @min-[38rem]/redirects:hidden">
+          <GuideHoverCard topic="dnsRedirects" facts={redirectFacts}>{t("networkDns.redirects.staticTitle")}</GuideHoverCard>
+        </div>
         <LedgerFrame label={t("networkDns.redirects.staticTitle")}
           headerClassName={cn(redirectGrid, "hidden @min-[38rem]/redirects:grid")}
           header={["enabled", "rule", "answer", "scope", "actions"].map((key) => (
             <span key={key} data-ledger-actions={key === "actions" || undefined}>
               {key === "rule" ? (
-                <GuideHoverCard topic="dnsRedirects" facts={[
-                  { label: t("networkDns.kpi.staticRedirects"), value: staticRedirects.length },
-                  { label: t("networkDns.redirects.dynamicTitle"), value: dynamicState.status === "unavailable"
-                    ? t("networkDns.redirects.dynamicUnavailableBadge") : dynamicState.totalRecords },
-                ]}>
+                <GuideHoverCard topic="dnsRedirects" facts={redirectFacts}>
                   {t(`networkDns.columns.${key}`)}
                 </GuideHoverCard>
               ) : t(`networkDns.columns.${key}`)}

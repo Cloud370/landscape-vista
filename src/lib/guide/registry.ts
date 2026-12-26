@@ -166,7 +166,7 @@ const topics = {
   },
   routerHostPty: {
     route: "/services/containers", category: "concept", docsUrl: docs,
-    keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
+    keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console", "on-demand terminal", "按需打开"],
   },
   routeCache: {
     route: "/network/flows", category: "routing",

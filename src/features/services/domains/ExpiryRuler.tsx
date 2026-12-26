@@ -87,7 +87,7 @@ export function ExpiryRuler({ certificates, now, filter, onChange }: {
             topic="certExpiryRuler"
             facts={[
               { label: t("domains.views.certificates"), value: String(certificates.length) },
-              ...(counts.urgent + counts.soon > 0 ? [{ label: t("domains.bucket.soon"), value: String(counts.urgent + counts.soon) }] : []),
+              ...(counts.urgent + counts.soon > 0 ? [{ label: t("domains.bucket.within30Days"), value: String(counts.urgent + counts.soon) }] : []),
               ...(counts.expired > 0 ? [{ label: t("domains.bucket.expired"), value: String(counts.expired) }] : []),
             ]}
           >

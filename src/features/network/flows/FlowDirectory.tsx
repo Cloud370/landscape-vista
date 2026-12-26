@@ -9,7 +9,7 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import {
   exitName, flowLaneKey, flowStateLabel, redirectLabel, routeExit, routeRules,
-  type FlowDirectoryContext, type RuleTab,
+  type FlowDirectoryContext, type RuleStatus, type RuleTab,
 } from "./flow-directory-model";
 import { flowMatchLabel, type FlowLane, type FlowsContextIndex } from "./flows-workbench-model";
 import type { OpenView } from "./FlowStack";
@@ -21,7 +21,7 @@ export interface DirectoryProps {
   contextIndex: FlowsContextIndex;
   push: OpenView;
   verdictIds?: ReadonlySet<number>;
-  disabled: boolean;
+  ruleStatus: RuleStatus;
   selectedId?: number;
 }
 
@@ -53,12 +53,13 @@ function FlowActions({ lane, dnsReady, inspect, push }: {
 }
 
 export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
-  const { lanes, context, contextIndex, push, verdictIds, disabled } = props;
+  const { lanes, context, contextIndex, push, verdictIds, ruleStatus } = props;
   const { t } = useTranslation();
   const mobile = useMediaQuery("(max-width: 767px)", false);
   const [link, setLink] = useState<{ from: number; to: number } | null>(null);
   if (props.redirects) return <RedirectTable {...props} />;
 
+  const disabled = ruleStatus === "disabled";
   function card(lane: FlowLane) {
     const { flowId: id, state, flow, matches } = lane;
     const primary = state === "configured" || state === "blocked";
@@ -69,7 +70,7 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
       : !primary ? flowStateLabel(lane, context.dnsRead, t)
       : entry ? t("networkFlows.ui.entry", { value: entry }) + (matches.length > 1 ? ` +${matches.length - 1}` : "")
       : t("networkFlows.workbench.noEntry");
-    const { label, status, fault, exits, routed, partial } = routeExit(lane, context, t);
+    const { label, status, fault, exits, healthy } = routeExit(lane, context, t);
     const outbound = routeRules(lane).filter(({ kind, rule }) =>
       (kind !== "dns" || context.dnsRead === "ready") && rule.enable === !disabled
       && rule.mark.action.t === "redirect" && rule.mark.flow_id !== id);
@@ -140,7 +141,7 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
       </div>)}
     </div>) : status}>
       <span tabIndex={0} className={cn("flex min-w-0 items-center gap-1.5 text-xs leading-[18px]", fault ? "text-danger" : "text-muted", (primary || mobile) && "justify-self-end")}>
-        <span className={cn("size-1.5 shrink-0 rounded-full", fault ? "bg-danger" : !routed || partial ? "border border-hint" : "bg-healthy")} />
+        <span data-slot="flow-exit-health" className={cn("size-1.5 shrink-0 rounded-full", fault ? "bg-danger" : healthy ? "bg-healthy" : "border border-hint")} />
         <span className="truncate">{status}</span>
       </span>
     </Tooltip>;

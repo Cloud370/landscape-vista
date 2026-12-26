@@ -132,7 +132,8 @@
       "filterByTarget": "Filter rules exposing {{target}}",
       "shieldSummary": "{{cidr}} CIDR · {{geo}} GeoIP",
       "emptySources": "No block sources configured",
-      "inversePrefix": "NOT"
+      "inversePrefix": "NOT",
+      "sharedTargets": "{{count}} targets total"
     },
     "confirmDelete": {
       "nat4Title": "Delete IPv4 port forward?",
@@ -141,7 +142,8 @@
       "nat6Desc": "Removing \"{{name}}\" blocks inbound WAN access permitted by this IPv6 rule.",
       "blacklistTitle": "Delete firewall blacklist?",
       "blacklistDesc": "Removing \"{{name}}\" stops blocking the CIDR and GeoIP entries in this rule.",
-      "confirm": "Delete rule"
+      "confirm": "Delete rule",
+      "affectedTargets": "Deleting this rule affects all these targets"
     },
     "toast": {
       "saved": "Rule saved",
@@ -263,7 +265,9 @@
         "geoInvalid": "Enter both a GeoIP list name and key (or name:key).",
         "geoDuplicate": "That GeoIP entry is already in the list.",
         "generic": "Please fix the highlighted validation issues."
-      }
+      },
+      "geoInverseUnsupported": "This router version does not support GeoIP blacklist inversion.",
+      "geoInverseRisk": "This rule has GeoIP inversion enabled. The router still blocks the networks included in the key. Turn off inversion to match the effective behavior."
     },
     "layout": {
       "label": "Ledger layout",
@@ -293,6 +297,7 @@
         "risk": "All-port risk",
         "custom": "Custom ports"
       }
-    }
+    },
+    "refreshStale": "Refresh failed. Showing cached data."
   }
 }

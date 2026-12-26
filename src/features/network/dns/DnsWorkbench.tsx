@@ -26,7 +26,7 @@ import { DnsProbeBar, type DnsProbeState } from "./DnsProbeBar";
 import { DnsRedirectModal } from "./DnsRedirectModal";
 import { DnsRedirectsStage } from "./DnsRedirectsStage";
 import { DnsRuleModal } from "./DnsRuleModal";
-import { dnsWorkbenchQuery, useDnsRuleActions } from "./useDnsRules";
+import { dnsWorkbenchQuery, useDnsRuleActions, useRuleWrites } from "./useDnsRules";
 import { DnsRulePipeline } from "./DnsRulePipeline";
 import { DnsWorkbenchBar, type DnsView } from "./DnsWorkbenchBar";
 import { DnsReferences, type DnsReference } from "./DnsReferences";
@@ -98,7 +98,8 @@ export function DnsWorkbench() {
 
   // Action busy states
   const [serviceBusy, setServiceBusy] = useState(false);
-  const { busyRuleIds, toggleRule, deleteRule } = useDnsRuleActions();
+  const writes = useRuleWrites();
+  const { busyRuleIds, toggleRule, deleteRule } = useDnsRuleActions(writes);
   const [busyRedirectIds, setBusyRedirectIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Modals

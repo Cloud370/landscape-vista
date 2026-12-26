@@ -347,6 +347,17 @@ export async function checkMobileRouterTerminal(browser, baseUrl) {
     await pane.filter({ has: page.locator('textarea[aria-label="Terminal 2"]') }).waitFor();
     assert.equal(await pane.count(), 1);
     assert.equal(connections.length, 2);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await dock.and(page.locator('[data-touch="true"]')).waitFor();
+    await dock.locator(action("switch-terminal-edge")).waitFor();
+    await pane.locator(slot("terminal-keybar")).waitFor();
+    assert.equal(await field.evaluate((node) => getComputedStyle(node).fontSize), "16px");
+    await page.evaluate(() => {
+      Object.assign(window.visualViewport, { height: 180, offsetTop: 27 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    assert.equal(await bottom(), 207);
   } finally {
     await context.close();
   }
@@ -370,6 +381,12 @@ export async function checkLiveRouterTerminal(browser) {
         connections[session].send(JSON.stringify({ t: "data", data: [...Buffer.from(text)] }));
       }
 
+      await page.goto(`${baseUrl}/#/services/containers?guide=routerHostPty`);
+      await page.locator('[data-guide="routerHostPty"][aria-expanded="true"]').waitFor();
+      assert.equal(await dock.count(), 0);
+      assert.equal(connections.length, 0, "Opening the host PTY guide never starts a session");
+      await page.keyboard.press("Escape");
+      await page.waitForURL((url) => !url.hash.includes("guide="));
       await page.goto(`${baseUrl}/#/devices`);
       await headerEntry.waitFor();
       assert.equal(await unloadAllowed(), true);

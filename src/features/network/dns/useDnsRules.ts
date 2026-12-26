@@ -13,33 +13,41 @@ export const dnsWorkbenchQuery = queryOptions({
   retry: 1,
 });
 
-export function useDnsRuleActions() {
-  const { t } = useTranslation();
-  const { notify } = useToast();
+export function useRuleWrites() {
   const inFlight = useRef(new Set<string>());
-  const [busyRuleIds, setBusyRuleIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
 
-  async function write(rule: DnsRuleConfig, operation: (id: string) => Promise<void>) {
-    const id = rule.id;
-    if (!id || inFlight.current.has(id)) return;
-    inFlight.current.add(id);
-    setBusyRuleIds(new Set(inFlight.current));
+  async function runWrite<T>(key: string, operation: () => Promise<T>) {
+    if (inFlight.current.has(key)) return;
+    inFlight.current.add(key);
+    setBusyKeys(new Set(inFlight.current));
     try {
-      await operation(id);
+      return await operation();
     } finally {
-      inFlight.current.delete(id);
-      setBusyRuleIds(new Set(inFlight.current));
+      inFlight.current.delete(key);
+      setBusyKeys(new Set(inFlight.current));
     }
   }
 
+  return { busyKeys, runWrite };
+}
+
+export function useDnsRuleActions(writes: ReturnType<typeof useRuleWrites>, onWritten?: () => void) {
+  const { t } = useTranslation();
+  const { notify } = useToast();
+  const { busyKeys, runWrite } = writes;
+
   function toggleRule(rule: DnsRuleConfig, undo = false) {
-    return write(rule, async () => {
+    const id = rule.id;
+    if (!id) return;
+    return runWrite(id, async () => {
       const enable = !rule.enable;
       const result = await saveDnsRule(rule, { enable });
       if (result.kind !== "success") {
         notify(t("networkDns.pipeline.toggleFailed"), "error");
         return;
       }
+      onWritten?.();
       notify(t(enable ? "networkDns.pipeline.ruleEnabledToast" : "networkDns.pipeline.ruleDisabledToast", {
         name: rule.name.trim() || `#${rule.index}`,
       }), "success", undo ? undefined : {
@@ -50,9 +58,12 @@ export function useDnsRuleActions() {
   }
 
   function deleteRule(rule: DnsRuleConfig) {
-    return write(rule, async (id) => {
+    const id = rule.id;
+    if (!id) return;
+    return runWrite(id, async () => {
       const result = await deleteDnsRule(id);
       if (result.kind === "success") {
+        onWritten?.();
         notify(t("networkDns.pipeline.ruleDeletedToast", { name: rule.name.trim() || `#${rule.index}` }), "success");
       } else {
         notify(t("networkDns.pipeline.deleteFailed"), "error");
@@ -60,5 +71,5 @@ export function useDnsRuleActions() {
     });
   }
 
-  return { busyRuleIds, toggleRule, deleteRule };
+  return { busyRuleIds: busyKeys, toggleRule, deleteRule };
 }

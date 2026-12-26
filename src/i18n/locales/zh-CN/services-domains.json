@@ -60,7 +60,8 @@
       "soon": "8–30 天",
       "later": "31–90 天",
       "beyond": ">90 天",
-      "unknown": "未知"
+      "unknown": "未知",
+      "within30Days": "30 天内"
     },
     "finding": {
       "coverageGap": "证书覆盖缺口",

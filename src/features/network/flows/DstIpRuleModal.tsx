@@ -10,7 +10,7 @@ import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { GeoSourceFields } from "../dns/PolicyCatalogField";
-import { parsePrefixLength } from "@/lib/domain/policy";
+import { parsePrefixLength, parseRulePriority, PORT_RULE_PRIORITY_MAX, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
@@ -23,13 +23,15 @@ import {
   type FlowMarkActionKind,
   type QosClassKind,
 } from "./flows-workbench-model";
-import { saveDstIpRuleConfig } from "./useFlowsData";
+import type { saveDstIpRuleConfig } from "./useFlowsData";
 
 interface DstIpRuleModalProps {
   references: ReadonlyMap<number, string>;
   target?: number;
   onExit: (id: number) => void;
   onSaved: () => void;
+  isSaving: (id?: string) => boolean;
+  save: (...args: Parameters<typeof saveDstIpRuleConfig>) => Promise<Awaited<ReturnType<typeof saveDstIpRuleConfig>> | undefined>;
   open: boolean;
   rule: DstIpRuleConfig | null;
   defaultFlowId: number;
@@ -154,21 +156,21 @@ export function DstIpRuleModal({
   rule,
   defaultFlowId,
   lanes,
-  onOpenChange,
+  onOpenChange, isSaving, save,
   onReload,
 }: DstIpRuleModalProps) {
   const { t } = useTranslation();
   const { notify } = useToast();
   const formId = useId();
-  const isEdit = Boolean(rule?.id);
 
   const [snapshot, setSnapshot] = useState<DstIpRuleConfig | null>(rule);
+  const isEdit = Boolean(snapshot?.id);
+  const saving = isSaving(snapshot?.id);
   const [draft, setDraft] = useState<DstFormDraft>(() =>
     buildInitialDraft(rule, defaultFlowId, lanes, target),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? rule?.id ?? "new" : null;
@@ -183,7 +185,6 @@ export function DstIpRuleModal({
     setDraft(buildInitialDraft(rule, defaultFlowId, lanes, target));
     setFieldErrors({});
     setSubmitError(null);
-    setSaving(false);
     setReloading(false);
   }, [openKey, rule, defaultFlowId, lanes, target]);
 
@@ -220,6 +221,9 @@ export function DstIpRuleModal({
   );
 
   const hasPortSource = draft.sources.some((row) => row.kind === "port");
+  const maxPriority = hasPortSource ? PORT_RULE_PRIORITY_MAX : RULE_PRIORITY_MAX;
+  const priorityErrorKey = hasPortSource ? "networkFlows.errors.portIndexLimit" : "networkFlows.errors.invalidIndex";
+  const indexError = parseRulePriority(draft.index, maxPriority) === null ? t(priorityErrorKey) : fieldErrors.index;
   const otherRules = (lanes.find((lane) => lane.flowId === Number(draft.flowId))?.destinations ?? [])
     .filter((item) => item.id !== snapshot?.id);
   const portSources = draft.sources.flatMap((row): DstIpRuleSource[] => {
@@ -272,10 +276,8 @@ export function DstIpRuleModal({
       errors.flowId = t("networkFlows.errors.invalidDstFlowId");
     }
 
-    const parsedIndex = draft.index.trim() === "" ? NaN : Number(draft.index.trim());
-    if (!Number.isInteger(parsedIndex) || parsedIndex < 0) {
-      errors.index = t("networkFlows.errors.invalidIndex");
-    }
+    const parsedIndex = parseRulePriority(draft.index, maxPriority);
+    if (parsedIndex === null) errors.index = t(priorityErrorKey);
 
     const parsedTargetFlowId =
       draft.markAction === "redirect" ? Number(draft.markFlowId.trim()) : 0;
@@ -330,11 +332,7 @@ export function DstIpRuleModal({
     if (draft.enable && hasPorts && distinctPortCount > FLOW_PORT_LIMIT) {
       errors.sources = t("networkFlows.errors.portTupleLimit");
     }
-    if (hasPorts && parsedIndex >= 65535) {
-      errors.index = t("networkFlows.errors.portIndexLimit");
-    }
-
-    if (Object.keys(errors).length > 0) {
+    if (parsedIndex === null || Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setSubmitError(null);
       return;
@@ -357,14 +355,13 @@ export function DstIpRuleModal({
     };
 
     const session = sessionRef.current;
-    setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
-    const result = await saveDstIpRuleConfig(snapshot, payload);
-    if (sessionRef.current !== session) return;
-    setSaving(false);
+    const result = await save(snapshot, payload);
+    if (!result) return;
 
     if (result.kind === "success") {
+      if (sessionRef.current === session) setSnapshot(result.data);
       notify(
         t(isEdit ? "networkFlows.dstModal.savedToast" : "networkFlows.dstModal.createdToast", {
           index: payload.index,
@@ -374,6 +371,7 @@ export function DstIpRuleModal({
       onSaved();
       return;
     }
+    if (sessionRef.current !== session) return;
 
     if (result.kind === "validation") {
       const nextErrors: Partial<Record<string, string>> = {};
@@ -468,15 +466,16 @@ export function DstIpRuleModal({
             htmlFor={`${formId}-index`}
             label={t("networkFlows.dstModal.index")}
             guideTopic="dstIpRouteRules"
-            error={fieldErrors.index}
+            error={indexError}
           >
             <Input autoCapitalize="none" autoCorrect="off"
               id={`${formId}-index`}
               type="number"
               min={0}
-              max={hasPortSource ? 65534 : 65535}
+              max={maxPriority}
               value={draft.index}
-              aria-invalid={Boolean(fieldErrors.index)}
+              aria-invalid={Boolean(indexError)}
+              aria-describedby={indexError ? `${formId}-index-error` : undefined}
               onChange={(e) => setDraft((prev) => ({ ...prev, index: e.target.value }))}
             />
             {hasPortSource ? (

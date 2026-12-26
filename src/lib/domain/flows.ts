@@ -3,7 +3,7 @@ import type {
 } from "@landscape-router/types/api/schemas/index.ts";
 import { z } from "zod";
 import {
-  byFlowIndex, type ConfigEdit, flowId, geoReference, indexedRule, ipAddress, ipNetwork, portNumber, prepareConfig,
+  byFlowIndex, type ConfigEdit, flowId, geoReference, indexedRule, ipAddress, ipNetwork, portNumber, PORT_RULE_PRIORITY_MAX, prepareConfig,
 } from "./policy.ts";
 
 interface FlowReadings {
@@ -158,7 +158,7 @@ export function prepareDstIpRule(...edit: ConfigEdit<WanIpRuleConfig>) {
       if (source.t !== "port") continue;
       if (source.start_port > source.end_port) issues.push("source.port_range");
     }
-    if (hasPorts && rule.index >= 65535) issues.push("index");
+    if (hasPorts && rule.index > PORT_RULE_PRIORITY_MAX) issues.push("index");
     if (countFlowPorts([rule]) > FLOW_PORT_LIMIT) issues.push("source.port_limit");
     return issues;
   });

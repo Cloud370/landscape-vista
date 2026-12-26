@@ -10,12 +10,14 @@ import { cn } from "@/lib/utils";
 import { flowLaneKey, routeExit } from "./flow-directory-model";
 import type { DirectoryProps } from "./FlowDirectory";
 
-export function RedirectTable({ lanes, context, push, verdictIds, disabled, selectedId }: DirectoryProps) {
+export function RedirectTable({ lanes, context, push, verdictIds, ruleStatus, selectedId }: DirectoryProps) {
   const { t } = useTranslation();
   const mobile = useMediaQuery("(max-width: 767px)");
   const [focus, setFocus] = useState<number>();
+  const enabled = ruleStatus ? ruleStatus === "enabled" : undefined;
+  const matchesStatus = (ref: { enabled: boolean }) => enabled === undefined || ref.enabled === enabled;
   const targets = [...context.graph.incomingByFlowId].filter(([, refs]) =>
-    refs.some((ref) => ref.enabled === !disabled)).map(([id]) => id).sort((a, b) => a - b);
+    refs.some(matchesStatus)).map(([id]) => id).sort((a, b) => a - b);
   const active = focus !== undefined && targets.includes(focus) ? focus : undefined;
   const reference = (id: number) => context.references.get(id) ?? `#${id}`;
   const name = (id: number) => {
@@ -26,9 +28,9 @@ export function RedirectTable({ lanes, context, push, verdictIds, disabled, sele
     return lane.state === "blocked" ? exit.status : exit.label;
   };
   const refs = (id: number, target: number) => (context.graph.incomingByFlowId.get(target) ?? [])
-    .filter((ref) => ref.enabled === !disabled && ref.sourceFlowId === id);
+    .filter((ref) => ref.sourceFlowId === id);
   const withoutRedirects = mobile && focus === undefined ? lanes.filter(({ flowId }) =>
-    !targets.some((target) => refs(flowId, target).length)).length : 0;
+    !targets.some((target) => refs(flowId, target).some(matchesStatus))).length : 0;
   const unknown = context.dnsRead !== "ready";
   const heading = (
     <GuideHoverCard topic="flowRedirect" facts={[]}>
@@ -40,10 +42,13 @@ export function RedirectTable({ lanes, context, push, verdictIds, disabled, sele
   </div>;
 
   function cell(id: number, target: number) {
-    const rules = refs(id, target);
+    const allRules = refs(id, target);
+    const rules = allRules.filter(matchesStatus);
+    const disabledCount = allRules.filter((rule) => !rule.enabled).length;
+    const showDisabled = disabledCount > 0 && (enabled === undefined || !rules.length);
     const dns = rules.filter((rule) => rule.kind === "dns").length;
     const ip = rules.length - dns;
-    const create = !rules.length && !unknown;
+    const create = !rules.length && !disabledCount && !unknown;
     const counts = [dns ? t("networkFlows.inspector.dnsCount", { count: dns }) : "",
       ip ? t("networkFlows.inspector.targetIp", { count: ip }) : ""].filter(Boolean).join(" · ");
     const column = cn("flex items-center justify-center border-l border-hairline/60", active === target && "bg-accent/5");
@@ -54,13 +59,16 @@ export function RedirectTable({ lanes, context, push, verdictIds, disabled, sele
       <button type="button" data-redirect-target={target}
         aria-label={create ? t("networkFlows.ui.addTo", { route: reference(id), target: reference(target) }) : undefined}
         onClick={() => create ? push({ view: "dns", id, target })
-          : push({ view: "rules", scope: { id, target, tab: "priority", enabled: !disabled } })}
+          : push({ view: "rules", scope: { id, target, tab: "priority", enabled: !rules.length && disabledCount > 0 ? false : enabled } })}
         className={cn("group flex min-h-11 w-full cursor-pointer items-center gap-1 px-2 text-xs font-medium transition-colors",
           mobile ? "justify-between text-left hover:bg-accent/5" : "h-full flex-col justify-center hover:bg-accent/5",
           !mobile && rules.length > 0 && "bg-accent/10 hover:bg-accent/16 hover:text-accent")}>
         {mobile && <span className="flex min-w-0 items-center gap-1"><ArrowUpRight className="size-3 shrink-0 text-hint" />
           <span className="truncate">{reference(target)} · {name(target)}</span></span>}
-        {counts && <span className="shrink-0 tabular-nums">{counts}</span>}
+        {(counts || showDisabled) && <span className="shrink-0 tabular-nums">
+          {counts}
+          {showDisabled && <span className="block text-[11px] font-normal text-muted">{t("networkFlows.ui.disabledRedirects", { count: disabledCount })}</span>}
+        </span>}
         {unknown && <span className="text-warn">{t("networkFlows.ui.incomplete")}</span>}
         {create && <span className="flex items-center gap-1 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
           <Plus className="size-3" />{t("networkFlows.ui.add")}
@@ -98,7 +106,7 @@ export function RedirectTable({ lanes, context, push, verdictIds, disabled, sele
       </div>}
       {lanes.map((lane) => {
         const id = lane.flowId;
-        const shown = mobile ? targets.filter((n) => (active === undefined || active === n) && refs(id, n).length) : targets;
+        const shown = mobile ? targets.filter((n) => (active === undefined || active === n) && refs(id, n).some(matchesStatus)) : targets;
         if (mobile && !shown.length && !unknown) return null;
         const selected = selectedId === id || verdictIds?.has(id);
         return <div key={flowLaneKey(lane)} data-flow-id={id} data-flow-selected={selected}
