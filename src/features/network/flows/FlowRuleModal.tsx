@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
@@ -7,7 +7,9 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { PolicyCatalogField } from "../dns/PolicyCatalogField";
 import { parsePrefixLength } from "@/lib/domain/policy";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import {
   extractValidationIssues,
@@ -159,14 +161,28 @@ export function FlowRuleModal({
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
+  const openKey = open ? flow?.id ?? "new" : null;
+  const sessionRef = useEditorSession(openKey);
+  const initialized = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (initialized.current === openKey) return;
+    initialized.current = openKey;
+    if (!openKey) return;
     setSnapshot(flow);
     setDraft(buildInitialDraft(flow, initialFlowId, lanes, enrolledDevices, wanExits));
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
-  }, [open, flow, initialFlowId, lanes, enrolledDevices, wanExits]);
+    setReloading(false);
+  }, [openKey, flow, initialFlowId, lanes, enrolledDevices, wanExits]);
+
+  const availableIds = useMemo(() => {
+    const used = new Set(lanes.filter((lane) => lane.state !== "unknown" || lane.flowId !== initialFlowId)
+      .map((lane) => lane.flowId));
+    return Array.from({ length: 255 }, (_, index) => index + 1)
+      .filter((id) => !used.has(id)).map((id) => ({ value: String(id), label: `#${id}` }));
+  }, [lanes, initialFlowId]);
 
   const balanceOptions = useMemo<SegmentedOption<FlowBalanceModeKind>[]>(
     () => [
@@ -251,22 +267,26 @@ export function FlowRuleModal({
   };
 
   const handleReload = async () => {
+    const session = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === session) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === session) setReloading(false);
     }
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || reloading) return;
     const errors: Partial<Record<string, string>> = {};
 
     const parsedFlowId = snapshot?.flow_id ?? Number(draft.flowId.trim());
     if (!Number.isInteger(parsedFlowId) || parsedFlowId < 1 || parsedFlowId > 255) {
       errors.flowId = t("networkFlows.errors.invalidFlowId");
+    } else if (!isEdit && !availableIds.some(({ value }) => value === draft.flowId)) {
+      errors.flowId = t("networkFlows.errors.flowIdTaken");
     }
 
     const parsedMatches: FlowEntryMatchRule[] = [];
@@ -275,37 +295,37 @@ export function FlowRuleModal({
       const qosRaw = row.qos.trim();
       const qos = qosRaw === "" ? null : Number(qosRaw);
       if (qos !== null && (!Number.isInteger(qos) || qos < 0)) {
-        errors.matches = t("networkFlows.errors.validationFailed");
+        errors[row.uid] = t("networkFlows.errors.validationFailed");
       }
 
       if (row.kind === "device") {
         if (!row.deviceId.trim()) {
-          errors.matches = t("networkFlows.errors.invalidDevice");
+          errors[row.uid] = t("networkFlows.errors.invalidDevice");
           continue;
         }
         const key = `device:${row.deviceId.toLowerCase()}`;
-        if (seenKeys.has(key)) errors.matches = t("networkFlows.errors.duplicateMatch");
+        if (seenKeys.has(key)) errors[row.uid] = t("networkFlows.errors.duplicateMatch");
         seenKeys.add(key);
         parsedMatches.push({ mode: { t: "device", device_id: row.deviceId.trim() }, qos });
       } else if (row.kind === "mac") {
         const mac = row.mac.trim();
         if (!mac) {
-          errors.matches = t("networkFlows.errors.invalidMac");
+          errors[row.uid] = t("networkFlows.errors.invalidMac");
           continue;
         }
         const key = `mac:${mac.toLowerCase()}`;
-        if (seenKeys.has(key)) errors.matches = t("networkFlows.errors.duplicateMatch");
+        if (seenKeys.has(key)) errors[row.uid] = t("networkFlows.errors.duplicateMatch");
         seenKeys.add(key);
         parsedMatches.push({ mode: { t: "mac", mac_addr: mac }, qos });
       } else {
         const ip = row.ip.trim();
         const prefixLen = parsePrefixLength(ip, row.prefixLen);
         if (!ip || prefixLen === null) {
-          errors.matches = t("networkFlows.errors.invalidIpPrefix");
+          errors[row.uid] = t("networkFlows.errors.invalidIpPrefix");
           continue;
         }
         const key = `ip:${ip}/${prefixLen}`;
-        if (seenKeys.has(key)) errors.matches = t("networkFlows.errors.duplicateMatch");
+        if (seenKeys.has(key)) errors[row.uid] = t("networkFlows.errors.duplicateMatch");
         seenKeys.add(key);
         parsedMatches.push({ mode: { t: "ip", ip, prefix_len: prefixLen }, qos });
       }
@@ -317,21 +337,21 @@ export function FlowRuleModal({
 
     const parsedTargets: FlowWeightedTarget[] = [];
     for (const row of draft.targets) {
-      const weight = Number(row.weight.trim());
+      const weight = row.weight.trim() === "" ? NaN : Number(row.weight.trim());
       if (!Number.isInteger(weight) || weight < 0) {
-        errors.targets = t("networkFlows.errors.allZeroWeights");
+        errors[row.uid] = t("networkFlows.errors.allZeroWeights");
         continue;
       }
       if (row.kind === "interface") {
         if (!row.linkId.trim()) {
-          errors.targets = t("networkFlows.errors.missingTarget");
+          errors[row.uid] = t("networkFlows.errors.missingTarget");
           continue;
         }
         parsedTargets.push({ target: { t: "interface", link_id: row.linkId.trim() }, weight });
       } else {
         const name = row.containerName.trim();
         if (!name) {
-          errors.targets = t("networkFlows.errors.missingTarget");
+          errors[row.uid] = t("networkFlows.errors.missingTarget");
           continue;
         }
         parsedTargets.push({ target: { t: "netns", container_name: name }, weight });
@@ -359,10 +379,12 @@ export function FlowRuleModal({
       flow_targets: parsedTargets,
     };
 
+    const session = sessionRef.current;
     setSaving(true);
     setFieldErrors({});
     setSubmitError(null);
     const result = await saveFlowRuleConfig(snapshot, payload);
+    if (sessionRef.current !== session) return;
     setSaving(false);
 
     if (result.kind === "success") {
@@ -377,16 +399,26 @@ export function FlowRuleModal({
       return;
     }
 
-    if (result.kind === "validation") {
+    const issues = extractValidationIssues(result.error);
+    if (issues.includes("flow.duplicate_flow_id")) {
+      setFieldErrors({ flowId: t("networkFlows.errors.flowIdTaken") });
+      return;
+    }
+
+    if (result.kind === "validation" || issues.includes("flow_rule.device_not_found")) {
       const nextErrors: Partial<Record<string, string>> = {};
-      for (const issue of extractValidationIssues(result.error)) {
+      for (const issue of issues) {
+        const [, index] = issue.split(".");
+        const match = issue.startsWith("flow_match_rules.") ? draft.matches[Number(index)] : undefined;
+        const target = issue.startsWith("flow_targets.") ? draft.targets[Number(index)] : undefined;
         if (issue.includes("flow_id")) nextErrors.flowId = t("networkFlows.errors.invalidFlowId");
-        else if (issue.includes("duplicate")) nextErrors.matches = t("networkFlows.errors.duplicateMatch");
-        else if (issue.includes("mac")) nextErrors.matches = t("networkFlows.errors.invalidMac");
-        else if (issue.includes("prefix_len") || issue.includes("ip")) nextErrors.matches = t("networkFlows.errors.invalidIpPrefix");
-        else if (issue.includes("device_id")) nextErrors.matches = t("networkFlows.errors.invalidDevice");
-        else if (issue.includes("weight")) nextErrors.targets = t("networkFlows.errors.allZeroWeights");
-        else if (issue.includes("flow_targets")) nextErrors.targets = t("networkFlows.errors.missingTarget");
+        else if (issue.includes("duplicate") || issue.includes("conflict_entry")) nextErrors[match?.uid ?? "matches"] = t("networkFlows.errors.duplicateMatch");
+        else if (issue.includes("mac")) nextErrors[match?.uid ?? "matches"] = t("networkFlows.errors.invalidMac");
+        else if (issue.includes("prefix_len") || match && issue.endsWith(".ip")) nextErrors[match?.uid ?? "matches"] = t("networkFlows.errors.invalidIpPrefix");
+        else if (issue.includes("device_id") || issue.includes("device_not_found")) nextErrors[match?.uid ?? "matches"] = t("networkFlows.errors.invalidDevice");
+        else if (issue.includes("weight")) nextErrors[target?.uid ?? "targets"] = t("networkFlows.errors.allZeroWeights");
+        else if (issue.includes("too_many_targets")) nextErrors.targets = t("networkFlows.errors.tooManyTargets");
+        else if (issue.includes("flow_targets")) nextErrors[target?.uid ?? "targets"] = t("networkFlows.errors.missingTarget");
       }
       setFieldErrors(nextErrors);
       setSubmitError({ kind: "error", message: t("networkFlows.errors.validationFailed") });
@@ -418,7 +450,7 @@ export function FlowRuleModal({
       description={t("networkFlows.flowModal.desc")}
       footer={
         <>
-          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="secondary" className="mr-auto" size="sm" onClick={() => onOpenChange(false)}>
             {t("forms.cancel")}
           </Button>
           <Button type="submit" form={formId} variant="primary" size="sm" disabled={saving}>
@@ -433,9 +465,9 @@ export function FlowRuleModal({
         </>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4">
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -453,23 +485,21 @@ export function FlowRuleModal({
         ) : null}
 
         {/* Flow identity and optional remark */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
           <FormField
             htmlFor={`${formId}-flow-id`}
             label={t("networkFlows.flowModal.flowId")}
             error={fieldErrors.flowId}
           >
-            <Input
-              id={`${formId}-flow-id`}
-              type="number"
-              min={1}
-              max={255}
-              value={draft.flowId}
-              readOnly={isEdit}
-              aria-describedby={isEdit ? `${formId}-locked-flow` : undefined}
-              aria-invalid={Boolean(fieldErrors.flowId)}
-              onChange={(e) => setDraft((prev) => ({ ...prev, flowId: e.target.value }))}
-            />
+            {isEdit ? (
+              <Input id={`${formId}-flow-id`} type="number" value={draft.flowId} readOnly
+                aria-describedby={`${formId}-locked-flow`} aria-invalid={Boolean(fieldErrors.flowId)} />
+            ) : (
+              <SelectMenu id={`${formId}-flow-id`} variant="field" searchable label={t("networkFlows.flowModal.flowId")}
+                value={draft.flowId} options={availableIds} disabled={saving || availableIds.length === 0}
+                aria-invalid={Boolean(fieldErrors.flowId)} aria-describedby={fieldErrors.flowId ? `${formId}-flow-id-error` : undefined}
+                onChange={(flowId) => setDraft((prev) => ({ ...prev, flowId }))} />
+            )}
             {isEdit ? <p id={`${formId}-locked-flow`} className="text-xs text-muted">{t("networkFlows.flowModal.flowIdLocked")}</p> : null}
           </FormField>
 
@@ -491,7 +521,7 @@ export function FlowRuleModal({
         </div>
 
         {/* Row 2: Balance Mode + Enable Toggle */}
-        <div className="space-y-2 rounded-control border border-hairline px-3 py-2.5">
+        <div className="space-y-2 border-t border-hairline pt-3">
           <div className="space-y-1">
             <span className="block text-xs font-medium text-ink">
               {t("networkFlows.flowModal.balanceMode")}
@@ -514,7 +544,7 @@ export function FlowRuleModal({
         </div>
 
         {/* Section 3: Inbound Match Rule Builder */}
-        <div className="space-y-2 rounded-control border border-hairline p-3">
+        <div className="space-y-2 border-t border-hairline pt-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink">
               {t("networkFlows.flowModal.inboundTitle")}
@@ -528,133 +558,52 @@ export function FlowRuleModal({
           {draft.matches.length === 0 ? (
             <p className="text-xs text-hint">{t("networkFlows.flowModal.inboundEmpty")}</p>
           ) : (
-            <div className="space-y-2">
-              {draft.matches.map((row) => (
-                <div
-                  key={row.uid}
-                  className="flex flex-wrap items-center gap-2 rounded-control border border-hairline bg-surface-subtle/45 p-2"
-                >
-                  <SegmentedControl
-                    variant="field"
-                    ariaLabel={t("networkFlows.flowModal.inboundTitle")}
-                    options={matchKindOptions}
-                    value={row.kind}
-                    onChange={(kind) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        matches: prev.matches.map((item) =>
-                          item.uid === row.uid ? { ...item, kind } : item,
-                        ),
-                      }))
-                    }
-                  />
-
-                  {row.kind === "device" ? (
-                    deviceMenuOptions.length > 0 ? (
-                      <SelectMenu
-                        variant="field"
-                        searchable
-                        label={t("networkFlows.flowModal.pickDevice")}
-                        value={row.deviceId}
-                        options={deviceMenuOptions}
-                        onChange={(deviceId) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            matches: prev.matches.map((item) =>
-                              item.uid === row.uid ? { ...item, deviceId } : item,
-                            ),
-                          }))
-                        }
-                      />
+            <div className="divide-y divide-hairline">
+              {draft.matches.map((row) => {
+                const id = `${formId}-${row.uid}`;
+                const invalid = Boolean(fieldErrors[row.uid]);
+                const describedBy = invalid ? `${id}-error` : undefined;
+                const update = (patch: Partial<MatchRowDraft>) => setDraft((prev) => ({
+                  ...prev, matches: prev.matches.map((item) => item.uid === row.uid ? { ...item, ...patch } : item),
+                }));
+                return (
+                  <div key={row.uid} className="grid items-start gap-2 py-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_5.5rem_auto]">
+                    <SegmentedControl variant="field" ariaLabel={t("networkFlows.flowModal.inboundTitle")}
+                      options={matchKindOptions} value={row.kind} disabled={saving}
+                      onChange={(kind) => update({ kind })} />
+                    {row.kind === "device" ? (
+                      <div className="grid min-w-0 gap-1.5"><PolicyCatalogField id={id} label={t("networkFlows.flowModal.pickDevice")} value={row.deviceId}
+                        options={deviceMenuOptions} onChange={(deviceId) => update({ deviceId })}
+                        disabled={saving} invalid={invalid} describedBy={describedBy} /></div>
+                    ) : row.kind === "mac" ? (
+                      <Input type="text" value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
+                        placeholder={t("networkFlows.flowModal.macPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                        disabled={saving} onChange={(event) => update({ mac: event.target.value })} />
                     ) : (
-                      <span className="text-xs text-hint">{t("networkFlows.flowModal.noDevices")}</span>
-                    )
-                  ) : row.kind === "mac" ? (
-                    <input
-                      type="text"
-                      value={row.mac}
-                      placeholder={t("networkFlows.flowModal.macPlaceholder")}
-                      aria-label={t("networkFlows.flowModal.modeMac")}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          matches: prev.matches.map((item) =>
-                            item.uid === row.uid ? { ...item, mac: e.target.value } : item,
-                          ),
-                        }))
-                      }
-                      className="h-8 min-w-[10rem] flex-1 rounded-control border border-hairline bg-surface px-2.5 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                    />
-                  ) : (
-                    <div className="flex min-w-[11rem] flex-1 items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={row.ip}
-                        placeholder={t("networkFlows.flowModal.ipPlaceholder")}
-                        aria-label={t("networkFlows.flowModal.modeIp")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            matches: prev.matches.map((item) =>
-                              item.uid === row.uid ? { ...item, ip: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 min-w-0 flex-1 rounded-control border border-hairline bg-surface px-2.5 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                      <span className="font-mono text-xs text-hint">/</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={128}
-                        value={row.prefixLen}
-                        placeholder={t("networkFlows.flowModal.prefixPlaceholder")}
-                        aria-label={t("networkFlows.flowModal.prefixPlaceholder")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            matches: prev.matches.map((item) =>
-                              item.uid === row.uid ? { ...item, prefixLen: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-16 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-1.5">
+                        <Input type="text" value={row.ip} aria-label={t("networkFlows.flowModal.modeIp")}
+                          placeholder={t("networkFlows.flowModal.ipPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                          disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
+                        <Input type="number" min={0} max={128} value={row.prefixLen}
+                          aria-label={t("networkFlows.flowModal.prefixPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                          disabled={saving} onChange={(event) => update({ prefixLen: event.target.value })} />
+                      </div>
+                    )}
+                    <Input type="number" min={0} value={row.qos} placeholder={t("networkFlows.flowModal.qosPlaceholder")}
+                      aria-label={t("networkFlows.flowModal.qosPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                      disabled={saving} onChange={(event) => update({ qos: event.target.value })} />
+                    <div className="justify-self-end self-center">
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.flowModal.removeRow")}
+                        disabled={saving} onClick={() => setDraft((prev) => ({
+                          ...prev, matches: prev.matches.filter((item) => item.uid !== row.uid),
+                        }))}>
+                        <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
+                      </Button>
                     </div>
-                  )}
-
-                  <input
-                    type="number"
-                    min={0}
-                    value={row.qos}
-                    placeholder={t("networkFlows.flowModal.qosPlaceholder")}
-                    aria-label={t("networkFlows.flowModal.qosPlaceholder")}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        matches: prev.matches.map((item) =>
-                          item.uid === row.uid ? { ...item, qos: e.target.value } : item,
-                        ),
-                      }))
-                    }
-                    className="h-8 w-20 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none placeholder:font-sans placeholder:text-xs placeholder:text-hint focus:border-accent md:text-xs"
-                  />
-
-                  <button
-                    type="button"
-                    aria-label={t("networkFlows.flowModal.removeRow")}
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        matches: prev.matches.filter((item) => item.uid !== row.uid),
-                      }))
-                    }
-                    className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
-                  >
-                    <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+                    {invalid && <div className="sm:col-span-4"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -662,7 +611,7 @@ export function FlowRuleModal({
         </div>
 
         {/* Section 4: Exit Targets & Weights Builder */}
-        <div className="space-y-2 rounded-control border border-hairline p-3">
+        <div className="space-y-2 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-ink">
@@ -690,110 +639,46 @@ export function FlowRuleModal({
               <span>{t("networkFlows.flowModal.targetsEmptyBlockHint")}</span>
             </div>
           ) : (
-            <div className="space-y-2">
-              {draft.targets.map((row) => (
-                <div
-                  key={row.uid}
-                  className="space-y-1.5 rounded-control border border-hairline bg-surface-subtle/45 p-2"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SegmentedControl
-                      variant="field"
-                      ariaLabel={t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priorityTargetsTitle" : "networkFlows.flowModal.targetsTitle")}
-                      options={targetKindOptions}
-                      value={row.kind}
-                      onChange={(kind) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          targets: prev.targets.map((item) =>
-                            item.uid === row.uid ? { ...item, kind } : item,
-                          ),
-                        }))
-                      }
-                    />
-
-                    {row.kind === "interface" ? (
-                      wanMenuOptions.length > 0 ? (
-                        <SelectMenu
-                          variant="field"
-                          searchable
-                          label={t("networkFlows.flowModal.pickWan")}
-                          value={row.linkId}
-                          options={wanMenuOptions}
-                          onChange={(linkId) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              targets: prev.targets.map((item) =>
-                                item.uid === row.uid ? { ...item, linkId } : item,
-                              ),
-                            }))
-                          }
-                        />
-                      ) : (
-                        <span className="text-xs text-hint">{t("networkFlows.flowModal.noWans")}</span>
-                      )
-                    ) : (
-                      <input
-                        type="text"
-                        value={row.containerName}
-                        placeholder={t("networkFlows.flowModal.netnsPlaceholder")}
-                        aria-label={t("networkFlows.flowModal.targetNetns")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            targets: prev.targets.map((item) =>
-                              item.uid === row.uid ? { ...item, containerName: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 min-w-[10rem] flex-1 rounded-control border border-hairline bg-surface px-2.5 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                    )}
-
-                    <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-                      <span>{t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priority" : "networkFlows.flowModal.weightLabel")}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={row.weight}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            targets: prev.targets.map((item) =>
-                              item.uid === row.uid ? { ...item, weight: e.target.value } : item,
-                            ),
-                          }))
-                        }
-                        className="h-8 w-16 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none focus:border-accent md:text-xs"
-                      />
-                    </label>
-
-                    <button
-                      type="button"
-                      aria-label={t("networkFlows.flowModal.removeRow")}
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          targets: prev.targets.filter((item) => item.uid !== row.uid),
-                        }))
-                      }
-                      className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
-                    >
-                      <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
+            <div className="divide-y divide-hairline">
+              {draft.targets.map((row) => {
+                const id = `${formId}-${row.uid}`;
+                const invalid = Boolean(fieldErrors[row.uid]);
+                const describedBy = invalid ? `${id}-error` : undefined;
+                const update = (patch: Partial<TargetRowDraft>) => setDraft((prev) => ({
+                  ...prev, targets: prev.targets.map((item) => item.uid === row.uid ? { ...item, ...patch } : item),
+                }));
+                const isWan = row.kind === "interface";
+                const targetLabel = t(isWan ? "networkFlows.flowModal.pickWan" : "networkFlows.flowModal.pickNetns");
+                const weightLabel = t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priority" : "networkFlows.flowModal.weightLabel");
+                return (
+                  <div key={row.uid} className="grid items-start gap-2 py-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_5.5rem_auto]">
+                    <div className="sm:pt-6">
+                      <SegmentedControl variant="field" ariaLabel={t("networkFlows.flowModal.targetsTitle")}
+                        options={targetKindOptions} value={row.kind} disabled={saving} onChange={(kind) => update({ kind })} />
+                    </div>
+                    <FormField htmlFor={id} label={targetLabel}>
+                      <PolicyCatalogField id={id} label={targetLabel} value={isWan ? row.linkId : row.containerName}
+                        options={isWan ? wanMenuOptions : netnsExits.map((exit) => ({ value: exit.id, label: exit.label }))}
+                        onChange={(value) => update(isWan ? { linkId: value } : { containerName: value })}
+                        disabled={saving} invalid={invalid} describedBy={describedBy} />
+                    </FormField>
+                    <FormField htmlFor={`${id}-weight`} label={weightLabel}>
+                      <Input id={`${id}-weight`} type="number" min={0} value={row.weight}
+                        disabled={saving} aria-invalid={invalid} aria-describedby={describedBy}
+                        onChange={(event) => update({ weight: event.target.value })} />
+                    </FormField>
+                    <div className="justify-self-end sm:pt-7">
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.flowModal.removeRow")}
+                        disabled={saving} onClick={() => setDraft((prev) => ({
+                          ...prev, targets: prev.targets.filter((item) => item.uid !== row.uid),
+                        }))}>
+                        <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    {invalid && <div className="sm:col-span-4"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
                   </div>
-
-                  {row.kind === "netns" && netnsExits.length > 0 ? (
-                    <SelectMenu variant="field" searchable
-                      label={t("networkFlows.flowModal.pickNetns")} value={row.containerName}
-                      options={netnsExits.map((exit) => ({ value: exit.id, label: exit.label }))}
-                      onChange={(containerName) => setDraft((prev) => ({
-                        ...prev,
-                        targets: prev.targets.map((item) => item.uid === row.uid ? { ...item, containerName } : item),
-                      }))} />
-                  ) : null}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

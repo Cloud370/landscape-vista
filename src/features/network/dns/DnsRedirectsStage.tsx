@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, Cpu, Globe, Pencil, Router, ShieldBan, Trash2 } from "lucide-react";
+import { AlertTriangle, Cpu, Pencil, Router, ShieldBan, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CellTextList } from "@/components/ui/cells/cell-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -86,58 +87,25 @@ export function DnsRedirectsStage({
     <div data-slot="dns-redirects-stage" className="@container/redirects divide-y divide-hairline">
       {/* Section 1: Static Redirects */}
       <section aria-label={t("networkDns.redirects.staticTitle")}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-5 lg:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="text-[0.8125rem] font-semibold text-ink">
-              <GuideHoverCard
-                topic="dnsRedirects"
-                facts={[
-                  {
-                    label: t("networkDns.kpi.staticRedirects"),
-                    value: staticRedirects.length,
-                  },
-                  {
-                    label: t("networkDns.redirects.dynamicTitle"),
-                    value:
-                      dynamicState.status === "unavailable"
-                        ? t("networkDns.redirects.dynamicUnavailableBadge")
-                        : dynamicState.totalRecords,
-                  },
-                ]}
-              >
-                {t("networkDns.redirects.staticTitle")}
-              </GuideHoverCard>
-            </h2>
-
-          </div>
-
-
-        </div>
-
-        {staticRedirects.length === 0 ? (
-          <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center">
-            <Globe className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
-            <p className="text-sm font-medium text-ink">
-              {t("networkDns.redirects.emptyTitle")}
-            </p>
-            <p className="max-w-md text-xs leading-relaxed text-muted">
-              {t("networkDns.redirects.emptyDesc")}
-            </p>
-
-          </div>
-        ) : (
-          <>
-            <div aria-hidden="true" className={cn(redirectGrid, "hidden border-b border-hairline bg-surface-subtle/45 py-1.5 text-xs text-muted @min-[38rem]/redirects:grid")}>
-              {(["enabled", "rule", "answer", "scope", "actions"] as const).map((key) => (
-                <span key={key} className={cn(key === "actions" && "text-right")}>{t(`networkDns.columns.${key}`)}</span>
-              ))}
-            </div>
+        <LedgerFrame label={t("networkDns.redirects.staticTitle")}
+          headerClassName={cn(redirectGrid, "hidden @min-[38rem]/redirects:grid")}
+          header={["enabled", "rule", "answer", "scope", "actions"].map((key) => (
+            <span key={key} data-ledger-actions={key === "actions" || undefined} className="flex items-center gap-1">
+              {t(`networkDns.columns.${key}`)}
+              {key === "rule" && <GuideHoverCard topic="dnsRedirects" facts={[
+                { label: t("networkDns.kpi.staticRedirects"), value: staticRedirects.length },
+                { label: t("networkDns.redirects.dynamicTitle"), value: dynamicState.status === "unavailable"
+                  ? t("networkDns.redirects.dynamicUnavailableBadge") : dynamicState.totalRecords },
+              ]} />}
+            </span>
+          ))}
+          state={staticRedirects.length ? undefined : { kind: "unconfigured", message: t("networkDns.redirects.emptyTitle") }}>
             <ul className="divide-y divide-hairline">
               {staticRedirects.map((item) => {
                 const isProbed = probedRedirectId === item.id;
                 const busy = busyRedirectIds.has(item.id);
                 return (
-                  <li key={item.id} data-slot="dns-redirect-row" data-redirect-id={item.id}
+                  <li key={item.id} data-ledger-row="" data-slot="dns-redirect-row" data-redirect-id={item.id}
                     data-verdict={item.verdict} data-probed={isProbed ? "true" : undefined}
                     className={cn(redirectGrid, "min-h-14 gap-y-1 py-1.5 text-xs", isProbed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
                     <Switch size="sm" data-action="toggle-redirect-enable" checked={item.config.enable} disabled={busy}
@@ -176,8 +144,7 @@ export function DnsRedirectsStage({
                 );
               })}
             </ul>
-          </>
-        )}
+        </LedgerFrame>
       </section>
       <ConfirmDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title={t("networkDns.redirects.deleteConfirmTitle")}

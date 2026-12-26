@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
@@ -9,12 +10,14 @@ import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmente
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { saveDnsRedirect } from "@/lib/api/dns";
+import { dnsFlowOptions } from "./DnsFlowSelect";
 import { DnsSourceBuilder } from "./DnsSourceBuilder";
 import {
   parseIpListInput,
   parseDnsInteger,
   pendingDnsSource,
   toggleDnsFlowToken,
+  type DnsFlowLane,
   type DnsRedirectAnswerMode,
   type DnsRedirectConfig,
   type DnsRuleSource,
@@ -24,7 +27,7 @@ import {
 interface DnsRedirectModalProps {
   open: boolean;
   redirect: DnsRedirectConfig | null;
-  knownFlowIds: readonly number[];
+  flowLanes: readonly DnsFlowLane[];
   onOpenChange: (open: boolean) => void;
   onReload: () => Promise<void>;
 }
@@ -84,7 +87,7 @@ function parseFlowIds(raw: string): { ok: true; ids: number[] } | { ok: false } 
 export function DnsRedirectModal({
   open,
   redirect,
-  knownFlowIds,
+  flowLanes,
   onOpenChange,
   onReload,
 }: DnsRedirectModalProps) {
@@ -221,9 +224,10 @@ export function DnsRedirectModal({
 
     if (res.kind === "validation") {
       const issues =
-        (res.error as { issues?: readonly string[] } | undefined)?.issues ?? [];
+        (res.error as { issues?: readonly string[]; errorId?: string } | undefined);
+      const validation = issues?.issues ?? (issues?.errorId ? [issues.errorId] : []);
       const mapped: Partial<Record<string, string>> = {};
-      for (const issue of issues) {
+      for (const issue of validation) {
         if (issue.startsWith("match_rules")) mapped.match_rules = t("networkDns.errors.missingMatchRules");
         else if (issue.startsWith("result_info")) mapped.result_info = t("networkDns.errors.invalidResultIps");
         else if (issue.startsWith("apply_flows")) mapped.apply_flows = t("networkDns.errors.invalidApplyFlows");
@@ -278,7 +282,7 @@ export function DnsRedirectModal({
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant="secondary" className="mr-auto"
             size="sm"
             disabled={saving}
             onClick={() => onOpenChange(false)}
@@ -306,7 +310,7 @@ export function DnsRedirectModal({
     >
       <form id={formId} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
         {submitError ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
             {submitError.kind === "stale" ? (
               <Button
@@ -323,7 +327,7 @@ export function DnsRedirectModal({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField htmlFor={`${formId}-remark`} label={t("networkDns.redirectModal.remark")}>
             <Input
               id={`${formId}-remark`}
@@ -344,7 +348,7 @@ export function DnsRedirectModal({
         </div>
 
         {/* Scope: Global vs Specific Flows */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/25 p-3">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink">
               {t("networkDns.redirectModal.scope")}
@@ -363,31 +367,17 @@ export function DnsRedirectModal({
           </div>
 
           {draft.scope === "custom" ? (
-            <div className="space-y-2">
-              {knownFlowIds.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {knownFlowIds.map((fid) => {
-                    const active = parsedCustomFlowSet.has(fid);
-                    return (
-                      <button
-                        key={fid}
-                        type="button"
-                        disabled={saving}
-                        aria-pressed={active}
-                        onClick={() => toggleKnownFlow(fid)}
-                        className={
-                          active
-                            ? "cursor-pointer rounded-badge border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-xs font-medium text-accent"
-                            : "cursor-pointer rounded-badge border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-muted hover:text-ink"
-                        }
-                      >
-                        {t("networkDns.redirects.scopeFlow", { id: fid })}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-
+            <div className="grid items-start gap-2 sm:grid-cols-2">
+              <FormField htmlFor={`${formId}-flow-picker`} label={t("networkDns.workbench.addScopeFlow")}>
+                <SelectMenu id={`${formId}-flow-picker`} variant="field" searchable
+                  label={t("networkDns.workbench.addScopeFlow")} value="" disabled={saving}
+                  options={dnsFlowOptions(flowLanes, t).map((option) => ({
+                    ...option,
+                    label: parsedCustomFlowSet.has(Number(option.value))
+                      ? t("networkDns.workbench.removeScopeFlow", { name: option.label }) : option.label,
+                  }))}
+                  onChange={(value) => toggleKnownFlow(Number(value))} />
+              </FormField>
               <FormField
                 htmlFor={`${formId}-flows`}
                 label={t("networkDns.redirectModal.applyFlows")}
@@ -429,7 +419,7 @@ export function DnsRedirectModal({
         />
 
         {/* Answer Mode & Result IPs */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/25 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink">
               {t("networkDns.redirectModal.answerMode")}

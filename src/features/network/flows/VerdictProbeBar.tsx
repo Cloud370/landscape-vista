@@ -3,8 +3,6 @@ import {
   ArrowRight,
   Ban,
   CheckCircle2,
-  ChevronDown,
-  Radar,
   Search,
   X,
 } from "lucide-react";
@@ -252,15 +250,8 @@ export function VerdictProbeBar({
   const hasResultStrip = probe.status !== "idle";
 
   return (
-    <details
-      data-slot="flow-verdict-probe-bar"
-      className="border-b border-hairline bg-surface-subtle/35 px-4 py-2.5 sm:px-5 lg:px-6"
-    >
-      <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-xs font-medium text-ink outline-accent focus-visible:outline-2">
-        <Radar className="size-3.5 text-accent" aria-hidden="true" />
-        {t("networkFlows.probe.label")}
-        <ChevronDown className="ml-auto size-3.5 text-muted" aria-hidden="true" />
-      </summary>
+    <section aria-label={t("networkFlows.probe.label")} data-slot="flow-verdict-probe-bar"
+      className="border-b border-hairline bg-surface-subtle/35 p-2.5">
       <form onSubmit={handleSubmit} className="mt-2 flex flex-wrap items-center gap-2">
         {/* Entry mode toggle */}
         <SegmentedControl
@@ -469,6 +460,6 @@ export function VerdictProbeBar({
           ) : null}
         </div>
       ) : null}
-    </details>
+    </section>
   );
 }
