@@ -62,12 +62,24 @@ test("destination port ranges count distinct tuples, reserve index 65535 and can
   assert.equal(prepare({ index: 65535, source: [{ t: "config", ip: "192.0.2.0", prefix: 24 }] }).kind, "update");
 });
 
-test("destination priorities stay within u16 even without port matches", () => {
+test("destination priorities stay within u16 even without port matches, and GeoIP rejects inverse or attribute_key", () => {
   const source = [{ t: "config", ip: "192.0.2.0", prefix: 24 }];
   for (const index of [-1, 0.5, 65536]) {
     assert.deepEqual(prepareDstIpRule(null, { ...destination, source, index }).error.issues, ["index"]);
     assert.deepEqual(prepareDstIpRule({ ...destination, source, index }, { remark: "Existing" }).error.issues, ["index"]);
   }
+  assert.deepEqual(
+    prepareDstIpRule(null, { ...destination, source: [{ t: "geo_key", name: "geoip.dat", key: "cn", inverse: true, attribute_key: null }] }).error.issues,
+    ["source.0.inverse"],
+  );
+  assert.deepEqual(
+    prepareDstIpRule(destination, { source: [{ t: "geo_key", name: "geoip.dat", key: "cn", inverse: false, attribute_key: "" }] }).error.issues,
+    ["source.0.attribute_key"],
+  );
+  assert.equal(
+    prepareDstIpRule(destination, { source: [{ t: "geo_key", name: "geoip.dat", key: "cn", inverse: false, attribute_key: null }] }).kind,
+    "update",
+  );
 });
 
 test("shaper respects CAKE limits, disabled zero and the absence of an ingress setting", () => {

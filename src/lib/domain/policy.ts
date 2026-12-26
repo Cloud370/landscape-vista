@@ -14,6 +14,26 @@ export function parsePrefixLength(ip: string, input: string): number | null {
 }
 
 export const geoReference = z.object({ name: z.string().trim().min(1), key: z.string().trim().min(1) });
+
+export function hasUnsupportedGeoIpOption(
+  source: { t: string; inverse?: boolean | null; attribute_key?: string | null },
+): boolean {
+  return source.t === "geo_key" && (source.inverse === true || source.attribute_key != null);
+}
+
+export function hasUnsupportedGeoIpSources(
+  sources: readonly { t: string; inverse?: boolean | null; attribute_key?: string | null }[],
+): boolean {
+  return sources.some(hasUnsupportedGeoIpOption);
+}
+
+export function clearUnsupportedGeoIpSources<
+  T extends { t: string; inverse?: boolean | null; attribute_key?: string | null },
+>(sources: readonly T[]): T[] {
+  return sources.map((item) =>
+    hasUnsupportedGeoIpOption(item) ? { ...item, inverse: false, attribute_key: null } : item,
+  );
+}
 export const domainPattern = z.object({
   match_type: z.enum(["plain", "regex", "domain", "full"]), value: z.string().trim().min(1),
 });

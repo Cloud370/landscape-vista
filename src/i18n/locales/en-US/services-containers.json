@@ -336,6 +336,7 @@
         "status": {
           "pulling": "Pulling",
           "complete": "Completed",
+          "finished": "Finished",
           "failed": "Failed"
         },
         "layersProgress": "{{done}} / {{total}} layers"

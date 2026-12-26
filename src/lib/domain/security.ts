@@ -91,22 +91,13 @@ const v6Schema = z.object({
   ]),
 });
 
-export function hasInvertedGeoSource(source: FirewallBlacklistConfig["source"]) {
-  return source.some((item) => item.t === "geo_key" && item.inverse === true);
-}
-
 export const prepareBlacklist = (...edit: ConfigEdit<FirewallBlacklistConfig>) =>
-  prepareConfig<FirewallBlacklistConfig>(edit, blacklistSchema, ({ source, enable }, original) => {
-    const existing = (original?.source ?? []).filter((src): src is Extract<FirewallBlacklistConfig["source"][number], { t: "geo_key" }> =>
-      src.t === "geo_key" && src.inverse === true);
+  prepareConfig<FirewallBlacklistConfig>(edit, blacklistSchema, ({ source }) => {
     const issues: string[] = [];
-    if (original && !original.enable && enable && hasInvertedGeoSource(source)) issues.push("enable");
     source.forEach((src, index) => {
-      if (src.t !== "geo_key" || !src.inverse) return;
-      const match = existing.findIndex((old) => old.name === src.name && old.key === src.key
-        && (old.attribute_key ?? null) === (src.attribute_key ?? null));
-      if (match < 0) issues.push(`source.${index}.inverse`);
-      else existing.splice(match, 1);
+      if (src.t !== "geo_key") return;
+      if (src.inverse === true) issues.push(`source.${index}.inverse`);
+      if (src.attribute_key != null) issues.push(`source.${index}.attribute_key`);
     });
     return issues;
   });

@@ -253,7 +253,9 @@
       "savedToast": "Saved destination rule #{{index}}.",
       "createdToast": "Created destination rule #{{index}}.",
       "sourcesOr": "IP, GeoIP, and port conditions match with OR. Any one condition can match.",
-      "qosHint": "QoS tiers apply to CAKE diffserv4 egress queues."
+      "qosHint": "QoS tiers apply to CAKE diffserv4 egress queues.",
+      "geoLegacyWarning": "Some GeoIP sources carry legacy inversion or attribute options that the router ignores. Clear them before saving.",
+      "clearLegacyGeo": "Clear legacy options"
     },
     "shaperModal": {
       "title": "CAKE egress shaper · {{name}}",

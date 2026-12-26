@@ -10,7 +10,13 @@ import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { GeoSourceFields } from "../dns/PolicyCatalogField";
-import { parsePrefixLength, parseRulePriority, PORT_RULE_PRIORITY_MAX, RULE_PRIORITY_MAX } from "@/lib/domain/policy";
+import {
+  hasUnsupportedGeoIpOption,
+  parsePrefixLength,
+  parseRulePriority,
+  PORT_RULE_PRIORITY_MAX,
+  RULE_PRIORITY_MAX,
+} from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource } from "@/lib/domain/flows";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
@@ -49,7 +55,7 @@ interface SourceDraftRow {
   // geo_key
   geoName: string;
   geoKey: string;
-  originalGeo?: Extract<DstIpRuleSource, { t: "geo_key" }>;
+  legacyGeoUnsupported?: boolean;
   // config CIDR
   ip: string;
   prefix: string;
@@ -83,7 +89,7 @@ function sourceToDraft(src: DstIpRuleSource): SourceDraftRow {
       kind: "geo_key",
       geoName: src.name,
       geoKey: src.key,
-      originalGeo: src,
+      legacyGeoUnsupported: hasUnsupportedGeoIpOption(src),
       ip: "",
       prefix: "24",
       protocol: "tcp",
@@ -297,7 +303,11 @@ export function DstIpRuleModal({
           errors[row.uid] = t("networkFlows.errors.invalidGeoSource");
           continue;
         }
-        parsedSources.push(makeDstGeoSource(name, key, row.originalGeo));
+        if (row.legacyGeoUnsupported) {
+          errors.sources = t("networkFlows.dstModal.geoLegacyWarning");
+          continue;
+        }
+        parsedSources.push(makeDstGeoSource(name, key));
       } else if (row.kind === "config") {
         const ip = row.ip.trim();
         const prefix = parsePrefixLength(ip, row.prefix);
@@ -584,6 +594,19 @@ export function DstIpRuleModal({
             </div>
           </div>
 
+          {draft.sources.some((row) => row.kind === "geo_key" && row.legacyGeoUnsupported) ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">
+              <span>{t("networkFlows.dstModal.geoLegacyWarning")}</span>
+              <Button type="button" size="xs" variant="secondary" data-action="clear-dst-geo-options" disabled={saving}
+                onClick={() => setDraft((prev) => ({
+                  ...prev,
+                  sources: prev.sources.map((item) => item.legacyGeoUnsupported ? { ...item, legacyGeoUnsupported: false } : item),
+                }))}>
+                {t("networkFlows.dstModal.clearLegacyGeo")}
+              </Button>
+            </div>
+          ) : null}
+
           {draft.sources.length === 0 ? (
             <p className="text-xs text-hint">{t("networkFlows.dstModal.sourcesEmpty")}</p>
           ) : (
@@ -604,7 +627,8 @@ export function DstIpRuleModal({
                           <GeoSourceFields id={id} kind="ip" name={row.geoName} keyValue={row.geoKey}
                             nameLabel={t("networkFlows.dstModal.geoNamePlaceholder")} keyLabel={t("networkFlows.dstModal.geoKeyPlaceholder")}
                             disabled={saving} invalid={invalid} describedBy={describedBy}
-                            onName={(geoName) => update({ geoName })} onKey={(geoKey) => update({ geoKey })} />
+                            onName={(geoName) => update({ geoName, legacyGeoUnsupported: false })}
+                            onKey={(geoKey) => update({ geoKey, legacyGeoUnsupported: false })} />
                         </div>
                       ) : row.kind === "config" ? (
                         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-2">

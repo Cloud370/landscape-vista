@@ -518,10 +518,13 @@ test("CIDR prefix fields require an explicit integer, including deliberate /0", 
   assert.equal(parsePrefixLength("2001:db8::1", "128"), 128);
 });
 
-test("destination GeoIP sources preserve legacy metadata without creating new negations", () => {
-  const legacy = { t: "geo_key", name: "geoip.dat", key: "cn", inverse: true, attribute_key: "legacy" };
-  assert.deepEqual(makeDstGeoSource("geoip.dat", "us", legacy), { ...legacy, key: "us" });
-  assert.deepEqual(makeDstGeoSource("geoip.dat", "cn"), { ...legacy, inverse: false, attribute_key: null });
+test("destination GeoIP sources always emit supported positive defaults without inverse or attribute_key", () => {
+  assert.deepEqual(makeDstGeoSource("geoip.dat", "us"), {
+    t: "geo_key", name: "geoip.dat", key: "us", inverse: false, attribute_key: null,
+  });
+  assert.deepEqual(makeDstGeoSource("geoip.dat", "cn"), {
+    t: "geo_key", name: "geoip.dat", key: "cn", inverse: false, attribute_key: null,
+  });
 });
 
 test("existing flow IDs are immutable and the name is independent of an updated remark", () => {
