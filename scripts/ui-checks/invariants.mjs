@@ -1,4 +1,6 @@
 /* global document, window, NodeFilter */
+import assert from "node:assert/strict";
+
 export async function inspectPageInvariants(page, viewport) {
   return await page.evaluate(async (vpWidth) => {
     await document.fonts.ready;
@@ -190,6 +192,113 @@ export async function inspectPageInvariants(page, viewport) {
       }
     }
 
+    // 9. Workbench bars keep all fixed controls visible. Only ledgers may scroll horizontally.
+    const visible = (el) =>
+      el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      el.clientWidth > 0 && el.clientHeight > 0;
+    const maxDesktopHeight = parseFloat(window.getComputedStyle(doc).fontSize) * 3.6;
+    for (const bar of document.querySelectorAll('[data-slot="workbench-bar"]')) {
+      if (!visible(bar)) continue;
+      const bounds = bar.getBoundingClientRect();
+      if (bar.scrollWidth > bar.clientWidth + 1) {
+        issues.push(`Workbench bar horizontal overflow: scrollWidth=${bar.scrollWidth} > clientWidth=${bar.clientWidth}`);
+      }
+      if (vpWidth >= 1024 && bounds.height > maxDesktopHeight) {
+        issues.push(`Desktop workbench bar exceeds one row: ${bounds.height.toFixed(1)}px > ${maxDesktopHeight.toFixed(1)}px`);
+      }
+
+      for (const tabs of bar.querySelectorAll('[data-slot="workbench-view-tabs"]')) {
+        if (!visible(tabs)) continue;
+        const tabBounds = tabs.getBoundingClientRect();
+        let visibleLeft = Math.max(0, bounds.left, tabBounds.left);
+        let visibleRight = Math.min(vpWidth, bounds.right, tabBounds.right);
+        // A nested scroller can hide its overflow from the toolbar's own scrollWidth.
+        for (let ancestor = tabs; ancestor && ancestor !== bar; ancestor = ancestor.parentElement) {
+          const { display, overflowX } = window.getComputedStyle(ancestor);
+          if (display === "contents" || overflowX === "visible") continue;
+          const left = ancestor.getBoundingClientRect().left + ancestor.clientLeft;
+          visibleLeft = Math.max(visibleLeft, left);
+          visibleRight = Math.min(visibleRight, left + ancestor.clientWidth);
+        }
+        for (const button of tabs.querySelectorAll("button")) {
+          if (!visible(button)) continue;
+          const { left, right } = button.getBoundingClientRect();
+          if (
+            button.scrollWidth > button.clientWidth + 1 ||
+            left < visibleLeft - 1 ||
+            right > visibleRight + 1
+          ) {
+            issues.push(`Clipped workbench tab "${button.textContent.trim()}"`);
+          }
+        }
+      }
+
+      for (const button of bar.querySelectorAll("button")) {
+        if (!visible(button)) continue;
+        const { left, right } = button.getBoundingClientRect();
+        if (left < 0 || right > vpWidth) {
+          const label = button.getAttribute("aria-label") || button.textContent.trim();
+          issues.push(`Workbench button "${label}" outside viewport: [${left.toFixed(1)}, ${right.toFixed(1)}]`);
+        }
+      }
+    }
+
     return issues;
   }, viewport.width);
+}
+
+export async function assertZeroHoverDisplacement(page, targetLocator, trackedSelectors = []) {
+  await page.evaluate(() => document.fonts.ready);
+  await targetLocator.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+
+  await targetLocator.evaluate((target, selectors) => {
+    const nodes = new Set([target]);
+    for (const selector of selectors) {
+      const matches = [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility());
+      if (matches.length === 0) throw new Error(`No visible hover measurement target for ${selector}`);
+      for (const node of matches) nodes.add(node);
+    }
+
+    const measure = (el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    const baseline = [...nodes].map((el) => [el, measure(el)]);
+    let maxDelta = 0;
+    let moved = null;
+    let frame;
+    const sample = () => {
+      for (const [el, origin] of baseline) {
+        const delta = Math.max(...measure(el).map((value, i) => Math.abs(value - origin[i])));
+        if (delta > maxDelta) {
+          maxDelta = delta;
+          moved = el.getAttribute("data-slot") || el.tagName;
+        }
+      }
+    };
+    const tick = () => {
+      sample();
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    window.finishVistaHoverMeasurement = () => {
+      window.cancelAnimationFrame(frame);
+      delete window.finishVistaHoverMeasurement;
+      sample();
+      return { maxDelta, moved };
+    };
+  }, trackedSelectors);
+
+  let result;
+  try {
+    await targetLocator.hover();
+    // Include the tooltip delay and its entrance and exit animations.
+    await page.waitForTimeout(350);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(120);
+  } finally {
+    result = await page.evaluate(() => window.finishVistaHoverMeasurement());
+  }
+  assert.equal(result.maxDelta, 0, `Hover moved ${result.moved} by ${result.maxDelta}px`);
 }

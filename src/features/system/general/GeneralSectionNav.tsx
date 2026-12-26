@@ -202,7 +202,7 @@ export function GeneralSectionNav({
       <nav
         data-slot="general-section-nav-mobile"
         aria-label={t("general.nav.ariaLabel")}
-        className="mb-3 min-w-0 max-w-full xl:hidden"
+        className="min-w-0 max-w-full"
       >
         <div
           ref={scrollContainerRef}

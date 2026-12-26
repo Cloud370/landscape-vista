@@ -25,7 +25,7 @@ function SessionCard() {
         <CardTitle icon={UserRound}>{t("security.session")}</CardTitle>
       </CardHeader>
       <div className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-        <dl className="min-w-0 divide-y divide-hairline px-4 py-1 text-[13px] sm:px-6 sm:py-2">
+        <dl className="min-w-0 divide-y divide-hairline px-4 py-1 text-[13px] sm:px-5 sm:py-2">
           <KeyValueRow variant="status" label={t("security.admin")}>
             <bdi>{username}</bdi>
             <Badge variant="healthy" dot>{t("security.signedIn")}</Badge>
@@ -34,7 +34,7 @@ function SessionCard() {
             {info === undefined ? t("about.loading") : info?.hostname ?? t("about.notReported")}
           </KeyValueRow>
         </dl>
-        <div className="flex min-w-0 flex-col justify-center gap-1.5 p-4 text-[13px] leading-5 sm:px-6">
+        <div className="flex min-w-0 flex-col justify-center gap-1.5 p-4 text-[13px] leading-5 sm:px-5">
           <p className="flex items-center gap-2 font-medium">
             <Monitor className="size-4 shrink-0 text-muted" strokeWidth={1.6} />{t(connection)}
           </p>
@@ -96,28 +96,29 @@ function PasswordCard() {
   return (
     <Card padding="none" data-slot="password-change">
       <CardHeader><CardTitle icon={KeyRound}>{t("security.change")}</CardTitle></CardHeader>
-      <form method="post" noValidate onSubmit={submit} aria-busy={pending}
-        className="grid min-w-0 gap-4 p-4 sm:p-6">
-        <div key={revision} className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
-          {fields.map(({ name, label, autoComplete }) => {
-            const invalid = error?.field === name;
-            const describedBy = [invalid && `${name}-error`, name === "new_password" && "password-rules"].filter(Boolean).join(" ");
-            return (
-              <div key={name} className={name === "current_password" ? "sm:col-span-2" : undefined}>
-                <FormField htmlFor={name} label={t(label)} error={invalid ? t(error.message) : undefined}>
-                  <PasswordInput id={name} name={name} autoComplete={autoComplete} required disabled={pending}
-                    aria-invalid={invalid} aria-describedby={describedBy || undefined}
-                    onChange={() => setError((current) => current?.field === name ? null : current)} />
-                  {name === "new_password" ? (
-                    <p id="password-rules" className="text-xs leading-5 text-muted">{t("security.rules")}</p>
-                  ) : null}
-                </FormField>
-              </div>
-            );
-          })}
+      <form method="post" noValidate onSubmit={submit} aria-busy={pending} className="min-w-0">
+        <div className="grid min-w-0 gap-4 p-4 sm:p-5">
+          <div key={revision} className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
+            {fields.map(({ name, label, autoComplete }) => {
+              const invalid = error?.field === name;
+              const describedBy = [invalid && `${name}-error`, name === "new_password" && "password-rules"].filter(Boolean).join(" ");
+              return (
+                <div key={name} className={name === "current_password" ? "sm:col-span-2" : undefined}>
+                  <FormField htmlFor={name} label={t(label)} error={invalid ? t(error.message) : undefined}>
+                    <PasswordInput id={name} name={name} autoComplete={autoComplete} required disabled={pending}
+                      aria-invalid={invalid} aria-describedby={describedBy || undefined}
+                      onChange={() => setError((current) => current?.field === name ? null : current)} />
+                    {name === "new_password" ? (
+                      <p id="password-rules" className="text-xs leading-5 text-muted">{t("security.rules")}</p>
+                    ) : null}
+                  </FormField>
+                </div>
+              );
+            })}
+          </div>
+          {error && !error.field && <FormError>{t(error.message)}</FormError>}
         </div>
-        {error && !error.field && <FormError>{t(error.message)}</FormError>}
-        <div className="flex justify-end">
+        <div data-slot="card-footer" className="flex justify-end border-t border-hairline px-4 py-3 sm:px-5">
           <Button type="submit" variant="primary" disabled={pending}>
             {t(pending ? "security.saving" : "security.save")}
           </Button>

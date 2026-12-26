@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
+import { SectionPage } from "@/components/layout/SectionSubNav";
 import type { BackendCapability } from "@/lib/domain/compatibility";
-import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 import { useRouterSystem } from "./useRouterSystemQuery";
 import { LanHostnameCard, UiDefaultsCard } from "./general/CoreSectionCards";
@@ -16,7 +14,7 @@ import {
 import { ConnectMetricCard, DnsMetricCard } from "./general/MetricsSectionCards";
 import { GatewayConfigCard, SelfMonitorCard } from "./general/OptionalModuleCards";
 import { RetentionTimeRuler } from "./general/RetentionTimeRuler";
-import { GeneralDirtyProvider, SectionGroupHeading } from "./general/SectionPrimitives";
+import { GeneralDirtyProvider } from "./general/SectionPrimitives";
 import { TimeSectionCard } from "./general/TimeSectionCard";
 
 const SECTION_DOM_ID: Record<GeneralGroupId, string> = {
@@ -36,7 +34,6 @@ const DOM_ID_TO_GROUP: Record<string, GeneralGroupId> = {
 };
 
 export function GeneralPage({ section }: { section: VistaSectionMeta }) {
-  const { t } = useTranslation();
   const { capabilities } = useRouterSystem();
 
   // Retain the last confirmed capability list so transient refetch errors never unmount dirty cards
@@ -155,96 +152,61 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
     });
   }, []);
 
-  const sectionAnchorClass = "grid min-w-0 gap-3 scroll-mt-[calc(var(--workspace-top)+1rem)]";
+  const sectionAnchorClass = "grid min-w-0 gap-3 scroll-mt-[calc(var(--workspace-top)+1rem)] sm:gap-4";
+  const navProps = {
+    activeGroupId: resolvedActiveGroupId,
+    dirtyCounts,
+    hasMemoryTracking,
+    hasWebGateway,
+    onSelect: scrollToGroup,
+  };
 
   return (
     <GeneralDirtyProvider onDirtyChange={handleDirtyChange}>
-      <div className="min-w-0">
-        <SectionSubNav section={section} />
+      <div className="@container/settings">
+        <SectionPage section={section}>
+          <div className="min-w-0 xl:@min-[70.5rem]/settings:hidden">
+            <GeneralSectionNav variant="horizontal" {...navProps} />
+          </div>
 
-        <div className="mx-auto w-full max-w-[92rem] px-3 py-3 sm:px-5 sm:py-5 xl:px-6 xl:py-6">
-          {/* Compact horizontal section index below xl */}
-          <GeneralSectionNav
-            variant="horizontal"
-            activeGroupId={resolvedActiveGroupId}
-            dirtyCounts={dirtyCounts}
-            hasMemoryTracking={hasMemoryTracking}
-            hasWebGateway={hasWebGateway}
-            onSelect={scrollToGroup}
-          />
-
-          <div className="grid min-w-0 gap-4 xl:grid-cols-[13.5rem_minmax(0,1fr)] xl:items-start xl:gap-5 2xl:grid-cols-[13.5rem_minmax(0,1fr)_296px] 2xl:gap-6">
-            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto xl:block">
-              <GeneralSectionNav
-                variant="rail"
-                activeGroupId={resolvedActiveGroupId}
-                dirtyCounts={dirtyCounts}
-                hasMemoryTracking={hasMemoryTracking}
-                hasWebGateway={hasWebGateway}
-                onSelect={scrollToGroup}
-              />
+          {/* Start from the shared form width. Dock into the available workspace gutters. */}
+          <div className="grid min-w-0 items-start xl:@min-[70.5rem]/settings:grid-cols-[8.5rem_minmax(0,1fr)] xl:@min-[70.5rem]/settings:gap-4 xl:@min-[70.5rem]/settings:w-[calc(100%+9.5rem)] xl:@min-[70.5rem]/settings:-ml-[min(9.5rem,calc((100cqw_-_61rem)/2))] 2xl:@min-[100rem]/settings:grid-cols-[8.5rem_minmax(0,1fr)_18.5rem] 2xl:@min-[100rem]/settings:w-[calc(100%+29rem)]">
+            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto xl:@min-[70.5rem]/settings:block">
+              <GeneralSectionNav variant="rail" {...navProps} />
             </aside>
 
-            {/* Center continuously mounted configuration cards */}
-            <div className="@container/general-main grid min-w-0 gap-6 sm:gap-7">
-              <section
-                id={SECTION_DOM_ID.time}
-                data-slot="time-section"
-                className={sectionAnchorClass}
-              >
-                <SectionGroupHeading>{t("general.groups.time")}</SectionGroupHeading>
+            <div data-slot="general-config-form" className="@container/general-main grid min-w-0 gap-3 sm:gap-4">
+              <div id={SECTION_DOM_ID.time} data-slot="time-section" className={sectionAnchorClass}>
                 <TimeSectionCard />
-              </section>
+              </div>
 
-              <section id={SECTION_DOM_ID.uiAndLan} className={sectionAnchorClass}>
-                <SectionGroupHeading>{t("general.groups.uiAndLan")}</SectionGroupHeading>
-                <div className="grid min-w-0 gap-3 sm:gap-4 @min-[46rem]/general-main:grid-cols-2">
-                  <UiDefaultsCard />
-                  <LanHostnameCard />
-                </div>
-              </section>
+              <div id={SECTION_DOM_ID.uiAndLan} className={sectionAnchorClass}>
+                <UiDefaultsCard />
+                <LanHostnameCard />
+              </div>
 
-              <section id={SECTION_DOM_ID.dns} className={sectionAnchorClass}>
-                <SectionGroupHeading>{t("general.groups.dns")}</SectionGroupHeading>
-                <div className="grid min-w-0 gap-3 sm:gap-4 @min-[46rem]/general-main:grid-cols-2">
-                  <DnsCacheCard />
-                  <DohConfigCard />
-                </div>
-              </section>
+              <div id={SECTION_DOM_ID.dns} className={sectionAnchorClass}>
+                <DnsCacheCard />
+                <DohConfigCard />
+              </div>
 
-              <section id={SECTION_DOM_ID.metrics} className={sectionAnchorClass}>
-                <SectionGroupHeading>{t("general.groups.metrics")}</SectionGroupHeading>
+              <div id={SECTION_DOM_ID.metrics} className={sectionAnchorClass}>
                 <RetentionTimeRuler persistentSupported={persistentSupported} variant="card" />
-                <div className="grid min-w-0 gap-3 sm:gap-4 @min-[46rem]/general-main:grid-cols-2">
-                  <ConnectMetricCard persistentSupported={persistentSupported} />
-                  <DnsMetricCard persistentSupported={persistentSupported} />
-                </div>
-              </section>
+                <ConnectMetricCard persistentSupported={persistentSupported} />
+                <DnsMetricCard persistentSupported={persistentSupported} />
+              </div>
 
               {optionalCount > 0 ? (
-                <section
-                  id={SECTION_DOM_ID.optionalModules}
-                  data-slot="optional-modules-group"
-                  className={sectionAnchorClass}
-                >
-                  <SectionGroupHeading>{t("general.groups.optionalModules")}</SectionGroupHeading>
-                  <div
-                    className={cn(
-                      "grid min-w-0 gap-3 sm:gap-4",
-                      optionalCount > 1 && "@min-[46rem]/general-main:grid-cols-2",
-                    )}
-                  >
-                    {hasMemoryTracking ? (
-                      <SelfMonitorCard persistentSupported={persistentSupported} />
-                    ) : null}
-                    {hasWebGateway ? <GatewayConfigCard /> : null}
-                  </div>
-                </section>
+                <div id={SECTION_DOM_ID.optionalModules} data-slot="optional-modules-group" className={sectionAnchorClass}>
+                  {hasMemoryTracking ? (
+                    <SelfMonitorCard persistentSupported={persistentSupported} />
+                  ) : null}
+                  {hasWebGateway ? <GatewayConfigCard /> : null}
+                </div>
               ) : null}
             </div>
 
-            {/* Right sticky live posture rail (2xl+ only) */}
-            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto 2xl:block">
+            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto 2xl:@min-[100rem]/settings:block">
               <GeneralPostureRail
                 persistentSupported={persistentSupported}
                 hasMemoryTracking={hasMemoryTracking}
@@ -253,7 +215,7 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
               />
             </aside>
           </div>
-        </div>
+        </SectionPage>
       </div>
     </GeneralDirtyProvider>
   );

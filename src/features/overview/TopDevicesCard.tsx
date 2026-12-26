@@ -17,6 +17,7 @@ import {
 } from "@/lib/domain/overview-smoothing";
 import { isIpv4Address, stripLanSuffix } from "@/lib/domain/watershed";
 import { cn, formatBitRateInline, formatNumber } from "@/lib/utils";
+import { overviewDevicePath } from "./device-link";
 import { buildFlowColorMap, formatFlowLabel } from "./useOverviewMotion";
 
 interface TopDevicesCardProps {
@@ -86,6 +87,7 @@ export function TopDevicesCard({
 
   return (
     <section
+      data-slot="overview-top-devices"
       className={cn(
         "flex min-w-0 flex-col gap-3 rounded-card border border-hairline bg-surface p-4 shadow-card tabular-nums",
         className,
@@ -176,7 +178,7 @@ export function TopDevicesCard({
                 {unnamed ? (
                   <button
                     type="button"
-                    onClick={() => navigate("/devices")}
+                    onClick={() => navigate(overviewDevicePath(device))}
                     className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 cursor-pointer rounded-[6px] border border-accent/25 bg-accent-soft px-2 py-1 text-[0.6875rem] font-medium text-accent opacity-0 shadow-control transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
                   >
                     {t("overview.bindDeviceName")}

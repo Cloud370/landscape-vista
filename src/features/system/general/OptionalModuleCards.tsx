@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, MemoryStick } from "lucide-react";
 import { FormField, Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
       slot="config-self-monitor"
       icon={MemoryStick}
       title={t("general.selfMonitor.title")}
+      description={t("general.selfMonitor.enabledHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -59,7 +61,6 @@ export function SelfMonitorCard({ persistentSupported }: { persistentSupported: 
           <SwitchRow
             id="self-monitor-enabled"
             label={t("general.selfMonitor.enabled")}
-            info={t("general.selfMonitor.enabledHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
@@ -111,6 +112,7 @@ export function GatewayConfigCard() {
     fromSnapshot: gatewayDraftFromSnapshot,
     isDirty: isGatewayDraftDirty,
     validate: validateAndBuildGatewayPatch,
+    savedMessageKey: "general.gateway.saved",
   });
 
   const draft = section.draft;
@@ -121,6 +123,7 @@ export function GatewayConfigCard() {
       slot="config-gateway"
       icon={ArrowLeftRight}
       title={t("general.gateway.title")}
+      description={t("general.gateway.enableHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -141,7 +144,6 @@ export function GatewayConfigCard() {
           <SwitchRow
             id="gateway-enable"
             label={t("general.gateway.enable")}
-            info={t("general.gateway.enableHint")}
             checked={draft.enable}
             disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}
@@ -188,6 +190,12 @@ export function GatewayConfigCard() {
               />
             </FormField>
           </div>
+          <p className="text-xs leading-5 text-muted">
+            {t("general.gateway.restartHint")}{" "}
+            <Link to="/services/gateway" className="font-medium text-accent outline-accent hover:underline focus-visible:outline-2">
+              {t("general.gateway.openService")}
+            </Link>
+          </p>
         </>
       ) : null}
     </ConfigSectionCard>
