@@ -25,9 +25,27 @@ export function WorkbenchBar({ views, scope, search, meta, liveLock, actions }: 
           </div>
         )}
         {(scope || search || liveLock) && (
-          <div className="flex min-w-0 items-center gap-2 @min-[44rem]/workbench-bar:contents">
-            {scope && <div className="order-1 flex min-w-0 max-w-[45%] @min-[44rem]/workbench-bar:max-w-[16rem]">{scope}</div>}
-            {search && <div className="order-2 min-w-0 flex-1 @min-[44rem]/workbench-bar:max-w-52">{search}</div>}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 @min-[44rem]/workbench-bar:contents">
+            {scope && (
+              <div
+                className={cn(
+                  "order-1 flex min-w-0 @min-[44rem]/workbench-bar:max-w-[16rem]",
+                  search && liveLock ? "max-w-[55%]" : "max-w-[45%]",
+                )}
+              >
+                {scope}
+              </div>
+            )}
+            {search && (
+              <div
+                className={cn(
+                  "order-2 min-w-0 flex-1 @min-[44rem]/workbench-bar:max-w-52",
+                  scope && liveLock && "order-last basis-full @min-[44rem]/workbench-bar:order-2 @min-[44rem]/workbench-bar:basis-auto",
+                )}
+              >
+                {search}
+              </div>
+            )}
             {liveLock && <div className="order-4 ml-auto flex shrink-0 items-center">{liveLock}</div>}
           </div>
         )}

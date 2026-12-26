@@ -111,8 +111,9 @@
         "imagePlaceholder": "e.g. registry.example/edge-proxy:2.4",
         "entrypoint": "Entrypoint (optional)",
         "entrypointPlaceholder": "e.g. /usr/local/bin/entrypoint",
-        "params": "Extra arguments (optional)",
-        "paramsPlaceholder": "e.g. --listen 0.0.0.0:8080",
+        "params": "Extra argument (single, optional)",
+        "paramsPlaceholder": "e.g. --version",
+        "paramsHint": "Passed to Docker as a single literal argument. Switch to Raw JSON spec and set a Cmd array for multiple arguments.",
         "restart": "Restart policy",
         "restartOptions": {
           "none": "No automatic restart",

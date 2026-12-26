@@ -75,7 +75,12 @@ export function DnsWorkbenchBar({
     <>
       <WorkbenchBar
         views={<WorkbenchViewTabs label={t("networkDns.tabs.ariaLabel")} value={view} onChange={onView}
-          items={views.map((value) => ({ value, label: `${t(`networkDns.tabs.${value}`)} (${counts[value]})` }))} />}
+          items={views.map((value) => ({
+            value,
+            label: desktopBar
+              ? `${t(`networkDns.tabs.${value}`)} (${counts[value]})`
+              : t(`networkDns.tabs.${value}`),
+          }))} />}
         scope={desktopBar && view === "pipeline" ? flowPicker : undefined}
         search={desktopBar && view === "pipeline" ? ruleSearch : undefined}
         meta={(

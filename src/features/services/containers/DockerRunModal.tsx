@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { runDockerCommand, runDockerContainer } from "@/lib/api/containers";
 import {
   buildDockerRawSpec,
+  buildDockerRestartSpec,
   parseKeyValueRows,
   type DockerCmdSpec,
   type DockerStateBundle,
@@ -146,10 +147,7 @@ export function DockerRunModal({ open, initialImage, networks, containers, onOpe
         ...(trimmedName ? { container_name: trimmedName } : {}),
         ...(entrypoint.trim() ? { entrypoint: entrypoint.trim() } : {}),
         ...(params.trim() ? { params: params.trim() } : {}),
-        ...(restart !== "none" ? { restart } : {}),
-        ...(restart === "on-failure" && /^\d+$/.test(restartRetries.trim())
-          ? { restart_max_retries: Number(restartRetries.trim()) }
-          : {}),
+        ...buildDockerRestartSpec(restart, restartRetries),
         ...(parseKeyValueRows(ports).length > 0 ? { ports: parseKeyValueRows(ports) } : {}),
         ...(parseKeyValueRows(volumes).length > 0 ? { volumes: parseKeyValueRows(volumes) } : {}),
         ...(parseKeyValueRows(envRows).length > 0
@@ -280,10 +278,14 @@ export function DockerRunModal({ open, initialImage, networks, containers, onOpe
               <FormField htmlFor="docker-run-params" label={t("containers.docker.runModal.params")}>
                 <Input
                   id="docker-run-params"
+                  aria-describedby="docker-run-params-hint"
                   value={params}
                   placeholder={t("containers.docker.runModal.paramsPlaceholder")}
                   onChange={(event) => setParams(event.currentTarget.value)}
                 />
+                <p id="docker-run-params-hint" className="text-[0.6875rem] leading-relaxed text-hint">
+                  {t("containers.docker.runModal.paramsHint")}
+                </p>
               </FormField>
             </div>
 

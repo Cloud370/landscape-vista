@@ -111,8 +111,9 @@
         "imagePlaceholder": "例如 registry.example/edge-proxy:2.4",
         "entrypoint": "入口命令（可选）",
         "entrypointPlaceholder": "例如 /usr/local/bin/entrypoint",
-        "params": "附加启动参数（可选）",
-        "paramsPlaceholder": "例如 --listen 0.0.0.0:8080",
+        "params": "附加启动参数（单个，可选）",
+        "paramsPlaceholder": "例如 --version",
+        "paramsHint": "将作为单个原始参数传给容器；如需传多个参数，请切换到 JSON Spec 模式并在 Cmd 数组中填写。",
         "restart": "重启策略",
         "restartOptions": {
           "none": "不自动重启",

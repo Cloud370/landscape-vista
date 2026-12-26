@@ -198,9 +198,9 @@ export function FlowsWorkbench({ section }: { section: VistaSectionMeta }) {
   }, [crossbarExits, shaperModalExitId]);
 
   const verdictHighlight = useMemo(() => {
-    if (probe.status !== "done" || probe.entryFlowId === null) return null;
+    if (!probeOpen || probe.status !== "done" || probe.entryFlowId === null) return null;
     return resolveVerdictHighlight(probe.entryFlowId, probe.verdict, probe.flowMatch);
-  }, [probe]);
+  }, [probeOpen, probe]);
 
   useEffect(() => {
     if (!verdictHighlight) return;

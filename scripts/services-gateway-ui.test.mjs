@@ -164,6 +164,21 @@ test("duplicate creates a fresh rule from the detail data and mode changes drop 
   const newSni = prepareGatewayRule(...gatewayRuleEdit(null, { ...newGatewayRule(), domains: ["git.example.net"], upstream: snapshot.upstream }, "sni_proxy"));
   assert.equal(newSni.kind, "create");
   assert.equal(newSni.data.upstream.client_ip_headers, "none");
+  assert.deepEqual(newSni.data.upstream.request_headers, []);
+
+  // Round-trip: existing SNI rule -> toggle Host + add header -> toggle back to SNI must still clear headers
+  const sniRoundTrip = prepareGatewayRule(...gatewayRuleEdit(
+    passthrough,
+    {
+      ...passthrough,
+      upstream: { ...passthrough.upstream, request_headers: [{ name: "X-Test", value: "1" }], client_ip_headers: "standard" },
+    },
+    "sni_proxy",
+  ));
+  assert.equal(sniRoundTrip.kind, "update");
+  assert.deepEqual(sniRoundTrip.data.match_rule, { t: "sni_proxy" });
+  assert.deepEqual(sniRoundTrip.data.upstream.request_headers, []);
+  assert.equal(sniRoundTrip.data.upstream.client_ip_headers, "none");
 });
 
 test("a stale write reports the conflict without attempting to retry", async (t) => {

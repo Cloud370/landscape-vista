@@ -10,6 +10,7 @@ import {
 import {
   appendTerminalOutput,
   buildDockerRawSpec,
+  buildDockerRestartSpec,
   clampContainersTab,
   compactImageDigest,
   filterDockerContainers,
@@ -436,4 +437,14 @@ test("native container edits preserve argv boundaries and replace the environmen
   assert.deepEqual(cleared.data.config.env, {});
   const untouched = prepareNativeContainer(original, { remark: "another edit" });
   assert.deepEqual(untouched.data.config.env, original.config.env);
+});
+
+test("docker restart spec uses Rust on-failure:<max-retries> sentinel when retry count is set", () => {
+  assert.deepEqual(buildDockerRestartSpec("none", "7"), {});
+  assert.deepEqual(buildDockerRestartSpec("always", "7"), { restart: "always" });
+  assert.deepEqual(buildDockerRestartSpec("on-failure", ""), { restart: "on-failure" });
+  assert.deepEqual(buildDockerRestartSpec("on-failure", "7"), {
+    restart: "on-failure:<max-retries>",
+    restart_max_retries: 7,
+  });
 });

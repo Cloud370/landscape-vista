@@ -89,7 +89,7 @@ export function gatewayRuleEdit(
     match_rule: mode === "host"
       ? draft.match_rule.t === "host" ? draft.match_rule : { t: "host" }
       : { t: "sni_proxy" },
-    upstream: mode === "sni_proxy" && draft.match_rule.t !== "sni_proxy"
+    upstream: mode === "sni_proxy"
       ? { ...draft.upstream, request_headers: [], client_ip_headers: "none" }
       : draft.upstream,
   };
