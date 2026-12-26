@@ -44,9 +44,7 @@ interface LogicalTopologyCanvasProps {
   callerSummary: CallerStatusSummary;
   selectedNodeId: string | null;
   impactOverlay: ImpactOverlayState | null;
-  unmanagedCount: number;
   onSelectNode: (nodeId: string) => void;
-  onJumpToBackplane: () => void;
   onNewLan: () => void;
   onNewWan: () => void;
 }
@@ -80,20 +78,22 @@ function columnTitleKey(role: FabricColumnRole): string {
   }
 }
 
+function topologyColumnWidth(role: FabricColumnRole): string {
+  if (role === "core") return "2.75rem";
+  if (role === "lan-net" || role === "wan-link") return "minmax(7.5rem, 1.65fr)";
+  return "minmax(4.25rem, 1fr)";
+}
+
 function edgeDashArray(kind: TopologyEdge["kind"]): string | undefined {
-  switch (kind) {
-    case "uplink":
-    case "member-untagged":
-      return undefined;
-    case "pppoe-over":
-      return "7 3";
-    case "member-tagged":
-      return "4 3";
-    case "vlan-parent":
-      return "2 3";
-    case "controller":
-      return "3 2";
-  }
+  if (kind === "pppoe-over") return "8 4";
+  if (kind === "vlan-parent" || kind === "member-tagged") return "3 3";
+  return undefined;
+}
+
+function edgeRoleStroke(kind: TopologyEdge["kind"]): string {
+  if (kind === "pppoe-over") return "var(--vista-download)";
+  if (kind === "member-tagged" || kind === "vlan-parent") return "var(--vista-upload)";
+  return "var(--vista-text-secondary)";
 }
 
 function edgeBaseWidth(kind: TopologyEdge["kind"]): number {
@@ -285,7 +285,7 @@ function NodeCard({
       onBlur={() => onHover(null)}
       onClick={() => onSelect(node.id)}
       className={cn(
-        "group relative flex w-full cursor-pointer flex-col gap-1.5 rounded-card border px-3 py-2.5 text-left transition-[opacity,border-color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+        "group relative flex w-full cursor-pointer flex-col gap-1.5 rounded-card border px-3 py-2.5 text-left @max-[8.5rem]/node:px-1.5 @max-[8.5rem]/node:py-2 transition-[opacity,border-color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
         ringClass,
         impactState === "dimmed" && "opacity-25",
       )}
@@ -313,14 +313,14 @@ function InterfaceNodeBody({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Icon className="size-3.5 shrink-0 text-muted" strokeWidth={1.7} aria-hidden="true" />
-          <span className="truncate font-mono text-[13px] font-semibold text-ink">
+          <Icon className="size-3.5 shrink-0 text-muted @max-[7.5rem]/node:hidden" strokeWidth={1.7} aria-hidden="true" />
+          <span className="font-mono text-[13px] [overflow-wrap:anywhere] font-semibold text-ink">
             {node.name}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-1 @max-[7.5rem]/node:gap-0.5">
           {callerLevel ? (
             <Tooltip
               content={t(
@@ -329,7 +329,7 @@ function InterfaceNodeBody({
                   : "networkTopology.caller.highBadge",
               )}
             >
-              <span className="inline-flex items-center">
+              <span className="inline-flex items-center @max-[7.5rem]/node:hidden">
                 {callerLevel === "critical" ? (
                   <ShieldCheck className="size-3.5 text-accent" strokeWidth={2} aria-hidden="true" />
                 ) : (
@@ -346,7 +346,7 @@ function InterfaceNodeBody({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted @max-[7.5rem]/node:hidden">
         <span className="rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium">
           {t(`networkTopology.inspector.kinds.${node.kind}`)}
         </span>
@@ -379,10 +379,10 @@ function LanNodeBody({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex w-full items-start justify-between gap-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Network className="size-3.5 shrink-0 text-upload" strokeWidth={1.75} aria-hidden="true" />
-          <span className="truncate text-[13px] font-semibold text-ink">{node.name}</span>
+          <Network className="size-3.5 shrink-0 text-upload @max-[9rem]/node:hidden" strokeWidth={1.75} aria-hidden="true" />
+          <span className="text-[13px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{node.name}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {callerLevel ? (
@@ -403,7 +403,7 @@ function LanNodeBody({
           <div className="truncate text-hint">{node.ifaceName}</div>
         )}
         {node.ipv6Prefixes.length > 0 ? (
-          <div className="truncate text-[10px] text-muted">{node.ipv6Prefixes[0]}</div>
+          <div className="truncate text-[10px] text-muted @max-[9rem]/node:whitespace-normal @max-[9rem]/node:break-all">{node.ipv6Prefixes[0]}</div>
         ) : null}
       </div>
 
@@ -418,7 +418,7 @@ function LanNodeBody({
           </span>
         )}
 
-        <span className="ml-auto inline-flex items-center gap-2 text-hint">
+        <span className="ml-auto inline-flex items-center gap-2 text-hint @max-[9rem]/node:hidden">
           <span className="inline-flex items-center gap-1">
             <StatusDot size="sm" tone={serviceDotTone(node.services.dhcpv4)} />
             <span>{t("networkTopology.canvas.dhcpShort")}</span>
@@ -455,14 +455,14 @@ function WanNodeBody({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex w-full items-start justify-between gap-1">
         <span className="flex min-w-0 items-center gap-1.5">
           {isOffline ? (
-            <Unplug className="size-3.5 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+            <Unplug className="size-3.5 shrink-0 text-danger @max-[9rem]/node:hidden" strokeWidth={1.75} aria-hidden="true" />
           ) : (
-            <Globe className="size-3.5 shrink-0 text-download" strokeWidth={1.75} aria-hidden="true" />
+            <Globe className="size-3.5 shrink-0 text-download @max-[9rem]/node:hidden" strokeWidth={1.75} aria-hidden="true" />
           )}
-          <span className="truncate text-[13px] font-semibold text-ink">{node.name}</span>
+          <span className="text-[13px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{node.name}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {callerLevel ? (
@@ -482,23 +482,24 @@ function WanNodeBody({
       </div>
 
       <div className="space-y-0.5 font-mono text-[11px] tabular-nums">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex w-full items-start justify-between gap-1">
           <span className={cn("truncate", link.ipv4 ? "text-ink" : "text-hint")}>
             {link.ipv4 ?? link.ifaceName}
           </span>
           {link.probeEnabled && link.latencyMs !== null ? (
-            <span className={cn("shrink-0 text-[10px]", isDegraded ? "font-medium text-warn" : "text-hint")}>
+            <span className={cn("shrink-0 text-[10px] @max-[9rem]/node:hidden", isDegraded ? "font-medium text-warn" : "text-hint")}>
               {formatLatency(link.latencyMs)}
             </span>
           ) : null}
         </div>
-        {link.ipv6Prefix ? (
-          <div className="flex items-center gap-1 truncate text-[10px] text-muted">
-            <span className="truncate">{link.ipv6Prefix}</span>
-            {pd?.meets_expected_pd_len === false ? (
-              <AlertTriangle className="size-3 shrink-0 text-warn" strokeWidth={2} aria-hidden="true" />
-            ) : null}
-          </div>
+        {link.ipv6Prefix ? <p className="truncate text-[10px] text-muted @max-[9rem]/node:whitespace-normal @max-[9rem]/node:break-all">{link.ipv6Prefix}</p> : null}
+        {pd?.meets_expected_pd_len === false ? (
+          <p className="flex flex-wrap items-center gap-1 text-[10px] text-warn">
+            <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+            {t("networkTopology.pdMatrix.mismatchBadge", {
+              expected: pd.expected_pd_len, actual: pd.actual_prefix.prefix_len,
+            })}
+          </p>
         ) : null}
       </div>
 
@@ -522,13 +523,9 @@ function WanNodeBody({
 }
 
 function RouterCoreAnchor({
-  lanCount,
-  wanCount,
   impactActive,
   registerRef,
 }: {
-  lanCount: number;
-  wanCount: number;
   impactActive: boolean;
   registerRef?: (id: string, el: HTMLElement | null) => void;
 }) {
@@ -546,23 +543,14 @@ function RouterCoreAnchor({
       ref={handleRef}
       data-node-id="router-core"
       data-node-kind="router-core"
+      role="img"
+      aria-label={t("networkTopology.canvas.coreTitle")}
       className={cn(
-        "flex flex-col items-center justify-center rounded-card border bg-surface px-4 py-4 text-center shadow-card transition-colors",
-        impactActive ? "border-accent/50 ring-1 ring-accent/20" : "border-hairline",
+        "mx-auto flex size-10 items-center justify-center rounded-control border bg-surface text-accent",
+        impactActive ? "border-accent" : "border-hairline",
       )}
     >
-      <div className="flex size-9 items-center justify-center rounded-control border border-hairline bg-surface-subtle text-accent">
-        <Cpu className="size-4.5" strokeWidth={1.7} aria-hidden="true" />
-      </div>
-      <div className="mt-2 text-xs font-semibold tracking-tight text-ink">
-        {t("networkTopology.canvas.coreTitle")}
-      </div>
-      <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-        {t("networkTopology.canvas.coreSummary", { lan: lanCount, wan: wanCount })}
-      </div>
-      <div className="mt-2 rounded-badge bg-surface-subtle px-2 py-0.5 text-[10px] text-hint">
-        {t("networkTopology.canvas.coreBoundaryHint")}
-      </div>
+      <Cpu className="size-5" strokeWidth={1.7} aria-hidden="true" />
     </div>
   );
 }
@@ -571,12 +559,9 @@ function EdgeLegend() {
   const { t } = useTranslation();
 
   const items: { key: string; dash?: string; stroke: string; label: string }[] = [
-    { key: "uplink", stroke: "var(--vista-text-secondary)", label: t("networkTopology.canvas.legend.uplink") },
-    { key: "pppoe", dash: "7 3", stroke: "var(--vista-text-secondary)", label: t("networkTopology.canvas.legend.pppoeOver") },
-    { key: "untagged", stroke: "var(--vista-text-tertiary)", label: t("networkTopology.canvas.legend.memberUntagged") },
-    { key: "tagged", dash: "4 3", stroke: "var(--vista-text-secondary)", label: t("networkTopology.canvas.legend.memberTagged") },
-    { key: "vlan", dash: "2 3", stroke: "var(--vista-text-secondary)", label: t("networkTopology.canvas.legend.vlanParent") },
-    { key: "ctrl", dash: "3 2", stroke: "var(--vista-text-secondary)", label: t("networkTopology.canvas.legend.controller") },
+    { key: "link", stroke: edgeRoleStroke("uplink"), label: t("networkTopology.canvas.legend.link") },
+    { key: "wan", dash: edgeDashArray("pppoe-over"), stroke: edgeRoleStroke("pppoe-over"), label: t("networkTopology.canvas.legend.pppoeOver") },
+    { key: "tag", dash: edgeDashArray("vlan-parent"), stroke: edgeRoleStroke("vlan-parent"), label: t("networkTopology.canvas.legend.tagged") },
     { key: "caller", stroke: "var(--vista-accent)", label: t("networkTopology.canvas.legend.callerPath") },
   ];
 
@@ -608,9 +593,7 @@ export function LogicalTopologyCanvas({
   callerSummary,
   selectedNodeId,
   impactOverlay,
-  unmanagedCount,
   onSelectNode,
-  onJumpToBackplane,
   onNewLan,
   onNewWan,
 }: LogicalTopologyCanvasProps) {
@@ -678,8 +661,6 @@ export function LogicalTopologyCanvas({
     return set;
   }, [activeFocusId, layout.visibleEdges]);
 
-  const lanCount = layout.leftColumns.find((c) => c.role === "lan-net")?.nodes.length ?? 0;
-  const wanCount = layout.rightColumns.find((c) => c.role === "wan-link")?.nodes.length ?? 0;
 
   const nodeImpactState = (nodeId: string): "impacted" | "dimmed" | "none" => {
     if (!impactOverlay) return "none";
@@ -688,7 +669,11 @@ export function LogicalTopologyCanvas({
     return "none";
   };
 
-  const totalColumns = layout.leftColumns.length + 1 + layout.rightColumns.length;
+  const columns = [...layout.leftColumns.map(({ role }) => role), "core" as const,
+    ...layout.rightColumns.map(({ role }) => role)];
+  const minCanvasWidth = columns.reduce((width, role) =>
+    width + (role === "core" ? 44 : role === "wan-link" || role === "lan-net" ? 120 : 68), 0)
+    + (columns.length - 1) * 8;
 
   return (
     <section data-slot="logical-topology-canvas" className="space-y-4">
@@ -702,185 +687,180 @@ export function LogicalTopologyCanvas({
           {impactOverlay ? <ImpactBanner overlay={impactOverlay} /> : null}
 
           {isDesktop ? (
-            <div ref={canvasRef} className="relative min-h-[22rem] py-2">
-              {/* Live-measured SVG Connector Layer */}
-              {measured.width > 0 && measured.height > 0 ? (
-                <svg
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 size-full overflow-visible"
-                  viewBox={`0 0 ${measured.width} ${measured.height}`}
-                >
-                  {layout.visibleEdges.map((edge) => {
-                    const fromRect = measured.rects.get(edge.from);
-                    const toRect = measured.rects.get(edge.to);
-                    if (!fromRect || !toRect) return null;
+            <div className="overflow-x-auto">
+              <div ref={canvasRef} className="relative min-h-64 py-2" style={{ minWidth: minCanvasWidth }}>
+                {/* Live-measured SVG Connector Layer */}
+                {measured.width > 0 && measured.height > 0 ? (
+                  <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 size-full overflow-visible"
+                    viewBox={`0 0 ${measured.width} ${measured.height}`}
+                  >
+                    {layout.visibleEdges.map((edge) => {
+                      const fromRect = measured.rects.get(edge.from);
+                      const toRect = measured.rects.get(edge.to);
+                      if (!fromRect || !toRect) return null;
 
-                    const key = topologyEdgeKey(edge);
-                    const { d, x1, y1, x2, y2 } = buildCurvePath(fromRect, toRect);
-                    const isImpacted = impactOverlay?.impactedEdgeKeys.has(key) ?? false;
-                    const isIncident = incidentEdgeKeys.has(key);
-                    const isCriticalCaller = callerSummary.criticalEdgeKeys.has(key);
-                    const isHighCaller = callerSummary.highEdgeKeys.has(key);
+                      const key = topologyEdgeKey(edge);
+                      const { d, x1, y1, x2, y2 } = buildCurvePath(fromRect, toRect);
+                      const isImpacted = impactOverlay?.impactedEdgeKeys.has(key) ?? false;
+                      const isIncident = incidentEdgeKeys.has(key);
+                      const isCriticalCaller = callerSummary.criticalEdgeKeys.has(key);
+                      const isHighCaller = callerSummary.highEdgeKeys.has(key);
 
-                    let stroke = "var(--vista-hairline)";
-                    let opacity = 0.95;
-                    let strokeWidth = edgeBaseWidth(edge.kind);
+                      let stroke = edgeRoleStroke(edge.kind);
+                      let opacity = 0.95;
+                      let strokeWidth = edgeBaseWidth(edge.kind);
 
-                    if (impactOverlay) {
-                      if (isImpacted) {
-                        stroke =
-                          impactOverlay.assessment.level === "critical"
-                            ? "var(--vista-danger)"
-                            : impactOverlay.assessment.level === "high" ||
-                                impactOverlay.assessment.level === "caution"
-                              ? "var(--vista-warn)"
-                              : "var(--vista-accent)";
-                        opacity = 1;
-                        strokeWidth += 0.9;
-                      } else {
-                        stroke = "var(--vista-hairline)";
-                        opacity = 0.2;
+                      if (impactOverlay) {
+                        if (isImpacted) {
+                          stroke =
+                            impactOverlay.assessment.level === "critical"
+                              ? "var(--vista-danger)"
+                              : impactOverlay.assessment.level === "high" ||
+                                  impactOverlay.assessment.level === "caution"
+                                ? "var(--vista-warn)"
+                                : "var(--vista-accent)";
+                          opacity = 1;
+                          strokeWidth += 0.9;
+                        } else {
+                          stroke = "var(--vista-hairline)";
+                          opacity = 0.2;
+                        }
+                      } else if (isIncident) {
+                        stroke = "var(--vista-accent)";
+                        opacity = 0.95;
+                        strokeWidth += 0.75;
+                      } else if (isCriticalCaller) {
+                        stroke = "var(--vista-accent)";
+                        opacity = 0.65;
+                        strokeWidth += 0.35;
+                      } else if (isHighCaller) {
+                        stroke = "var(--vista-warn)";
+                        opacity = 0.6;
+                        strokeWidth += 0.25;
                       }
-                    } else if (isIncident) {
-                      stroke = "var(--vista-accent)";
-                      opacity = 0.95;
-                      strokeWidth += 0.75;
-                    } else if (isCriticalCaller) {
-                      stroke = "var(--vista-accent)";
-                      opacity = 0.65;
-                      strokeWidth += 0.35;
-                    } else if (isHighCaller) {
-                      stroke = "var(--vista-warn)";
-                      opacity = 0.6;
-                      strokeWidth += 0.25;
-                    }
 
-                    const showDots = isImpacted || isIncident || isCriticalCaller;
+                      const showDots = isImpacted || isIncident || isCriticalCaller;
 
-                    return (
-                      <g key={key} data-edge-kind={edge.kind} data-edge-impacted={isImpacted || undefined}>
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke={stroke}
-                          strokeWidth={strokeWidth}
-                          strokeDasharray={edgeDashArray(edge.kind)}
-                          strokeLinecap="round"
-                          opacity={opacity}
-                        />
-                        {showDots ? (
-                          <>
-                            <circle cx={x1} cy={y1} r={2.5} fill={stroke} opacity={opacity} />
-                            <circle cx={x2} cy={y2} r={2.5} fill={stroke} opacity={opacity} />
-                          </>
-                        ) : null}
-                      </g>
-                    );
-                  })}
-                </svg>
-              ) : null}
-
-              {/* Symmetric Layered Hardware Fabric Columns */}
-              <div
-                className="relative z-10 grid items-center gap-x-7 xl:gap-x-9"
-                style={{
-                  gridTemplateColumns: `repeat(${totalColumns}, minmax(0, 1fr))`,
-                }}
-              >
-                {/* Left Fabric: LAN Physical -> Bridges -> VLANs -> LAN Networks */}
-                {layout.leftColumns.map((col) => (
-                  <div key={col.role} className="flex min-w-0 flex-col gap-2.5 self-stretch">
-                    <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
-                      {t(columnTitleKey(col.role))}
-                    </div>
-                    <div className="my-auto flex flex-col gap-2.5">
-                      {col.nodes.length > 0 ? (
-                        col.nodes.map((node) => (
-                          <NodeCard
-                            key={node.id}
-                            node={node}
-                            callerLevel={callerSummary.nodeLevels.get(node.id) ?? null}
-                            selected={selectedNodeId === node.id}
-                            hovered={hoveredNodeId === node.id}
-                            impactState={nodeImpactState(node.id)}
-                            impactRiskLevel={impactOverlay?.assessment.level ?? null}
-                            registerRef={registerRef}
-                            onHover={setHoveredNodeId}
-                            onSelect={onSelectNode}
+                      return (
+                        <g key={key} data-edge-kind={edge.kind} data-edge-impacted={isImpacted || undefined}>
+                          <path
+                            d={d}
+                            fill="none"
+                            stroke={stroke}
+                            strokeWidth={strokeWidth}
+                            strokeDasharray={edgeDashArray(edge.kind)}
+                            strokeLinecap="round"
+                            opacity={opacity}
                           />
-                        ))
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={onNewLan}
-                          className="flex h-16 cursor-pointer items-center justify-center gap-1.5 rounded-card border border-dashed border-hairline bg-surface-subtle/60 px-3 text-xs font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
-                        >
-                          <Plus className="size-3.5" aria-hidden="true" />
-                          <span>{t("networkTopology.canvas.emptyLan")}</span>
-                        </button>
-                      )}
+                          {showDots ? (
+                            <>
+                              <circle cx={x1} cy={y1} r={2.5} fill={stroke} opacity={opacity} />
+                              <circle cx={x2} cy={y2} r={2.5} fill={stroke} opacity={opacity} />
+                            </>
+                          ) : null}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : null}
+
+                {/* Symmetric Layered Hardware Fabric Columns */}
+                <div
+                  className="relative z-10 grid items-center gap-x-2 2xl:gap-x-5"
+                  style={{
+                    gridTemplateColumns: columns.map(topologyColumnWidth).join(" "),
+                  }}
+                >
+                  {/* Left Fabric: LAN Physical -> Bridges -> VLANs -> LAN Networks */}
+                  {layout.leftColumns.map((col) => (
+                    <div key={col.role} className="@container/node flex min-w-0 flex-col gap-2.5 self-stretch">
+                      <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
+                        {t(columnTitleKey(col.role))}
+                      </div>
+                      <div className="my-auto flex flex-col gap-2.5">
+                        {col.nodes.length > 0 ? (
+                          col.nodes.map((node) => (
+                            <NodeCard
+                              key={node.id}
+                              node={node}
+                              callerLevel={callerSummary.nodeLevels.get(node.id) ?? null}
+                              selected={selectedNodeId === node.id}
+                              hovered={hoveredNodeId === node.id}
+                              impactState={nodeImpactState(node.id)}
+                              impactRiskLevel={impactOverlay?.assessment.level ?? null}
+                              registerRef={registerRef}
+                              onHover={setHoveredNodeId}
+                              onSelect={onSelectNode}
+                            />
+                          ))
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={onNewLan}
+                            className="flex h-16 cursor-pointer items-center justify-center gap-1.5 rounded-card border border-dashed border-hairline bg-surface-subtle/60 px-3 text-xs font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
+                          >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            <span>{t("networkTopology.canvas.emptyLan")}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Center Anchor: Router Core */}
+                  <div className="flex min-w-0 flex-col gap-2.5 self-stretch">
+                    <div className="my-auto">
+                      <RouterCoreAnchor
+                        impactActive={Boolean(impactOverlay)}
+                        registerRef={registerRef}
+                      />
                     </div>
                   </div>
-                ))}
 
-                {/* Center Anchor: Router Core */}
-                <div className="flex min-w-0 flex-col gap-2.5 self-stretch">
-                  <div className="text-center text-[11px] font-medium tracking-wide text-hint">
-                    {t("networkTopology.canvas.columns.core")}
-                  </div>
-                  <div className="my-auto">
-                    <RouterCoreAnchor
-                      lanCount={lanCount}
-                      wanCount={wanCount}
-                      impactActive={Boolean(impactOverlay)}
-                      registerRef={registerRef}
-                    />
-                  </div>
+                  {/* Right Fabric: WAN Links <- WAN VLANs <- WAN Physical */}
+                  {layout.rightColumns.map((col) => (
+                    <div key={col.role} className="@container/node flex min-w-0 flex-col gap-2.5 self-stretch">
+                      <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
+                        {t(columnTitleKey(col.role))}
+                      </div>
+                      <div className="my-auto flex flex-col gap-2.5">
+                        {col.nodes.length > 0 ? (
+                          col.nodes.map((node) => (
+                            <NodeCard
+                              key={node.id}
+                              node={node}
+                              callerLevel={callerSummary.nodeLevels.get(node.id) ?? null}
+                              selected={selectedNodeId === node.id}
+                              hovered={hoveredNodeId === node.id}
+                              impactState={nodeImpactState(node.id)}
+                              impactRiskLevel={impactOverlay?.assessment.level ?? null}
+                              registerRef={registerRef}
+                              onHover={setHoveredNodeId}
+                              onSelect={onSelectNode}
+                            />
+                          ))
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={onNewWan}
+                            className="flex h-16 cursor-pointer items-center justify-center gap-1.5 rounded-card border border-dashed border-hairline bg-surface-subtle/60 px-3 text-xs font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
+                          >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            <span>{t("networkTopology.canvas.emptyWan")}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-
-                {/* Right Fabric: WAN Links <- WAN VLANs <- WAN Physical */}
-                {layout.rightColumns.map((col) => (
-                  <div key={col.role} className="flex min-w-0 flex-col gap-2.5 self-stretch">
-                    <div className="px-0.5 text-[11px] font-medium tracking-wide text-hint">
-                      {t(columnTitleKey(col.role))}
-                    </div>
-                    <div className="my-auto flex flex-col gap-2.5">
-                      {col.nodes.length > 0 ? (
-                        col.nodes.map((node) => (
-                          <NodeCard
-                            key={node.id}
-                            node={node}
-                            callerLevel={callerSummary.nodeLevels.get(node.id) ?? null}
-                            selected={selectedNodeId === node.id}
-                            hovered={hoveredNodeId === node.id}
-                            impactState={nodeImpactState(node.id)}
-                            impactRiskLevel={impactOverlay?.assessment.level ?? null}
-                            registerRef={registerRef}
-                            onHover={setHoveredNodeId}
-                            onSelect={onSelectNode}
-                          />
-                        ))
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={onNewWan}
-                          className="flex h-16 cursor-pointer items-center justify-center gap-1.5 rounded-card border border-dashed border-hairline bg-surface-subtle/60 px-3 text-xs font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
-                        >
-                          <Plus className="size-3.5" aria-hidden="true" />
-                          <span>{t("networkTopology.canvas.emptyWan")}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
           ) : (
             /* Narrow / Mobile Stacked Vertical Topology (zero horizontal overflow at 390px) */
             <div className="space-y-4">
               <RouterCoreAnchor
-                lanCount={lanCount}
-                wanCount={wanCount}
                 impactActive={Boolean(impactOverlay)}
               />
 
@@ -964,51 +944,36 @@ export function LogicalTopologyCanvas({
         <EdgeLegend />
       </div>
 
-      {/* Unassigned Managed Interfaces Dock + Unmanaged Jump */}
-      {layout.unassignedManaged.length > 0 || unmanagedCount > 0 ? (
-        <div className="flex flex-col gap-3 rounded-card border border-hairline bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
-          {layout.unassignedManaged.length > 0 ? (
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <h2 className="text-xs font-semibold text-ink">
-                  {t("networkTopology.canvas.unassignedTitle")}
-                </h2>
-                <span className="text-[11px] text-hint">
-                  {t("networkTopology.canvas.unassignedHint")}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {layout.unassignedManaged.map((node) => (
-                  <button
-                    key={node.id}
-                    type="button"
-                    onClick={() => onSelectNode(node.id)}
-                    className={cn(
-                      "inline-flex cursor-pointer items-center gap-2 rounded-control border px-2.5 py-1.5 text-xs transition-colors",
-                      selectedNodeId === node.id
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-hairline bg-surface-subtle text-ink hover:border-muted/45",
-                    )}
-                  >
-                    <StatusDot tone={stateDotTone(node.state)} size="sm" />
-                    <span className="font-mono font-medium">{node.name}</span>
-                  </button>
-                ))}
-              </div>
+      {layout.unassignedManaged.length > 0 ? (
+        <div className="rounded-card border border-hairline bg-surface p-3">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h2 className="text-xs font-semibold text-ink">
+                {t("networkTopology.canvas.unassignedTitle")}
+              </h2>
+              <span className="text-[11px] text-hint">
+                {t("networkTopology.canvas.unassignedHint")}
+              </span>
             </div>
-          ) : (
-            <div />
-          )}
-
-          {unmanagedCount > 0 ? (
-            <button
-              type="button"
-              onClick={onJumpToBackplane}
-              className="shrink-0 cursor-pointer self-start text-xs font-medium text-accent transition-colors hover:underline sm:self-center"
-            >
-              {t("networkTopology.canvas.unmanagedLink", { count: unmanagedCount })}
-            </button>
-          ) : null}
+            <div className="flex flex-wrap gap-2">
+              {layout.unassignedManaged.map((node) => (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => onSelectNode(node.id)}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-2 rounded-control border px-2.5 py-1.5 text-xs transition-colors",
+                    selectedNodeId === node.id
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-hairline bg-surface-subtle text-ink hover:border-muted/45",
+                  )}
+                >
+                  <StatusDot tone={stateDotTone(node.state)} size="sm" />
+                  <span className="font-mono font-medium">{node.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : null}
     </section>

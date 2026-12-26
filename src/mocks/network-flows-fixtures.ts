@@ -11,6 +11,9 @@ import type {
   WanIpRuleConfig,
   WanLinkShaperConfig,
 } from "@landscape-router/types/api/schemas/index.ts";
+import { ipMatchesPrefix } from "@/lib/domain/policy";
+import { countFlowPorts, FLOW_PORT_LIMIT } from "@/lib/domain/flows";
+import { deleteMockFlowDnsRules } from "./network-dns-fixtures";
 import { getMockLanRoutes } from "./network-topology-fixtures";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
@@ -64,7 +67,7 @@ interface ScenarioFlowsStore {
   flows: ApiFlowConfig[];
   destinations: WanIpRuleConfig[];
   shapers: WanLinkShaperConfig[];
-  routing: RouteStatusView;
+  routing: Pick<RouteStatusView, "ipv4_wan" | "ipv6_wan">;
   cacheWarmed: boolean;
 }
 
@@ -172,8 +175,6 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
             },
           },
         ],
-        ipv4_lan: [],
-        ipv6_lan: [],
       },
       cacheWarmed: true,
     };
@@ -288,8 +289,6 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
             },
           },
         ],
-        ipv4_lan: [],
-        ipv6_lan: [],
       },
       cacheWarmed: true,
     };
@@ -393,22 +392,6 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
     },
   ];
 
-  if (isIncident) {
-    // Showcase the 5th honest state ("unknown" orphaned destination rules without a parent Flow row).
-    baseDestinations.push({
-      id: "70000000-0000-4000-8000-000000000199",
-      flow_id: 199,
-      index: 10,
-      enable: true,
-      override_dns: false,
-      qos: null,
-      remark: "Legacy Tunnel Residue",
-      mark: { action: { t: "direct" }, flow_id: 0, allow_reuse_port: false },
-      source: [{ t: "config", ip: "203.0.113.192", prefix: 27 }],
-      update_at: BASE_TS + 9,
-    });
-  }
-
   return {
     flows: [
       {
@@ -417,7 +400,7 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
         enable: true,
         name: "Media Stream",
         remark: "Media Stream",
-        balance_mode: { t: "dst_ip" },
+        balance_mode: { t: "five_tuple" },
         flow_match_rules: [
           { mode: { t: "device", device_id: DEV_TV }, qos: 3 },
           { mode: { t: "ip", ip: "2001:db8:100::30", prefix_len: 128 }, qos: null },
@@ -441,8 +424,8 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
           { mode: { t: "mac", mac_addr: "02:cc:30:00:00:20" }, qos: null },
         ],
         flow_targets: [
-          { target: { t: "interface", link_id: WAN_FIBER_ID }, weight: 1 },
-          { target: { t: "interface", link_id: WAN_5G_ID }, weight: 1 },
+          { target: { t: "interface", link_id: WAN_FIBER_ID }, weight: 10 },
+          { target: { t: "interface", link_id: WAN_5G_ID }, weight: 5 },
           { target: { t: "netns", container_name: "wg-office" }, weight: 1 },
         ],
         update_at: BASE_TS + 1,
@@ -530,8 +513,6 @@ function createScenarioFlowsStore(scenario: MockScenarioId): ScenarioFlowsStore 
           },
         },
       ],
-      ipv4_lan: [],
-      ipv6_lan: [],
     },
     cacheWarmed: true,
   };
@@ -555,36 +536,6 @@ function ensureStore(): ScenarioFlowsStore {
   return store;
 }
 
-function ipv4ToInt(ip: string): number | null {
-  const parts = ip.trim().split(".");
-  if (parts.length !== 4) return null;
-  let value = 0;
-  for (const part of parts) {
-    if (!/^\d+$/.test(part)) return null;
-    const num = Number(part);
-    if (num < 0 || num > 255) return null;
-    value = ((value << 8) | num) >>> 0;
-  }
-  return value;
-}
-
-function ipMatchesCidr(ip: string, network: string, prefix: number): boolean {
-  if (ip.includes(":") || network.includes(":")) {
-    const normIp = ip.trim().toLowerCase();
-    const normNet = network.trim().toLowerCase();
-    if (prefix === 128) return normIp === normNet;
-    const base = normNet.replace(/::$/, "");
-    return normIp.startsWith(base);
-  }
-  const ipNum = ipv4ToInt(ip);
-  const netNum = ipv4ToInt(network);
-  if (ipNum === null || netNum === null) return false;
-  if (prefix <= 0) return true;
-  if (prefix >= 32) return ipNum === netNum;
-  const mask = (0xffffffff << (32 - prefix)) >>> 0;
-  return (ipNum & mask) === (netNum & mask);
-}
-
 function evaluateMockFlowMatch(current: ScenarioFlowsStore, req: FlowMatchRequest): FlowMatchResult {
   const srcIpv4 = req.src_ipv4?.trim() || undefined;
   const srcIpv6 = req.src_ipv6?.trim() || undefined;
@@ -606,10 +557,10 @@ function evaluateMockFlowMatch(current: ScenarioFlowsStore, req: FlowMatchReques
           flowByMac = flow.flow_id;
         }
       } else if (mode.t === "ip") {
-        if (srcIpv4 && !mode.ip.includes(":") && ipMatchesCidr(srcIpv4, mode.ip, mode.prefix_len) && flowByIpv4 === null) {
+        if (srcIpv4 && !mode.ip.includes(":") && ipMatchesPrefix(srcIpv4, mode.ip, mode.prefix_len) && flowByIpv4 === null) {
           flowByIpv4 = flow.flow_id;
         }
-        if (srcIpv6 && mode.ip.includes(":") && ipMatchesCidr(srcIpv6, mode.ip, mode.prefix_len) && flowByIpv6 === null) {
+        if (srcIpv6 && mode.ip.includes(":") && ipMatchesPrefix(srcIpv6, mode.ip, mode.prefix_len) && flowByIpv6 === null) {
           flowByIpv6 = flow.flow_id;
         }
       } else if (mode.t === "device") {
@@ -656,13 +607,13 @@ function dstRuleMatchesQuery(
   dstPort?: number,
   l4Proto?: number,
 ): boolean {
-  if (rule.source.length === 0) return true;
+
   for (const src of rule.source) {
     if (src.t === "config") {
-      if (ipMatchesCidr(dstIp, src.ip, src.prefix)) return true;
+      if (ipMatchesPrefix(dstIp, src.ip, src.prefix)) return true;
     } else if (src.t === "geo_key") {
       const key = src.key.trim().toLowerCase();
-      const hit = key === "cn" && ipMatchesCidr(dstIp, "198.51.100.0", 24);
+      const hit = key === "cn" && ipMatchesPrefix(dstIp, "198.51.100.0", 24);
       if (src.inverse ? !hit : hit) return true;
     } else if (src.t === "port") {
       if (dstPort === undefined) continue;
@@ -682,95 +633,51 @@ function evaluateMockVerdict(current: ScenarioFlowsStore, req: FlowVerdictReques
     .filter((rule) => rule.enable && rule.flow_id === req.flow_id)
     .sort((a, b) => a.index - b.index);
 
-  const routeByOwner = new Map<string, RouteStatusView["ipv4_wan"][number]>();
-  for (const entry of current.routing.ipv4_wan) {
-    const key = "Link" in entry.owner ? `interface:${entry.owner.Link}` : `netns:${entry.owner.Netns}`;
-    routeByOwner.set(key, entry);
-  }
-
   const verdicts: SingleVerdictResult[] = req.dst_ips.map((dstIp) => {
+    const ipv6 = dstIp.includes(":");
+    const routes = ipv6 ? current.routing.ipv6_wan : current.routing.ipv4_wan;
+    const routeByOwner = new Map(routes.map((entry) => [
+      "Link" in entry.owner ? `interface:${entry.owner.Link}` : `netns:${entry.owner.Netns}`, entry,
+    ]));
     const matchedRule = flowRules.find((rule) =>
       dstRuleMatchesQuery(rule, dstIp, req.dst_port, req.l4_proto),
     );
-
     const effectiveMark = matchedRule
       ? structuredClone(matchedRule.mark)
       : { action: { t: "keep_going" as const }, flow_id: req.flow_id, allow_reuse_port: false };
-
-    const targetFlowId =
-      effectiveMark.action.t === "redirect"
-        ? effectiveMark.flow_id
-        : effectiveMark.action.t === "direct"
-          ? 0
-          : req.flow_id;
-
-    let candidates: EgressTargetView[] = [];
-    let balanceMode: { t: "dst_ip" | "five_tuple" | "failover" } = { t: "dst_ip" };
-
-    if (effectiveMark.action.t !== "drop") {
-      if (targetFlowId === 0) {
-        const defaultRoutes = current.routing.ipv4_wan.filter((entry) => entry.info.default_route);
-        const totalWeight = defaultRoutes.reduce((sum, r) => sum + Math.max(1, r.info.weight), 0) || 1;
-        candidates = defaultRoutes.map((entry, idx) => ({
-          iface_name: entry.info.iface_name,
-          ifindex: entry.info.ifindex,
-          is_docker: entry.info.is_docker,
-          link_chain_id: idx + 1,
-          selected: idx === 0,
-          weight_bps: Math.round((Math.max(1, entry.info.weight) / totalWeight) * 10_000),
-        }));
-      } else {
-        const targetFlow = current.flows.find((f) => f.flow_id === targetFlowId && f.enable);
-        balanceMode = targetFlow?.balance_mode ?? { t: "dst_ip" };
-        const activeTargets = (targetFlow?.flow_targets ?? []).filter((t) => (t.weight ?? 1) > 0);
-        const totalWeight = activeTargets.reduce((sum, t) => sum + (t.weight ?? 1), 0) || 1;
-        candidates = activeTargets.map((entry, idx) => {
-          const ownerKey =
-            entry.target.t === "interface"
-              ? `interface:${entry.target.link_id}`
-              : `netns:${entry.target.container_name}`;
-          const route = routeByOwner.get(ownerKey);
-          const healthy = route?.health !== "unhealthy";
-          return {
-            iface_name:
-              route?.info.iface_name ??
-              (entry.target.t === "netns" ? entry.target.container_name : entry.target.link_id.slice(0, 8)),
-            ifindex: route?.info.ifindex ?? 50 + idx,
-            is_docker: entry.target.t === "netns",
-            link_chain_id: idx + 1,
-            selected: false,
-            weight_bps: Math.round(((entry.weight ?? 1) / totalWeight) * 10_000),
-            ...(healthy ? {} : {}),
-          };
+    const targetFlowId = effectiveMark.action.t === "redirect" ? effectiveMark.flow_id
+      : effectiveMark.action.t === "direct" ? 0 : req.flow_id;
+    const targetFlow = current.flows.find((flow) => flow.flow_id === targetFlowId && flow.enable);
+    const balanceMode = targetFlow?.balance_mode ?? { t: "dst_ip" };
+    let resolved = targetFlowId === 0
+      ? routes.filter(({ info }) => info.default_route).map((route) => ({ route, weight: route.info.weight }))
+      : (targetFlow?.flow_targets ?? []).flatMap(({ target, weight = 1 }) => {
+          const route = routeByOwner.get(target.t === "interface"
+            ? `interface:${target.link_id}` : `netns:${target.container_name}`);
+          return route && weight > 0 ? [{ route, weight }] : [];
         });
-        if (candidates.length > 0) {
-          if (balanceMode.t === "failover") {
-            const firstHealthyIdx = candidates.findIndex((_, idx) => {
-              const entry = activeTargets[idx]!;
-              const ownerKey =
-                entry.target.t === "interface"
-                  ? `interface:${entry.target.link_id}`
-                  : `netns:${entry.target.container_name}`;
-              return routeByOwner.get(ownerKey)?.health !== "unhealthy";
-            });
-            candidates[firstHealthyIdx >= 0 ? firstHealthyIdx : 0]!.selected = true;
-          } else {
-            const hash = [...dstIp].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, req.dst_port ?? 0);
-            const bucket = hash % 10_000;
-            let cursor = 0;
-            let chosen = 0;
-            for (let i = 0; i < candidates.length; i++) {
-              cursor += candidates[i]!.weight_bps;
-              if (bucket < cursor) {
-                chosen = i;
-                break;
-              }
-            }
-            candidates[chosen]!.selected = true;
-          }
-        }
-      }
-    }
+    const healthy = resolved.filter(({ route }) => route.health !== "unhealthy");
+    if (healthy.length) resolved = healthy;
+    if (balanceMode.t === "failover") resolved = resolved.sort((a, b) => b.weight - a.weight).slice(0, 1);
+    const total = resolved.reduce((sum, { weight }) => sum + weight, 0);
+    const source = ipv6 ? req.src_ipv6 : req.src_ipv4;
+    const key = balanceMode.t === "five_tuple"
+      ? (source && req.l4_proto !== undefined ? `${source}/${dstIp}/${req.l4_proto}/${req.dst_port ?? 0}` : null)
+      : dstIp;
+    let bucket = key === null ? null
+      : [...key].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) >>> 0, 0) % total;
+    const candidates: EgressTargetView[] = effectiveMark.action.t === "drop" ? [] : resolved.map(({ route, weight }, idx) => {
+      const selected = resolved.length === 1 || (bucket !== null && bucket >= 0 && bucket < weight);
+      if (bucket !== null) bucket -= weight;
+      return {
+        iface_name: route.info.iface_name,
+        ifindex: route.info.ifindex,
+        is_docker: route.info.is_docker,
+        link_chain_id: idx + 1,
+        selected,
+        weight_bps: Math.round(weight / total * 10_000),
+      };
+    });
 
     const selectedTarget = candidates.find((c) => c.selected) ?? null;
     const expectedMark = targetFlowId;
@@ -783,29 +690,36 @@ function evaluateMockVerdict(current: ScenarioFlowsStore, req: FlowVerdictReques
         ? { priority: matchedRule.index, mark: structuredClone(matchedRule.mark) }
         : null,
       dns_rule_match: null,
-      egress:
-        effectiveMark.action.t === "drop"
-          ? {
-              balance_mode: balanceMode,
-              candidates: [],
-              selected_target: null,
-              target_flow_id: targetFlowId,
-            }
-          : {
-              balance_mode: balanceMode,
-              candidates,
-              selected_target: selectedTarget,
-              target_flow_id: targetFlowId,
-            },
+      egress: effectiveMark.action.t === "drop" ? null : {
+        balance_mode: balanceMode,
+        candidates,
+        selected_target: selectedTarget,
+        target_flow_id: targetFlowId,
+      },
       expected_cache_mark: expectedMark,
-      has_cache: current.cacheWarmed,
-      cached_mark: current.cacheWarmed ? expectedMark : null,
+      has_cache: Boolean(source && current.cacheWarmed && selectedTarget),
+      cached_mark: source && current.cacheWarmed && selectedTarget ? expectedMark : null,
+      cache: {
+        total_entries: source && current.cacheWarmed && selectedTarget ? 1 : 0,
+        entries: source && current.cacheWarmed && selectedTarget
+          ? [{ ...selectedTarget, layer: "l1", mark_value: expectedMark, consistent: true }]
+          : [],
+      },
       cache_consistent: true,
       lan_route: null,
     };
   });
 
   return { verdicts };
+}
+
+function mockPortLimitExceeded(rules: readonly WanIpRuleConfig[], candidate: WanIpRuleConfig) {
+  return candidate.enable && candidate.source.some((source) => source.t === "port") &&
+    countFlowPorts([...rules.filter((rule) => rule.flow_id === candidate.flow_id && rule.id !== candidate.id), candidate]) > FLOW_PORT_LIMIT;
+}
+
+function mockPortLimitError() {
+  return HttpResponse.json({ error_id: "dst_ip_rule.flow_port_rule_limit_exceeded" }, { status: 422 });
 }
 
 export const networkFlowsMockHandlers = [
@@ -879,6 +793,10 @@ export const networkFlowsMockHandlers = [
     await delay(70);
     const current = ensureStore();
     const id = String(params.id);
+    const flow = current.flows.find((f) => f.id === id);
+    if (!flow) return HttpResponse.json({ error_id: "flow.not_found" }, { status: 404 });
+    deleteMockFlowDnsRules(flow.flow_id);
+    current.destinations = current.destinations.filter((rule) => rule.flow_id !== flow.flow_id);
     current.flows = current.flows.filter((f) => f.id !== id);
     return HttpResponse.json({ data: null });
   }),
@@ -905,6 +823,7 @@ export const networkFlowsMockHandlers = [
       id: makeId("7000"),
       update_at: nextUpdateAt(),
     };
+    if (mockPortLimitExceeded(current.destinations, created)) return mockPortLimitError();
     current.destinations.push(created);
     return HttpResponse.json({ data: structuredClone(created) });
   }),
@@ -913,9 +832,13 @@ export const networkFlowsMockHandlers = [
     await delay(80);
     const current = ensureStore();
     const rows = (await request.json()) as WanIpRuleConfig[];
+    const updated = [...current.destinations];
     for (const row of rows) {
-      current.destinations.push({ ...row, id: makeId("7000"), update_at: nextUpdateAt() });
+      const created = { ...row, id: makeId("7000"), update_at: nextUpdateAt() };
+      if (mockPortLimitExceeded(updated, created)) return mockPortLimitError();
+      updated.push(created);
     }
+    current.destinations = updated;
     return HttpResponse.json({ data: null });
   }),
 
@@ -938,6 +861,7 @@ export const networkFlowsMockHandlers = [
       id: existing.id,
       update_at: nextUpdateAt(existing.update_at),
     };
+    if (mockPortLimitExceeded(current.destinations, updated)) return mockPortLimitError();
     current.destinations[idx] = updated;
     return HttpResponse.json({ data: structuredClone(updated) });
   }),

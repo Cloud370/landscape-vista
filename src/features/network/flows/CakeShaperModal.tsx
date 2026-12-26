@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Info, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
@@ -232,6 +233,9 @@ export function CakeShaperModal({
       description={t("networkFlows.shaperModal.desc")}
       footer={
         <>
+          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+            {t("forms.cancel")}
+          </Button>
           {isEdit ? (
             <ConfirmDialog
               trigger={
@@ -240,9 +244,8 @@ export function CakeShaperModal({
                   variant="ghost"
                   size="sm"
                   disabled={deleting || saving}
-                  className="mr-auto"
                 >
-                  <Trash2 className="size-3.5 text-danger" strokeWidth={1.8} aria-hidden="true" />
+                  <Trash2 className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
                   <span>{t("networkFlows.shaperModal.delete")}</span>
                 </Button>
               }
@@ -252,9 +255,6 @@ export function CakeShaperModal({
               onConfirm={handleDelete}
             />
           ) : null}
-          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
-            {t("forms.cancel")}
-          </Button>
           <Button type="submit" form={formId} variant="primary" size="sm" disabled={saving || deleting}>
             {t(
               saving
@@ -317,15 +317,11 @@ export function CakeShaperModal({
         ) : null}
 
         {/* Enable toggle */}
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-          <input
-            type="checkbox"
-            checked={draft.enable}
-            onChange={(e) => setDraft((prev) => ({ ...prev, enable: e.target.checked }))}
-            className="size-4 accent-[var(--vista-accent)]"
-          />
-          <span>{t("networkFlows.shaperModal.enable")}</span>
-        </label>
+        <SwitchRow
+          label={t("networkFlows.shaperModal.enable")}
+          checked={draft.enable}
+          onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+        />
 
         {/* Egress Bandwidth in Mbps + Live kbps Preview + Quick Presets */}
         <FormField
@@ -371,6 +367,7 @@ export function CakeShaperModal({
             {t("networkFlows.shaperModal.diffserv")}
           </span>
           <SegmentedControl
+            variant="field"
             ariaLabel={t("networkFlows.shaperModal.diffserv")}
             options={diffservOptions}
             value={draft.diffserv}
@@ -422,25 +419,17 @@ export function CakeShaperModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink">
-            <label className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.ackFilter}
-                onChange={(e) => setDraft((prev) => ({ ...prev, ackFilter: e.target.checked }))}
-                className="size-4 accent-[var(--vista-accent)]"
-              />
-              <span>{t("networkFlows.shaperModal.ackFilter")}</span>
-            </label>
+            <SwitchRow
+              label={t("networkFlows.shaperModal.ackFilter")}
+              checked={draft.ackFilter}
+              onChange={(ackFilter) => setDraft((prev) => ({ ...prev, ackFilter }))}
+            />
 
-            <label className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.wash}
-                onChange={(e) => setDraft((prev) => ({ ...prev, wash: e.target.checked }))}
-                className="size-4 accent-[var(--vista-accent)]"
-              />
-              <span>{t("networkFlows.shaperModal.wash")}</span>
-            </label>
+            <SwitchRow
+              label={t("networkFlows.shaperModal.wash")}
+              checked={draft.wash}
+              onChange={(wash) => setDraft((prev) => ({ ...prev, wash }))}
+            />
           </div>
         </div>
       </form>

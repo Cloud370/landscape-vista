@@ -1,7 +1,7 @@
+import { parseIpv6ToBigInt } from "../../../lib/domain/policy.ts";
 import type { TopologyModel } from "../../../lib/domain/topology.ts";
 
 const MAX_IPV6 = (1n << 128n) - 1n;
-const HEXTET_RE = /^[0-9a-fA-F]{1,4}$/;
 const PREFIX_LEN_RE = /^\d{1,3}$/;
 
 export interface ParsedIpv6Prefix {
@@ -72,45 +72,6 @@ function ipv6PrefixMask(prefixLen: number): bigint {
   if (prefixLen === 0) return 0n;
   if (prefixLen === 128) return MAX_IPV6;
   return ((1n << BigInt(prefixLen)) - 1n) << BigInt(128 - prefixLen);
-}
-
-/**
- * Parses a standard textual IPv6 address into an exact unsigned 128-bit BigInt.
- * Rejects malformed syntax, multiple `::` compressions, zone IDs, or out-of-range groups.
- */
-export function parseIpv6ToBigInt(raw: string): bigint | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes("%") || trimmed.includes(".") || trimmed.includes("/")) {
-    return null;
-  }
-
-  const doubleColonParts = trimmed.split("::");
-  if (doubleColonParts.length > 2) return null;
-
-  let groups: string[];
-  if (doubleColonParts.length === 2) {
-    const leftRaw = doubleColonParts[0] ?? "";
-    const rightRaw = doubleColonParts[1] ?? "";
-    const left = leftRaw === "" ? [] : leftRaw.split(":");
-    const right = rightRaw === "" ? [] : rightRaw.split(":");
-    const missing = 8 - (left.length + right.length);
-    if (missing < 1) return null;
-    groups = [...left, ...Array<string>(missing).fill("0"), ...right];
-  } else {
-    groups = trimmed.split(":");
-    if (groups.length !== 8) return null;
-  }
-
-  let value = 0n;
-  for (const group of groups) {
-    if (!HEXTEST(group)) return null;
-    value = (value << 16n) | BigInt(Number.parseInt(group, 16));
-  }
-  return value;
-}
-
-function HEXTEST(segment: string): boolean {
-  return HEXTET_RE.test(segment);
 }
 
 /**

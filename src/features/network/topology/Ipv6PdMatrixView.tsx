@@ -1,17 +1,14 @@
 import {
   AlertTriangle,
-  CheckCircle2,
   Globe,
   Grid2x2,
   Info,
-  Network,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import type {
   Ipv6PdMatrixReport,
   Ipv6PdSlotCell,
@@ -23,8 +20,6 @@ interface Ipv6PdMatrixViewProps {
   onSelectLan: (networkId: string) => void;
   onSelectWan: (wanLinkId: string) => void;
 }
-
-const HEX_DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"];
 
 function formatLifetimeSeconds(secs: number | null): string {
   if (secs === null || !Number.isFinite(secs)) return "--";
@@ -50,198 +45,35 @@ function slotTooltipContent(
   return `${slot.cidr} · ${t("networkTopology.pdMatrix.unobservedLabel")} · ${t("networkTopology.pdMatrix.unobservedHint")}`;
 }
 
-function Grid56Matrix({
-  delegation,
-  onSelectLan,
-}: {
+function PrefixMatrix({ delegation, onSelectLan }: {
   delegation: WanPdDelegationMatrix;
   onSelectLan: (networkId: string) => void;
 }) {
   const { t } = useTranslation();
 
   return (
-    <div className="overflow-x-auto pb-1">
-      <div className="min-w-[20rem] max-w-[44rem]">
-        {/* Column hex headers 0..F */}
-        <div className="mb-1 grid grid-cols-[1.5rem_repeat(16,minmax(0,1fr))] gap-1 text-center font-mono text-[10px] text-hint tabular-nums">
-          <span aria-hidden="true" />
-          {HEX_DIGITS.map((col) => (
-            <span key={col}>{col}</span>
-          ))}
-        </div>
-
-        {/* 16 rows x 16 cols = 256 /64 slots */}
-        <div className="space-y-1">
-          {HEX_DIGITS.map((rowHex, rowIdx) => (
-            <div
-              key={rowHex}
-              className="grid grid-cols-[1.5rem_repeat(16,minmax(0,1fr))] items-center gap-1"
-            >
-              <span className="pr-1 text-right font-mono text-[10px] text-hint tabular-nums">
-                {rowHex}
-              </span>
-              {delegation.slots.slice(rowIdx * 16, rowIdx * 16 + 16).map((slot) => {
-                const observed = slot.status === "observed";
-                const primaryLan = slot.observedLans[0];
-                const tip = slotTooltipContent(slot, t);
-
-                if (observed && primaryLan) {
-                  return (
-                    <Tooltip key={slot.index} content={tip}>
-                      <button
-                        type="button"
-                        data-slot="pd-cell"
-                        data-cell-status="observed"
-                        aria-label={t("networkTopology.pdMatrix.clickToInspectLan", {
-                          name: primaryLan.lanName,
-                        })}
-                        onClick={() => onSelectLan(primaryLan.networkId)}
-                        className="flex aspect-square min-h-5 cursor-pointer items-center justify-center rounded-[3px] border border-accent bg-accent text-[9px] font-semibold text-on-accent transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        <span className="font-mono leading-none">{slot.hexId}</span>
-                      </button>
-                    </Tooltip>
-                  );
-                }
-
-                return (
-                  <Tooltip key={slot.index} content={tip}>
-                    <span
-                      data-slot="pd-cell"
-                      data-cell-status="unobserved"
-                      className="flex aspect-square min-h-5 cursor-default items-center justify-center rounded-[3px] border border-hairline/70 bg-surface-subtle/75 font-mono text-[9px] text-hint/70 transition-colors hover:border-muted/50 hover:text-muted"
-                    >
-                      {slot.hexId}
-                    </span>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Grid60Matrix({
-  delegation,
-  onSelectLan,
-}: {
-  delegation: WanPdDelegationMatrix;
-  onSelectLan: (networkId: string) => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div data-slot="pd-prefix-matrix" className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${delegation.cols}, minmax(0, 1fr))` }}>
       {delegation.slots.map((slot) => {
-        const observed = slot.status === "observed";
-        const primaryLan = slot.observedLans[0];
-        const tip = slotTooltipContent(slot, t);
-
-        if (observed && primaryLan) {
-          return (
-            <Tooltip key={slot.index} content={tip}>
-              <button
-                type="button"
-                data-slot="pd-cell"
-                data-cell-status="observed"
-                onClick={() => onSelectLan(primaryLan.networkId)}
-                className="flex min-w-0 cursor-pointer flex-col gap-1 rounded-control border border-accent/45 bg-accent-soft/70 p-2.5 text-left transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="rounded-badge bg-accent px-1.5 py-0.5 font-mono text-[10px] font-semibold text-on-accent">
-                    {slot.hexId}
-                  </span>
-                  <span className="truncate text-xs font-semibold text-ink">
-                    {primaryLan.lanName}
-                  </span>
-                </div>
-                <span className="truncate font-mono text-[11px] text-muted tabular-nums">
-                  {slot.cidr}
-                </span>
-              </button>
-            </Tooltip>
-          );
-        }
-
+        const lan = slot.observedLans[0];
         return (
-          <Tooltip key={slot.index} content={tip}>
-            <div
-              data-slot="pd-cell"
-              data-cell-status="unobserved"
-              className="flex min-w-0 flex-col gap-1 rounded-control border border-hairline/80 bg-surface-subtle/60 p-2.5 text-left"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="rounded-badge bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-hint">
-                  {slot.hexId}
-                </span>
-                <span className="truncate text-[11px] text-hint">
-                  {t("networkTopology.pdMatrix.unobservedLabel")}
-                </span>
-              </div>
-              <span className="truncate font-mono text-[11px] text-hint/85 tabular-nums">
-                {slot.cidr}
+          <Tooltip key={slot.index} content={slotTooltipContent(slot, t)}>
+            {lan ? (
+              <button type="button" data-slot="pd-cell" data-cell-status="observed"
+                aria-label={t("networkTopology.pdMatrix.clickToInspectLan", { name: lan.lanName })}
+                onClick={() => onSelectLan(lan.networkId)}
+                className="flex h-6 min-w-0 cursor-pointer items-center justify-center rounded-sm border border-accent bg-accent font-mono text-[0.625rem] font-semibold text-on-accent outline-accent focus-visible:outline-2 focus-visible:outline-offset-2">
+                {slot.hexId}
+              </button>
+            ) : (
+              <span data-slot="pd-cell" data-cell-status="unobserved"
+                className="flex h-6 min-w-0 items-center justify-center rounded-sm border border-hairline bg-surface-subtle font-mono text-[0.625rem] text-muted">
+                {slot.hexId}
               </span>
-            </div>
+            )}
           </Tooltip>
         );
       })}
-    </div>
-  );
-}
-
-function Single64Block({
-  delegation,
-  onSelectLan,
-}: {
-  delegation: WanPdDelegationMatrix;
-  onSelectLan: (networkId: string) => void;
-}) {
-  const { t } = useTranslation();
-  const slot = delegation.slots[0];
-  if (!slot) return null;
-  const primaryLan = slot.observedLans[0];
-
-  if (slot.status === "observed" && primaryLan) {
-    return (
-      <button
-        type="button"
-        data-slot="pd-cell"
-        data-cell-status="observed"
-        onClick={() => onSelectLan(primaryLan.networkId)}
-        className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-control border border-accent/45 bg-accent-soft/65 px-4 py-3 text-left transition-colors hover:border-accent"
-      >
-        <div className="min-w-0 space-y-0.5">
-          <div className="font-mono text-sm font-semibold text-ink">{slot.cidr}</div>
-          <div className="text-xs text-muted">
-            {t("networkTopology.pdMatrix.observedByLan", {
-              name: primaryLan.lanName,
-              iface: primaryLan.ifaceName ?? "",
-            })}
-          </div>
-        </div>
-        <Badge variant="accent" size="sm">
-          {primaryLan.lanName}
-        </Badge>
-      </button>
-    );
-  }
-
-  return (
-    <div
-      data-slot="pd-cell"
-      data-cell-status="unobserved"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/60 px-4 py-3"
-    >
-      <div className="min-w-0 space-y-0.5">
-        <div className="font-mono text-sm font-semibold text-ink">{slot.cidr}</div>
-        <div className="text-xs text-hint">{t("networkTopology.pdMatrix.unobservedHint")}</div>
-      </div>
-      <Badge variant="neutral" size="sm">
-        {t("networkTopology.pdMatrix.unobservedLabel")}
-      </Badge>
     </div>
   );
 }
@@ -257,16 +89,12 @@ function DelegationCard({
 }) {
   const { t } = useTranslation();
   const hasMismatch = delegation.meetsExpectedPdLen === false;
-  const hasMatch = delegation.meetsExpectedPdLen === true && delegation.expectedPdLen !== null;
 
   return (
     <article
       data-slot="pd-delegation-card"
       data-pd-layout={delegation.layout}
-      className={cn(
-        "overflow-hidden rounded-card border bg-surface shadow-card",
-        hasMismatch ? "border-warn/50" : "border-hairline",
-      )}
+      className="@container/pd rounded-card border border-hairline bg-surface"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-5">
         <div className="min-w-0 space-y-1">
@@ -296,14 +124,6 @@ function DelegationCard({
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
             <span className="font-mono">{delegation.wanIfaceName}</span>
-            {delegation.slots.length > 0 ? (
-              <span>
-                {t("networkTopology.pdMatrix.observedSummary", {
-                  observed: delegation.observedSlotCount,
-                  total: delegation.slots.length,
-                })}
-              </span>
-            ) : null}
             {delegation.preferredLifetime !== null || delegation.validLifetime !== null ? (
               <span className="text-hint">
                 {t("networkTopology.pdMatrix.lifetimeMeta", {
@@ -326,59 +146,38 @@ function DelegationCard({
                 })}
               </span>
             </Badge>
-          ) : hasMatch && delegation.expectedPdLen !== null ? (
-            <Badge variant="healthy" size="sm">
-              <CheckCircle2 className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span>
-                {t("networkTopology.pdMatrix.expectedMatchBadge", {
-                  expected: delegation.expectedPdLen,
-                })}
-              </span>
-            </Badge>
           ) : null}
         </div>
       </div>
 
-      <div className="space-y-3 p-4 sm:p-5">
-        {delegation.layout === "grid-16x16" ? (
-          <Grid56Matrix delegation={delegation} onSelectLan={onSelectLan} />
-        ) : delegation.layout === "grid-4x4" ? (
-          <Grid60Matrix delegation={delegation} onSelectLan={onSelectLan} />
-        ) : delegation.layout === "single-64" ? (
-          <Single64Block delegation={delegation} onSelectLan={onSelectLan} />
+      <div className="grid items-start gap-3 p-3 @min-[34rem]/pd:grid-cols-[minmax(0,1fr)_minmax(11rem,28%)] sm:p-4">
+        {delegation.slots.length > 0 ? (
+          <PrefixMatrix delegation={delegation} onSelectLan={onSelectLan} />
         ) : (
-          <div className="space-y-2.5">
-            <p className="text-xs text-muted">
-              {t("networkTopology.pdMatrix.summaryCapacity", {
-                len: delegation.prefix.prefixLen,
-                count: delegation.totalSlots64.toString(),
-              })}
-            </p>
-            {delegation.observedSubnets.length === 0 ? (
-              <div className="rounded-control border border-hairline bg-surface-subtle/60 px-3.5 py-3 text-xs text-hint">
-                {t("networkTopology.pdMatrix.unobservedHint")}
-              </div>
-            ) : null}
-          </div>
+          <p className="text-xs text-muted">
+            {t("networkTopology.pdMatrix.summaryCapacity", {
+              len: delegation.prefix.prefixLen, count: delegation.totalSlots64.toString(),
+            })}
+          </p>
         )}
-
-        {/* Observed LAN Subnets list beneath grid for quick click-through */}
-        {delegation.observedSubnets.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-hairline/75 pt-3">
-            {delegation.observedSubnets.map((subnet) => (
-              <button
-                key={`${subnet.networkId}:${subnet.cidr}`}
-                type="button"
-                onClick={() => onSelectLan(subnet.networkId)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-accent/30 bg-accent-soft/50 px-2.5 py-1 text-xs transition-colors hover:border-accent"
-              >
-                <Network className="size-3 shrink-0 text-accent" strokeWidth={1.8} aria-hidden="true" />
-                <span className="font-medium text-ink">{subnet.lanName}</span>
-                <span className="font-mono text-[11px] text-muted tabular-nums">{subnet.cidr}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <div data-slot="pd-observed-subnets" className="min-w-0 space-y-1">
+          <h3 className="text-xs font-semibold text-ink">{t("networkTopology.pdMatrix.observedSummary", {
+            observed: delegation.observedSlotCount, total: delegation.totalSlots64.toString(),
+          })}</h3>
+          {delegation.observedSubnets.length ? (
+            <ul className="divide-y divide-hairline">
+              {delegation.observedSubnets.map((subnet) => (
+                <li key={`${subnet.networkId}:${subnet.cidr}`}>
+                  <button type="button" onClick={() => onSelectLan(subnet.networkId)}
+                    className="grid w-full min-w-0 cursor-pointer gap-0.5 py-1.5 text-left text-xs text-ink outline-accent hover:text-accent focus-visible:outline-2">
+                    <span className="font-medium">{subnet.lanName}</span>
+                    <span className="font-mono text-[0.6875rem] text-muted [overflow-wrap:anywhere]">{subnet.cidr}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-xs text-muted">{t("networkTopology.pdMatrix.unobservedHint")}</p>}
+        </div>
       </div>
     </article>
   );

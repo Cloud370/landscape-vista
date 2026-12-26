@@ -596,6 +596,16 @@ function ensureStore(): ScenarioDnsStore {
   return store;
 }
 
+export function deleteMockFlowDnsRules(flowId: number) {
+  const store = ensureStore();
+  store.rules = store.rules.filter((rule) => rule.flow_id !== flowId);
+  store.flowStatuses = store.flowStatuses.filter((status) => status.flow_id !== flowId);
+  for (const key of store.cache.keys()) {
+    if (key.startsWith(`${flowId}:`)) store.cache.delete(key);
+  }
+}
+
+
 function sourceMatchesDomain(domain: string, source: RuleSource): boolean {
   const host = domain.trim().toLowerCase().replace(/\.+$/, "");
   if (source.t === "geo_key") {

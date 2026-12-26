@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DialogClose, ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
@@ -167,6 +168,7 @@ export function LanNetworkModal({
             {t("networkTopology.modals.lanModeLabel")}
           </span>
           <SegmentedControl
+            variant="field"
             ariaLabel={t("networkTopology.modals.lanModeLabel")}
             size="sm"
             disabled={busy || Boolean(original)}
@@ -197,17 +199,7 @@ export function LanNetworkModal({
               />
             </FormField>
 
-            <label htmlFor={bridgeId} className="flex cursor-pointer items-center gap-2 text-xs text-ink">
-              <input
-                id={bridgeId}
-                type="checkbox"
-                checked={createBridge}
-                onChange={(e) => setCreateBridge(e.target.checked)}
-                disabled={busy}
-                className="size-4 accent-accent"
-              />
-              <span>{t("networkTopology.modals.lanCreateBridge")}</span>
-            </label>
+            <SwitchRow id={bridgeId} label={t("networkTopology.modals.lanCreateBridge")} checked={createBridge} onChange={setCreateBridge} disabled={busy} />
           </div>
         ) : (
           <div className="grid gap-3 rounded-control border border-hairline bg-surface-subtle/45 p-3.5 sm:grid-cols-2">
@@ -248,17 +240,7 @@ export function LanNetworkModal({
           </div>
         )}
 
-        <label htmlFor={routingId} className="flex cursor-pointer items-center gap-2 text-xs text-ink">
-          <input
-            id={routingId}
-            type="checkbox"
-            checked={enableRouting}
-            onChange={(e) => setEnableRouting(e.target.checked)}
-            disabled={busy}
-            className="size-4 accent-accent"
-          />
-          <span>{t("networkTopology.modals.lanRoutingLabel")}</span>
-        </label>
+        <SwitchRow id={routingId} label={t("networkTopology.modals.lanRoutingLabel")} checked={enableRouting} onChange={setEnableRouting} disabled={busy} />
 
         <FormField
           htmlFor={macId}

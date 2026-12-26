@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageStateCard } from "@/components/ui/page-state";
 import { assessInterfaceActionRisk } from "@/lib/domain/iface-guard";
@@ -73,6 +73,7 @@ export function TopologyWorkbench() {
   const query = useTopologySnapshot();
   const topology = query.data ?? null;
 
+  const unmanagedTray = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<TopologyViewMode>("logical");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [previewAction, setPreviewAction] = useState<InterfaceAction | null>(null);
@@ -341,75 +342,82 @@ export function TopologyWorkbench() {
         mode={mode}
         isFetching={query.isFetching}
         onModeChange={setMode}
+        onShowUnmanaged={() => {
+          setMode("physical");
+          requestAnimationFrame(() => {
+            unmanagedTray.current?.scrollIntoView({ block: "nearest" });
+            unmanagedTray.current?.focus({ preventScroll: true });
+          });
+        }}
         onRefresh={() => void query.refetch()}
         onNewLan={() => setModal({ kind: "lan", original: null })}
         onNewWan={() => setModal({ kind: "wan", editWanId: null })}
         onCreateVlan={() => setModal({ kind: "vlan" })}
       />
 
-      <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
-        {mode === "logical" ? (
-          <LogicalTopologyCanvas
-            layout={fabricLayout}
-            callerSummary={callerSummary}
-            selectedNodeId={selectedNodeId}
-            impactOverlay={impactOverlay}
-            unmanagedCount={topology.unmanagedCandidates.length}
-            onSelectNode={setSelectedNodeId}
-            onJumpToBackplane={() => setMode("physical")}
-            onNewLan={() => setModal({ kind: "lan", original: null })}
-            onNewWan={() => setModal({ kind: "wan", editWanId: null })}
-          />
-        ) : mode === "physical" ? (
-          <PhysicalBackplaneView
-            physicalPorts={topology.physicalPorts}
-            unmanagedCandidates={topology.unmanagedCandidates}
-            switchStatus={topology.switchStatus}
-            callerSummary={callerSummary}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={setSelectedNodeId}
-            onManageInterface={(iface) => setModal({ kind: "manage", target: iface })}
-          />
-        ) : (
-          <Ipv6PdMatrixView
-            report={pdReport}
-            onSelectLan={(networkId) => setSelectedNodeId(`lan:${networkId}`)}
-            onSelectWan={(wanLinkId) => setSelectedNodeId(`wan:${wanLinkId}`)}
-          />
-        )}
-      </div>
+      <div className="grid min-w-0 lg:has-[[data-slot=topology-docked-inspector]]:grid-cols-[minmax(0,1fr)_384px]">
+        <div className="mx-auto w-full min-w-0 max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
+          {mode === "logical" ? (
+            <LogicalTopologyCanvas
+              layout={fabricLayout}
+              callerSummary={callerSummary}
+              selectedNodeId={selectedNodeId}
+              impactOverlay={impactOverlay}
+              onSelectNode={setSelectedNodeId}
+              onNewLan={() => setModal({ kind: "lan", original: null })}
+              onNewWan={() => setModal({ kind: "wan", editWanId: null })}
+            />
+          ) : mode === "physical" ? (
+            <PhysicalBackplaneView
+              physicalPorts={topology.physicalPorts}
+              unmanagedCandidates={topology.unmanagedCandidates}
+              unmanagedTrayRef={unmanagedTray}
+              switchStatus={topology.switchStatus}
+              callerSummary={callerSummary}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={setSelectedNodeId}
+              onManageInterface={(iface) => setModal({ kind: "manage", target: iface })}
+            />
+          ) : (
+            <Ipv6PdMatrixView
+              report={pdReport}
+              onSelectLan={(networkId) => setSelectedNodeId(`lan:${networkId}`)}
+              onSelectWan={(wanLinkId) => setSelectedNodeId(`wan:${wanLinkId}`)}
+            />
+          )}
+        </div>
 
-      {/* Right Frosted ResponsiveDrawer Inspector */}
-      <TopologyInspectorDrawer
-        node={selectedNode}
-        topology={topology}
-        callerSummary={callerSummary}
-        impactOverlay={impactOverlay}
-        busy={busy}
-        onClose={() => {
-          setSelectedNodeId(null);
-          setPreviewAction(null);
-        }}
-        onPreviewAction={setPreviewAction}
-        onExecuteGuarded={handleExecuteGuarded}
-        onToggleUp={handleToggleUp}
-        onToggleBoot={handleToggleBoot}
-        onChangeZone={handleChangeZone}
-        onSetController={handleSetController}
-        onManageInterface={(iface) => setModal({ kind: "manage", target: iface })}
-        onUnmanageInterface={handleUnmanage}
-        onDeleteVlan={handleDeleteVlan}
-        onDeleteBridge={handleDeleteBridge}
-        onDeleteOfflineIface={handleDeleteOfflineIface}
-        onSaveCpuBalance={handleSaveCpuBalance}
-        onEditLan={(config) => setModal({ kind: "lan", original: config })}
-        onDeleteLan={handleDeleteLan}
-        onSaveLanMember={handleSaveLanMember}
-        onRemoveLanMember={handleRemoveLanMember}
-        onReplaceInterfaceMembers={handleReplaceInterfaceMembers}
-        onEditWan={(wanLinkId) => setModal({ kind: "wan", editWanId: wanLinkId })}
-        onDeleteWan={handleDeleteWan}
-      />
+        <TopologyInspectorDrawer
+          node={selectedNode}
+          topology={topology}
+          callerSummary={callerSummary}
+          impactOverlay={impactOverlay}
+          busy={busy}
+          onClose={() => {
+            setSelectedNodeId(null);
+            setPreviewAction(null);
+          }}
+          onPreviewAction={setPreviewAction}
+          onExecuteGuarded={handleExecuteGuarded}
+          onToggleUp={handleToggleUp}
+          onToggleBoot={handleToggleBoot}
+          onChangeZone={handleChangeZone}
+          onSetController={handleSetController}
+          onManageInterface={(iface) => setModal({ kind: "manage", target: iface })}
+          onUnmanageInterface={handleUnmanage}
+          onDeleteVlan={handleDeleteVlan}
+          onDeleteBridge={handleDeleteBridge}
+          onDeleteOfflineIface={handleDeleteOfflineIface}
+          onSaveCpuBalance={handleSaveCpuBalance}
+          onEditLan={(config) => setModal({ kind: "lan", original: config })}
+          onDeleteLan={handleDeleteLan}
+          onSaveLanMember={handleSaveLanMember}
+          onRemoveLanMember={handleRemoveLanMember}
+          onReplaceInterfaceMembers={handleReplaceInterfaceMembers}
+          onEditWan={(wanLinkId) => setModal({ kind: "wan", editWanId: wanLinkId })}
+          onDeleteWan={handleDeleteWan}
+        />
+      </div>
 
       {/* Modals */}
       <LanNetworkModal

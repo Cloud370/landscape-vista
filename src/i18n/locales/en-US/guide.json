@@ -110,6 +110,30 @@
     },
     "copyLink": "Copy guide link",
     "copied": "Copied",
-    "copyManually": "Select and copy link"
+    "copyManually": "Select and copy link",
+    "flowSwimlanes": {
+      "title": "Policy flows and 3-step path",
+      "description": "Each flow routes traffic in three steps: who enters, destination exceptions, and which exit it takes.",
+      "detail": "Evaluation order: Sources enter a flow first, destination rules match by lowest index, then traffic leaves via configured exits.\nPrecedence & redirect: Equal priorities resolve Port > DNS > IP; Redirect sends traffic straight to the target flow's exits without re-running its rules.\nDelete & empty exits: Deleting a flow cascades its DNS and destination IP rules; a custom flow with no exits explicitly drops traffic.",
+      "tip": "Open the top Verdict Probe to trace how a specific client and destination resolve without changing live state."
+    },
+    "cakeEgressShaper": {
+      "title": "CAKE egress shaper",
+      "description": "Applies fair queueing and egress rate limiting on a WAN uplink to keep latency flat under upload load.",
+      "detail": "Scope: Shapes outbound (egress) traffic only, using diffserv4 tiers for Background, Best Effort, Video, and Voice.\nFraming compensation: Overhead and MPU account for PPPoE or fiber framing so packets queue in Landscape instead of the modem.\nQoS marks: Only rules with an explicit non-default QoS tier move traffic out of Best Effort.",
+      "tip": "Start with 85%–90% of measured upload speed to eliminate bufferbloat without starving throughput."
+    },
+    "topologyGuard": {
+      "title": "Topology and lockout guard",
+      "description": "Inspects WAN uplinks, LAN bridges, physical ports, and the path carrying your active admin session.",
+      "detail": "Caller-path protection: Highlights the interface serving your current browser session and previews impacted bridges, subnets, and exits before edits.\nHonest telemetry: Virtual ports or bridges without reported link speed keep link state factual instead of inventing throughput.",
+      "tip": "Select any node to open the side inspector without blurring the canvas so impact highlights stay readable."
+    },
+    "ipv6PdMatrix": {
+      "title": "IPv6-PD prefix matrix",
+      "description": "Maps delegated IPv6 prefix space into /64 subnet slots so you can verify what each LAN actually received.",
+      "detail": "Reading the grid: Each cell represents a /64 slot inside the delegated prefix; highlighted cells mark routes currently observed.\nPrefix mismatch: When an ISP delegates a narrower prefix (such as /60) than requested (/56), the mismatch is flagged directly on the WAN node.",
+      "tip": "If LAN clients lack public IPv6, check here first to confirm an observed /64 route exists for that subnet."
+    }
   }
 }

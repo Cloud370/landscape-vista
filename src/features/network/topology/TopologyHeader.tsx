@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MetricValue } from "@/components/ui/metric-value";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -28,6 +29,7 @@ interface TopologyHeaderProps {
   callerSummary: CallerStatusSummary;
   mode: TopologyViewMode;
   isFetching: boolean;
+  onShowUnmanaged: () => void;
   onModeChange: (mode: TopologyViewMode) => void;
   onRefresh: () => void;
   onNewLan: () => void;
@@ -41,6 +43,7 @@ export function TopologyHeader({
   mode,
   isFetching,
   onModeChange,
+  onShowUnmanaged,
   onRefresh,
   onNewLan,
   onNewWan,
@@ -71,20 +74,23 @@ export function TopologyHeader({
   const modeTabs: {
     id: TopologyViewMode;
     label: string;
+    shortLabel: string;
     Icon: typeof Network;
     badge?: number;
     hasWarning?: boolean;
   }[] = [
-    { id: "logical", label: t("networkTopology.modes.logical"), Icon: Network },
+    { id: "logical", label: t("networkTopology.modes.logical"), shortLabel: t("networkTopology.modes.logicalShort"), Icon: Network },
     {
       id: "physical",
       label: t("networkTopology.modes.physical"),
+      shortLabel: t("networkTopology.modes.physicalShort"),
       Icon: Cable,
       badge: kpis.unmanagedCount > 0 ? kpis.unmanagedCount : undefined,
     },
     {
       id: "ipv6-pd",
       label: t("networkTopology.modes.ipv6Pd"),
+      shortLabel: t("networkTopology.modes.ipv6PdShort"),
       Icon: Grid2x2,
       badge: kpis.pdActiveCount,
       hasWarning: kpis.pdMismatchCount > 0,
@@ -196,14 +202,15 @@ export function TopologyHeader({
           <div className="grid grid-cols-2 gap-x-5 gap-y-2 tabular-nums sm:grid-cols-4 lg:flex lg:items-center lg:gap-7">
             <button
               type="button"
-              onClick={() => onModeChange("physical")}
+              data-action="show-unmanaged"
+              onClick={onShowUnmanaged}
               className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
             >
               <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
                 {t("networkTopology.kpi.managedInterfaces")}
               </span>
               <span className="mt-0.5 flex items-baseline gap-1 text-lg leading-tight font-semibold text-ink">
-                <span>{kpis.managedUp}</span>
+                <MetricValue value={String(kpis.managedUp)} size="2xl" weight="semibold" />
                 <span className="text-xs font-normal text-hint">/ {kpis.managedTotal}</span>
               </span>
             </button>
@@ -229,7 +236,7 @@ export function TopologyHeader({
                           : "danger"
                   }
                 />
-                <span>{kpis.wanOnline}</span>
+                <MetricValue value={String(kpis.wanOnline)} size="2xl" weight="semibold" />
                 <span className="text-xs font-normal text-hint">/ {kpis.wanTotal}</span>
               </span>
             </button>
@@ -242,9 +249,7 @@ export function TopologyHeader({
               <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
                 {t("networkTopology.kpi.lanNetworks")}
               </span>
-              <span className="mt-0.5 block text-lg leading-tight font-semibold text-ink">
-                {kpis.lanCount}
-              </span>
+              <MetricValue value={String(kpis.lanCount)} size="2xl" weight="semibold" className="mt-0.5" />
             </button>
 
             <button
@@ -255,14 +260,7 @@ export function TopologyHeader({
               <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
                 {t("networkTopology.kpi.unmanagedCandidates")}
               </span>
-              <span
-                className={cn(
-                  "mt-0.5 block text-lg leading-tight font-semibold",
-                  kpis.unmanagedCount > 0 ? "text-accent" : "text-ink",
-                )}
-              >
-                {kpis.unmanagedCount}
-              </span>
+              <MetricValue value={String(kpis.unmanagedCount)} size="2xl" weight="semibold" className="mt-0.5" />
             </button>
           </div>
 
@@ -273,13 +271,14 @@ export function TopologyHeader({
             data-slot="topology-mode-switcher"
             className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-control border border-hairline bg-surface p-0.5 shadow-card"
           >
-            {modeTabs.map(({ id, label, Icon, badge, hasWarning }) => {
+            {modeTabs.map(({ id, label, shortLabel, Icon, badge, hasWarning }) => {
               const active = mode === id;
               return (
                 <button
                   key={id}
                   type="button"
                   role="tab"
+                  aria-label={label}
                   aria-selected={active}
                   onClick={() => onModeChange(id)}
                   className={cn(
@@ -290,20 +289,10 @@ export function TopologyHeader({
                   )}
                 >
                   <Icon className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden="true" />
-                  <span>{label}</span>
+                  <span className="md:hidden">{shortLabel}</span>
+                  <span className="hidden md:inline">{label}</span>
                   {badge !== undefined ? (
-                    <span
-                      className={cn(
-                        "inline-flex min-w-4 items-center justify-center rounded-badge px-1 py-0.5 font-mono text-[10px] leading-none tabular-nums",
-                        hasWarning
-                          ? "bg-warn-soft text-warn"
-                          : active
-                            ? "bg-surface text-accent"
-                            : "bg-surface-subtle text-muted",
-                      )}
-                    >
-                      {badge}
-                    </span>
+                    <Badge variant={hasWarning ? "warn" : "neutral"} size="sm">{badge}</Badge>
                   ) : null}
                 </button>
               );

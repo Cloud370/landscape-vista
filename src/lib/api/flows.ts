@@ -1,3 +1,4 @@
+import { getDnsRules } from "@landscape-router/types/api/dns-rules/dns-rules.ts";
 import {
   addDstIpRules, addManyDstIpRules, delDstIpRule, getDstIpRules, getFlowDstIpRules, modifyDstIpRules,
 } from "@landscape-router/types/api/destination-ip-rules/destination-ip-rules.ts";
@@ -27,6 +28,11 @@ export async function fetchFlowsBundle(signal?: AbortSignal) {
 
 export const saveFlowRule = (...edit: ConfigEdit<ApiFlowConfig>) =>
   saveConfig(prepareFlowRule(...edit), addFlowRule, updateFlowRule, keys);
+export async function fetchFlowDeleteCounts(flowId: number) {
+  const [dns, destinations] = await Promise.all([getDnsRules(), getFlowDstIpRules(flowId)]);
+  return { dns: dns.filter((rule) => rule.flow_id === flowId).length, destinations: destinations.length };
+}
+
 export const deleteFlowRule = (id: string) => executeOptimisticWrite(() => delFlowRule(id), keys);
 
 export const fetchFlowDstIpRules = (flowId: number, signal?: AbortSignal) => getFlowDstIpRules(flowId, { signal });

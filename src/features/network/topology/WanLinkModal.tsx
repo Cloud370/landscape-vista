@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DialogClose, ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input, PasswordInput } from "@/components/ui/input";
@@ -356,6 +357,7 @@ export function WanLinkModal({
             >
               {carrierOptions.length > 0 ? (
                 <SelectMenu
+                  variant="field"
                   label={t("networkTopology.modals.wanAttachLabel")}
                   value={attachIface}
                   options={carrierOptions}
@@ -379,8 +381,8 @@ export function WanLinkModal({
               {t("networkTopology.modals.wanSessionKindLabel")}
             </div>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkTopology.modals.wanSessionKindLabel")}
-              size="xs"
               disabled={busy}
               value={sessionKind}
               onChange={(next) => {
@@ -454,8 +456,8 @@ export function WanLinkModal({
               {t("networkTopology.modals.wanVlanModeLabel")}
             </div>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkTopology.modals.wanVlanModeLabel")}
-              size="xs"
               disabled={busy}
               value={vlanMode}
               onChange={setVlanMode}
@@ -520,22 +522,13 @@ export function WanLinkModal({
           {/* IPv4 & IPv6-PD */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/40 p-3.5">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={v4Enable}
-                  onChange={(e) => setV4Enable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanV4Enable")}</span>
-              </label>
+              <SwitchRow label={t("networkTopology.modals.wanV4Enable")} checked={v4Enable} onChange={setV4Enable} disabled={busy} />
 
               {v4Enable ? (
                 <div className="space-y-2.5">
                   <SegmentedControl
+                    variant="field"
                     ariaLabel={t("networkTopology.modals.wanV4ModelLabel")}
-                    size="xs"
                     disabled={busy}
                     value={v4Model}
                     onChange={setV4Model}
@@ -587,31 +580,13 @@ export function WanLinkModal({
                       </div>
                     </div>
                   ) : null}
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={v4DefaultRoute}
-                      onChange={(e) => setV4DefaultRoute(e.target.checked)}
-                      disabled={busy}
-                      className="size-3.5 accent-accent"
-                    />
-                    <span>{t("networkTopology.modals.wanV4DefaultRoute")}</span>
-                  </label>
+                  <SwitchRow label={t("networkTopology.modals.wanV4DefaultRoute")} checked={v4DefaultRoute} onChange={setV4DefaultRoute} disabled={busy} />
                 </div>
               ) : null}
             </div>
 
             <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/40 p-3.5">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={pdEnable}
-                  onChange={(e) => setPdEnable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanPdEnable")}</span>
-              </label>
+              <SwitchRow label={t("networkTopology.modals.wanPdEnable")} checked={pdEnable} onChange={setPdEnable} disabled={busy} />
 
               {pdEnable ? (
                 <div className="space-y-2.5">
@@ -642,16 +617,7 @@ export function WanLinkModal({
                       disabled={busy}
                     />
                   </FormField>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={pdDefaultRoute}
-                      onChange={(e) => setPdDefaultRoute(e.target.checked)}
-                      disabled={busy}
-                      className="size-3.5 accent-accent"
-                    />
-                    <span>{t("networkTopology.modals.wanPdDefaultRoute")}</span>
-                  </label>
+                  <SwitchRow label={t("networkTopology.modals.wanPdDefaultRoute")} checked={pdDefaultRoute} onChange={setPdDefaultRoute} disabled={busy} />
                 </div>
               ) : null}
             </div>
@@ -662,47 +628,11 @@ export function WanLinkModal({
             <div className="text-xs font-semibold text-ink">
               {t("networkTopology.modals.wanServicesTitle")}
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={natEnable}
-                  onChange={(e) => setNatEnable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanNat")}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={firewallEnable}
-                  onChange={(e) => setFirewallEnable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanFirewall")}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={healthEnable}
-                  onChange={(e) => setHealthEnable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanHealthCheck")}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={mssEnable}
-                  onChange={(e) => setMssEnable(e.target.checked)}
-                  disabled={busy}
-                  className="size-4 accent-accent"
-                />
-                <span>{t("networkTopology.modals.wanMss")}</span>
-              </label>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <SwitchRow label={t("networkTopology.modals.wanNat")} checked={natEnable} onChange={setNatEnable} disabled={busy} />
+              <SwitchRow label={t("networkTopology.modals.wanFirewall")} checked={firewallEnable} onChange={setFirewallEnable} disabled={busy} />
+              <SwitchRow label={t("networkTopology.modals.wanHealthCheck")} checked={healthEnable} onChange={setHealthEnable} disabled={busy} />
+              <SwitchRow label={t("networkTopology.modals.wanMss")} checked={mssEnable} onChange={setMssEnable} disabled={busy} />
             </div>
             {mssEnable ? (
               <div className="max-w-48 pt-1">

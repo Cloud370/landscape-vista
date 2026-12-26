@@ -1,16 +1,4 @@
 {
-  "guide": {
-    "topologyGuard": {
-      "title": "Topology & Management-Path Guard",
-      "description": "Joins Landscape interfaces, bridges, VLANs, switch LAN members, and WAN links with /api/v1/services/client/caller to trace your active admin ingress. Pre-action impact previews walk dependents inward and never propagate across Router Core to unrelated links.",
-      "tip": "When your session enters through a bridge with multiple live ports, IP/MAC alone cannot prove which physical port carries your traffic, so those ports are flagged as possible management ports. When caller identity is unknown, double-check active links before disabling them."
-    },
-    "ipv6PdMatrix": {
-      "title": "IPv6-PD Prefix Delegation Matrix",
-      "description": "Maps each WAN link's delegated IPv6-PD prefix against observed LAN routes in ipv6_lan using exact 128-bit prefix containment. Slots without a matching LAN route are labeled Unobserved rather than Free, because static routes, containers, or downstream routers may still use them.",
-      "tip": "If the actual delegated length does not match expected_pd_len (for example /60 received when expecting /56), check the WAN link's expected prefix setting and your ISP's DHCPv6-PD policy."
-    }
-  },
   "networkTopology": {
     "title": "Interfaces & Topology",
     "subtitle": "Inspect physical ports, logical paths, and IPv6 prefixes.",
@@ -45,7 +33,7 @@
       "selectOdd": "Odd"
     },
     "kpi": {
-      "managedInterfaces": "Managed Interfaces",
+      "managedInterfaces": "Connected / managed interfaces",
       "managedSub": "{{up}} up / {{total}} total",
       "wanLinks": "WAN Links",
       "wanSub": "{{online}} online / {{total}} total",
@@ -63,6 +51,10 @@
       "unknownTip": "The router did not return a caller interface mapped to this graph. Confirm physical cabling before changing active links."
     },
     "modes": {
+      "logicalShort": "Logical",
+      "physicalShort": "Physical",
+      "ipv6PdShort": "IPv6-PD",
+
       "ariaLabel": "Topology workbench views",
       "logical": "Logical Topology",
       "physical": "Physical Backplane",
@@ -86,7 +78,6 @@
       "emptyWan": "No WAN links configured",
       "unassignedTitle": "Unassigned Managed Interfaces",
       "unassignedHint": "Click an interface to assign a zone, attach to a bridge, or toggle state.",
-      "unmanagedLink": "{{count}} unmanaged interfaces available in Physical Backplane",
       "legend": {
         "uplink": "Uplink",
         "pppoeOver": "PPPoE Carrier",
@@ -94,7 +85,9 @@
         "memberTagged": "Tagged Trunk",
         "vlanParent": "VLAN Parent",
         "controller": "Bridge Member",
-        "callerPath": "Admin Path"
+        "callerPath": "Admin Path",
+        "link": "Interface link",
+        "tagged": "VLAN tagging"
       },
       "vlanSingle": "Native VLAN {{vid}}",
       "vlanQinq": "QinQ S:{{svid}} / C:{{cvid}}",
@@ -173,7 +166,7 @@
       "subtitle": "Exact 128-bit prefix containment comparing delegated prefixes against observed LAN routes.",
       "legendObserved": "Observed LAN-routed",
       "legendUnobserved": "Unobserved (not guaranteed free)",
-      "mismatchBadge": "Length mismatch: expected /{{expected}}, got /{{actual}}",
+      "mismatchBadge": "Prefix /{{actual}} is narrower than /{{expected}}",
       "expectedMatchBadge": "Matches expected /{{expected}}",
       "observedSummary": "{{observed}} of {{total}} /64 slots observed",
       "summaryCapacity": "This /{{len}} prefix contains {{count}} /64 subnets. Observed LAN routes are listed below.",
@@ -258,7 +251,14 @@
       "deleteBridge": "Delete Bridge",
       "deleteOffline": "Remove Offline Record",
       "deleteLan": "Delete LAN",
-      "deleteWan": "Delete WAN Link"
+      "deleteWan": "Delete WAN Link",
+      "serviceStates": {
+        "running": "Running",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "disabled": "Disabled",
+        "unknown": "Unknown"
+      }
     },
     "confirm": {
       "title": "Confirm {{action}}",

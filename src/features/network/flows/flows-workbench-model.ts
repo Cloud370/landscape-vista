@@ -101,6 +101,12 @@ export function buildFlowsContextIndex(
   };
 }
 
+export function flowMatchLabel(mode: FlowEntryMatchRule["mode"], context: FlowsContextIndex) {
+  if (mode.t === "device") return context.deviceById.get(mode.device_id.toLowerCase())?.name ?? mode.device_id;
+  if (mode.t === "mac") return context.deviceByMac.get(normalizeMac(mode.mac_addr))?.name ?? mode.mac_addr;
+  return `${mode.ip}/${mode.prefix_len}`;
+}
+
 function exitKeyForTarget(target: FlowWeightedTarget["target"]): string {
   return target.t === "interface"
     ? `interface:${target.link_id}`
@@ -278,7 +284,7 @@ export function buildExitCrossbar(
       ifaceName: item.ifaceName,
       media: item.media,
       health: item.kind === "netns"
-        ? (item.routingHealth === "unhealthy" ? "offline" : item.ifaceName ? "online" : "unknown")
+        ? mergeExitHealth(item.routingHealth, undefined)
         : mergeExitHealth(item.routingHealth, item.wanState),
       isDefaultRoute: item.isDefaultRoute,
       shaper,
@@ -311,12 +317,8 @@ interface ExitAllocationItem {
   sharePct: number | null;
   /** 1-based sequential failover priority for failover mode (active targets only); null otherwise. */
   failoverRank: number | null;
-  /** Proportional dot count out of `totalDots` (10) for weighted modes; 0 otherwise. */
-  dotCount: number;
   shaper: WanShaperConfig | null;
 }
-
-const ALLOCATION_DOT_SLOTS = 10;
 
 function distributeIntegers(weights: readonly number[], targetSum: number): number[] {
   const total = weights.reduce((sum, w) => sum + w, 0);
@@ -348,52 +350,14 @@ export function computeExitAllocations(
 ): ExitAllocationItem[] {
   if (!targets || targets.length === 0) return [];
 
-  const activeIndices: number[] = [];
-  const activeWeights: number[] = [];
-  for (let i = 0; i < targets.length; i++) {
-    const w = targets[i]!.weight;
-    if (w > 0) {
-      activeIndices.push(i);
-      activeWeights.push(w);
-    }
-  }
+  const ranked = balanceMode === "failover"
+    ? [...targets].sort((a, b) => b.weight - a.weight)
+    : targets;
+  const shares = balanceMode === "failover"
+    ? []
+    : distributeIntegers(ranked.map(({ weight }) => weight), 100);
 
-  const shares = balanceMode === "failover" ? [] : distributeIntegers(activeWeights, 100);
-  const dots = balanceMode === "failover" ? [] : distributeIntegers(activeWeights, ALLOCATION_DOT_SLOTS);
-  const shareByIdx = new Map<number, number>();
-  const dotByIdx = new Map<number, number>();
-  const rankByIdx = new Map<number, number>();
-
-  for (let i = 0; i < activeIndices.length; i++) {
-    const targetIdx = activeIndices[i]!;
-    if (balanceMode === "failover") {
-      rankByIdx.set(targetIdx, i + 1);
-    } else {
-      shareByIdx.set(targetIdx, shares[i] ?? 0);
-      dotByIdx.set(targetIdx, Math.max(activeWeights[i]! > 0 ? 1 : 0, dots[i] ?? 0));
-    }
-  }
-
-  // Keep total dots capped at ALLOCATION_DOT_SLOTS if min-1 clamping pushed sum above 10
-  if (balanceMode !== "failover" && activeIndices.length > 0 && activeIndices.length <= ALLOCATION_DOT_SLOTS) {
-    let dotSum = [...dotByIdx.values()].reduce((sum, v) => sum + v, 0);
-    while (dotSum > ALLOCATION_DOT_SLOTS) {
-      let maxIdx = activeIndices[0]!;
-      let maxVal = dotByIdx.get(maxIdx) ?? 0;
-      for (const idx of activeIndices) {
-        const val = dotByIdx.get(idx) ?? 0;
-        if (val > maxVal) {
-          maxVal = val;
-          maxIdx = idx;
-        }
-      }
-      if (maxVal <= 1) break;
-      dotByIdx.set(maxIdx, maxVal - 1);
-      dotSum--;
-    }
-  }
-
-  return targets.map((entry, idx) => {
+  return ranked.map((entry, idx) => {
     const exitKey = exitKeyForTarget(entry.target);
     const kind = entry.target.t;
     const id = entry.target.t === "interface" ? entry.target.link_id : entry.target.container_name;
@@ -407,9 +371,8 @@ export function computeExitAllocations(
       ifaceName: exitInfo?.ifaceName ?? null,
       weight: entry.weight,
       excluded,
-      sharePct: balanceMode === "failover" ? null : excluded ? 0 : (shareByIdx.get(idx) ?? 0),
-      failoverRank: balanceMode === "failover" ? (excluded ? null : (rankByIdx.get(idx) ?? null)) : null,
-      dotCount: balanceMode === "failover" || excluded ? 0 : (dotByIdx.get(idx) ?? 0),
+      sharePct: balanceMode === "failover" ? null : excluded ? 0 : (shares[idx] ?? 0),
+      failoverRank: balanceMode === "failover" && !excluded ? idx + 1 : null,
       shaper: entry.shaper ?? exitInfo?.shaper ?? null,
     };
   });
@@ -485,8 +448,20 @@ export function buildRedirectGraph(lanes: readonly FlowLane[]): RedirectHighligh
   };
 }
 
+export function resolveVerdictEgress(verdict: SingleVerdict) {
+  if (verdict.lan_route) return { kind: "lan", route: verdict.lan_route } as const;
+  if (verdict.effective_mark.action.t === "drop" || verdict.egress?.candidates.length === 0) {
+    return { kind: "drop" } as const;
+  }
+  if (!verdict.egress) return { kind: "unknown" } as const;
+  const target = verdict.egress.selected_target;
+  return target ? { kind: "selected", target } as const
+    : { kind: "undetermined", candidates: verdict.egress.candidates } as const;
+}
+
 interface VerdictHighlightResult {
   entryFlowId: number;
+  entryFlowIds: ReadonlySet<number>;
   finalFlowIds: ReadonlySet<number>;
   /** All lanes to visually emphasize (entry lane + any redirected target lane). */
   highlightedFlowIds: ReadonlySet<number>;
@@ -503,29 +478,36 @@ interface VerdictHighlightResult {
 export function resolveVerdictHighlight(
   entryFlowId: number,
   verdictResponse: FlowVerdictResponse | null,
+  flowMatch?: FlowMatchResponse | null,
 ): VerdictHighlightResult {
   const finalFlowIds = new Set<number>();
-  const highlightedFlowIds = new Set<number>([entryFlowId]);
+  const entryFlowIds = new Set<number>();
+  const highlightedFlowIds = new Set<number>();
   const matchedPrioritiesByFlowId = new Map<number, Set<number>>();
   const selectedExitIfaces = new Set<string>();
 
   for (const verdict of verdictResponse?.verdicts ?? []) {
+    const inputFlowId = flowMatch
+      ? (verdict.dst_ip.includes(":") ? flowMatch.effective_flow_id_v6 : flowMatch.effective_flow_id_v4)
+      : entryFlowId;
+    entryFlowIds.add(inputFlowId);
+    highlightedFlowIds.add(inputFlowId);
     const targetFlowId =
       verdict.egress?.target_flow_id ??
       (verdict.effective_mark.action.t === "redirect"
         ? verdict.effective_mark.flow_id
         : verdict.effective_mark.action.t === "direct"
           ? 0
-          : entryFlowId);
+          : inputFlowId);
 
     finalFlowIds.add(targetFlowId);
     highlightedFlowIds.add(targetFlowId);
 
     if (verdict.effective_rule_source === "ip_rule" && verdict.ip_rule_match) {
-      if (!matchedPrioritiesByFlowId.has(entryFlowId)) {
-        matchedPrioritiesByFlowId.set(entryFlowId, new Set());
+      if (!matchedPrioritiesByFlowId.has(inputFlowId)) {
+        matchedPrioritiesByFlowId.set(inputFlowId, new Set());
       }
-      matchedPrioritiesByFlowId.get(entryFlowId)!.add(verdict.ip_rule_match.priority);
+      matchedPrioritiesByFlowId.get(inputFlowId)!.add(verdict.ip_rule_match.priority);
     }
 
     const iface = verdict.egress?.selected_target?.iface_name?.trim();
@@ -534,6 +516,7 @@ export function resolveVerdictHighlight(
 
   return {
     entryFlowId,
+    entryFlowIds,
     finalFlowIds,
     highlightedFlowIds,
     matchedPrioritiesByFlowId,
@@ -546,12 +529,11 @@ export interface FlowsWorkbenchSummary {
   routedFlows: number;
   blockedFlows: number;
   disabledFlows: number;
-  orphanLanes: number;
   totalDstRules: number;
   enabledDstRules: number;
   configuredShapers: number;
   activeShapers: number;
-  availableExitsTotal: number;
+  configuredExitsTotal: number;
   wanExitsCount: number;
   netnsExitsCount: number;
 }
@@ -564,7 +546,6 @@ export function summarizeFlowsWorkbench(
   let routedFlows = 0;
   let blockedFlows = 0;
   let disabledFlows = 0;
-  let orphanLanes = 0;
   let totalDstRules = 0;
   let enabledDstRules = 0;
 
@@ -577,7 +558,6 @@ export function summarizeFlowsWorkbench(
     if (lane.state === "routed") routedFlows++;
     else if (lane.state === "blocked") blockedFlows++;
     else if (lane.state === "disabled") disabledFlows++;
-    else if (lane.state === "unknown") orphanLanes++;
   }
 
   const shapers = bundle.shapers ?? [];
@@ -596,12 +576,11 @@ export function summarizeFlowsWorkbench(
     routedFlows,
     blockedFlows,
     disabledFlows,
-    orphanLanes,
     totalDstRules,
     enabledDstRules,
     configuredShapers,
     activeShapers,
-    availableExitsTotal: crossbar.length,
+    configuredExitsTotal: crossbar.length,
     wanExitsCount,
     netnsExitsCount,
   };
@@ -671,15 +650,6 @@ export function suggestNextDstRuleIndex(
     if (!used.has(candidate)) return candidate;
   }
   return 1;
-}
-
-export function countDistinctPortTuples(sources: readonly DstIpRuleSource[]): number {
-  const tuples = new Set<string>();
-  for (const src of sources) {
-    if (src.t !== "port") continue;
-    tuples.add(`${src.protocol ?? "any"}/${src.start_port}/${src.end_port}`);
-  }
-  return tuples.size;
 }
 
 export function extractValidationIssues(error: unknown): string[] {

@@ -1,16 +1,4 @@
 {
-  "guide": {
-    "topologyGuard": {
-      "title": "拓扑与管理链路防断网保护",
-      "description": "汇总 Landscape 接口、桥接、VLAN、LAN 交换成员与 WAN 线路的实时依赖关系，并对照 /api/v1/services/client/caller 返回的来源接口追踪当前管理路径。变更接口前，系统仅沿依赖方向向内计算影响面，不会跨路由器核心扩散到无关链路。",
-      "tip": "当管理入口落在包含多个活跃网口的网桥上时，系统无法仅靠 IP 或 MAC 判定具体物理网口，因此会标为「可能为当前管理口」；若提示未识别管理入口，操作任意活跃链路前请先核对物理接线。"
-    },
-    "ipv6PdMatrix": {
-      "title": "IPv6-PD 前缀委派矩阵",
-      "description": "对照各宽带出口的 IPv6-PD 实得前缀与路由器路由表中的 LAN IPv6 子网（ipv6_lan），使用精确 128 位前缀包含运算标出已观测到路由的子网槽位。未被路由表命中的槽位仅代表「未观测到路由」，不排除静态配置、容器或下游路由器占用。",
-      "tip": "若实得前缀长度短于或长于预期（例如期望 /56 实际获得 /60），请核对宽带链路中的 expected_pd_len 设置与运营商 DHCPv6-PD 放发策略。"
-    }
-  },
   "networkTopology": {
     "title": "接口与拓扑",
     "subtitle": "查看物理网口、逻辑链路与 IPv6 前缀分布。",
@@ -45,7 +33,7 @@
       "selectOdd": "奇数核"
     },
     "kpi": {
-      "managedInterfaces": "已纳管接口",
+      "managedInterfaces": "已连接 / 纳管接口",
       "managedSub": "{{up}} 在线 / 共 {{total}}",
       "wanLinks": "宽带出口",
       "wanSub": "{{online}} 在线 / 共 {{total}}",
@@ -63,6 +51,10 @@
       "unknownTip": "路由器未返回可映射到拓扑节点的来源接口，操作任意活跃网络前请仔细确认。"
     },
     "modes": {
+      "logicalShort": "逻辑拓扑",
+      "physicalShort": "物理网口",
+      "ipv6PdShort": "IPv6-PD",
+
       "ariaLabel": "拓扑工作台视图模式",
       "logical": "逻辑拓扑画布",
       "physical": "物理网口面板",
@@ -86,7 +78,6 @@
       "emptyWan": "尚未配置宽带出口",
       "unassignedTitle": "未分配出口的已纳管接口",
       "unassignedHint": "点击接口可在右侧抽屉调整区域归属、网桥或停用。",
-      "unmanagedLink": "另有 {{count}} 个未纳管接口，前往物理网口面板纳管",
       "legend": {
         "uplink": "主链路",
         "pppoeOver": "PPPoE 承载",
@@ -94,7 +85,9 @@
         "memberTagged": "Tagged 干道",
         "vlanParent": "VLAN 父接口",
         "controller": "网桥成员",
-        "callerPath": "管理链路"
+        "callerPath": "管理链路",
+        "link": "接口连接",
+        "tagged": "VLAN 标记"
       },
       "vlanSingle": "原生 VLAN {{vid}}",
       "vlanQinq": "QinQ S:{{svid}} / C:{{cvid}}",
@@ -173,7 +166,7 @@
       "subtitle": "精确 128 位前缀包含映射，区分已观测到路由的子网与未观测槽位。",
       "legendObserved": "已观测到 LAN 路由",
       "legendUnobserved": "未观测到路由（不等同于可安全分配）",
-      "mismatchBadge": "前缀长度不符：期望 /{{expected}}，实际 /{{actual}}",
+      "mismatchBadge": "前缀 /{{actual}} < 期望 /{{expected}}",
       "expectedMatchBadge": "符合期望 /{{expected}}",
       "observedSummary": "已观测 {{observed}} / {{total}} 个 /64 槽位",
       "summaryCapacity": "该 /{{len}} 前缀共包含 {{count}} 个 /64 子网，以下列出路由表中观测到的 LAN 子网。",
@@ -258,7 +251,14 @@
       "deleteBridge": "删除网桥",
       "deleteOffline": "删除离线记录",
       "deleteLan": "删除局域网",
-      "deleteWan": "删除宽带出口"
+      "deleteWan": "删除宽带出口",
+      "serviceStates": {
+        "running": "运行中",
+        "failed": "失败",
+        "stopped": "已停止",
+        "disabled": "已停用",
+        "unknown": "未知"
+      }
     },
     "confirm": {
       "title": "确认执行{{action}}",

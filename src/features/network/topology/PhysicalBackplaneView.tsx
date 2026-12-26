@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
   AlertTriangle,
   Cable,
@@ -31,6 +32,7 @@ import {
 interface PhysicalBackplaneViewProps {
   physicalPorts: readonly PhysicalPortModel[];
   unmanagedCandidates: readonly InterfaceNode[];
+  unmanagedTrayRef: RefObject<HTMLDivElement | null>;
   switchStatus: TopologySnapshot["switchStatus"];
   callerSummary: CallerStatusSummary;
   selectedNodeId: string | null;
@@ -229,9 +231,6 @@ function FaceplatePortTile({
             >
               {t(carrierStateKey(port.state))}
             </div>
-            <div className="truncate text-[11px] text-hint">
-              {t("networkTopology.backplane.speedUnreported")}
-            </div>
             {macTail ? (
               <Tooltip content={t("networkTopology.backplane.macFullTip", { mac: port.mac })}>
                 <span className="block truncate font-mono text-[11px] text-muted tabular-nums">
@@ -291,6 +290,7 @@ function FaceplatePortTile({
 export function PhysicalBackplaneView({
   physicalPorts,
   unmanagedCandidates,
+  unmanagedTrayRef,
   switchStatus,
   callerSummary,
   selectedNodeId,
@@ -327,7 +327,7 @@ export function PhysicalBackplaneView({
 
         {/* Faceplate Port Grid */}
         <div className="bg-surface-subtle/35 p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-6">
             {sortedPorts.map((port) => (
               <FaceplatePortTile
                 key={port.id}
@@ -376,6 +376,8 @@ export function PhysicalBackplaneView({
 
       {/* Dedicated Unmanaged Interfaces Tray */}
       <div
+        ref={unmanagedTrayRef}
+        tabIndex={-1}
         data-slot="unmanaged-tray"
         className="overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
       >
@@ -443,7 +445,7 @@ export function PhysicalBackplaneView({
 
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="secondary"
                     size="xs"
                     onClick={() => onManageInterface(iface)}
                   >

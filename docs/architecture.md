@@ -54,7 +54,7 @@ Vista is not a stripped-down "lite" UI. It keeps 90% of everyday interactions ef
 
 ### 3. Progressive Disclosure (90% Clean Surface, 100% Underlying Power)
 
-- **Smart Routing (`/network/flows`)** groups entry matches and destination rules by flow ID. WAN exits join their CAKE egress shaper by link ID. Container exits and explicit blocks have no WAN queue. Keep the implicit default flow visible. Route verdicts and DNS diagnostics are read-only, with separate actions for cache changes.
+- **Smart Routing (`/network/flows`)** groups entry matches and destination rules by flow ID. WAN exits join their CAKE egress shaper by link ID. Container exits and explicit blocks have no WAN queue. Keep the implicit default flow visible. Flow deletion removes its DNS and destination IP rules. Destination conditions match with OR and an empty list is inert. Failover ranks positive priorities independently for IPv4 and IPv6. Route verdicts and DNS diagnostics are read-only, with separate actions for cache changes.
 - **DNS and destination rules** retain the original flow ID on edits. Imports use the router’s batch creation endpoints. A successful write refreshes the dependent policy views.
 - **GeoSite and GeoIP** keep source IDs, cache keys and refresh tasks scoped by kind. A missing file can start a refresh. Report this separately from a running task or a failed download.
 - **Security** keeps firewall sources and IPv4 port translations distinct from IPv6 port policies. The IPv4 port check is advisory and the router enforces conflicts on save.

@@ -1,12 +1,13 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseIpv6ToBigInt } from "../src/lib/domain/policy.ts";
 import { buildTopology } from "../src/lib/domain/topology.ts";
 import {
   buildIpv6PdMatrix,
   formatBigIntToIpv6,
   ipv6PrefixContains,
   parseIpv6Cidr,
-  parseIpv6ToBigInt,
 } from "../src/features/network/topology/ipv6-prefix-model.ts";
 import {
   buildImpactOverlay,
@@ -279,4 +280,16 @@ test("physical port sorting, multi-role stripe ordering, KPIs, fabric layout, an
   assert.equal(formatCoresToCpuMask(new Set()), "0");
   assert.equal(formatCoresToCpuMask(new Set([0, 32])), "1,00000001");
   assert.deepEqual([...parseCpuMaskToCores("1,00000001")], [0, 32]);
+});
+
+
+test("the desktop topology inspector uses an inline landmark and holds the modal sheet for narrow screens", () => {
+  const inspector = fs.readFileSync(new URL("../src/features/network/topology/TopologyInspectorDrawer.tsx", import.meta.url), "utf8");
+  const workbench = fs.readFileSync(new URL("../src/features/network/topology/TopologyWorkbench.tsx", import.meta.url), "utf8");
+  const desktop = inspector.slice(inspector.indexOf("if (docked)"), inspector.indexOf('<ResponsiveDrawer variant="sheet"'));
+  assert.match(desktop, /<aside data-slot="topology-docked-inspector"/);
+  assert.doesNotMatch(desktop, /glass-veil|glass-surface|backdrop|Dialog|Drawer/);
+  assert.match(inspector, /useMediaQuery\("\(min-width: 64rem\)"\)/);
+  assert.match(workbench, /grid-cols-\[minmax\(0,1fr\)_384px\]/);
+  assert.match(workbench, /<RiskConfirmDialog/);
 });

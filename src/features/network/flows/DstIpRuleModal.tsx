@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { countFlowPorts, FLOW_PORT_LIMIT } from "@/lib/domain/flows";
 import { useToast } from "@/components/ui/toast";
 import {
-  countDistinctPortTuples,
   extractValidationIssues,
   suggestNextDstRuleIndex,
   type DstIpRuleConfig,
@@ -53,7 +54,6 @@ interface DstFormDraft {
   index: string;
   remark: string;
   enable: boolean;
-  overrideDns: boolean;
   qos: QosSelectOption;
   markAction: FlowMarkActionKind;
   markFlowId: string;
@@ -123,7 +123,6 @@ function buildInitialDraft(
       index: String(rule.index),
       remark: rule.remark,
       enable: rule.enable,
-      overrideDns: rule.override_dns,
       qos: rule.qos ?? "none",
       markAction: rule.mark.action.t,
       markFlowId: String(rule.mark.flow_id),
@@ -138,7 +137,6 @@ function buildInitialDraft(
     index: String(suggestNextDstRuleIndex(lane?.destinations ?? [])),
     remark: "",
     enable: true,
-    overrideDns: false,
     qos: "none",
     markAction: "direct",
     markFlowId: String(firstRedirectTarget),
@@ -194,10 +192,10 @@ export function DstIpRuleModal({
     () => [
       { value: "direct", label: t("networkFlows.lanes.markDirect") },
       { value: "keep_going", label: t("networkFlows.lanes.markKeepGoing") },
-      { value: "redirect", label: t("networkFlows.lanes.markRedirect", { id: Number(draft.markFlowId) || 0 }) },
+      { value: "redirect", label: t("networkFlows.lanes.redirectAction") },
       { value: "drop", label: t("networkFlows.lanes.markDrop") },
     ],
-    [draft.markFlowId, t],
+    [t],
   );
 
   const qosOptions = useMemo<SegmentedOption<QosSelectOption>[]>(
@@ -220,20 +218,17 @@ export function DstIpRuleModal({
     [t],
   );
 
-  const hasPortSource = draft.sources.some((s) => s.kind === "port");
-  const distinctPortCount = useMemo(() => {
-    const tuples: DstIpRuleSource[] = [];
-    for (const row of draft.sources) {
-      if (row.kind !== "port") continue;
-      tuples.push({
-        t: "port",
-        protocol: row.protocol,
-        start_port: Number(row.startPort) || 0,
-        end_port: Number(row.endPort) || 0,
-      });
-    }
-    return countDistinctPortTuples(tuples);
-  }, [draft.sources]);
+  const hasPortSource = draft.sources.some((row) => row.kind === "port");
+  const otherRules = (lanes.find((lane) => lane.flowId === Number(draft.flowId))?.destinations ?? [])
+    .filter((item) => item.id !== snapshot?.id);
+  const portSources = draft.sources.flatMap((row): DstIpRuleSource[] => {
+    if (row.kind !== "port") return [];
+    const start = Number(row.startPort);
+    const end = Number(row.endPort);
+    return Number.isInteger(start) && Number.isInteger(end) && start >= 1 && start <= end && end <= 65535
+      ? [{ t: "port", protocol: row.protocol, start_port: start, end_port: end }] : [];
+  });
+  const distinctPortCount = countFlowPorts([...otherRules, { enable: draft.enable, source: portSources }]);
 
   const addSource = (kind: DstIpRuleSource["t"]) => {
     setDraft((prev) => ({
@@ -337,11 +332,11 @@ export function DstIpRuleModal({
       }
     }
 
-    const portCount = countDistinctPortTuples(parsedSources);
-    if (portCount > 32) {
+    const hasPorts = parsedSources.some((source) => source.t === "port");
+    if (draft.enable && hasPorts && distinctPortCount > FLOW_PORT_LIMIT) {
       errors.sources = t("networkFlows.errors.portTupleLimit");
     }
-    if (portCount > 0 && parsedIndex >= 65535) {
+    if (hasPorts && parsedIndex >= 65535) {
       errors.index = t("networkFlows.errors.portIndexLimit");
     }
 
@@ -356,7 +351,7 @@ export function DstIpRuleModal({
       flow_id: parsedFlowId,
       index: parsedIndex,
       enable: draft.enable,
-      override_dns: draft.overrideDns,
+      override_dns: snapshot?.override_dns ?? false,
       qos: draft.qos === "none" ? null : draft.qos,
       remark: draft.remark.trim(),
       mark: {
@@ -459,6 +454,7 @@ export function DstIpRuleModal({
           <div className="grid min-w-0 gap-1.5">
             <span className="text-[13px] font-medium">{t("networkFlows.dstModal.flowId")}</span>
             <SelectMenu
+              variant="field"
               label={t("networkFlows.dstModal.flowId")}
               value={draft.flowId}
               options={flowMenuOptions}
@@ -515,6 +511,7 @@ export function DstIpRuleModal({
               {t("networkFlows.dstModal.markAction")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkFlows.dstModal.markAction")}
               options={markActionOptions}
               value={draft.markAction}
@@ -528,6 +525,7 @@ export function DstIpRuleModal({
                 {t("networkFlows.dstModal.targetFlowId")}
               </span>
               <SelectMenu
+                variant="field"
                 label={t("networkFlows.dstModal.targetFlowId")}
                 value={draft.markFlowId}
                 options={flowMenuOptions}
@@ -542,47 +540,19 @@ export function DstIpRuleModal({
               {t("networkFlows.dstModal.qos")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkFlows.dstModal.qos")}
               options={qosOptions}
               value={draft.qos}
               onChange={(qos) => setDraft((prev) => ({ ...prev, qos }))}
             />
+            <p className="text-xs text-muted">{t("networkFlows.dstModal.qosHint")}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5 text-xs text-ink">
-            <label className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.enable}
-                onChange={(e) => setDraft((prev) => ({ ...prev, enable: e.target.checked }))}
-                className="size-4 accent-[var(--vista-accent)]"
-              />
-              <span>{t("networkFlows.dstModal.enable")}</span>
-            </label>
-
-            <label className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.overrideDns}
-                onChange={(e) => setDraft((prev) => ({ ...prev, overrideDns: e.target.checked }))}
-                className="size-4 accent-[var(--vista-accent)]"
-              />
-              <span>{t("networkFlows.dstModal.overrideDns")}</span>
-            </label>
-
-            <label className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.allowReusePort}
-                onChange={(e) => setDraft((prev) => ({ ...prev, allowReusePort: e.target.checked }))}
-                className="size-4 accent-[var(--vista-accent)]"
-              />
-              <span>{t("networkFlows.dstModal.allowReusePort")}</span>
-            </label>
-          </div>
-          {draft.overrideDns ? (
-            <p className="text-[0.6875rem] text-muted">{t("networkFlows.dstModal.overrideDnsHint")}</p>
-          ) : null}
+          <SwitchRow label={t("networkFlows.dstModal.enable")} checked={draft.enable}
+            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))} />
+          <SwitchRow label={t("networkFlows.dstModal.allowReusePort")} checked={draft.allowReusePort}
+            onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))} />
         </div>
 
         {/* Section 3: Destination Sources Builder */}
@@ -592,11 +562,9 @@ export function DstIpRuleModal({
               <span className="text-xs font-semibold text-ink">
                 {t("networkFlows.dstModal.sourcesTitle")}
               </span>
-              {hasPortSource ? (
-                <span className="font-mono text-[0.6875rem] text-hint tabular-nums">
-                  {t("networkFlows.dstModal.portCountMeta", { used: distinctPortCount })}
-                </span>
-              ) : null}
+              <span data-slot="flow-port-count" className="font-mono text-[0.6875rem] text-muted tabular-nums">
+                {t("networkFlows.dstModal.portCountMeta", { used: distinctPortCount, max: FLOW_PORT_LIMIT })}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Button type="button" variant="secondary" size="xs" onClick={() => addSource("geo_key")}>
@@ -618,6 +586,7 @@ export function DstIpRuleModal({
             <p className="text-xs text-hint">{t("networkFlows.dstModal.sourcesEmpty")}</p>
           ) : (
             <div className="space-y-2">
+              {draft.sources.length > 1 ? <p className="text-xs text-muted">{t("networkFlows.dstModal.sourcesOr")}</p> : null}
               {draft.sources.map((row) => (
                 <div
                   key={row.uid}
@@ -670,22 +639,11 @@ export function DstIpRuleModal({
                         }
                         className="h-8 w-24 rounded-control border border-hairline bg-surface px-2 font-mono text-base text-ink outline-none placeholder:font-sans placeholder:text-xs placeholder:text-hint focus:border-accent md:text-xs"
                       />
-                      <label className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted">
-                        <input
-                          type="checkbox"
-                          checked={row.geoInverse}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              sources: prev.sources.map((item) =>
-                                item.uid === row.uid ? { ...item, geoInverse: e.target.checked } : item,
-                              ),
-                            }))
-                          }
-                          className="size-3.5 accent-[var(--vista-accent)]"
-                        />
-                        <span>{t("networkFlows.dstModal.inverse")}</span>
-                      </label>
+                      <SwitchRow label={t("networkFlows.dstModal.inverse")} checked={row.geoInverse}
+                        onChange={(geoInverse) => setDraft((prev) => ({
+                          ...prev,
+                          sources: prev.sources.map((item) => item.uid === row.uid ? { ...item, geoInverse } : item),
+                        }))} />
                     </>
                   ) : row.kind === "config" ? (
                     <>
@@ -726,6 +684,7 @@ export function DstIpRuleModal({
                   ) : (
                     <>
                       <SegmentedControl
+                        variant="field"
                         ariaLabel={t("networkFlows.dstModal.portProto")}
                         options={portProtoOptions}
                         value={row.protocol}

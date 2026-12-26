@@ -5,17 +5,17 @@ import {
   buildFlowsContextIndex,
   buildRedirectGraph,
   computeExitAllocations,
-  countDistinctPortTuples,
   dstRuleKey,
   formatKbpsRate,
   laneMatchesExitFilter,
   parseDstIpList,
   resolveVerdictHighlight,
+  resolveVerdictEgress,
   suggestNextDstRuleIndex,
   suggestNextFlowId,
   summarizeFlowsWorkbench,
 } from "../src/features/network/flows/flows-workbench-model.ts";
-import { buildFlowsBundle } from "../src/lib/domain/flows.ts";
+import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, prepareDstIpRule } from "../src/lib/domain/flows.ts";
 
 const WAN_FIBER = "00000000-0000-4000-8000-000000000001";
 const WAN_5G = "00000000-0000-4000-8000-000000000002";
@@ -214,14 +214,13 @@ test("all 5 honest lane states and workbench summary KPIs are accurately categor
   assert.equal(summary.routedFlows, 2);
   assert.equal(summary.blockedFlows, 1);
   assert.equal(summary.disabledFlows, 1);
-  assert.equal(summary.orphanLanes, 1);
   assert.equal(summary.totalDstRules, 4);
   assert.equal(summary.enabledDstRules, 3);
   assert.equal(summary.configuredShapers, 1);
   assert.equal(summary.activeShapers, 1);
   assert.equal(summary.wanExitsCount, 2);
   assert.equal(summary.netnsExitsCount, 1);
-  assert.equal(summary.availableExitsTotal, 3);
+  assert.equal(summary.configuredExitsTotal, 3);
 });
 
 test("exit crossbar computes exact CAKE shared-flow blast radius and keeps netns shaper null", () => {
@@ -267,7 +266,7 @@ test("exit crossbar computes exact CAKE shared-flow blast radius and keeps netns
   assert.deepEqual(matchedFiberLanes, [0, 102, 104, 108]);
 });
 
-test("exit allocations normalize weighted shares to 100%, exclude zero weights, and preserve failover order", () => {
+test("exit allocations normalize weighted shares to 100%, exclude zero weights, and rank failover by descending priority with stable ties", () => {
   const bundle = makeBundleWithAllFiveStates();
   const context = buildFlowsContextIndex([
     { id: WAN_FIBER, name: "Fiber", ifaceName: "ppp1", media: "fiber", state: "online" },
@@ -293,7 +292,6 @@ test("exit allocations normalize weighted shares to 100%, exclude zero weights, 
       ["5G Backup", 0, true, null],
     ],
   );
-  assert.equal(weighted.reduce((sum, w) => sum + w.dotCount, 0), 10);
 
   // 1:1:1 weighted split -> largest-remainder sums strictly to 100%
   const thirds = computeExitAllocations(
@@ -308,24 +306,23 @@ test("exit allocations normalize weighted shares to 100%, exclude zero weights, 
   assert.equal(thirds.reduce((sum, item) => sum + (item.sharePct ?? 0), 0), 100);
   assert.deepEqual(thirds.map((item) => item.sharePct), [34, 33, 33]);
 
-  // Failover preserves exact sequential priority order and leaves sharePct null
   const failover = computeExitAllocations(
     [
       { target: { t: "interface", link_id: WAN_FIBER }, weight: 1, shaper: null },
-      { target: { t: "interface", link_id: WAN_5G }, weight: 0, shaper: null },
-      { target: { t: "netns", container_name: "stream-exit" }, weight: 1, shaper: null },
+      { target: { t: "netns", container_name: "wg-office" }, weight: 0, shaper: null },
+      { target: { t: "interface", link_id: WAN_5G }, weight: 5, shaper: null },
+      { target: { t: "netns", container_name: "stream-exit" }, weight: 5, shaper: null },
     ],
     "failover",
     crossbarByKey,
   );
-  assert.deepEqual(
-    failover.map((f) => [f.label, f.failoverRank, f.excluded, f.sharePct]),
-    [
-      ["Fiber", 1, false, null],
-      ["5G Backup", null, true, null],
-      ["stream-exit", 2, false, null],
-    ],
-  );
+  assert.deepEqual(failover.map((target) => [target.label, target.failoverRank, target.excluded, target.sharePct]), [
+    ["5G Backup", 1, false, null],
+    ["stream-exit", 2, false, null],
+    ["Fiber", 3, false, null],
+    ["wg-office", null, true, null],
+  ]);
+
 });
 
 test("redirect graph tracks rule targets, incoming lanes, and dangling non-existent targets", () => {
@@ -388,7 +385,7 @@ test("verdict highlight lights up entry and redirected target swimlanes using pr
   assert.deepEqual([...highlight.selectedExitIfaces], ["veth-stream"]);
 });
 
-test("formatting and draft suggestion helpers handle rates, IP lists, flow IDs, and port tuple counts", () => {
+test("formatting and draft suggestion helpers handle rates, IP lists, and flow IDs", () => {
   assert.equal(formatKbpsRate(50_000), "50 Mbps");
   assert.equal(formatKbpsRate(1_500_000), "1.5 Gbps");
   assert.equal(formatKbpsRate(750), "750 Kbps");
@@ -405,13 +402,42 @@ test("formatting and draft suggestion helpers handle rates, IP lists, flow IDs, 
   assert.equal(suggestNextDstRuleIndex([{ index: 10 }, { index: 20 }]), 30);
   assert.equal(suggestNextDstRuleIndex([{ index: 65530 }], true), 10);
 
-  assert.equal(
-    countDistinctPortTuples([
-      { t: "port", protocol: "tcp", start_port: 80, end_port: 443 },
-      { t: "port", protocol: "tcp", start_port: 80, end_port: 443 },
-      { t: "port", protocol: "udp", start_port: 80, end_port: 443 },
-      { t: "config", ip: "203.0.113.0", prefix: 24 },
-    ]),
-    2,
-  );
+});
+
+test("the 32-entry limit counts enabled distinct protocol and range tuples across rules", () => {
+  const ports = Array.from({ length: FLOW_PORT_LIMIT }, (_, index) => ({
+    t: "port", protocol: "tcp", start_port: 1000 + index, end_port: 1000 + index,
+  }));
+  const first = { enable: true, source: ports.slice(0, 20) };
+  const second = { enable: true, source: ports.slice(15) };
+  const extra = { t: "port", protocol: "udp", start_port: 1000, end_port: 1000 };
+  assert.equal(countFlowPorts([first, second, { enable: false, source: [extra] }]), 32);
+  assert.equal(countFlowPorts([first, second, { enable: true, source: [extra] }]), 33);
+});
+
+test("editing a destination rule preserves override_dns and permits an inert empty source list", () => {
+  const rule = makeBundleWithAllFiveStates().lanes.find((lane) => lane.flowId === 102).destinations[0];
+  const edit = prepareDstIpRule(rule, { source: [] });
+  assert.equal(edit.kind, "update");
+  assert.equal(edit.data.override_dns, true);
+  assert.deepEqual(edit.data.source, []);
+});
+
+test("null selected_target leaves all candidates unchecked and an unnamed LAN route still routes locally", () => {
+  const mark = { action: { t: "keep_going" }, flow_id: 102, allow_reuse_port: false };
+  const candidate = { iface_name: "ppp1", ifindex: 12, selected: false, is_docker: false, link_chain_id: 1, weight_bps: 10000 };
+  const verdict = {
+    dst_ip: "203.0.113.20", effective_mark: mark, expected_cache_mark: 102,
+    cache_consistent: true, has_cache: false,
+    egress: { balance_mode: { t: "five_tuple" }, candidates: [candidate], selected_target: null, target_flow_id: 102 },
+  };
+  assert.deepEqual(resolveVerdictEgress(verdict), { kind: "undetermined", candidates: [candidate] });
+  assert.equal(resolveVerdictHighlight(102, { verdicts: [verdict] }).selectedExitIfaces.size, 0);
+
+  const local = { ...verdict, dst_ip: "2001:db8::1", egress: null, lan_route: { kind: "lan_direct", ifindex: 8 } };
+  assert.deepEqual(resolveVerdictEgress(local), { kind: "lan", route: local.lan_route });
+  const highlight = resolveVerdictHighlight(102, { verdicts: [verdict, local] }, {
+    effective_flow_id_v4: 102, effective_flow_id_v6: 104,
+  });
+  assert.deepEqual([...highlight.entryFlowIds], [102, 104]);
 });

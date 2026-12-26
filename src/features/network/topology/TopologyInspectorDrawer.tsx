@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Cpu,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Trash2,
   Unlink,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatLatency } from "@/lib/utils";
 import type { ConfirmActionLabelKind } from "./InterfaceActionModals";
 import type {
@@ -454,6 +456,8 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
     onExecuteGuarded,
   } = props;
   const { t } = useTranslation();
+  const docked = useMediaQuery("(min-width: 64rem)");
+  const inspectorTitleId = useId();
   const [newMemberIface, setNewMemberIface] = useState("");
   const [newMemberTagged, setNewMemberTagged] = useState(false);
 
@@ -1088,79 +1092,75 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
           </div>
         ) : null}
 
-        {/* Service Pills */}
-        <div className="space-y-2 border-t border-hairline pt-3.5">
-          <h3 className="text-xs font-semibold text-ink">
-            {t("networkTopology.inspector.fields.services")}
-          </h3>
-          <div className="flex flex-wrap gap-1.5">
-            {serviceEntries.map(({ key, state }) => (
-              <Badge key={key} variant={serviceBadgeVariant(state)} size="sm" dot>
-                {t(`networkTopology.inspector.wanServices.${key}`)}
-              </Badge>
-            ))}
-          </div>
+        <div className="space-y-2 border-t border-hairline pt-3">
+          <h3 className="text-xs font-semibold text-ink">{t("networkTopology.inspector.fields.services")}</h3>
+          <ul className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs text-muted">
+            {serviceEntries.map(({ key, state }) => {
+              const tone = serviceBadgeVariant(state);
+              return <li key={key} className="flex items-center gap-1.5">
+                <StatusDot size="sm" tone={tone === "neutral" ? "hint" : tone} />
+                <span>{t(`networkTopology.inspector.wanServices.${key}`)}</span>
+                <span className="sr-only">{t(`networkTopology.inspector.serviceStates.${state}`, {
+                  defaultValue: t("status.unknown"),
+                })}</span>
+              </li>;
+            })}
+          </ul>
         </div>
 
         <p className="rounded-control bg-surface-subtle/60 px-3 py-2 text-[11px] leading-relaxed text-muted">
           {t("networkTopology.inspector.wanCredsNotice")}
         </p>
 
-        {/* Edit & Delete WAN */}
-        <div className="space-y-2.5 border-t border-hairline pt-3.5">
+        <Button type="button" variant="primary" size="xs" disabled={busy} onClick={() => props.onEditWan(link.id)}>
+          <Pencil className="size-3.5" aria-hidden="true" />
+          {t("networkTopology.actions.edit")}
+        </Button>
+        <section className="space-y-2 border-t border-hairline pt-3">
+          <button type="button" disabled={busy} {...previewBind(deletePreviewAction)}
+            onClick={() => onExecuteGuarded(deletePreviewAction, "delete-wan-link", wanNode.name,
+              () => props.onDeleteWan(link.id))}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-control px-2 text-xs font-medium text-danger outline-danger hover:bg-danger-soft focus-visible:outline-2 disabled:opacity-50">
+            <Trash2 className="size-3.5" aria-hidden="true" />
+            {t("networkTopology.inspector.deleteWan")}
+          </button>
           <DrawerImpactHint overlay={impactOverlay} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="primary"
-              size="xs"
-              disabled={busy}
-              onClick={() => props.onEditWan(link.id)}
-            >
-              <Pencil className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-              <span>{t("networkTopology.actions.edit")}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={busy}
-              {...previewBind(deletePreviewAction)}
-              onClick={() =>
-                onExecuteGuarded(
-                  deletePreviewAction,
-                  "delete-wan-link",
-                  wanNode.name,
-                  () => props.onDeleteWan(link.id),
-                )
-              }
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t("networkTopology.inspector.deleteWan")}</span>
-            </Button>
-          </div>
-        </div>
+        </section>
       </div>
     );
   };
 
+  if (!open) return null;
+  const content = node?.kind === "nic" || node?.kind === "bridge" || node?.kind === "vlan"
+    ? renderInterfaceBody(node)
+    : node?.kind === "lan-network" ? renderLanBody(node)
+    : node?.kind === "wan-link" ? renderWanBody(node) : null;
+
+  if (docked) {
+    return (
+      <aside data-slot="topology-docked-inspector" aria-labelledby={inspectorTitleId}
+        className="sticky top-0 flex max-h-[calc(100dvh-3rem)] min-w-0 flex-col self-start border-l border-hairline bg-surface"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) onClose();
+        }}>
+        <header className="flex shrink-0 items-start gap-3 border-b border-hairline px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <h2 id={inspectorTitleId} className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{title}</h2>
+            {subtitle ? <p className="text-xs text-muted">{subtitle}</p> : null}
+          </div>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkTopology.actions.close")} onClick={onClose}>
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
+        </header>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-3">{content}</div>
+      </aside>
+    );
+  }
+
   return (
-    <ResponsiveDrawer
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      title={title}
-      subtitle={subtitle}
-      closeLabel={t("networkTopology.actions.close")}
-    >
-      {node?.kind === "nic" || node?.kind === "bridge" || node?.kind === "vlan"
-        ? renderInterfaceBody(node)
-        : node?.kind === "lan-network"
-          ? renderLanBody(node)
-          : node?.kind === "wan-link"
-            ? renderWanBody(node)
-            : null}
+    <ResponsiveDrawer variant="sheet" open onOpenChange={(next) => { if (!next) onClose(); }}
+      title={title} subtitle={subtitle} closeLabel={t("networkTopology.actions.close")}>
+      {content}
     </ResponsiveDrawer>
   );
 }

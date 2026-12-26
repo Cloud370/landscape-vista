@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
@@ -478,12 +479,13 @@ export function FlowRuleModal({
         </div>
 
         {/* Row 2: Balance Mode + Enable Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/40 px-3 py-2.5">
+        <div className="space-y-2 rounded-control border border-hairline px-3 py-2.5">
           <div className="space-y-1">
             <span className="block text-xs font-medium text-ink">
               {t("networkFlows.flowModal.balanceMode")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkFlows.flowModal.balanceMode")}
               options={balanceOptions}
               value={draft.balanceMode}
@@ -491,15 +493,12 @@ export function FlowRuleModal({
             />
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <input
-              type="checkbox"
-              checked={draft.enable}
-              onChange={(e) => setDraft((prev) => ({ ...prev, enable: e.target.checked }))}
-              className="size-4 accent-[var(--vista-accent)]"
-            />
-            <span>{t("networkFlows.flowModal.enable")}</span>
-          </label>
+          {draft.balanceMode === "failover" ? <p className="text-xs text-muted">{t("networkFlows.lanes.failoverHint")}</p> : null}
+          <SwitchRow
+            label={t("networkFlows.flowModal.enable")}
+            checked={draft.enable}
+            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+          />
         </div>
 
         {/* Section 3: Inbound Match Rule Builder */}
@@ -524,6 +523,7 @@ export function FlowRuleModal({
                   className="flex flex-wrap items-center gap-2 rounded-control border border-hairline bg-surface-subtle/45 p-2"
                 >
                   <SegmentedControl
+                    variant="field"
                     ariaLabel={t("networkFlows.flowModal.inboundTitle")}
                     options={matchKindOptions}
                     value={row.kind}
@@ -540,6 +540,8 @@ export function FlowRuleModal({
                   {row.kind === "device" ? (
                     deviceMenuOptions.length > 0 ? (
                       <SelectMenu
+                        variant="field"
+                        searchable
                         label={t("networkFlows.flowModal.pickDevice")}
                         value={row.deviceId}
                         options={deviceMenuOptions}
@@ -652,7 +654,7 @@ export function FlowRuleModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-ink">
-                {t("networkFlows.flowModal.targetsTitle")}
+                {t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priorityTargetsTitle" : "networkFlows.flowModal.targetsTitle")}
               </span>
               <span className="text-[0.6875rem] text-hint">
                 {t("networkFlows.flowModal.targetsLimitHint")}
@@ -671,7 +673,7 @@ export function FlowRuleModal({
           </div>
 
           {draft.targets.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-control border border-danger/25 bg-danger-soft/50 px-3 py-2 text-xs text-danger">
+            <div className="flex items-start gap-2 text-xs text-dns-block">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
               <span>{t("networkFlows.flowModal.targetsEmptyBlockHint")}</span>
             </div>
@@ -684,7 +686,8 @@ export function FlowRuleModal({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <SegmentedControl
-                      ariaLabel={t("networkFlows.flowModal.targetsTitle")}
+                      variant="field"
+                      ariaLabel={t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priorityTargetsTitle" : "networkFlows.flowModal.targetsTitle")}
                       options={targetKindOptions}
                       value={row.kind}
                       onChange={(kind) =>
@@ -700,6 +703,8 @@ export function FlowRuleModal({
                     {row.kind === "interface" ? (
                       wanMenuOptions.length > 0 ? (
                         <SelectMenu
+                          variant="field"
+                          searchable
                           label={t("networkFlows.flowModal.pickWan")}
                           value={row.linkId}
                           options={wanMenuOptions}
@@ -734,7 +739,7 @@ export function FlowRuleModal({
                     )}
 
                     <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-                      <span>{t("networkFlows.flowModal.weightLabel")}</span>
+                      <span>{t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priority" : "networkFlows.flowModal.weightLabel")}</span>
                       <input
                         type="number"
                         min={0}
@@ -767,25 +772,13 @@ export function FlowRuleModal({
                   </div>
 
                   {row.kind === "netns" && netnsExits.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1 pl-0.5">
-                      {netnsExits.map((exit) => (
-                        <button
-                          key={exit.id}
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              targets: prev.targets.map((item) =>
-                                item.uid === row.uid ? { ...item, containerName: exit.id } : item,
-                              ),
-                            }))
-                          }
-                          className="cursor-pointer rounded-badge border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted hover:border-accent/40 hover:text-accent"
-                        >
-                          {exit.id}
-                        </button>
-                      ))}
-                    </div>
+                    <SelectMenu variant="field" searchable
+                      label={t("networkFlows.flowModal.pickNetns")} value={row.containerName}
+                      options={netnsExits.map((exit) => ({ value: exit.id, label: exit.label }))}
+                      onChange={(containerName) => setDraft((prev) => ({
+                        ...prev,
+                        targets: prev.targets.map((item) => item.uid === row.uid ? { ...item, containerName } : item),
+                      }))} />
                   ) : null}
                 </div>
               ))}

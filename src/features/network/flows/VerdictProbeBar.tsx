@@ -3,7 +3,7 @@ import {
   ArrowRight,
   Ban,
   CheckCircle2,
-  Eye,
+  ChevronDown,
   Radar,
   Search,
   X,
@@ -13,15 +13,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { StatusDot } from "@/components/ui/status-dot";
-import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import type {
-  FlowDeviceContext,
-  FlowLane,
-  FlowMatchResponse,
-  FlowVerdictResponse,
-  SingleVerdict,
+import {
+  resolveVerdictEgress,
+  type FlowDeviceContext,
+  type FlowLane,
+  type FlowMatchResponse,
+  type FlowVerdictResponse,
+  type SingleVerdict,
 } from "./flows-workbench-model";
 
 export type ProbeEntryMode = "source" | "flow";
@@ -32,6 +30,7 @@ export interface FlowProbeState {
   entryFlowId: number | null;
   flowMatch: FlowMatchResponse | null;
   verdict: FlowVerdictResponse | null;
+  checkedCache?: { ipv4: boolean; ipv6: boolean };
 }
 
 interface VerdictProbeBarProps {
@@ -212,42 +211,40 @@ export function VerdictProbeBar({
   };
 
   const renderEgress = (verdict: SingleVerdict) => {
-    if (verdict.lan_route?.iface_name) {
-      return (
-        <span className="rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] text-ink">
-          {t("networkFlows.probe.egressLan", { iface: verdict.lan_route.iface_name })}
-        </span>
-      );
+    const egress = resolveVerdictEgress(verdict);
+    if (egress.kind === "lan") {
+      const iface = egress.route.iface_name ?? `if#${egress.route.ifindex}`;
+      return <span className="text-ink">{t(egress.route.kind === "local_host"
+        ? "networkFlows.probe.egressLocal" : "networkFlows.probe.egressLan", { iface })}</span>;
     }
-    const egress = verdict.egress;
-    if (!egress || egress.candidates.length === 0 || verdict.effective_mark.action.t === "drop") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-badge border border-danger/30 bg-danger-soft px-1.5 py-0.5 text-[0.6875rem] font-medium text-danger">
-          <Ban className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span>{t("networkFlows.probe.egressNone")}</span>
-        </span>
-      );
-    }
-
-    const picked = egress.selected_target ?? egress.candidates[0];
-    const modeLabel =
-      egress.balance_mode.t === "failover"
-        ? t("networkFlows.lanes.balanceFailover")
-        : egress.balance_mode.t === "five_tuple"
-          ? t("networkFlows.lanes.balanceFiveTuple")
-          : t("networkFlows.lanes.balanceDstIp");
-    const pct = picked ? Math.round(picked.weight_bps / 100) : null;
-
+    if (egress.kind === "drop") return <span className="text-dns-block">{t("networkFlows.probe.egressNone")}</span>;
+    if (egress.kind === "unknown") return <span className="text-muted">{t("networkFlows.probe.egressUnknown")}</span>;
+    if (egress.kind === "selected") return <strong className="font-mono">{egress.target.iface_name ?? `if#${egress.target.ifindex}`}</strong>;
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-badge border border-healthy/25 bg-healthy-soft px-2 py-0.5 font-mono text-[0.6875rem] text-ink">
-        <StatusDot tone="healthy" size="sm" />
-        <span className="font-semibold">
-          {picked?.iface_name ?? `if#${picked?.ifindex ?? "?"}`}
+      <span className="min-w-0 text-muted" data-slot="verdict-undetermined-target">
+        {t("networkFlows.probe.noDeterministicTarget")}
+        <span className="ml-1 font-mono [overflow-wrap:anywhere]">
+          {egress.candidates.map((candidate) => candidate.iface_name ?? `if#${candidate.ifindex}`).join(" · ")}
         </span>
-        <span className="font-sans text-muted">
-          {modeLabel}
-          {pct !== null && egress.balance_mode.t !== "failover" ? ` · ${pct}%` : ""}
-        </span>
+      </span>
+    );
+  };
+
+  const renderCache = (item: SingleVerdict, family: "ipv4" | "ipv6") => {
+    if (!probe.checkedCache?.[family]) return <span className="text-muted">{t("networkFlows.probe.cacheUnchecked")}</span>;
+    if (!item.cache) return <span className="text-muted">{t(item.cache_consistent
+      ? (item.has_cache ? "networkFlows.probe.cacheHit" : "networkFlows.probe.cacheMiss")
+      : "networkFlows.probe.cacheDrift")}</span>;
+    const entries = item.cache.entries;
+    const truncated = item.cache.total_entries > entries.length;
+    return (
+      <span data-slot="verdict-cache-layers" className="flex flex-wrap gap-x-2 text-muted">
+        {([["l1", "L1"], ["l2", "L2"], ["wan_pin", "WanPin"]] as const).map(([layer, label]) => {
+          const matches = entries.filter((entry) => entry.layer === layer);
+          const consistent = layer === "wan_pin" || matches.every((entry) => entry.consistent);
+          return <span key={layer} className={consistent ? undefined : "text-warn"}>{label} {matches.length}{truncated ? "+" : ""}</span>;
+        })}
+        {!item.cache_consistent ? <span className="text-warn">{t("networkFlows.probe.cacheDrift")}</span> : null}
       </span>
     );
   };
@@ -255,25 +252,16 @@ export function VerdictProbeBar({
   const hasResultStrip = probe.status !== "idle";
 
   return (
-    <div
+    <details
       data-slot="flow-verdict-probe-bar"
       className="border-b border-hairline bg-surface-subtle/35 px-4 py-2.5 sm:px-5 lg:px-6"
     >
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
-        {/* Label + Read-Only Indicator */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Radar className="size-3.5 text-accent" strokeWidth={1.85} aria-hidden="true" />
-          <label htmlFor="flow-probe-dst-ip" className="text-xs font-medium text-ink">
-            {t("networkFlows.probe.label")}
-          </label>
-          <Tooltip content={t("networkFlows.probe.readOnlyTip")}>
-            <span className="inline-flex items-center gap-1 rounded-badge border border-hairline bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none text-hint">
-              <Eye className="size-2.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-              <span>{t("networkFlows.probe.readOnly")}</span>
-            </span>
-          </Tooltip>
-        </div>
-
+      <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-xs font-medium text-ink outline-accent focus-visible:outline-2">
+        <Radar className="size-3.5 text-accent" aria-hidden="true" />
+        {t("networkFlows.probe.label")}
+        <ChevronDown className="ml-auto size-3.5 text-muted" aria-hidden="true" />
+      </summary>
+      <form onSubmit={handleSubmit} className="mt-2 flex flex-wrap items-center gap-2">
         {/* Entry mode toggle */}
         <SegmentedControl
           ariaLabel={t("networkFlows.probe.modeLabel")}
@@ -286,6 +274,7 @@ export function VerdictProbeBar({
         {entryMode === "source" ? (
           <>
             <SelectMenu
+              searchable
               label={t("networkFlows.probe.deviceLabel")}
               value={selectedDeviceId}
               options={deviceOptions}
@@ -330,6 +319,7 @@ export function VerdictProbeBar({
             value={dstIpInput}
             onChange={(e) => onChangeDstIp(e.target.value)}
             placeholder={t("networkFlows.probe.dstIpPlaceholder")}
+            aria-label={t("networkFlows.probe.dstIpLabel")}
             className="h-8 w-full min-w-0 rounded-control border border-hairline bg-surface pr-2.5 pl-8 font-mono text-base text-ink shadow-card outline-none transition-colors placeholder:font-sans placeholder:text-xs placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-2 focus:ring-accent/15 md:text-xs"
           />
         </div>
@@ -424,7 +414,7 @@ export function VerdictProbeBar({
                         <span aria-hidden="true">·</span>
                         <span>{formatSourceLabel(probe.flowMatch.effective_flow_source_v4)}</span>
                       </Badge>
-                      {probe.flowMatch.effective_flow_id_v6 !== probe.flowMatch.effective_flow_id_v4 ? (
+                      {probe.verdict?.verdicts.some((item) => item.dst_ip.includes(":")) ? (
                         <Badge variant="neutral" size="sm">
                           {t("networkFlows.probe.entryV6", { id: probe.flowMatch.effective_flow_id_v6 })}
                           <span aria-hidden="true">·</span>
@@ -456,45 +446,29 @@ export function VerdictProbeBar({
           </div>
 
           {probe.status === "done" && probe.verdict && probe.verdict.verdicts.length > 0 ? (
-            <div className="divide-y divide-hairline/70 border-t border-hairline/70 pt-1.5">
-              {probe.verdict.verdicts.map((item) => (
-                <div
-                  key={item.dst_ip}
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-1.5 first:pt-0.5 last:pb-0"
-                >
-                  <strong className="font-mono font-semibold text-ink">{item.dst_ip}</strong>
-                  <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={2} aria-hidden="true" />
-                  {renderRuleSource(item)}
-                  <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={2} aria-hidden="true" />
-                  {renderMarkBadge(item)}
-                  <ArrowRight className="size-3 shrink-0 text-hint" strokeWidth={2} aria-hidden="true" />
-                  {renderEgress(item)}
-                  <span
-                    className={cn(
-                      "ml-auto inline-flex items-center gap-1 text-[0.6875rem]",
-                      !item.cache_consistent ? "text-warn" : item.has_cache ? "text-healthy" : "text-hint",
-                    )}
-                  >
-                    <StatusDot
-                      tone={!item.cache_consistent ? "warn" : item.has_cache ? "healthy" : "hint"}
-                      size="sm"
-                    />
-                    <span>
-                      {t(
-                        !item.cache_consistent
-                          ? "networkFlows.probe.cacheDrift"
-                          : item.has_cache
-                            ? "networkFlows.probe.cacheHit"
-                            : "networkFlows.probe.cacheMiss",
-                      )}
-                    </span>
-                  </span>
-                </div>
-              ))}
+            <div className="space-y-2 border-t border-hairline pt-1.5">
+              {(["ipv4", "ipv6"] as const).map((family) => {
+                const rows = probe.verdict?.verdicts.filter((item) => item.dst_ip.includes(":") === (family === "ipv6")) ?? [];
+                if (!rows.length) return null;
+                return (
+                  <section key={family} data-family={family} className="divide-y divide-hairline">
+                    <h3 className="py-1 font-mono text-muted">{family === "ipv4" ? "IPv4" : "IPv6"}</h3>
+                    {rows.map((item) => (
+                      <div key={item.dst_ip} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-1.5">
+                        <strong className="font-mono font-semibold text-ink [overflow-wrap:anywhere]">{item.dst_ip}</strong>
+                        <ArrowRight className="size-3 shrink-0 text-muted" aria-hidden="true" />
+                        {item.lan_route ? null : <>{renderRuleSource(item)}{renderMarkBadge(item)}</>}
+                        {renderEgress(item)}
+                        <span className="w-full text-[0.6875rem]">{renderCache(item, family)}</span>
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
             </div>
           ) : null}
         </div>
       ) : null}
-    </div>
+    </details>
   );
 }

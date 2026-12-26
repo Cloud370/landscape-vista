@@ -255,6 +255,7 @@ export function CreateVlanModal({
         >
           {parentOptions.length > 0 ? (
             <SelectMenu
+              variant="field"
               label={t("networkTopology.modals.vlanParentLabel")}
               value={parent}
               options={parentOptions}
@@ -376,6 +377,7 @@ export function ManageInterfaceModal({
             {t("networkTopology.modals.manageZoneLabel")}
           </div>
           <SegmentedControl
+            variant="field"
             ariaLabel={t("networkTopology.modals.manageZoneLabel")}
             options={zoneOptions}
             value={zone}
