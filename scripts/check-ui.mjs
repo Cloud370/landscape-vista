@@ -10,7 +10,7 @@ import {
 import { checkSharedControls } from "./ui-checks/controls.mjs";
 import { checkDevicesFlow, checkDnsLivePolling, checkInsightsFlows, checkMemoryFlow, checkTrafficAttributionFlow } from "./ui-checks/insights.mjs";
 import { inspectPageInvariants } from "./ui-checks/invariants.mjs";
-import { checkNetworkFlows } from "./ui-checks/network.mjs";
+import { checkNetworkFlows, checkWave3Network } from "./ui-checks/network.mjs";
 import { checkSidebarFlow } from "./ui-checks/sidebar.mjs";
 import {
   checkBackupFlow, checkCompatibility, checkLoginFlow, checkMaintenancePage,
@@ -68,6 +68,7 @@ async function checkSurface(browser, baseUrl, routes, viewport, locale, copy, fa
     if ([390, 1024, 1366].includes(viewport.width)) {
       await checkNetworkFlows(page, baseUrl, viewport, copy);
     }
+    await checkWave3Network(page, baseUrl, viewport, copy);
     await checkCompatibility(page, baseUrl, viewport);
     await checkLoginFlow(page, baseUrl, viewport.width, viewport.width === 390 && locale === "zh-CN");
     assert.deepEqual(pageErrors, []);

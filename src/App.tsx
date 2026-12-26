@@ -14,6 +14,8 @@ type SectionPageLoader = () => Promise<ComponentType<{ section: VistaSectionMeta
 
 const pageLoaders = new Map<string, SectionPageLoader>([
   ["devices", () => import("@/features/devices/DevicesPage").then((m) => m.DevicesPage)],
+  ["network-topology", () => import("@/features/network/TopologyPage").then((m) => m.TopologyPage)],
+  ["network-flows", () => import("@/features/network/FlowsPage").then((m) => m.FlowsPage)],
   ["network-dns", () => import("@/features/network/DnsPage").then((m) => m.DnsPage)],
   ["network-geo", () => import("@/features/network/GeoPage").then((m) => m.GeoPage)],
   ["network-security", () => import("@/features/network/SecurityPage").then((m) => m.SecurityPage)],

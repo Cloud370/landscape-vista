@@ -5,6 +5,7 @@ import { indexGraph, type TopologyEdge, type TopologyNode } from "./topology-gra
 type InterfaceAction =
   | { kind: "delete-lan-network"; lanNetworkId: string }
   | { kind: "remove-from-lan"; ifaceName: string; lanNetworkId: string }
+  | { kind: "replace-lan-memberships"; ifaceName: string; lanNetworkIds: readonly string[] }
   | {
     kind: "disable" | "unmanage" | "delete-iface" | "delete-bridge" | "delete-vlan" | "change-zone" | "change-controller";
     ifaceName: string;
@@ -104,6 +105,21 @@ function affectedServices(dependents: TopologyNode[]) {
 export function assessInterfaceActionRisk(
   topology: TopologyModel, caller: CallerIdentityResponse | null, action: InterfaceAction,
 ): Assessment {
+  if (action.kind === "replace-lan-memberships") {
+    const order = ["safe", "caution", "high", "critical"];
+    const items = action.lanNetworkIds.map((lanNetworkId) => assessInterfaceActionRisk(topology, caller, {
+      kind: "remove-from-lan", ifaceName: action.ifaceName, lanNetworkId,
+    }));
+    const highest = items.reduce<Assessment | undefined>((max, item) =>
+      !max || order.indexOf(item.level) > order.indexOf(max.level) ? item : max, undefined);
+    return {
+      level: highest?.level ?? "safe",
+      impactedPath: highest?.impactedPath ?? [],
+      requiresConfirmation: items.some((item) => item.requiresConfirmation),
+      reasons: [...new Set(items.flatMap((item) => item.reasons))],
+      affectedServices: [...new Set(items.flatMap((item) => item.affectedServices))],
+    };
+  }
   const graph = indexGraph(topology.logical);
   const path = traceCallerPath(graph, caller);
   // PPP and switch interfaces can be represented only by their logical node.
