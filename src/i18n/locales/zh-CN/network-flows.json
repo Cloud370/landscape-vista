@@ -357,6 +357,7 @@
       "adoptWarning": "已有规则或转向引用 #{{id}}。建立通道后会保留这些关联。",
       "runtimeUnavailable": "无法读取 DNS 运行状态，目录可能缺少部分通道编号。",
       "runtimeOnly": "仅有 DNS 状态",
+      "runtimeUnknownRules": "有 DNS 状态 · 规则未知",
       "dnsRead": {
         "error": "无法读取 DNS 规则。",
         "loading": "正在读取 DNS 规则…"

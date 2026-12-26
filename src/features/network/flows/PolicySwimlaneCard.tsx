@@ -112,7 +112,14 @@ export function PolicySwimlaneCard({
       : t(state === "default" ? "networkFlows.detail.systemExit" : "networkFlows.workbench.noExits");
   const missing = state === "rules_only" || state === "referenced_only";
   const runtimeOnly = state === "rules_only" && Boolean(lane.dnsStatus) && dnsReady && ruleCount === 0;
-  const stateLabel = t(runtimeOnly ? "networkFlows.detail.runtimeOnly" : `networkFlows.workbench.states.${state}`);
+  const runtimeUnknownRules = state === "rules_only" && Boolean(lane.dnsStatus) && !dnsReady && lane.destinations.length === 0;
+  const stateLabel = t(
+    runtimeOnly
+      ? "networkFlows.detail.runtimeOnly"
+      : runtimeUnknownRules
+        ? "networkFlows.detail.runtimeUnknownRules"
+        : `networkFlows.workbench.states.${state}`,
+  );
   const balanceLabel = t(mode === "failover" ? "networkFlows.lanes.balanceFailover"
     : mode === "five_tuple" ? "networkFlows.lanes.balanceFiveTuple" : "networkFlows.lanes.balanceDstIp");
 

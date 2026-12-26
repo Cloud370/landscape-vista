@@ -612,9 +612,29 @@ test("policy cards show family health independently and count only known rules w
       assert.doesNotMatch(html, /No entry matches|0 DNS redirects|>0 rules</);
     }
     assert.ok(render(102, "error").includes("IP rules: 2 (DNS not counted)"));
+    const runtimeBundle = buildFlowsBundle(
+      { flows: [], destinations: [], shapers: null, routing: null },
+      { rules: null, flowStatuses: [{ flow_id: 215, status: { t: "running" } }] },
+    );
+    const renderRuntime = (dnsRead) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TooltipProvider, null,
+      createElement(PolicySwimlaneCard, {
+        lane: runtimeBundle.lanes.find((lane) => lane.flowId === 215),
+        laneColor: "currentColor",
+        contextIndex, crossbarByKey,
+        defaultExits: [],
+        routingRead: true,
+        redirectGraph: buildRedirectGraph(runtimeBundle.lanes),
+        flowNames: new Map(),
+        expanded: true, dnsRead,
+      }),
+    )));
+    assert.ok(renderRuntime("error").includes("DNS status · rules unknown"));
+    assert.ok(!renderRuntime("error").includes("Rules only"));
     setAppLocale("zh-CN");
     assert.match(render(0, "ready"), /IPv6 默认路由 · 状态异常/);
     assert.match(render(106, "error"), /DNS 转入未知/);
+    assert.ok(renderRuntime("error").includes("有 DNS 状态 · 规则未知"));
+    assert.ok(!renderRuntime("error").includes("仅有关联规则"));
   } finally {
     await server.close();
   }

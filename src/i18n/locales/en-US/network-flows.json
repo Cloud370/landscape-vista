@@ -357,6 +357,7 @@
       "adoptWarning": "Rules or redirects already use #{{id}}. They will be kept when you create this channel.",
       "runtimeUnavailable": "DNS runtime status could not be read. Some channel IDs may be missing.",
       "runtimeOnly": "DNS status only",
+      "runtimeUnknownRules": "DNS status · rules unknown",
       "dnsRead": {
         "error": "DNS rules could not be read.",
         "loading": "Reading DNS rules…"
