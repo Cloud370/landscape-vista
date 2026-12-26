@@ -219,7 +219,7 @@ export function GeneralSectionNav({
                 aria-current={isActive ? "location" : undefined}
                 onClick={() => onSelect(group.id)}
                 className={cn(
-                  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-1.5 text-xs whitespace-nowrap outline-accent transition-colors focus-visible:outline-2",
+                  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-1 text-xs whitespace-nowrap outline-accent transition-colors focus-visible:outline-2",
                   isActive
                     ? "border-accent/35 bg-accent-soft font-medium text-accent"
                     : "border-hairline bg-surface text-muted hover:text-ink",
@@ -273,7 +273,7 @@ export function GeneralSectionNav({
                 aria-current={isActive ? "location" : undefined}
                 onClick={() => onSelect(group.id)}
                 className={cn(
-                  "relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-control border px-2.5 py-2 text-left text-[13px] outline-accent transition-colors focus-visible:outline-2",
+                  "relative flex w-full cursor-pointer items-center gap-1.5 rounded-control border px-2 py-1 text-left text-xs whitespace-nowrap outline-accent transition-colors focus-visible:outline-2",
                   isActive
                     ? "border-hairline bg-surface font-medium text-ink shadow-card"
                     : "border-transparent text-muted hover:bg-surface/65 hover:text-ink",
@@ -294,7 +294,7 @@ export function GeneralSectionNav({
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">{t(group.labelKey)}</span>
-                <span className="flex shrink-0 items-center gap-1.5">
+                <span className="flex shrink-0 items-center gap-1">
                   {dirtyCount > 0 ? (
                     <Tooltip content={t("general.nav.unsavedCount", { count: dirtyCount })}>
                       <span

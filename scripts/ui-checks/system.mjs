@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { capturePage } from "./browser.mjs";
 import { assertZeroHoverDisplacement, inspectPageInvariants } from "./invariants.mjs";
 
-async function checkSettingsFrame(page, route, viewport) {
+async function checkSettingsFrame(page, route) {
   const frame = await page.locator('main [data-slot="section-subnav"]').evaluate((nav) => {
     const shell = nav.parentElement.parentElement.nextElementSibling;
     const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
@@ -12,6 +12,14 @@ async function checkSettingsFrame(page, route, viewport) {
     const form = shell.querySelector('[data-slot="general-config-form"]');
     const rail = shell.querySelector('[data-slot="general-section-nav"]');
     const horizontalIndex = shell.querySelector('[data-slot="general-section-nav-mobile"]');
+    const tocItems = [...shell.querySelectorAll('[data-slot="general-section-nav"] button, [data-slot="general-section-nav-mobile"] button')]
+      .filter((button) => button.checkVisibility())
+      .map((button) => ({
+        label: button.innerText,
+        scrollHeight: button.scrollHeight,
+        lineHeight: parseFloat(window.getComputedStyle(button).lineHeight),
+        horizontalOverflow: button.scrollWidth - button.clientWidth,
+      }));
     return {
       readingWidth: parseFloat(style.maxWidth),
       expectedWidth: 61 * rem,
@@ -21,17 +29,24 @@ async function checkSettingsFrame(page, route, viewport) {
       railRight: rail?.getBoundingClientRect().right,
       formLeft: form?.getBoundingClientRect().left,
       horizontalIndexWidth: horizontalIndex?.getBoundingClientRect().width,
+      shouldDock: !!form && window.matchMedia("(min-width: 80rem)").matches
+        && shell.parentElement.parentElement.clientWidth >= 75 * rem,
+      tocItems,
     };
   });
   assert.equal(frame.readingWidth, frame.expectedWidth, `${route} settings frame width`);
   if (route === "/system/general") {
     assert.ok(Math.abs(frame.formWidth - frame.contentWidth) <= 1, "General form retains the shared reading width");
-    if (viewport.width >= 1366) assert.ok(frame.railWidth > 0, "General index should dock on wide desktops");
+    assert.equal(frame.railWidth > 0, frame.shouldDock, "General index should dock when the form and rail fit");
     if (frame.railWidth > 0) {
       assert.ok(frame.railRight <= frame.formLeft, "General index must be outside the form");
       assert.equal(frame.horizontalIndexWidth, 0);
     } else {
       assert.ok(frame.horizontalIndexWidth > 0, "General index should be available at narrow widths");
+    }
+    for (const item of frame.tocItems) {
+      assert.ok(item.scrollHeight <= item.lineHeight * 1.6, `Wrapped General index item "${item.label}"`);
+      assert.ok(item.horizontalOverflow <= 1, `Clipped General index item "${item.label}"`);
     }
   }
 
@@ -109,7 +124,7 @@ export async function checkMaintenancePage(page, route, viewport, locale) {
     assert.doesNotMatch(await page.locator("main").innerText(), /mem_track|metric_persistent|memory\.modules\./);
     await capturePage(page, viewport, locale, "insights-memory");
   }
-  if (route.startsWith("/system/")) await checkSettingsFrame(page, route, viewport);
+  if (route.startsWith("/system/")) await checkSettingsFrame(page, route);
 }
 
 async function checkOverviewLinks(page, baseUrl, copy) {

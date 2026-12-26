@@ -165,13 +165,13 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
     <GeneralDirtyProvider onDirtyChange={handleDirtyChange}>
       <div className="@container/settings">
         <SectionPage section={section}>
-          <div className="min-w-0 xl:@min-[70.5rem]/settings:hidden">
+          <div className="min-w-0 xl:@min-[75rem]/settings:hidden">
             <GeneralSectionNav variant="horizontal" {...navProps} />
           </div>
 
           {/* Start from the shared form width. Dock into the available workspace gutters. */}
-          <div className="grid min-w-0 items-start xl:@min-[70.5rem]/settings:grid-cols-[8.5rem_minmax(0,1fr)] xl:@min-[70.5rem]/settings:gap-4 xl:@min-[70.5rem]/settings:w-[calc(100%+9.5rem)] xl:@min-[70.5rem]/settings:-ml-[min(9.5rem,calc((100cqw_-_61rem)/2))] 2xl:@min-[100rem]/settings:grid-cols-[8.5rem_minmax(0,1fr)_18.5rem] 2xl:@min-[100rem]/settings:w-[calc(100%+29rem)]">
-            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto xl:@min-[70.5rem]/settings:block">
+          <div className="grid min-w-0 items-start xl:@min-[75rem]/settings:grid-cols-[13rem_minmax(0,1fr)] xl:@min-[75rem]/settings:gap-4 xl:@min-[75rem]/settings:w-[calc(100%+14rem)] xl:@min-[75rem]/settings:-ml-[min(14rem,calc((100cqw_-_61rem)/2))] 2xl:@min-[100rem]/settings:grid-cols-[13rem_minmax(0,1fr)_18.5rem] 2xl:@min-[100rem]/settings:w-[calc(100%+33.5rem)]">
+            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto xl:@min-[75rem]/settings:block">
               <GeneralSectionNav variant="rail" {...navProps} />
             </aside>
 
