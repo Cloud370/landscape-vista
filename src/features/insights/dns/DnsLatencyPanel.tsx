@@ -42,7 +42,7 @@ function ContinuousLogRuler({
       </div>
 
       {/* Continuous log1p(ms) track with independent needle + diamond markers */}
-      <div className={cn("relative", ruler.crowded ? "pt-2 pb-3" : "pt-5 pb-5")}>
+      <div className="relative pt-2 pb-1">
         {/* Hairline baseline track */}
         <div className="relative h-1.5 w-full rounded-full bg-surface-subtle">
           {/* P50 -> P95 interquartile span highlight */}
@@ -78,12 +78,6 @@ function ContinuousLogRuler({
           {/* Percentile needles + Avg diamond */}
           {ruler.markers.map((marker) => {
             const pct = marker.norm * 100;
-            const clampTransform =
-              pct < 10 ? "translateX(0%)" : pct > 90 ? "translateX(-100%)" : "translateX(-50%)";
-            const labelPrefix = marker.ids
-              .map((id) => (id === "avg" ? t("dnsLogs.stage.avgShort") : id.toUpperCase()))
-              .join("/");
-            const labelText = `${labelPrefix} ${formatLatency(marker.ms)}`;
 
             return (
               <div
@@ -105,35 +99,14 @@ function ContinuousLogRuler({
                     )}
                   />
                 )}
-
-                {!ruler.crowded ? (
-                  <span
-                    className={cn(
-                      "absolute left-0 font-mono text-[0.625rem] leading-none whitespace-nowrap",
-                      marker.lane === 0 ? "-top-4" : "top-4",
-                      marker.elevated
-                        ? "font-semibold text-warn"
-                        : marker.shape === "diamond"
-                          ? "font-medium text-accent"
-                          : "text-muted",
-                    )}
-                    style={{ transform: clampTransform }}
-                  >
-                    {labelText}
-                  </span>
-                ) : null}
               </div>
             );
           })}
         </div>
 
-        {/* Bottom reference tick labels (only show when no lane-1 marker sits directly on top) */}
+        {/* Bottom reference tick labels */}
         <div className="pointer-events-none relative mt-2 h-3">
           {ruler.ticks.map((tick) => {
-            const hasLowerLabelCollision =
-              !ruler.crowded
-              && ruler.markers.some((m) => m.lane === 1 && Math.abs(m.norm - tick.norm) < 0.14);
-            if (hasLowerLabelCollision) return null;
             const pct = tick.norm * 100;
             const align = pct < 6 ? "translateX(0%)" : pct > 94 ? "translateX(-100%)" : "translateX(-50%)";
             return (
@@ -148,8 +121,7 @@ function ContinuousLogRuler({
           })}
         </div>
 
-        {/* Compact non-overlapping readout legend when multiple percentiles pack closely */}
-        {ruler.crowded && ruler.markers.length > 0 ? (
+        {ruler.markers.length > 0 ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[0.625rem] text-muted">
             {ruler.markers.map((marker) => {
               const prefix = marker.ids
@@ -220,7 +192,7 @@ export function DnsLatencyPanel({
       data-slot="dns-latency-panel"
       className="flex min-w-0 flex-col justify-between rounded-control border border-hairline bg-surface-subtle/25 p-3 tabular-nums"
     >
-      <div className="mb-2 flex items-baseline justify-between gap-2 text-xs">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
         <GuideHoverCard
           topic="percentile"
           facts={[
@@ -231,30 +203,25 @@ export function DnsLatencyPanel({
             ...(!isLive5m ? [{ label: t("dnsLogs.stage.maxLabel"), value: fmtMs(summary.maxMs) }] : []),
           ]}
         >
-          <span className="font-medium text-ink">
-            {t(isLive5m ? "dnsLogs.stage.latencyLiveTitle" : "dnsLogs.stage.latencyHistoryTitle")}
+          <span className="font-medium whitespace-nowrap text-ink">
+            {t("dnsLogs.stage.latencyTitle")}
           </span>
         </GuideHoverCard>
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[0.6875rem] text-hint">
-            {`P50 ${fmtMs(summary.p50Ms)} · P95 ${fmtMs(summary.p95Ms)}`}
-          </span>
-          {isLive5m && buckets.some((b) => b.isSlow && b.count > 0) ? (
-            <button
-              type="button"
-              aria-pressed={activePreset === "slow"}
-              onClick={onSelectSlowPreset}
-              className={cn(
-                "cursor-pointer rounded-badge border px-1.5 py-0.5 text-[0.65625rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                activePreset === "slow"
-                  ? "border-warn/45 bg-warn-soft text-warn"
-                  : "border-hairline bg-surface text-muted hover:border-warn/35 hover:text-warn",
-              )}
-            >
-              {t("dnsLogs.presets.slow")}
-            </button>
-          ) : null}
-        </div>
+        {isLive5m && buckets.some((b) => b.isSlow && b.count > 0) ? (
+          <button
+            type="button"
+            aria-pressed={activePreset === "slow"}
+            onClick={onSelectSlowPreset}
+            className={cn(
+              "cursor-pointer rounded-badge border px-1.5 py-0.5 text-[0.65625rem] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+              activePreset === "slow"
+                ? "border-warn/45 bg-warn-soft text-warn"
+                : "border-hairline bg-surface text-muted hover:border-warn/35 hover:text-warn",
+            )}
+          >
+            {t("dnsLogs.presets.slow")}
+          </button>
+        ) : null}
       </div>
 
       {isLive5m && buckets.length > 0 ? (

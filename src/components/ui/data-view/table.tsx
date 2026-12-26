@@ -7,9 +7,9 @@ type ColumnPriority = 0 | 1 | 2 | 3;
 
 const PRIORITY_CLASS: Record<ColumnPriority, string> = {
   0: "",
-  1: "hidden @min-[42rem]/dataview:table-cell",
-  2: "hidden @min-[54rem]/dataview:table-cell",
-  3: "hidden @min-[68rem]/dataview:table-cell",
+  1: "hidden @min-[48rem]/dataview:table-cell",
+  2: "hidden @min-[60rem]/dataview:table-cell",
+  3: "hidden @min-[72rem]/dataview:table-cell",
 };
 
 export interface DataTableColumn<T> {

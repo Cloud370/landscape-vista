@@ -102,7 +102,9 @@
       "mobileCounts": "有流量 {{active}} · 零速率 {{zero}}",
       "tooltipClusterTitle": "{{count}} 条连接聚合",
       "tooltipZeroTitle": "{{count}} 条零速率连接",
-      "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接"
+      "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接",
+      "show": "展开连接分布图",
+      "hide": "收起连接分布图"
     },
     "live": {
       "searchPlaceholder": "搜索 IP、设备，或 proto: / flow:",
@@ -310,7 +312,7 @@
     "stage": {
       "riverTitle": "解析去向分流",
       "riverHint": "按真实比例绘制 · 点击任一支流筛选日志",
-      "minutePulseLabel": "近 5 分钟脉冲",
+      "minutePulseLabel": "近 5 分钟",
       "minutePulseTooltip": "{{time}} · 查询 {{queries}} · 命中 {{hits}} · 失败 {{errors}}",
       "windowAggregateNote": "历史窗口聚合",
       "branches": {
@@ -321,8 +323,7 @@
         "failures": "解析失败"
       },
       "uncachedMenuTitle": "选择未命中细分去向",
-      "latencyLiveTitle": "耗时分布与分位刻度",
-      "latencyHistoryTitle": "分位耗时与最慢域名",
+      "latencyTitle": "解析耗时",
       "rulerTitle": "分位刻度尺",
       "avgShort": "平均",
       "maxLabel": "最大耗时",
@@ -336,7 +337,9 @@
       "quickCrossLabel": "快捷互照分类",
       "topDomainsTab": "热门域名",
       "topClientsTab": "活跃客户端",
-      "quickScopeNote": "窗口摘要 · 独立于下方日志筛选"
+      "quickScopeNote": "窗口摘要 · 独立于下方日志筛选",
+      "showCharts": "展开统计图",
+      "hideCharts": "收起统计图"
     },
     "presetsLabel": "快捷视图",
     "presets": {
@@ -380,7 +383,9 @@
       "pageEmpty": "共 0 条",
       "offsetCapped": "最多翻阅前 {{max}} 条，请加筛选条件缩小范围",
       "prevPage": "上一页",
-      "nextPage": "下一页"
+      "nextPage": "下一页",
+      "jumpPage": "跳转页码，共 {{total}} 页",
+      "jumpGo": "跳转"
     },
     "detail": {
       "title": "DNS 查询详情",

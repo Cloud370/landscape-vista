@@ -29,18 +29,29 @@ function PostureRow({
   label,
   tone,
   hollow = false,
+  onJump,
   children,
 }: {
   label: string;
-  tone?: "healthy" | "warn" | "danger" | "hint";
+  tone?: "warn" | "hint";
   hollow?: boolean;
+  onJump?: () => void;
   children: ReactNode;
 }) {
   return (
     <div className="flex items-start justify-between gap-2.5 py-2 first:pt-0 last:pb-0">
       <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
         {tone ? <StatusDot tone={tone} hollow={hollow} size="sm" /> : null}
-        <span className="truncate">{label}</span>
+        {onJump ? (
+          <button
+            type="button"
+            onClick={onJump}
+            className="inline-flex cursor-pointer items-center gap-0.5 rounded-badge text-left hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {label}
+            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+          </button>
+        ) : <span>{label}</span>}
       </span>
       <div className="min-w-0 text-right">{children}</div>
     </div>
@@ -53,7 +64,7 @@ function SectionLinkHeader({
   onJump,
 }: {
   title: string;
-  jumpLabel: string;
+  jumpLabel?: string;
   onJump?: () => void;
 }) {
   return (
@@ -236,13 +247,12 @@ export function GeneralPostureRail({
       <div className="border-b border-hairline px-4 py-3.5">
         <SectionLinkHeader
           title={t("general.posture.servicesSection")}
-          jumpLabel={t("general.groups.dns")}
-          onJump={() => onJumpToSection("dns")}
         />
         <div className="divide-y divide-hairline/70">
           <PostureRow
             label={t("general.posture.localDomain")}
-            tone={lanQuery.isError ? "warn" : lanEnabled === null ? "hint" : lanEnabled ? "healthy" : "hint"}
+            onJump={() => onJumpToSection("uiAndLan")}
+            tone={lanQuery.isError ? "warn" : lanEnabled !== true ? "hint" : undefined}
             hollow={lanState === "pending"}
           >
             {lanState === "error" ? (
@@ -267,7 +277,8 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.dnsCache.title")}
-            tone={dnsCacheQuery.isError ? "warn" : cacheCap === null ? "hint" : cacheCap > 0 ? "healthy" : "hint"}
+            onJump={() => onJumpToSection("dns")}
+            tone={dnsCacheQuery.isError ? "warn" : cacheState === "pending" ? "hint" : undefined}
             hollow={cacheState === "pending"}
           >
             {cacheState === "error" ? (
@@ -288,7 +299,8 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.doh.title")}
-            tone={dohQuery.isError ? "warn" : dohTargetText === null ? "hint" : "healthy"}
+            onJump={() => onJumpToSection("dns")}
+            tone={dohQuery.isError ? "warn" : dohState === "pending" ? "hint" : undefined}
             hollow={dohState === "pending"}
           >
             {dohState === "error" ? (
@@ -306,7 +318,8 @@ export function GeneralPostureRail({
 
           <PostureRow
             label={t("general.posture.metricsStore")}
-            tone={connectMetricQuery.isError || dnsMetricQuery.isError ? "warn" : backendSummary === null ? "hint" : "healthy"}
+            onJump={() => onJumpToSection("metrics")}
+            tone={connectMetricQuery.isError || dnsMetricQuery.isError ? "warn" : metricsState === "pending" ? "hint" : undefined}
             hollow={metricsState === "pending"}
           >
             {metricsState === "error" ? (
@@ -321,7 +334,8 @@ export function GeneralPostureRail({
           {hasMemoryTracking ? (
             <PostureRow
               label={t("general.selfMonitor.title")}
-              tone={selfMonitorQuery.isError ? "warn" : selfMonitorEnabled === null ? "hint" : selfMonitorEnabled ? "healthy" : "hint"}
+              onJump={() => onJumpToSection("optionalModules")}
+              tone={selfMonitorQuery.isError ? "warn" : selfMonitorEnabled !== true ? "hint" : undefined}
               hollow={selfMonitorState === "pending"}
             >
               {selfMonitorState === "error" ? (
@@ -332,7 +346,7 @@ export function GeneralPostureRail({
                 <span className="font-mono text-xs font-medium text-ink tabular-nums">
                   {selfMonitorHistory && persistentSupported !== false
                     ? t("general.ruler.daysShort", { count: selfMonitorDays })
-                    : t("status.running")}
+                    : t("general.posture.enabled")}
                 </span>
               ) : (
                 <span className="text-xs text-muted">{t("status.disabled")}</span>
@@ -343,7 +357,8 @@ export function GeneralPostureRail({
           {hasWebGateway ? (
             <PostureRow
               label={t("general.gateway.title")}
-              tone={gatewayQuery.isError ? "warn" : gatewayEnabled === null ? "hint" : gatewayEnabled ? "healthy" : "hint"}
+              onJump={() => onJumpToSection("optionalModules")}
+              tone={gatewayQuery.isError ? "warn" : gatewayEnabled !== true ? "hint" : undefined}
               hollow={gatewayState === "pending"}
             >
               {gatewayState === "error" ? (

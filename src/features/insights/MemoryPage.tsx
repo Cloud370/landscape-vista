@@ -57,13 +57,16 @@ function SnapshotValues({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-function Subsystems({ modules }: { modules: Snapshot["modules"] }) {
+function Subsystems({ modules, totalLiveBytes }: { modules: Snapshot["modules"]; totalLiveBytes: number }) {
   const { t, i18n } = useTranslation();
   const percent = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 2 });
   return (
     <Card padding="none" data-slot="memory-modules">
       <CardHeader actions={<Badge variant="neutral">{t("memory.moduleCount", { count: modules.length })}</Badge>}>
         <CardTitle icon={Layers}>{t("memory.modulesTitle")}</CardTitle>
+        <p className="mt-1 text-xs text-muted">
+          {t("memory.shareDenominator", { total: formatSize(totalLiveBytes, i18n.language) })}
+        </p>
       </CardHeader>
       {modules.length ? (
         <ul className="divide-y divide-hairline px-4 py-1 text-[13px] tabular-nums sm:px-6">
@@ -130,7 +133,7 @@ export function MemoryPage({ section }: { section: VistaSectionMeta }) {
         {status && <p role="status" className="p-4 text-[13px] leading-5 text-muted sm:px-6">{t(status)}</p>}
         {snapshot && <SnapshotValues snapshot={snapshot} />}
       </Card>
-      {snapshot && <Subsystems modules={snapshot.modules} />}
+      {snapshot && <Subsystems modules={snapshot.modules} totalLiveBytes={snapshot.meta.total_live_bytes} />}
     </SectionPage>
   );
 }

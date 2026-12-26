@@ -50,7 +50,7 @@ export function buildLiveConnectionColumns(
               {/* Source identity + endpoint */}
               <div className="flex min-w-0 max-w-[16rem] items-center gap-1">
                 {row.srcDeviceName ? (
-                  <span className="max-w-[7.5rem] shrink-0 truncate text-xs font-medium text-ink">
+                  <span className="hidden max-w-[7.5rem] shrink-0 truncate text-xs font-medium text-ink @min-[72rem]/dataview:inline">
                     {row.srcDeviceName}
                   </span>
                 ) : null}
@@ -109,6 +109,10 @@ export function buildLiveConnectionColumns(
                 </Badge>
               ) : null}
             </div>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted @min-[72rem]/dataview:hidden">
+              {row.srcDeviceName ? <span className="truncate font-medium text-ink">{row.srcDeviceName}</span> : null}
+              <span className="truncate @min-[60rem]/dataview:hidden">{row.flowLabel} · {row.ifaceName}</span>
+            </div>
           </div>
         );
       },
@@ -116,7 +120,8 @@ export function buildLiveConnectionColumns(
     {
       id: "route",
       label: t("connections.live.colRouteIface"),
-      priority: 1,
+      priority: 2,
+      widthClass: "w-36 @min-[72rem]/dataview:w-44",
       renderCell: (row) => (
         <div className="flex min-w-0 items-center gap-1.5">
           <FlowChip
@@ -135,6 +140,7 @@ export function buildLiveConnectionColumns(
       align: "right",
       sortKey: "ingress",
       priority: 0,
+      widthClass: "w-24 @min-[72rem]/dataview:w-28",
       renderCell: (row) => {
         const dl = formatCompactBitRate(row.ingressBps);
         const pct = computeRateBarPct(row.ingressBps, maxRateBps);
@@ -146,7 +152,7 @@ export function buildLiveConnectionColumns(
               tone={row.ingressBps > 0 ? "ink" : "hint"}
               weight={row.ingressBps > 0 ? "semibold" : "medium"}
             />
-            <span aria-hidden="true" className="block h-[3px] w-16 overflow-hidden rounded-full bg-ink/8">
+            <span aria-hidden="true" className="block h-[3px] w-12 overflow-hidden rounded-full bg-ink/8 @min-[72rem]/dataview:w-16">
               {pct > 0 ? (
                 <span
                   className="ml-auto block h-full rounded-full bg-download"
@@ -163,14 +169,15 @@ export function buildLiveConnectionColumns(
       label: t("connections.live.colUpload"),
       align: "right",
       sortKey: "egress",
-      priority: 1,
+      priority: 0,
+      widthClass: "w-24 @min-[72rem]/dataview:w-28",
       renderCell: (row) => {
         const ul = formatCompactBitRate(row.egressBps);
         const pct = computeRateBarPct(row.egressBps, maxRateBps);
         return (
           <div className="inline-flex flex-col items-end gap-1">
             <MetricValue value={ul.value} unit={ul.unit} tone={row.egressBps > 0 ? "muted" : "hint"} />
-            <span aria-hidden="true" className="block h-[3px] w-16 overflow-hidden rounded-full bg-ink/8">
+            <span aria-hidden="true" className="block h-[3px] w-12 overflow-hidden rounded-full bg-ink/8 @min-[72rem]/dataview:w-16">
               {pct > 0 ? (
                 <span
                   className="ml-auto block h-full rounded-full bg-upload"
@@ -201,6 +208,7 @@ export function buildLiveConnectionColumns(
       align: "right",
       sortKey: "duration",
       priority: 0,
+      widthClass: "w-28",
       renderCell: (row) => (
         <span className="text-xs whitespace-nowrap text-muted">{formatDurationText(t, row.durationMs)}</span>
       ),
@@ -236,8 +244,11 @@ export function LiveConnectionMobileRow({
             <TruncateMiddle value={srcEp} maxLen={22} mono tone="ink" />
           )}
         </span>
-        <span className="shrink-0 text-[0.6875rem] text-hint">
-          {formatDurationText(t, row.durationMs)}
+        <span className="flex shrink-0 items-center gap-1.5 text-[0.6875rem] text-muted">
+          {row.status !== "active" ? (
+            <Badge variant="neutral" size="sm">{t(`connections.status.${row.status}`)}</Badge>
+          ) : null}
+          <span>{formatDurationText(t, row.durationMs)}</span>
         </span>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs">

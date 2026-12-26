@@ -141,6 +141,7 @@ interface ParsedDnsFilters {
   srcIp?: string;
   queryType?: string;
   flowId?: number;
+  flowToken?: string;
   status?: DnsOutcome;
   minDurationMs?: number;
   hasExplicitFilters: boolean;
@@ -156,13 +157,17 @@ export function parseDnsFilters(
   let srcIp: string | undefined;
   let queryType: string | undefined;
   let flowId: number | undefined;
+  let flowToken: string | undefined;
   let status: DnsOutcome | undefined;
 
   for (const token of parsed.tokens) {
     if (token.key === "domain") domain = token.value;
     else if (token.key === "src") srcIp = token.value;
     else if (token.key === "type") queryType = token.value.toUpperCase();
-    else if (token.key === "flow") flowId = resolveFlowTokenToId(token.value, flows);
+    else if (token.key === "flow") {
+      flowToken = token.value;
+      flowId = resolveFlowTokenToId(flowToken, flows);
+    }
     else if (token.key === "status") {
       const lower = token.value.toLowerCase();
       if (isValidDnsOutcome(lower)) status = lower;
@@ -186,7 +191,7 @@ export function parseDnsFilters(
   }
 
   const hasExplicitFilters = Boolean(domain || srcIp || queryType || flowId !== undefined || status || minDurationMs !== undefined);
-  return { domain, srcIp, queryType, flowId, status, minDurationMs, hasExplicitFilters };
+  return { domain, srcIp, queryType, flowId, flowToken, status, minDurationMs, hasExplicitFilters };
 }
 
 export function buildDnsHistoryServerParams(input: {

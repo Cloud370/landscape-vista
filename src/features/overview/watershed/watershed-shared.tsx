@@ -58,7 +58,8 @@ export const FLOW_COLOR_KEYS: readonly WatershedFlowColorKey[] = ["0", "1", "2",
 
 export const WATERSHED_GRID = cn(
   "mx-auto grid w-full max-w-[1520px] items-stretch gap-0",
-  "grid-cols-[204px_minmax(56px,1fr)_204px_minmax(44px,80px)_216px]",
+  "grid-cols-[minmax(0,1fr)_minmax(24px,7cqw)_minmax(0,1fr)_minmax(20px,6cqw)_minmax(180px,1.15fr)]",
+  "@min-[760px]/watershed:grid-cols-[204px_minmax(56px,1fr)_204px_minmax(44px,80px)_216px]",
   "@min-[56rem]/watershed:grid-cols-[224px_minmax(96px,1fr)_224px_clamp(60px,7cqw,112px)_240px]",
   "@min-[66rem]/watershed:grid-cols-[248px_minmax(108px,1fr)_240px_clamp(72px,9cqw,132px)_256px]",
   "@min-[82rem]/watershed:grid-cols-[272px_minmax(120px,500px)_256px_clamp(100px,10cqw,180px)_292px]",
@@ -177,14 +178,17 @@ function WanExitStatus({ link }: { link: WanLinkSummary }) {
     );
   }
   if (link.state === "degraded") {
+    const loss = link.packetLossPct;
     return (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warn tabular-nums">
         <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-        <span>{link.latencyMs !== null ? formatLatency(link.latencyMs) : t("status.degraded")}</span>
+        <span>{loss !== null && loss > 0
+          ? t("overview.packetLoss", { pct: loss })
+          : link.latencyMs !== null ? formatLatency(link.latencyMs) : t("status.degraded")}</span>
       </span>
     );
   }
-  if (link.probeEnabled && link.latencyMs !== null) {
+  if (link.state === "online" && link.latencyMs !== null) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-healthy tabular-nums">
         <StatusDot tone="healthy" size="sm" />
@@ -195,7 +199,7 @@ function WanExitStatus({ link }: { link: WanLinkSummary }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-hint">
       {link.state === "online" || link.state === "running" ? (
-        <StatusDot tone="healthy" size="sm" hollow={!link.probeEnabled} />
+        <StatusDot tone={link.state === "online" ? "healthy" : "hint"} size="sm" hollow={link.state === "running"} />
       ) : null}
       {t(`status.${link.state}`)}
     </span>
@@ -207,43 +211,31 @@ export function ExitRowContent({ exit }: { exit: WatershedExitNode }) {
 
   if (exit.kind === "wan" && exit.wanLink) {
     const link = exit.wanLink;
-    const loss = link.packetLossPct;
-    const isDegraded = link.state === "degraded";
     const isOffline = link.state === "offline";
     return (
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <IconTile size="md" tone="subtle">
-          <LinkArtwork media={link.media} className="size-4" />
-        </IconTile>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[0.8125rem] font-semibold text-ink">{link.name}</span>
-              <span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-0.5 text-[0.6875rem] leading-none text-hint">
-                {t(`status.${link.role}`)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <WanExitStatus link={link} />
-              <ChevronRight className="size-3.5 shrink-0 text-hint transition-transform group-hover:translate-x-0.5" />
-            </div>
+      <div className="@container/exit min-w-0 flex-1">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 @min-[15rem]/exit:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="row-span-3 mr-1 hidden @min-[15rem]/exit:block">
+            <IconTile size="md" tone="subtle">
+              <LinkArtwork media={link.media} className="size-4" />
+            </IconTile>
           </div>
-          <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+          <span className="truncate text-[0.8125rem] leading-tight font-semibold text-ink">{link.name}</span>
+          <span className="whitespace-nowrap text-[0.6875rem] leading-none text-muted">
+            {t(`status.${link.role}`)}
+          </span>
+          <div className="col-span-2 flex min-w-0 items-center justify-between gap-1 leading-tight">
+            <span className="truncate font-mono text-[0.6875rem] text-muted">{link.ifaceName}</span>
+            <WanExitStatus link={link} />
+          </div>
+          <div className="col-span-2 flex min-w-0 items-center justify-between gap-1 leading-tight">
             <TrafficPair
               download={link.downloadBps}
               upload={link.uploadBps}
               mutedValue={isOffline}
-              className="min-w-0"
+              className="min-w-0 leading-tight"
             />
-            {isDegraded && loss !== null && loss > 0 ? (
-              <span className="shrink-0 text-[0.6875rem] font-medium text-warn">
-                {t("overview.packetLoss", { pct: loss })}
-              </span>
-            ) : isOffline ? (
-              <span className="shrink-0 text-[0.6875rem] text-danger">{t("overview.noReply")}</span>
-            ) : link.ifaceName && link.ifaceName !== link.name ? (
-              <span className="shrink-0 font-mono text-[0.6875rem] text-hint">{link.ifaceName}</span>
-            ) : null}
+            <ChevronRight className="size-3.5 shrink-0 text-hint transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </div>
         </div>
       </div>

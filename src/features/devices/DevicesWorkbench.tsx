@@ -202,7 +202,7 @@ export function DevicesWorkbench() {
         label: t("devices.columns.network"),
         sortKey: "ipv4",
         priority: 0,
-        widthClass: "w-[17rem] @min-[76rem]/dataview:w-[21rem]",
+        widthClass: "w-[15rem] @min-[60rem]/dataview:w-[17rem] @min-[76rem]/dataview:w-[21rem]",
         renderCell: (row) => <DeviceNetworkCell row={row} nowMs={nowMs} />,
       },
       {
@@ -211,7 +211,7 @@ export function DevicesWorkbench() {
         align: "right",
         sortKey: "rate",
         priority: 0,
-        widthClass: "w-[14rem] @min-[76rem]/dataview:w-[17.5rem]",
+        widthClass: "w-[12rem] @min-[60rem]/dataview:w-[14rem] @min-[76rem]/dataview:w-[17.5rem]",
         renderCell: (row) => <DeviceRateCell row={row} maxDeviceRateBps={tableMaxRateBps} />,
       },
       {
@@ -219,7 +219,7 @@ export function DevicesWorkbench() {
         label: t("devices.columns.trail"),
         align: "right",
         sortKey: "lastActive",
-        priority: 1,
+        priority: 2,
         widthClass: "w-[15rem] @min-[76rem]/dataview:w-[18.5rem]",
         renderCell: (row) => (
           <DeviceActivityTrailCell

@@ -24,7 +24,8 @@
       "onlineCount": "{{count}} 台在线",
       "unassigned": "未归属 {{count}} 台",
       "instantRate": "瞬时速率",
-      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · 终端 {{devices}}"
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · 终端 {{devices}}",
+      "runningUnverified": "已运行 · 探测尚无成功响应"
     },
     "flows": {
       "title": "流与出口",
@@ -120,7 +121,9 @@
       "percentile": "P{{percentile}}",
       "cached": "缓存直答",
       "misses": "转发上游",
-      "failures": "失败"
+      "failures": "失败",
+      "window": "统计窗口",
+      "minutes": "近 {{count}} 分钟"
     },
     "quickTrace": {
       "title": "域名诊断",
@@ -260,7 +263,9 @@
       "metricsOffDesc": "开启连接指标采集后，可在此查看设备与分流策略的实时流向。右侧仍显示已配置的出口状态。",
       "onboardingNote": "当前全部设备均走默认出口，可按需配置智能分流或添加备线。",
       "sampleNote": "左侧设备与流速率取自活跃连接快照，右侧网口速率独立采样，两者口径不同，不强行相加对齐。",
-      "historyExitScopeNote": "按窗口内活跃连接的累计字节统计（跨窗口长连接计入其生命周期累计字节，仅覆盖当前已配置或活跃的流）；右侧 WAN 出口第二行显示当前独立实测速率，不伪造按口历史字节。"
+      "historyExitScopeNote": "统计窗口内活跃连接的流量，长连接计入全程。范围仅含已配置或活跃的通道，宽带出口显示当前速率。",
+      "flowMeta_one": "{{count}} 台 · {{pct}}%",
+      "flowMeta_other": "{{count}} 台 · {{pct}}%"
     }
   },
   "events": {

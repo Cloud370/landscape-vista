@@ -96,24 +96,28 @@ function PasswordCard() {
   return (
     <Card padding="none" data-slot="password-change">
       <CardHeader><CardTitle icon={KeyRound}>{t("security.change")}</CardTitle></CardHeader>
-      <form method="post" noValidate onSubmit={submit} onChange={() => setError(null)} aria-busy={pending}
+      <form method="post" noValidate onSubmit={submit} aria-busy={pending}
         className="grid min-w-0 gap-4 p-4 sm:p-6">
         <div key={revision} className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
           {fields.map(({ name, label, autoComplete }) => {
             const invalid = error?.field === name;
+            const describedBy = [invalid && `${name}-error`, name === "new_password" && "password-rules"].filter(Boolean).join(" ");
             return (
               <div key={name} className={name === "current_password" ? "sm:col-span-2" : undefined}>
                 <FormField htmlFor={name} label={t(label)} error={invalid ? t(error.message) : undefined}>
                   <PasswordInput id={name} name={name} autoComplete={autoComplete} required disabled={pending}
-                    aria-invalid={invalid} aria-describedby={invalid ? `${name}-error` : name === "new_password" ? "password-rules" : undefined} />
+                    aria-invalid={invalid} aria-describedby={describedBy || undefined}
+                    onChange={() => setError((current) => current?.field === name ? null : current)} />
+                  {name === "new_password" ? (
+                    <p id="password-rules" className="text-xs leading-5 text-muted">{t("security.rules")}</p>
+                  ) : null}
                 </FormField>
               </div>
             );
           })}
         </div>
         {error && !error.field && <FormError>{t(error.message)}</FormError>}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p id="password-rules" className="text-xs leading-5 text-muted">{t("security.rules")}</p>
+        <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={pending}>
             {t(pending ? "security.saving" : "security.save")}
           </Button>

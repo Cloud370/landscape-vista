@@ -32,7 +32,7 @@
       "unnamed": "Unnamed",
       "mismatch": "Name mismatch"
     },
-    "searchPlaceholder": "Search name, IP, MAC, or source:",
+    "searchPlaceholder": "Search device, IP, or MAC",
     "tokens": {
       "iface": "Interface",
       "source": "Source",
@@ -83,7 +83,10 @@
       "overflowTooltip": "{{count}} more devices. Click to filter this subnet",
       "overflowWithOfflineTooltip": "{{count}} more devices ({{offline}} offline). Click to filter this subnet",
       "expandSubnets": "Show {{count}} more subnets",
-      "collapseSubnets": "Show fewer subnets"
+      "collapseSubnets": "Show fewer subnets",
+      "attributableCoverage": "Attributable devices",
+      "showDeviceChips": "Show subnet devices",
+      "hideDeviceChips": "Hide subnet devices"
     },
     "columns": {
       "device": "Device",

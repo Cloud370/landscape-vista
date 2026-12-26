@@ -32,7 +32,7 @@
       "unnamed": "未命名",
       "mismatch": "名称不一致"
     },
-    "searchPlaceholder": "搜索设备名、IP、MAC 或 iface: / source:",
+    "searchPlaceholder": "搜索设备名、IP 或 MAC",
     "tokens": {
       "iface": "接口",
       "source": "来源",
@@ -83,7 +83,10 @@
       "overflowTooltip": "另有 {{count}} 台设备，点击筛选此网段查看全部",
       "overflowWithOfflineTooltip": "另有 {{count}} 台设备（含 {{offline}} 台离线），点击筛选此网段",
       "expandSubnets": "展开其余 {{count}} 个网段",
-      "collapseSubnets": "收起网段"
+      "collapseSubnets": "收起网段",
+      "attributableCoverage": "可归因设备",
+      "showDeviceChips": "显示设备",
+      "hideDeviceChips": "收起设备"
     },
     "columns": {
       "device": "设备身份",

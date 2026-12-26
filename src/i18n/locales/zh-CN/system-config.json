@@ -65,7 +65,8 @@
       "ttlSummary": "TTL {{ttl}}",
       "dohAutoEndpoint": "自动端口 {{endpoint}}",
       "metricsStore": "指标存储",
-      "backendMixed": "混合模式"
+      "backendMixed": "混合模式",
+      "enabled": "已启用"
     },
     "ruler": {
       "title": "指标保留时间尺",
@@ -153,7 +154,8 @@
         "ntp_set_failed": "写入时钟失败",
         "fallback_system": "沿用本地时钟"
       },
-      "statusUnavailable": "暂未获取到时间同步状态。"
+      "statusUnavailable": "暂未获取到时间同步状态。",
+      "syncUsesSaved": "立即同步使用路由器已保存的配置。"
     },
     "ui": {
       "title": "控制台默认项",
@@ -248,7 +250,7 @@
     "customToggle": "启用自定义色值",
     "overrideCount": "已改 {{count}} 项",
     "previewTitle": "实时效果预览",
-    "previewSubtitle": "所有界面组件与毛玻璃浮层都会同步响应左侧调整。",
+    "previewSubtitle": "调整外观后，标签、控件与浮层会立即更新。",
     "previewBadges": "状态标签",
     "previewThroughput": "实时吞吐示例",
     "previewGlass": "毛玻璃浮层材质",
@@ -262,7 +264,9 @@
     "previewSwitchLabel": "预览选项卡",
     "previewTabLive": "实时",
     "previewTabHistory": "历史",
-    "previewQuickLang": "切换语言"
+    "previewQuickLang": "切换语言",
+    "invalidHex": "请输入六位 HEX 颜色，例如 #12AB34。",
+    "lowContrast": "自定义文字与背景对比度低至 {{ratio}}:1。建议至少 4.5:1。"
   },
   "guide": {
     "timeSync": {
