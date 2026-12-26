@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { compareRuleIds } from "../../../lib/domain/policy.ts";
 import {
   computeExitAllocations, dnsFlowRuleKey, dstRuleKey, resolveBalanceMode,
   type CrossbarExitItem, type DstIpRuleConfig, type DstIpRuleSource, type FlowLane,
@@ -147,7 +148,7 @@ export function matchingRules(lanes: readonly FlowLane[], scope: RuleScope) {
     (target === undefined || (rule.mark.action.t === "redirect" && rule.mark.flow_id === target))
     && (scope.enabled === undefined || scope.enabled === rule.enable)
     && (!scope.candidates || scope.candidates.includes(key))
-  ).sort((a, b) => a.rule.index - b.rule.index || tieRank(a) - tieRank(b));
+  ).sort((a, b) => a.rule.index - b.rule.index || tieRank(a) - tieRank(b) || compareRuleIds(a.rule.id, b.rule.id));
 }
 
 function tieRank(item: RouteRule) {

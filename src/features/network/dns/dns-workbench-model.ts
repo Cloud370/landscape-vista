@@ -6,7 +6,7 @@
  */
 
 import type { buildDnsConfigBundle } from "../../../lib/domain/dns.ts";
-import { parseRulePriority, RULE_PRIORITY_MAX } from "../../../lib/domain/policy.ts";
+import { compareRuleIds, parseRulePriority, RULE_PRIORITY_MAX } from "../../../lib/domain/policy.ts";
 import { flowColorForId } from "../../../lib/domain/flow-colors.ts";
 import { normalizeDomainInput } from "../../../lib/domain/overview.ts";
 import type { mapLiveTrace } from "../../../lib/domain/trace.ts";
@@ -198,7 +198,7 @@ function stableRuleId(rule: DnsRuleBundleItem): string {
  */
 export function annotateFlowRules(rulesInSameFlow: readonly DnsRuleBundleItem[]): DnsPipelineRule[] {
   const sorted = [...rulesInSameFlow].sort(
-    (a, b) => a.index - b.index || stableRuleId(a).localeCompare(stableRuleId(b)),
+    (a, b) => a.index - b.index || compareRuleIds(a.config.id, b.config.id),
   );
 
   let firstCatchAll: { id: string; index: number; name: string } | null = null;
@@ -754,10 +754,33 @@ export function findEarlierDnsRule(
   editingId?: string | null,
 ) {
   const signature = sources.length === 1 ? canonicalSourceSignature(sources[0]!) : null;
-  return rules.find((rule) => rule.index < index && rule.config?.enable
+  return rules.find((rule) => (
+    rule.index < index
+    || (rule.index === index && editingId != null && rule.config?.id != null && compareRuleIds(rule.config.id, editingId) < 0)
+  ) && rule.config?.enable
     && (!editingId || rule.config.id !== editingId)
     && (rule.config.source.length === 0 || (signature !== null && rule.config.source.length === 1
       && canonicalSourceSignature(rule.config.source[0]!) === signature)));
+}
+
+export function hasDnsRuleIndexConflict(
+  flowId: number,
+  index: number,
+  rulesInFlow: readonly PrioritizedRule[],
+  original?: Pick<DnsRuleConfig, "id" | "flow_id" | "index"> | null,
+): boolean {
+  const editingOriginal = Boolean(original?.id && original.flow_id === flowId);
+  if (editingOriginal && original?.index === index) return false;
+  return rulesInFlow.some(
+    (other) => other.index === index && (!editingOriginal || other.config?.id !== original?.id),
+  );
+}
+
+export function extractApiErrorId(error: unknown): string | null {
+  if (!error || typeof error !== "object" || !("errorId" in error)) return null;
+  return typeof (error as { errorId?: unknown }).errorId === "string"
+    ? (error as { errorId: string }).errorId
+    : null;
 }
 
 export function suggestNextRuleIndex(rulesInFlow: readonly PrioritizedRule[]): number {

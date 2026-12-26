@@ -16,6 +16,8 @@ import { ProtocolPill } from "./DnsBadges";
 import { DnsFlowSelect } from "./DnsFlowSelect";
 import { DnsSourceBuilder } from "./DnsSourceBuilder";
 import {
+  extractApiErrorId,
+  hasDnsRuleIndexConflict,
   suggestNextRuleIndex,
   validateDnsRuleDraft,
   parseDnsInteger,
@@ -164,9 +166,19 @@ export function DnsRuleModal({
 
   const currentFlow = parseDnsInteger(draft.flowId, 255);
   const currentIndex = parseRulePriority(draft.index);
-  const indexError = currentIndex === null ? t("networkDns.errors.invalidIndex") : fieldErrors.index;
-  const earlierRule = draft.enable && currentIndex !== null
-    ? findEarlierDnsRule(flowLanes.find((lane) => lane.flowId === currentFlow)?.rules ?? [], currentIndex, draft.source, rule?.id)
+  const currentFlowRules = useMemo(
+    () => (currentFlow === null ? [] : flowLanes.find((lane) => lane.flowId === currentFlow)?.rules ?? []),
+    [currentFlow, flowLanes],
+  );
+  const indexConflict = currentFlow !== null && currentIndex !== null
+    && hasDnsRuleIndexConflict(currentFlow, currentIndex, currentFlowRules, snapshot);
+  const indexError = currentIndex === null
+    ? t("networkDns.errors.invalidIndex")
+    : indexConflict
+      ? t("networkDns.errors.indexConflict", { index: currentIndex })
+      : fieldErrors.index;
+  const earlierRule = draft.enable && currentIndex !== null && !indexConflict
+    ? findEarlierDnsRule(currentFlowRules, currentIndex, draft.source, snapshot?.id)
     : undefined;
 
   const handleSubmit = async (event: FormEvent) => {
@@ -186,6 +198,16 @@ export function DnsRuleModal({
     }
     if (parsedIndex === null) {
       nextErrors.index = t("networkDns.errors.invalidIndex");
+    } else if (
+      parsedFlow !== null
+      && hasDnsRuleIndexConflict(
+        parsedFlow,
+        parsedIndex,
+        flowLanes.find((lane) => lane.flowId === parsedFlow)?.rules ?? [],
+        snapshot,
+      )
+    ) {
+      nextErrors.index = t("networkDns.errors.indexConflict", { index: parsedIndex });
     }
     if (!draft.upstreamId) {
       nextErrors.upstream_id = t("networkDns.errors.invalidUpstream");
@@ -274,7 +296,12 @@ export function DnsRuleModal({
     if (res.kind === "stale") {
       setSubmitError({ kind: "stale", message: t("networkDns.errors.stale") });
     } else if (res.kind === "conflict") {
-      setSubmitError({ kind: "error", message: t("networkDns.errors.conflict") });
+      if (extractApiErrorId(res.error) === "dns_rule.index_conflict") {
+        setFieldErrors({ index: t("networkDns.errors.indexConflict", { index: parsedIndex }) });
+        void onReload();
+      } else {
+        setSubmitError({ kind: "error", message: t("networkDns.errors.conflict") });
+      }
     } else {
       setSubmitError({ kind: "error", message: t("networkDns.errors.saveFailed") });
     }
@@ -376,7 +403,10 @@ export function DnsRuleModal({
               aria-invalid={Boolean(indexError)}
               aria-describedby={indexError ? `${formId}-index-error` : undefined}
               value={draft.index}
-              onChange={(event) => setDraft((prev) => ({ ...prev, index: event.target.value }))}
+              onChange={(event) => {
+                setDraft((prev) => ({ ...prev, index: event.target.value }));
+                setFieldErrors((prev) => ({ ...prev, index: undefined }));
+              }}
             />
             <p className="text-xs text-muted">{t("networkDns.ruleModal.indexHint")}</p>
             {earlierRule ? (
@@ -400,7 +430,7 @@ export function DnsRuleModal({
                   ...prev, flowId,
                   index: prev.index === String(suggestNextRuleIndex(previous)) ? String(suggestNextRuleIndex(rules)) : prev.index,
                 }));
-                setFieldErrors((prev) => ({ ...prev, flow_id: undefined }));
+                setFieldErrors((prev) => ({ ...prev, flow_id: undefined, index: undefined }));
               }} />
             {isEdit ? (
               <p className="text-[0.6875rem] text-hint">

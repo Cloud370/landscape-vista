@@ -826,6 +826,16 @@ export const networkDnsMockHandlers = [
     await delay(80);
     const current = ensureStore();
     const payload = (await request.json()) as DNSRuleConfig;
+    if (current.rules.some((r) => r.flow_id === payload.flow_id && r.index === payload.index)) {
+      return HttpResponse.json(
+        {
+          error_id: "dns_rule.index_conflict",
+          message: `DNS rule priority ${payload.index} is already in use in flow ${payload.flow_id}`,
+          args: { flow_id: payload.flow_id, index: payload.index },
+        },
+        { status: 409 },
+      );
+    }
     const created: DNSRuleConfig = {
       ...payload,
       id: makeId("4000"),
@@ -839,6 +849,21 @@ export const networkDnsMockHandlers = [
     await delay(80);
     const current = ensureStore();
     const rows = (await request.json()) as DNSRuleConfig[];
+    const seen = new Set(current.rules.map((r) => `${r.flow_id}:${r.index}`));
+    for (const row of rows) {
+      const key = `${row.flow_id}:${row.index}`;
+      if (seen.has(key)) {
+        return HttpResponse.json(
+          {
+            error_id: "dns_rule.index_conflict",
+            message: `DNS rule priority ${row.index} is already in use in flow ${row.flow_id}`,
+            args: { flow_id: row.flow_id, index: row.index },
+          },
+          { status: 409 },
+        );
+      }
+      seen.add(key);
+    }
     for (const row of rows) {
       current.rules.push({ ...row, id: makeId("4000"), update_at: nextUpdateAt() });
     }
@@ -858,6 +883,19 @@ export const networkDnsMockHandlers = [
     }
     if (payload.flow_id !== existing.flow_id) {
       return HttpResponse.json({ error_id: "dns_rule.cannot_change_flow" }, { status: 400 });
+    }
+    if (
+      payload.index !== existing.index
+      && current.rules.some((r) => r.id !== existing.id && r.flow_id === payload.flow_id && r.index === payload.index)
+    ) {
+      return HttpResponse.json(
+        {
+          error_id: "dns_rule.index_conflict",
+          message: `DNS rule priority ${payload.index} is already in use in flow ${payload.flow_id}`,
+          args: { flow_id: payload.flow_id, index: payload.index },
+        },
+        { status: 409 },
+      );
     }
     const updated: DNSRuleConfig = {
       ...payload,

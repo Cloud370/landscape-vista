@@ -18,8 +18,15 @@ const redirect = {
   match_rules: [{ t: "config", match_type: "domain", value: "test.example" }],
 };
 
-test("DNS joins upstreams by UUID, sorts by flow/index and keeps the unnamed catch-all and missing references distinct", () => {
-  const rules = [rule, { ...rule, flow_id: 0, upstream_id: "gone" }, { ...rule, index: 2 }];
+test("DNS joins upstreams by UUID, sorts by flow/index/UUID and keeps the unnamed catch-all and missing references distinct", () => {
+  const highUuid = "0195be11-257b-7001-9c24-1b71dbe6c98b";
+  const lowUuid = "0195be11-257b-7001-8cc8-39a04a4e3012";
+  const rules = [
+    { ...rule, id: highUuid },
+    { ...rule, id: lowUuid },
+    { ...rule, flow_id: 0, upstream_id: "gone" },
+    { ...rule, index: 2 },
+  ];
   const result = buildDnsConfigBundle({
     rules, redirects: [redirect], service: null, flowStatuses: null,
     upstreams: [upstream, { ...upstream, id: "tcp", mode: { t: "plaintext" } },
@@ -30,7 +37,10 @@ test("DNS joins upstreams by UUID, sorts by flow/index and keeps the unnamed cat
     ] }],
   });
   assert.deepEqual(result.upstreams.map((u) => [u.protocol, u.port]), [["DoH", 443], ["UDP/TCP", 53], ["DoT", 853], ["DoQ", 8853]]);
-  assert.deepEqual(result.rules.map((r) => [r.flowId, r.index]), [[0, 7], [2, 2], [2, 7]]);
+  assert.deepEqual(
+    result.rules.map((r) => [r.flowId, r.index, r.config.id]),
+    [[0, 7, "dns"], [2, 2, "dns"], [2, 7, lowUuid], [2, 7, highUuid]],
+  );
   assert.equal(result.rules[0].upstream, null);
   assert.equal(result.rules[1].upstream.address, upstream.mode.domain);
   assert.equal(result.rules[1].matchesAll, true);
@@ -39,7 +49,7 @@ test("DNS joins upstreams by UUID, sorts by flow/index and keeps the unnamed cat
   assert.equal(result.dynamic[0].flowId, 0);
   const [record] = result.dynamic[0].records;
   assert.deepEqual([record.local, record.blocked, record.blockMetadata, record.record.ttl_secs], [true, false, false, 30]);
-  assert.equal(rules[0], rule);
+  assert.equal(rules[0].id, highUuid);
 });
 
 test("DNS edits preserve unknown transport fields, reject malformed endpoints and forbid changing flow", () => {
