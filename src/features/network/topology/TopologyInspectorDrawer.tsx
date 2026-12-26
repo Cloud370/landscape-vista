@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Cpu,
@@ -14,11 +14,14 @@ import {
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { followControlPopover, positionControlPopover } from "@/components/ui/control-popover";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
+import { FormError } from "@/components/ui/input";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { StatusDot } from "@/components/ui/status-dot";
+import { SwitchRow } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatLatency } from "@/lib/utils";
@@ -41,7 +44,7 @@ import {
   type CallerStatusSummary,
   type ImpactOverlayState,
 } from "./topology-workbench-model";
-import { useInterfaceCpuBalance, useRouterCoreCount } from "./useTopologyData";
+import { useInterfaceCpuBalance, useRouterCoreCount, topologyFormError, type TopologyWriteResult } from "./useTopologyData";
 
 interface TopologyInspectorDrawerProps {
   node: TopologyNode | null;
@@ -49,39 +52,40 @@ interface TopologyInspectorDrawerProps {
   callerSummary: CallerStatusSummary;
   impactOverlay: ImpactOverlayState | null;
   busy: boolean;
+  confirmationOpen: boolean;
   onClose: () => void;
   onPreviewAction: (action: InterfaceAction | null) => void;
   onExecuteGuarded: (
     action: InterfaceAction,
     labelKind: ConfirmActionLabelKind,
     targetName: string,
-    execute: () => Promise<void>,
+    execute: () => Promise<TopologyWriteResult>,
   ) => void;
-  onToggleUp: (ifaceName: string, up: boolean) => Promise<void>;
-  onToggleBoot: (ifaceName: string, enabled: boolean) => Promise<void>;
-  onChangeZone: (ifaceName: string, zone: IfaceZoneType) => Promise<void>;
+  onToggleUp: (ifaceName: string, up: boolean) => Promise<TopologyWriteResult>;
+  onToggleBoot: (ifaceName: string, enabled: boolean) => Promise<TopologyWriteResult>;
+  onChangeZone: (ifaceName: string, zone: IfaceZoneType) => Promise<TopologyWriteResult>;
   onSetController: (
     iface: InterfaceNode,
     masterBridge: InterfaceNode | null,
-  ) => Promise<void>;
+  ) => Promise<TopologyWriteResult>;
   onManageInterface: (iface: InterfaceNode) => void;
-  onUnmanageInterface: (ifaceName: string) => Promise<void>;
-  onDeleteVlan: (ifaceName: string) => Promise<void>;
-  onDeleteBridge: (ifaceName: string) => Promise<void>;
-  onDeleteOfflineIface: (ifaceName: string) => Promise<void>;
-  onSaveCpuBalance: (ifaceName: string, balance: CpuBalanceConfig | null) => Promise<void>;
+  onUnmanageInterface: (ifaceName: string) => Promise<TopologyWriteResult>;
+  onDeleteVlan: (ifaceName: string) => Promise<TopologyWriteResult>;
+  onDeleteBridge: (ifaceName: string) => Promise<TopologyWriteResult>;
+  onDeleteOfflineIface: (ifaceName: string) => Promise<TopologyWriteResult>;
+  onSaveCpuBalance: (ifaceName: string, balance: CpuBalanceConfig | null) => Promise<TopologyWriteResult>;
   onEditLan: (config: LanNetworkConfig) => void;
-  onDeleteLan: (lanNetworkId: string) => Promise<void>;
+  onDeleteLan: (lanNetworkId: string) => Promise<TopologyWriteResult>;
   onSaveLanMember: (
     lanId: string,
     ifaceName: string,
     tagged: boolean,
     original: LanNetworkMemberConfig | null,
-  ) => Promise<void>;
-  onRemoveLanMember: (lanId: string, ifaceName: string) => Promise<void>;
+  ) => Promise<TopologyWriteResult>;
+  onRemoveLanMember: (lanId: string, ifaceName: string) => Promise<TopologyWriteResult>;
   onReplaceInterfaceMembers: (ifaceName: string, desired: Record<string, boolean>) => void;
   onEditWan: (wanLinkId: string) => void;
-  onDeleteWan: (wanLinkId: string) => Promise<void>;
+  onDeleteWan: (wanLinkId: string) => Promise<TopologyWriteResult>;
 }
 
 function stateDotTone(state: string): "healthy" | "warn" | "danger" | "hint" {
@@ -107,7 +111,7 @@ function CpuAffinitySection({
   ifaceName: string;
   managed: boolean;
   busy: boolean;
-  onSave: (ifaceName: string, balance: CpuBalanceConfig | null) => Promise<void>;
+  onSave: (ifaceName: string, balance: CpuBalanceConfig | null) => Promise<TopologyWriteResult>;
 }) {
   const { t } = useTranslation();
   const detectedCores = useRouterCoreCount();
@@ -116,9 +120,11 @@ function CpuAffinitySection({
   const [rpsCores, setRpsCores] = useState<Set<number>>(() => new Set());
   const [xpsCores, setXpsCores] = useState<Set<number>>(() => new Set());
   const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
 
   useEffect(() => {
     setDirty(false);
+    setSaveError(undefined);
     if (!cpuQuery.data) {
       setRpsCores(new Set());
       setXpsCores(new Set());
@@ -161,6 +167,13 @@ function CpuAffinitySection({
     if (kind === "rps") setRpsCores(next);
     else setXpsCores(next);
   };
+
+  async function save(balance: CpuBalanceConfig | null) {
+    setSaveError(undefined);
+    const result = await onSave(ifaceName, balance);
+    if (result.kind === "success") setDirty(false);
+    else setSaveError(topologyFormError(t, result).message);
+  }
 
   return (
     <div className="space-y-3 border-t border-hairline pt-3.5">
@@ -264,16 +277,14 @@ function CpuAffinitySection({
             );
           })}
 
+          {saveError && <FormError>{saveError}</FormError>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
               variant="ghost"
               size="xs"
               disabled={busy || (!cpuQuery.data && !dirty)}
-              onClick={() => {
-                setDirty(false);
-                void onSave(ifaceName, null);
-              }}
+              onClick={() => void save(null)}
             >
               {t("networkTopology.actions.resetDefault")}
             </Button>
@@ -282,10 +293,7 @@ function CpuAffinitySection({
               variant="primary"
               size="xs"
               disabled={busy || !dirty}
-              onClick={() => {
-                setDirty(false);
-                void onSave(ifaceName, { rps: rpsMask, xps: xpsMask });
-              }}
+              onClick={() => void save({ rps: rpsMask, xps: xpsMask })}
             >
               {t("networkTopology.actions.save")}
             </Button>
@@ -347,12 +355,12 @@ function SwitchMembershipSection({
           return (
             <div
               key={id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/40 px-2.5 py-2"
+              className="grid min-w-0 gap-1.5 border-b border-hairline py-2"
             >
               <span className="min-w-0 truncate text-xs font-medium text-ink">{label}</span>
               <SegmentedControl
                 ariaLabel={label}
-                size="xs"
+                variant="field"
                 disabled={busy}
                 value={draft[id] ?? "off"}
                 onChange={(val) => {
@@ -408,12 +416,12 @@ function DrawerImpactHint({ overlay }: { overlay: ImpactOverlayState | null }) {
   return (
     <div
       className={cn(
-        "space-y-1.5 rounded-control border px-3 py-2 text-[11px]",
+        "space-y-1.5 px-3 py-2 text-[11px]",
         assessment.level === "critical"
-          ? "border-danger/35 bg-danger-soft/50"
+          ? "bg-danger-soft/50"
           : assessment.level === "high" || assessment.level === "caution"
-            ? "border-warn/35 bg-warn-soft/50"
-            : "border-accent/30 bg-accent-soft/45",
+            ? "bg-warn-soft/50"
+            : "bg-accent-soft/45",
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -454,8 +462,12 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
   const { t } = useTranslation();
   const docked = useMediaQuery("(min-width: 64rem)");
   const inspectorTitleId = useId();
+  const previewId = useId();
+  const previewPanel = useRef<HTMLDivElement>(null);
+  const [previewAnchor, setPreviewAnchor] = useState<HTMLElement | null>(null);
   const [newMemberIface, setNewMemberIface] = useState("");
   const [newMemberTagged, setNewMemberTagged] = useState(false);
+  const [memberError, setMemberError] = useState<string>();
 
   const bridges = useMemo(
     () =>
@@ -476,8 +488,25 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
   useEffect(() => {
     setNewMemberIface("");
     setNewMemberTagged(false);
+    setMemberError(undefined);
+    setPreviewAnchor(null);
     onPreviewAction(null);
   }, [node?.id, onPreviewAction]);
+
+  const showPreview = impactOverlay !== null && !props.confirmationOpen;
+  useLayoutEffect(() => {
+    const panel = previewPanel.current;
+    if (!panel || !previewAnchor?.isConnected || !showPreview) return;
+    panel.showPopover();
+    positionControlPopover(panel, previewAnchor, "start");
+    const stopFollowing = followControlPopover(panel, previewAnchor, "start");
+    return () => {
+      stopFollowing();
+      panel.hidePopover();
+      delete panel.dataset.positioned;
+      delete panel.dataset.side;
+    };
+  }, [previewAnchor, showPreview, docked]);
 
   const open = Boolean(node && node.kind !== "router-core");
   const callerLevel = node ? callerSummary.nodeLevels.get(node.id) ?? null : null;
@@ -495,11 +524,29 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
             })
           : undefined;
 
+  function showImpact(anchor: HTMLElement, action: InterfaceAction) {
+    setPreviewAnchor(anchor);
+    onPreviewAction(action);
+  }
+
+  function hideImpact() {
+    setPreviewAnchor(null);
+    onPreviewAction(null);
+  }
+
   const previewBind = (action: InterfaceAction) => ({
-    onPointerEnter: () => onPreviewAction(action),
-    onPointerLeave: () => onPreviewAction(null),
-    onFocus: () => onPreviewAction(action),
-    onBlur: () => onPreviewAction(null),
+    "data-impact-action": action.kind,
+    "aria-describedby": previewId,
+    onPointerEnter: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.pointerType !== "touch") showImpact(event.currentTarget, action);
+    },
+    onPointerLeave: (event: React.PointerEvent<HTMLElement>) => {
+      if (!event.currentTarget.querySelector(":focus-visible") && !event.currentTarget.matches(":focus-visible")) hideImpact();
+    },
+    onFocus: (event: React.FocusEvent<HTMLElement>) => showImpact(event.currentTarget, action),
+    onBlur: (event: React.FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) hideImpact();
+    },
   });
 
   const renderInterfaceBody = (iface: InterfaceNode) => {
@@ -621,20 +668,13 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
                 </Button>
               )}
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                disabled={busy}
-                onClick={() => void props.onToggleBoot(iface.ifaceName, !(iface.boot ?? false))}
-              >
-                <span>
-                  {iface.boot
-                    ? t("networkTopology.actions.bootOn")
-                    : t("networkTopology.actions.bootOff")}
-                </span>
-              </Button>
             </div>
+            <SwitchRow
+              label={t("networkTopology.inspector.bootLabel")}
+              checked={iface.boot ?? false}
+              disabled={busy}
+              onChange={(enabled) => void props.onToggleBoot(iface.ifaceName, enabled)}
+            />
 
             {/* Zone Switcher (guarded with live ImpactOverlay) */}
             <div
@@ -646,7 +686,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
               </div>
               <SegmentedControl
                 ariaLabel={t("networkTopology.inspector.fields.zone")}
-                size="xs"
+                variant="field"
                 disabled={busy}
                 value={currentZone}
                 onChange={(nextZone) => {
@@ -677,6 +717,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
                 </span>
                 <SelectMenu
                   label={t("networkTopology.inspector.controllerLabel")}
+                  variant="field" searchable
                   value={iface.controller ?? "__none__"}
                   options={controllerOptions}
                   disabled={busy || iface.index === null}
@@ -719,14 +760,6 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
           onReplace={props.onReplaceInterfaceMembers}
         />
 
-        {/* RPS / XPS CPU Core Affinity Grid */}
-        <CpuAffinitySection
-          ifaceName={iface.ifaceName}
-          managed={isManaged}
-          busy={busy}
-          onSave={props.onSaveCpuBalance}
-        />
-
         {/* Disruptive Actions with live ImpactOverlay preview */}
         {isManaged ? (
           <div className="space-y-2.5 border-t border-hairline pt-3.5">
@@ -734,8 +767,6 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
               <ShieldAlert className="size-3.5 text-warn" strokeWidth={1.8} aria-hidden="true" />
               <span>{t("networkTopology.inspector.dangerZoneTitle")}</span>
             </h3>
-
-            <DrawerImpactHint overlay={impactOverlay} />
 
             <div className="flex flex-wrap gap-2">
               <Button
@@ -822,6 +853,14 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
             </div>
           </div>
         ) : null}
+
+        {/* CPU details arrive asynchronously. Keep them below the action controls. */}
+        <CpuAffinitySection
+          ifaceName={iface.ifaceName}
+          managed={isManaged}
+          busy={busy}
+          onSave={props.onSaveCpuBalance}
+        />
       </div>
     );
   };
@@ -831,7 +870,9 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
     const members = topology.lan.members.filter((m) => m.lan_network_id === lanNode.networkId);
     const attachedNames = new Set(members.map((m) => m.iface_name));
     const availablePorts = managedNics.filter((nic) => !attachedNames.has(nic.ifaceName));
-    const selectedAddPort = newMemberIface || availablePorts[0]?.ifaceName || "";
+    const selectedAddPort = availablePorts.some((port) => port.ifaceName === newMemberIface)
+      ? newMemberIface
+      : availablePorts[0]?.ifaceName ?? "";
 
     return (
       <div className="space-y-4">
@@ -894,37 +935,26 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
                 return (
                   <div
                     key={member.iface_name}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/45 px-2.5 py-2"
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-1.5"
                   >
                     <span className="font-mono text-xs font-medium text-ink">
                       {member.iface_name}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <SegmentedControl
-                        ariaLabel={member.iface_name}
-                        size="xs"
-                        disabled={busy}
-                        value={member.tagged ? "tagged" : "untagged"}
-                        onChange={(val) => {
-                          const tagged = val === "tagged";
-                          if (tagged === Boolean(member.tagged)) return;
-                          onExecuteGuarded(
-                            { kind: "replace-lan-memberships", ifaceName: member.iface_name, lanNetworkIds: [lanNode.networkId] },
-                            "replace-lan-memberships",
-                            member.iface_name,
-                            () => props.onSaveLanMember(lanNode.networkId, member.iface_name, tagged, member),
-                          );
-                        }}
-                        options={[
-                          { value: "untagged", label: t("networkTopology.inspector.memberUntagged") },
-                          { value: "tagged", label: t("networkTopology.inspector.memberTagged") },
-                        ]}
-                      />
+                      <SwitchRow label={t("networkTopology.inspector.memberTagged")}
+                        disabled={busy} checked={Boolean(member.tagged)}
+                        onChange={(tagged) => onExecuteGuarded(
+                          { kind: "replace-lan-memberships", ifaceName: member.iface_name, lanNetworkIds: [lanNode.networkId] },
+                          "replace-lan-memberships",
+                          member.iface_name,
+                          () => props.onSaveLanMember(lanNode.networkId, member.iface_name, tagged, member),
+                        )} />
                       <Button
                         type="button"
                         variant="ghost"
                         size="xs"
                         disabled={busy}
+                        aria-label={t("networkTopology.inspector.removeMember", { iface: member.iface_name })}
                         {...previewBind(removeAction)}
                         onClick={() =>
                           onExecuteGuarded(
@@ -945,49 +975,40 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
           )}
 
           {availablePorts.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="grid min-w-0 gap-2 pt-1">
               <SelectMenu
                 label={t("networkTopology.inspector.addMemberPlaceholder")}
+                variant="field" searchable
                 value={selectedAddPort}
                 options={availablePorts.map((p) => ({ value: p.ifaceName, label: p.ifaceName }))}
                 onChange={setNewMemberIface}
                 disabled={busy}
               />
-              <SegmentedControl
-                ariaLabel={t("networkTopology.actions.addMember")}
-                size="xs"
-                disabled={busy}
-                value={newMemberTagged ? "tagged" : "untagged"}
-                onChange={(val) => setNewMemberTagged(val === "tagged")}
-                options={[
-                  { value: "untagged", label: t("networkTopology.inspector.memberUntagged") },
-                  { value: "tagged", label: t("networkTopology.inspector.memberTagged") },
-                ]}
-              />
+              <SwitchRow label={t("networkTopology.inspector.memberTagged")} disabled={busy}
+                checked={newMemberTagged} onChange={setNewMemberTagged} />
               <Button
                 type="button"
                 variant="secondary"
                 size="xs"
                 disabled={busy || !selectedAddPort}
-                onClick={() =>
-                  void props.onSaveLanMember(
-                    lanNode.networkId,
-                    selectedAddPort,
-                    newMemberTagged,
-                    null,
-                  )
-                }
+                onClick={() => {
+                  setMemberError(undefined);
+                  void props.onSaveLanMember(lanNode.networkId, selectedAddPort, newMemberTagged, null)
+                    .then((result) => {
+                      if (result.kind !== "success") setMemberError(topologyFormError(t, result).message);
+                    });
+                }}
               >
                 <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
                 <span>{t("networkTopology.actions.addMember")}</span>
               </Button>
+              {memberError && <FormError>{memberError}</FormError>}
             </div>
           ) : null}
         </div>
 
         {/* Edit & Delete LAN */}
         <div className="space-y-2.5 border-t border-hairline pt-3.5">
-          <DrawerImpactHint overlay={impactOverlay} />
           <div className="flex flex-wrap gap-2">
             {config ? (
               <Button
@@ -1122,7 +1143,6 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
             <Trash2 className="size-3.5" aria-hidden="true" />
             {t("networkTopology.inspector.deleteWan")}
           </button>
-          <DrawerImpactHint overlay={impactOverlay} />
         </section>
       </div>
     );
@@ -1134,10 +1154,17 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
     : node?.kind === "lan-network" ? renderLanBody(node)
     : node?.kind === "wan-link" ? renderWanBody(node) : null;
 
+  const preview = (
+    <div id={previewId} ref={previewPanel} popover="manual" role="tooltip" data-slot="topology-impact-preview"
+      className="glass-surface pointer-events-none invisible fixed inset-auto m-0 w-[min(19rem,calc(100vw-1.5rem))] overflow-auto rounded-control border border-hairline shadow-float data-[positioned]:visible">
+      <DrawerImpactHint overlay={impactOverlay} />
+    </div>
+  );
+
   if (docked) {
     return (
       <aside data-slot="topology-docked-inspector" aria-labelledby={inspectorTitleId}
-        className="sticky top-0 flex max-h-[calc(100dvh-3rem)] min-w-0 flex-col self-start border-l border-hairline bg-surface"
+        className="sticky top-0 flex max-h-[var(--workspace-height,calc(100dvh-3rem))] min-w-0 flex-col self-start border-l border-hairline bg-surface"
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) onClose();
         }}>
@@ -1151,6 +1178,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
           </Button>
         </header>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-3">{content}</div>
+        {preview}
       </aside>
     );
   }
@@ -1159,6 +1187,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
     <ResponsiveDrawer variant="sheet" open onOpenChange={(next) => { if (!next) onClose(); }}
       title={title} subtitle={subtitle} closeLabel={t("networkTopology.actions.close")}>
       {content}
+      {preview}
     </ResponsiveDrawer>
   );
 }

@@ -485,26 +485,43 @@ export function NatV4EditorModal({
         onOpenChange(false);
         return;
       }
-      if (result.kind === "validation") {
+      const routerError = result.error as { errorId?: string; message?: string } | undefined;
+      const routerMessage = routerError?.errorId ? routerError.message : undefined;
+      if (routerError?.errorId?.startsWith("static_nat.device_") && form.targetMode === "device") {
+        setFieldErrors({ target: routerMessage || t("networkSecurity.editor.validation.target") });
+        return;
+      }
+      if (result.kind === "validation" || result.kind === "conflict") {
         const mapped: Partial<Record<string, string>> = {};
         const issues = extractValidationIssues(result.error);
         for (const issue of issues) {
+          if (issue === "static_nat.invalid_protocol") {
+            mapped.protocols = routerMessage || t("networkSecurity.editor.validation.protocols");
+            continue;
+          }
+          if (issue === "static_nat.missing_lan_target" || issue.endsWith("_device_target")) {
+            mapped.target = routerMessage || t("networkSecurity.editor.validation.target");
+            continue;
+          }
+          if (["static_nat.zero_port", "static_nat.duplicate_port", "static_nat.empty_port_mappings",
+            "static_nat.port_conflict", "static_nat.port_in_dynamic_range", "static_nat.static_port_conflict"].includes(issue)) {
+            mapped.pairs = routerMessage || t("networkSecurity.editor.validation.portInvalid");
+            continue;
+          }
           if (issue.startsWith("lan_target.ipv4")) mapped.ipv4 = t("networkSecurity.editor.validation.ipv4");
           else if (issue.startsWith("lan_target")) mapped.target = t("networkSecurity.editor.validation.target");
           else if (issue.startsWith("mapping_pair_ports")) mapped.pairs = t("networkSecurity.editor.validation.pairsEmpty");
           else if (issue.startsWith("l4_protocols")) mapped.protocols = t("networkSecurity.editor.validation.protocols");
-          else mapped.generic = t("networkSecurity.editor.validation.generic");
+          else mapped.generic = routerMessage || t(result.kind === "conflict" ? "networkSecurity.toast.conflict" : "networkSecurity.editor.validation.generic");
         }
         if (Object.keys(mapped).length === 0) {
-          mapped.generic = t("networkSecurity.editor.validation.generic");
+          mapped.generic = routerMessage || t(result.kind === "conflict" ? "networkSecurity.toast.conflict" : "networkSecurity.editor.validation.generic");
         }
         setFieldErrors(mapped);
         return;
       }
       if (result.kind === "stale") {
         setSubmitError({ kind: "stale", message: t("networkSecurity.toast.stale") });
-      } else if (result.kind === "conflict") {
-        setSubmitError({ kind: "conflict", message: t("networkSecurity.toast.conflict") });
       } else {
         setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
       }
@@ -571,6 +588,7 @@ export function NatV4EditorModal({
         ) : null}
 
         {fieldErrors.generic ? <FormError>{fieldErrors.generic}</FormError> : null}
+        {form.targetMode === "local" && fieldErrors.target ? <FormError>{fieldErrors.target}</FormError> : null}
 
         {/* Enable Switch */}
         <SwitchRow
@@ -598,7 +616,7 @@ export function NatV4EditorModal({
               {t("networkSecurity.editor.wanLinkLabel")}
             </span>
             <SelectMenu
-              variant="field"
+              variant="field" searchable
               label={t("networkSecurity.editor.wanLinkLabel")}
               value={form.wanLinkId}
               options={wanOptions}
@@ -628,7 +646,7 @@ export function NatV4EditorModal({
         </div>
 
         {/* Target Selector */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.targetTypeLabel")}
@@ -694,7 +712,7 @@ export function NatV4EditorModal({
         </div>
 
         {/* Port Pairs & Port Range Builder */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.portsSectionLabel")}
@@ -711,7 +729,7 @@ export function NatV4EditorModal({
           </div>
 
           {/* Single Port Pair Input */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <FormField htmlFor={wanPortId} label={t("networkSecurity.editor.wanPortLabel")}>
               <Input
                 id={wanPortId}
@@ -750,7 +768,7 @@ export function NatV4EditorModal({
                 }}
               />
             </FormField>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 sm:mt-6">
               {editingWanPort !== null ? (
                 <Button type="button" variant="ghost" size="lg" onClick={clearSinglePair}>
                   {t("forms.cancel")}
@@ -772,8 +790,8 @@ export function NatV4EditorModal({
 
           {/* Port Range Builder powered by natV4PortRange */}
           {rangeOpen ? (
-            <div className="space-y-2.5 rounded-control border border-hairline bg-surface p-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="space-y-2.5 border-t border-hairline pt-2.5">
+              <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-3">
                 <FormField htmlFor={rangeStartId} label={t("networkSecurity.editor.rangeWanStart")}>
                   <Input
                     id={rangeStartId}
@@ -846,14 +864,14 @@ export function NatV4EditorModal({
                 </span>
                 <div className="flex items-center gap-2">
                   {collapsedSpans.length > 6 || pairFilter.trim() ? (
-                    <input
+                    <Input
                       type="search"
                       value={pairFilter}
                       onChange={(e) => setPairFilter(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
                       placeholder={t("networkSecurity.editor.filterPortsPlaceholder")}
                       aria-label={t("networkSecurity.editor.filterPortsPlaceholder")}
-                      className="h-6 w-32 rounded-control border border-hairline bg-surface px-2 font-mono text-[0.6875rem] text-ink outline-none placeholder:font-sans placeholder:text-hint focus:border-accent"
+                      className="w-32 max-w-full"
                     />
                   ) : null}
                   <button

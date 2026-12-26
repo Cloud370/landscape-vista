@@ -16,6 +16,7 @@ import {
   type GeoIpConfig,
   type GeoSiteConfig,
 } from "./geo-workbench-model";
+import { formatGeoApiError } from "./useGeoWorkbench";
 
 type SiteOriginKind = "url" | "adguard_home" | "direct";
 type IpOriginKind = "url" | "direct";
@@ -402,7 +403,7 @@ export function GeoSourceEditorModal({
       }
       setFieldErrors(mapped);
       if (Object.keys(mapped).length === 0) {
-        setSubmitError({ kind: "error", message: t("geo.editor.validation.generic") });
+        setSubmitError({ kind: "error", message: formatGeoApiError(t, result.error) });
       }
       return;
     }
@@ -411,7 +412,11 @@ export function GeoSourceEditorModal({
       return;
     }
     if (result.kind === "conflict") {
-      setSubmitError({ kind: "conflict", message: t("geo.errors.conflict") });
+      if ((result.error as { errorId?: string })?.errorId === "geo.duplicate_name") {
+        setFieldErrors({ name: t("geo.errors.conflict") });
+        return;
+      }
+      setSubmitError({ kind: "conflict", message: formatGeoApiError(t, result.error) });
       return;
     }
     setSubmitError({ kind: "error", message: t("geo.errors.genericFailed") });
@@ -492,7 +497,8 @@ export function GeoSourceEditorModal({
             aria-describedby={fieldErrors.name ? "geo-source-name-error" : undefined}
             disabled={saving}
             onChange={(event) => {
-              setDraft((prev) => ({ ...prev, name: event.currentTarget.value }));
+              const value = event.currentTarget.value;
+              setDraft((prev) => ({ ...prev, name: value }));
               setFieldErrors((prev) => ({ ...prev, name: undefined }));
             }}
           />
@@ -556,7 +562,8 @@ export function GeoSourceEditorModal({
                 aria-describedby={fieldErrors.url ? "geo-source-url-error" : undefined}
                 disabled={saving}
                 onChange={(event) => {
-                  setDraft((prev) => ({ ...prev, url: event.currentTarget.value }));
+                  const value = event.currentTarget.value;
+                  setDraft((prev) => ({ ...prev, url: value }));
                   setFieldErrors((prev) => ({ ...prev, url: undefined }));
                 }}
               />
@@ -573,9 +580,10 @@ export function GeoSourceEditorModal({
                   disabled={saving}
                   value={draft.geoKeysText}
                   placeholder={t("geo.editor.geoKeysPlaceholder")}
-                  onChange={(event) =>
-                    setDraft((prev) => ({ ...prev, geoKeysText: event.currentTarget.value }))
-                  }
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setDraft((prev) => ({ ...prev, geoKeysText: value }));
+                  }}
                   className="w-full rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink outline-none placeholder:text-hint focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:opacity-60"
                 />
                 <p className="text-xs text-hint">{t("geo.editor.geoKeysHint")}</p>
@@ -590,9 +598,10 @@ export function GeoSourceEditorModal({
                     value={draft.adguardKey}
                     placeholder={t("geo.editor.adguardKeyPlaceholder")}
                     disabled={saving}
-                    onChange={(event) =>
-                      setDraft((prev) => ({ ...prev, adguardKey: event.currentTarget.value }))
-                    }
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setDraft((prev) => ({ ...prev, adguardKey: value }));
+                    }}
                   />
                 </FormField>
                 <p className="text-xs text-hint">{t("geo.editor.adguardKeyHint")}</p>
@@ -624,9 +633,10 @@ export function GeoSourceEditorModal({
                         value={draft.txtKey}
                         placeholder={t("geo.editor.txtKeyPlaceholder")}
                         disabled={saving}
-                        onChange={(event) =>
-                          setDraft((prev) => ({ ...prev, txtKey: event.currentTarget.value }))
-                        }
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDraft((prev) => ({ ...prev, txtKey: value }));
+                        }}
                       />
                     </FormField>
                     <p className="text-xs text-hint">{t("geo.editor.txtKeyHint")}</p>
@@ -665,7 +675,7 @@ export function GeoSourceEditorModal({
               {draft.siteGroups.map((group) => (
                 <div
                   key={group.uid}
-                  className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3"
+                  className="space-y-2.5 border-t border-hairline pt-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
@@ -712,7 +722,7 @@ export function GeoSourceEditorModal({
                         key={rule.uid}
                         className="space-y-2"
                       >
-                        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
                           <SelectMenu<DomainMatchKind>
                             variant="field"
                             label={t("geo.editor.ruleType")}
@@ -886,7 +896,7 @@ export function GeoSourceEditorModal({
                 return (
                   <div
                     key={group.uid}
-                    className="space-y-2 rounded-control border border-hairline bg-surface-subtle/30 p-3"
+                    className="space-y-2 border-t border-hairline pt-3"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <Input

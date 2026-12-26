@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { ArrowUpRight, Filter } from "lucide-react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { ArrowUpRight, Filter, Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
@@ -9,7 +9,8 @@ import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
 import { MetricValue } from "@/components/ui/metric-value";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import type { WorkbenchBar } from "@/components/ui/workbench-bar";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { IpRankingItem, IpRankingResult, SortOrder } from "@/lib/api/insights-meta";
@@ -17,9 +18,13 @@ import type { SortSpec } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatCompactBitRate, formatCompactBytes, formatNumber } from "@/lib/utils";
+import { InsightsLedger } from "../InsightsLedger";
+import { InsightToolbarAction } from "../InsightToolbarAction";
 import { HISTORY_RANGES, type HistoryRangeKey } from "./model";
 
 interface IpStatsViewProps {
+  renderBar: (controls?: ComponentProps<typeof WorkbenchBar>) => ReactNode;
+  warning: ReactNode;
   direction: "source" | "destination";
   scope: "live" | "history";
   historyAvailable: boolean;
@@ -39,6 +44,8 @@ interface IpStatsViewProps {
 }
 
 export function IpStatsView({
+  renderBar,
+  warning,
   direction,
   scope,
   historyAvailable,
@@ -59,26 +66,17 @@ export function IpStatsView({
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
-  const directionOptions = useMemo<SegmentedOption<"source" | "destination">[]>(
-    () => [
-      { value: "source", label: t("connections.ip.source") },
-      { value: "destination", label: t("connections.ip.destination") },
-    ],
-    [t],
-  );
-
-  const scopeOptions = useMemo<SegmentedOption<"live" | "history">[]>(
-    () => [
-      { value: "live", label: t("connections.ip.live") },
-      { value: "history", label: t("connections.ip.history"), disabled: !historyAvailable },
-    ],
-    [historyAvailable, t],
-  );
-
-  const rangeOptions = useMemo<SegmentedOption<HistoryRangeKey>[]>(
-    () => HISTORY_RANGES.map((key) => ({ value: key, label: t(`connections.history.ranges.${key}`) })),
-    [t],
-  );
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const directionOptions = [
+    { value: "source", label: t("connections.ip.source") },
+    { value: "destination", label: t("connections.ip.destination") },
+  ] as const;
+  const scopeOptions = [
+    { value: "live" as const, label: t("connections.ip.live") },
+    ...(historyAvailable ? HISTORY_RANGES.map((value) => ({
+      value, label: `${t("connections.ip.history")} · ${t(`connections.history.ranges.${value}`)}`,
+    })) : []),
+  ];
 
   const unitMode = data?.unit === "bytes" ? "bytes" : "bps";
   const formatMetric = unitMode === "bytes" ? formatCompactBytes : formatCompactBitRate;
@@ -199,45 +197,35 @@ export function IpStatsView({
   }, [items]);
 
   return (
-    <DataView
-      variant="embedded"
-      dataSlot="connections-ip-view"
-      header={
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl
-              options={directionOptions}
-              value={direction}
-              onChange={onChangeDirection}
-              ariaLabel={t("connections.ip.directionLabel")}
-            />
-            <SegmentedControl
-              options={scopeOptions}
-              value={scope}
-              onChange={onChangeScope}
-              ariaLabel={t("connections.ip.scopeLabel")}
-            />
-            {scope === "history" && historyAvailable ? (
-              <SegmentedControl
-                options={rangeOptions}
-                value={historyRange}
-                onChange={onChangeHistoryRange}
-                ariaLabel={t("connections.history.rangeLabel")}
-              />
-            ) : null}
+    <>
+      {renderBar({
+        scope: (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <ScopePicker label={t("connections.ip.directionLabel")} value={direction}
+              options={directionOptions} onChange={onChangeDirection} />
+            <ScopePicker label={t("connections.ip.scopeLabel")} value={scope === "history" ? historyRange : "live"}
+              options={scopeOptions} onChange={(value) => {
+                if (value === "live") onChangeScope("live");
+                else if (scope !== "history" || value !== historyRange) {
+                  onChangeScope("history");
+                  onChangeHistoryRange(value);
+                }
+              }} />
           </div>
-
-          {data ? (
-            <span className="text-xs text-hint tabular-nums">
-              {t("connections.ip.totalSummary", {
-                count: formatNumber(items.length),
-                conns: formatNumber(data.totals.count),
-              })}
-            </span>
-          ) : null}
-        </>
-      }
-    >
+        ),
+        meta: data && (
+          <span className="hidden @min-[55rem]/workbench-bar:inline">
+            {t("connections.ip.totalSummary", { count: formatNumber(items.length), conns: formatNumber(data.totals.count) })}
+          </span>
+        ),
+        actions: topRanking.rows.length > 0 && (
+          <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")} aria-expanded={showAnalysis}
+            aria-controls="ip-ranking-panel" onClick={() => setShowAnalysis(!showAnalysis)} />
+        ),
+      })}
+      {warning}
+      <div data-slot="connections-ip-view">
+        <InsightsLedger label={t("connections.tabs.ip")}>
       {isLoading ? (
         <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
       ) : isUnavailable ? (
@@ -252,11 +240,10 @@ export function IpStatsView({
       ) : (
         <>
           {/* Top 8 Shared-Scale Bidirectional Ranking Stage */}
-          {topRanking.rows.length > 0 ? (
-            <div
-              data-slot="ip-ranking-stage"
-              className="border-t border-hairline px-4 py-3 sm:px-5 lg:px-6 tabular-nums"
-            >
+          {topRanking.rows.length > 0 && showAnalysis ? (
+            <div id="ip-ranking-panel">
+              <DataView variant="embedded" dataSlot="ip-ranking-stage">
+                <div className="px-4 tabular-nums sm:px-5 lg:px-6">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-ink">
                   {t(
@@ -360,6 +347,8 @@ export function IpStatsView({
                   );
                 })}
               </div>
+                </div>
+              </DataView>
             </div>
           ) : null}
 
@@ -423,6 +412,8 @@ export function IpStatsView({
           )}
         </>
       )}
-    </DataView>
+        </InsightsLedger>
+      </div>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
+import { GeoSourceFields } from "@/features/network/dns/PolicyCatalogField";
 import { useToast } from "@/components/ui/toast";
 import { buildBlacklistDraft } from "@/lib/domain/security";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
@@ -13,7 +14,7 @@ import type {
   FirewallBlacklistConfig,
   FirewallBlacklistSource,
 } from "./security-types";
-import { parseCidrInput, parseGeoKeyInput } from "./security-workbench-model";
+import { extractValidationIssues, parseCidrInput, parseGeoKeyInput } from "./security-workbench-model";
 import { saveBlacklistRule } from "./useSecurityData";
 
 interface BlacklistEditorModalProps {
@@ -49,8 +50,7 @@ export function BlacklistEditorModal({
   const formId = useId();
   const remarkId = `${formId}-remark`;
   const cidrId = `${formId}-cidr`;
-  const geoNameId = `${formId}-geo-name`;
-  const geoKeyId = `${formId}-geo-key`;
+  const geoId = `${formId}-geo`;
 
   const isCreate = !original;
   const [snapshot, setSnapshot] = useState<FirewallBlacklistConfig | null>(original);
@@ -213,6 +213,11 @@ export function BlacklistEditorModal({
     if (saving || reloading) return;
     setSubmitError(null);
     setValidationError(null);
+    if (cidrInput.trim() || geoName.trim() || geoKey.trim()) {
+      if (cidrInput.trim()) setCidrError(t("networkSecurity.editor.validation.pendingSource"));
+      if (geoName.trim() || geoKey.trim()) setGeoError(t("networkSecurity.editor.validation.pendingSource"));
+      return;
+    }
 
     const draft: FirewallBlacklistConfig = {
       enable: form.enable,
@@ -231,7 +236,13 @@ export function BlacklistEditorModal({
         return;
       }
       if (result.kind === "validation") {
-        setValidationError(t("networkSecurity.editor.validation.generic"));
+        const { message, errorId } = result.error as { message?: string; errorId?: string };
+        const issues = extractValidationIssues(result.error);
+        if (issues.some((issue) => /source\.\d+\.(ip|prefix)/.test(issue))) {
+          setCidrError(t("networkSecurity.editor.validation.cidrInvalid"));
+        } else if (issues.some((issue) => /source\.\d+\.(name|key)/.test(issue))) {
+          setGeoError(t("networkSecurity.editor.validation.geoInvalid"));
+        } else setValidationError((errorId && message) || t("networkSecurity.editor.validation.generic"));
         return;
       }
       if (result.kind === "stale") {
@@ -340,8 +351,8 @@ export function BlacklistEditorModal({
         </FormField>
 
         {/* CIDR Network Builder */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
+          <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
             <FormField
               htmlFor={cidrId}
               label={t("networkSecurity.editor.cidrSectionLabel")}
@@ -349,6 +360,8 @@ export function BlacklistEditorModal({
             >
               <Input
                 id={cidrId}
+                aria-invalid={Boolean(cidrError)}
+                aria-describedby={cidrError ? `${cidrId}-error` : undefined}
                 value={cidrInput}
                 placeholder={t("networkSecurity.editor.cidrPlaceholder")}
                 onChange={(e) => {
@@ -368,6 +381,7 @@ export function BlacklistEditorModal({
               variant="secondary"
               size="lg"
               data-action="add-blacklist-cidr"
+              className="sm:mt-6"
               onClick={handleAddCidr}
             >
               <Plus className="size-3.5" aria-hidden="true" />
@@ -382,7 +396,7 @@ export function BlacklistEditorModal({
                 return (
                   <span
                     key={label}
-                    className="inline-flex items-center gap-1 rounded-badge border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-ink tabular-nums"
+                    className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-badge border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-ink tabular-nums"
                   >
                     <span>{label}</span>
                     <button
@@ -401,48 +415,25 @@ export function BlacklistEditorModal({
         </div>
 
         {/* GeoIP Reference Builder */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
           <span className="block text-[13px] font-medium text-ink">
             {t("networkSecurity.editor.geoSectionLabel")}
           </span>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <Input
-              id={geoNameId}
-              aria-label={t("networkSecurity.editor.geoSourcePlaceholder")}
-              value={geoName}
-              placeholder={t("networkSecurity.editor.geoSourcePlaceholder")}
-              onChange={(e) => {
-                setGeoName(e.target.value);
-                setGeoError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddGeo();
-                }
-              }}
-            />
-            <Input
-              id={geoKeyId}
-              aria-label={t("networkSecurity.editor.geoKeyPlaceholder")}
-              value={geoKey}
-              placeholder={t("networkSecurity.editor.geoKeyPlaceholder")}
-              onChange={(e) => {
-                setGeoKey(e.target.value);
-                setGeoError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddGeo();
-                }
-              }}
-            />
+          <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            {open && (
+              <GeoSourceFields id={geoId} kind="ip" name={geoName} keyValue={geoKey}
+                nameLabel={t("networkSecurity.editor.geoSourcePlaceholder")}
+                keyLabel={t("networkSecurity.editor.geoKeyPlaceholder")}
+                onName={(value) => { setGeoName(value); setGeoError(null); }}
+                onKey={(value) => { setGeoKey(value); setGeoError(null); }}
+                disabled={saving} invalid={Boolean(geoError)} describedBy={geoError ? `${geoId}-error` : undefined} />
+            )}
             <Button
               type="button"
               variant="secondary"
               size="lg"
               data-action="add-blacklist-geo"
+              className="sm:mt-6"
               onClick={handleAddGeo}
             >
               <Plus className="size-3.5" aria-hidden="true" />
@@ -456,7 +447,7 @@ export function BlacklistEditorModal({
             onChange={setGeoInverse}
           />
 
-          {geoError ? <FormError>{geoError}</FormError> : null}
+          {geoError ? <FormError id={`${geoId}-error`}>{geoError}</FormError> : null}
 
           {geoEntries.length > 0 ? (
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -467,14 +458,14 @@ export function BlacklistEditorModal({
                 return (
                   <span
                     key={`${code}-${item.inverse ? "inv" : "std"}-${idx}`}
-                    className="inline-flex items-center gap-1 rounded-badge border border-dns-block/25 bg-dns-block/10 px-2 py-0.5 font-mono text-xs font-medium text-dns-block"
+                    className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-badge border border-dns-block/25 bg-dns-block/10 px-2 py-0.5 font-mono text-xs font-medium text-dns-block"
                   >
                     {item.inverse ? (
                       <span className="text-[0.6875rem] uppercase">
                         {t("networkSecurity.conduit.inversePrefix")}
                       </span>
                     ) : null}
-                    <span>{code}</span>
+                    <span className="[overflow-wrap:anywhere]">{code}</span>
                     <button
                       type="button"
                       aria-label={t("networkSecurity.editor.removeSpan", { label: code })}

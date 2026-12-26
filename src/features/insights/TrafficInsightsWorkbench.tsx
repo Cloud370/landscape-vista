@@ -1,15 +1,21 @@
-import { lazy, Suspense, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Info, Pause, Play, RefreshCw } from "lucide-react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { AlertTriangle, ChartNoAxesCombined, Info, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
-import { PageStateCard } from "@/components/ui/page-state";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { EmptyResult } from "@/components/ui/data-view/empty";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import type { FocusTarget, WatershedFilter } from "@/features/overview/WatershedFlow";
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
+import type { WatershedModel } from "@/lib/domain/watershed";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import type { VistaSectionMeta } from "@/router/routes";
+import { InsightToolbarAction } from "./InsightToolbarAction";
 import { TrafficAttributionTable } from "./TrafficAttributionTable";
 import { TrafficHeadline } from "./TrafficHeadline";
 import { useTrafficInsightsData } from "./useTrafficInsightsData";
@@ -38,12 +44,11 @@ function formatCutoffTime(ms: number): string {
   return new Date(ms).toTimeString().slice(0, 8);
 }
 
-export function TrafficInsightsWorkbench() {
+export function TrafficInsightsWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [expandIdleExits, setExpandIdleExits] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<WatershedFilter | null>(null);
-  const [tableFocus, setTableFocus] = useState<FocusTarget | null>(null);
   const [drawer, setDrawer] = useState<TrafficDrawer | null>(null);
   const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
   const [diagramExpanded, setDiagramExpanded] = useState<boolean | null>(null);
@@ -51,14 +56,15 @@ export function TrafficInsightsWorkbench() {
 
   const vm = useTrafficInsightsData({
     expandIdleExits,
-    onResetFilter: () => {
-      setSelectedFilter(null);
-      setTableFocus(null);
-    },
+    onResetFilter: () => setSelectedFilter(null),
   });
 
   if (vm.isLoading) {
-    return <PageStateCard kind="loading" description={t("common.loading")} />;
+    return (
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("insights.traffic.table.title")} state={{ kind: "loading", message: t("common.loading") }} />
+      </WorkspaceFrame>
+    );
   }
 
   if (vm.isError || !vm.liveData) {
@@ -70,14 +76,15 @@ export function TrafficInsightsWorkbench() {
         : t("common.errorDesc");
 
     return (
-      <PageStateCard
-        kind="error"
-        title={t("common.errorTitle")}
-        description={errorDesc}
-        retryLabel={t("common.retry")}
-        onRetry={() => void vm.refetch()}
-        accessory={outdated && vm.notice ? <CompatibilityDetails notice={vm.notice} /> : null}
-      />
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("insights.traffic.table.title")} state={{
+          kind: "error", message: errorDesc,
+          action: <>
+            <Button size="sm" onClick={() => void vm.refetch()}>{t("common.retry")}</Button>
+            {outdated && vm.notice && <CompatibilityDetails notice={vm.notice} />}
+          </>,
+        }} />
+      </WorkspaceFrame>
     );
   }
 
@@ -90,185 +97,146 @@ export function TrafficInsightsWorkbench() {
     setDrawer({ kind: "trace", domain, device, flowId });
   const closeDrawer = () => setDrawer(null);
 
-  const scopeWindowLabel =
-    vm.effectiveWindow === "live"
-      ? t("insights.traffic.windows.live")
-      : t(`insights.traffic.windowLong.${vm.effectiveWindow}`);
-  const scopeLabel = t("insights.traffic.table.scopeEcho", {
-    window: scopeWindowLabel,
-    direction: t(`insights.traffic.directions.${vm.direction}`),
-  });
+  const inspectDevice = (device: TopDeviceSummary) => {
+    const target = device.deviceId ?? device.entryId;
+    navigate(`/devices?device=${encodeURIComponent(target)}`);
+  };
+
+  const renderBar = (controls?: { scope: ReactNode; search: ReactNode; liveLock: ReactNode }) => (
+    <WorkbenchBar
+      views={
+        <div className="flex min-w-0 items-center gap-1.5">
+          {!vm.isCaptureReplay && <ScopePicker label={t("insights.traffic.windowLabel")} value={vm.effectiveWindow}
+            options={vm.windowOptions.filter((option) => !option.disabled)} onChange={vm.handleWindowChange} />}
+          <WorkbenchViewTabs label={t("insights.traffic.directionLabel")} value={vm.direction}
+            items={vm.directionOptions} onChange={vm.handleDirectionChange} />
+        </div>
+      }
+      {...controls}
+      actions={
+        <>
+          {activeView && <InsightToolbarAction icon={ChartNoAxesCombined}
+            label={t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
+            data-action="toggle-traffic-diagram" aria-expanded={showDiagram} aria-controls="traffic-diagram"
+            onClick={() => setDiagramExpanded(!showDiagram)} />}
+          <InsightToolbarAction icon={RefreshCw} label={t("insights.traffic.refresh")} data-action="refresh-traffic"
+            disabled={vm.historyFetching || (vm.isLiveMode && vm.livePaused)} spinning={vm.historyFetching}
+            onClick={() => vm.isLiveMode ? void vm.refetch() : vm.handleRefreshHistory()} />
+        </>
+      }
+    />
+  );
+
+  const renderStage = (filteredModel: WatershedModel | null, focus: FocusTarget | null) => {
+    const model = filteredModel ?? activeView?.model;
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-2 py-2">
+          <TrafficHeadline
+            isLiveMode={vm.isLiveMode}
+            isSwitchingWindow={vm.isSwitchingWindow}
+            pageTitle={vm.pageTitle}
+            totalDownload={model?.totalFlowDownloadBps ?? null}
+            totalUpload={model?.totalFlowUploadBps ?? null}
+            totalConnectCount={model?.totalConnectCount ?? null}
+            resetKey={vm.resetKey}
+          />
+          {vm.historyMeta && (
+            <span className="text-xs tabular-nums text-hint">
+              {t("insights.traffic.asOf", { time: formatCutoffTime(vm.historyMeta.fetchedAtMs) })}
+            </span>
+          )}
+        </div>
+        {vm.historyMeta && showDiagram && (
+          <p className="px-2 py-1.5 text-xs text-hint">{t("insights.traffic.historyScopeNote")}</p>
+        )}
+        {vm.partialNoticeText ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 border-b border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn"
+          >
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span>{vm.partialNoticeText}</span>
+          </div>
+        ) : null}
+
+        {vm.showHistoryFallbackNotice ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 border-b border-hairline bg-surface-subtle px-3 py-2 text-xs text-muted"
+          >
+            <Info className="mt-0.5 size-3.5 shrink-0 text-hint" strokeWidth={1.8} aria-hidden="true" />
+            <span>{t("insights.traffic.historyUnavailable")}</span>
+          </div>
+        ) : null}
+
+        {vm.historyErrored ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn"
+          >
+            <span>{t("insights.traffic.historyLoadError")}</span>
+            <Button variant="secondary" size="xs" onClick={vm.handleRefreshHistory}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : null}
+
+        {vm.historyPendingInitial ? (
+          <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+        ) : null}
+        {model && (
+          <div id="traffic-diagram" hidden={!showDiagram} className="flow-root border-b border-hairline bg-surface-subtle/35 px-2 pb-2">
+            {showDiagram && (filteredModel && model.mode === "zero" ? (
+              <EmptyResult kind="filtered" title={t("insights.traffic.table.emptyFiltered")} />
+            ) : (
+              <Suspense fallback={<p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>}>
+                <WatershedFlow
+                  data={liveData}
+                  model={model}
+                  selectedFilter={selectedFilter}
+                  externalFocus={focus}
+                  onToggleFilter={setSelectedFilter}
+                  onExpandIdleExits={() => setExpandIdleExits(true)}
+                  onSelectDevice={openDevice}
+                  onSelectWan={(link) => openWan(link.id)}
+                  onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
+                  onConfigureNetwork={() => navigate("/network/topology")}
+                />
+              </Suspense>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  };
 
   return (
-    <div data-motion-paused={vm.isLiveMode && vm.livePaused ? "true" : undefined}>
-      <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
-        <section
-          aria-busy={vm.historyFetching}
-          className="rounded-card border border-hairline bg-surface shadow-card"
-        >
-          <div className="px-4 pt-4 pb-3 sm:px-5 lg:px-6">
-            {/* Compact header toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-hairline pb-3.5">
-            <TrafficHeadline
-              isLiveMode={vm.isLiveMode}
-              livePaused={vm.livePaused}
-              isSwitchingWindow={vm.isSwitchingWindow}
-              pageTitle={vm.pageTitle}
-              totalDownload={activeView ? activeView.totalDownload : null}
-              totalUpload={activeView ? activeView.totalUpload : null}
-              totalConnectCount={activeView?.totalConnectCount ?? null}
-              resetKey={vm.resetKey}
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!vm.isCaptureReplay ? (
-                <SegmentedControl
-                  options={vm.windowOptions}
-                  value={vm.effectiveWindow}
-                  onChange={vm.handleWindowChange}
-                  ariaLabel={t("insights.traffic.windowLabel")}
-                />
-              ) : null}
-
-              <SegmentedControl
-                options={vm.directionOptions}
-                value={vm.direction}
-                onChange={vm.handleDirectionChange}
-                ariaLabel={t("insights.traffic.directionLabel")}
-              />
-
-              {vm.isLiveMode ? (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  data-action="toggle-live-pause"
-                  onClick={vm.handleTogglePause}
-                >
-                  {vm.livePaused ? (
-                    <Play className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-                  ) : (
-                    <Pause className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-                  )}
-                  {t(vm.livePaused ? "insights.traffic.resume" : "insights.traffic.pause")}
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  data-action="refresh-traffic-history"
-                  disabled={vm.historyFetching}
-                  onClick={vm.handleRefreshHistory}
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${vm.historyFetching ? "motion-safe:animate-spin" : ""}`}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  {t("insights.traffic.refresh")}
-                </Button>
-              )}
-              {activeView ? (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  aria-expanded={showDiagram}
-                  aria-controls="traffic-diagram"
-                  onClick={() => setDiagramExpanded(!showDiagram)}
-                >
-                  {showDiagram ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-                  {t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {vm.historyMeta ? (
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-hint tabular-nums">
-              <span>{t("insights.traffic.historyScopeNote")}</span>
-              <span className="shrink-0">
-                {t("insights.traffic.asOf", { time: formatCutoffTime(vm.historyMeta.fetchedAtMs) })}
-              </span>
-            </div>
-          ) : null}
-
-          {vm.partialNoticeText ? (
-            <div
-              role="status"
-              className="mt-2.5 flex items-start gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs leading-relaxed text-warn"
-            >
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-              <span>{vm.partialNoticeText}</span>
-            </div>
-          ) : null}
-
-          {vm.showHistoryFallbackNotice ? (
-            <div
-              role="status"
-              className="mt-3 flex items-start gap-2 rounded-[8px] bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-muted"
-            >
-              <Info className="mt-0.5 size-3.5 shrink-0 text-hint" strokeWidth={1.8} aria-hidden="true" />
-              <span>{t("insights.traffic.historyUnavailable")}</span>
-            </div>
-          ) : null}
-
-          {vm.historyErrored ? (
-            <div
-              role="status"
-              className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-warn/25 bg-warn-soft px-3 py-2 text-xs text-warn"
-            >
-              <span>{t("insights.traffic.historyLoadError")}</span>
-              <Button variant="secondary" size="xs" onClick={vm.handleRefreshHistory}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          ) : null}
-
-          {vm.historyPendingInitial ? (
-            <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
-          ) : null}
-          {activeView ? (
-            <div id="traffic-diagram" hidden={!showDiagram}>
-              {showDiagram ? (
-                  <Suspense fallback={<p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>}>
-                    <WatershedFlow
-                      data={liveData}
-                      model={activeView.model}
-                      selectedFilter={selectedFilter}
-                      externalFocus={tableFocus}
-                      onToggleFilter={setSelectedFilter}
-                      onExpandIdleExits={() => setExpandIdleExits(true)}
-                      onSelectDevice={openDevice}
-                      onSelectWan={(link) => openWan(link.id)}
-                      onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
-                      onConfigureNetwork={() => navigate("/network/topology")}
-                    />
-                  </Suspense>
-              ) : null}
-            </div>
-          ) : null}
-          </div>
-
-          {activeView ? (
-            <TrafficAttributionTable
-              variant="embedded"
-              scopeLabel={scopeLabel}
-              rows={activeView.attributionRows}
-              unitMode={activeView.unitMode}
-              direction={vm.direction}
-              isLiveMode={vm.isLiveMode}
-              capture={vm.isCaptureReplay}
-              selectedFilter={selectedFilter}
-              collapsedDeviceIds={activeView.collapsedDeviceIds}
-              collapsedRouteIds={activeView.collapsedRouteIds}
-              onClearFilter={() => setSelectedFilter(null)}
-              onHoverFocus={setTableFocus}
-              onSelectDevice={openDevice}
-              onSelectWan={(link) => openWan(link.id)}
-              onTraceRoute={openTrace}
-            />
-          ) : null}
-        </section>
-      </div>
+    <div data-motion-paused={vm.isLiveMode && vm.livePaused ? "true" : undefined} aria-busy={vm.historyFetching}>
+      <WorkspaceFrame section={section} bar={!activeView && renderBar()}>
+        {activeView ? (
+          <TrafficAttributionTable
+            renderBar={renderBar}
+            renderStage={renderStage}
+            diagramModel={activeView.model}
+            rows={activeView.attributionRows}
+            unitMode={activeView.unitMode}
+            direction={vm.direction}
+            isLiveMode={vm.isLiveMode}
+            capture={vm.isCaptureReplay}
+            selectedFilter={selectedFilter}
+            collapsedDeviceIds={activeView.collapsedDeviceIds}
+            collapsedRouteIds={activeView.collapsedRouteIds}
+            onClearFilter={() => setSelectedFilter(null)}
+            onChangeFilter={setSelectedFilter}
+            onToggleLivePause={vm.handleTogglePause}
+            livePaused={vm.livePaused}
+            onSelectDevice={inspectDevice}
+            onSelectWan={(link) => openWan(link.id)}
+            onTraceRoute={openTrace}
+          />
+        ) : renderStage(null, null)}
+      </WorkspaceFrame>
 
       {selectedWan ? (
         <Suspense fallback={null}>

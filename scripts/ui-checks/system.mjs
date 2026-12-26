@@ -1,18 +1,102 @@
-/* global document */
+/* global document, window */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { capturePage } from "./browser.mjs";
-import { inspectPageInvariants } from "./invariants.mjs";
+import { assertZeroHoverDisplacement, inspectPageInvariants } from "./invariants.mjs";
+
+async function checkSettingsFrame(page, route) {
+  const frame = await page.locator('main [data-slot="section-subnav"]').evaluate((nav) => {
+    const shell = nav.parentElement.parentElement.nextElementSibling;
+    const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+    const style = window.getComputedStyle(shell);
+    const form = shell.querySelector('[data-slot="general-config-form"]');
+    const rail = shell.querySelector('[data-slot="general-section-nav"]');
+    const horizontalIndex = shell.querySelector('[data-slot="general-section-nav-mobile"]');
+    const tocItems = [...shell.querySelectorAll('[data-slot="general-section-nav"] button, [data-slot="general-section-nav-mobile"] button')]
+      .filter((button) => button.checkVisibility())
+      .map((button) => ({
+        label: button.innerText,
+        scrollHeight: button.scrollHeight,
+        lineHeight: parseFloat(window.getComputedStyle(button).lineHeight),
+        horizontalOverflow: button.scrollWidth - button.clientWidth,
+      }));
+    return {
+      readingWidth: parseFloat(style.maxWidth),
+      expectedWidth: 61 * rem,
+      contentWidth: shell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      formWidth: form?.getBoundingClientRect().width,
+      railWidth: rail?.getBoundingClientRect().width,
+      railRight: rail?.getBoundingClientRect().right,
+      formLeft: form?.getBoundingClientRect().left,
+      horizontalIndexWidth: horizontalIndex?.getBoundingClientRect().width,
+      shouldDock: !!form && window.matchMedia("(min-width: 80rem)").matches
+        && shell.parentElement.parentElement.clientWidth >= 75 * rem,
+      tocItems,
+    };
+  });
+  assert.equal(frame.readingWidth, frame.expectedWidth, `${route} settings frame width`);
+  if (route === "/system/general") {
+    assert.ok(Math.abs(frame.formWidth - frame.contentWidth) <= 1, "General form retains the shared reading width");
+    assert.equal(frame.railWidth > 0, frame.shouldDock, "General index should dock when the form and rail fit");
+    if (frame.railWidth > 0) {
+      assert.ok(frame.railRight <= frame.formLeft, "General index must be outside the form");
+      assert.equal(frame.horizontalIndexWidth, 0);
+    } else {
+      assert.ok(frame.horizontalIndexWidth > 0, "General index should be available at narrow widths");
+    }
+    for (const item of frame.tocItems) {
+      assert.ok(item.scrollHeight <= item.lineHeight * 1.6, `Wrapped General index item "${item.label}"`);
+      assert.ok(item.horizontalOverflow <= 1, `Clipped General index item "${item.label}"`);
+    }
+  }
+
+  const fields = await page.locator([
+    'main [data-slot="form-field"] [data-slot="input-group"]',
+    'main [data-slot="form-field"] [data-slot="select-menu"] > button',
+    'main [data-slot="general-config-form"] [data-slot="segmented-control"]',
+    'main [data-slot="appearance-basics"] [data-slot="segmented-control"]',
+    'main [data-slot="appearance-custom-colors"] [data-slot="segmented-control"]',
+  ].join(", ")).evaluateAll((elements) => {
+    const expected = parseFloat(window.getComputedStyle(document.documentElement).fontSize) * 2.5;
+    return elements.filter((el) => el.checkVisibility()).map((el) => ({
+      label: el.getAttribute("aria-label") ?? el.closest("[data-slot=form-field]")?.querySelector("label")?.textContent,
+      height: el.getBoundingClientRect().height,
+      expected,
+    }));
+  });
+  for (const { height, expected, label } of fields) {
+    assert.equal(height, expected, `${route} control height for "${label}"`);
+  }
+}
 
 export async function checkMaintenancePage(page, route, viewport, locale) {
-  if (route === "/system/general") {
+  if (route === "/") {
+    const topology = page.locator('[data-slot="topology-strip"]');
+    await topology.waitFor();
+    const limit = viewport.width < 768 ? 2 : 4;
+    assert.ok(await topology.locator('[data-slot="topology-wan-link"]').count() <= limit);
+    assert.ok(await topology.locator('[data-slot="topology-lan-port"]').count() <= limit);
+    const tracks = topology.locator('[data-slot="topology-tracks"]');
+    if (await tracks.count()) {
+      const { height } = await tracks.boundingBox();
+      assert.ok(height <= 240, `Overview topology tracks are ${height}px high`);
+    }
+    const card = await topology.boundingBox();
+    assert.ok(card.height <= 480, `Overview topology card is ${card.height}px high`);
+    await capturePage(page, viewport, locale, "overview");
+  } else if (route === "/system/general") {
     await page.locator('[data-slot="config-time"] [data-slot="time-sync-status"]').waitFor();
     await page.locator('[data-slot="config-lan-hostname"] #lan-hostname-suffix').waitFor();
     await page.locator('[data-slot="config-dns-cache"] #dns-cache-capacity').waitFor();
+    await page.locator('[data-slot="config-dns-cache"] #dns-cache-ttl').waitFor();
+    await page.locator('[data-slot="config-self-monitor"]').waitFor();
+    await page.locator('[data-slot="config-gateway"]').waitFor();
     assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
+    await capturePage(page, viewport, locale, "system-general");
   } else if (route === "/system/appearance") {
     await page.locator('[data-slot="appearance-preview"]').waitFor();
     await page.locator('[data-slot="appearance-presets"] [data-palette="vista"]').waitFor();
+    await capturePage(page, viewport, locale, "system-appearance");
   } else if (route === "/system/security") {
     await page.locator('[data-slot="current-session"]').filter({ hasText: "root" }).waitFor();
     const form = page.locator('[data-slot="password-change"] form');
@@ -23,6 +107,17 @@ export async function checkMaintenancePage(page, route, viewport, locale) {
     await page.locator('[data-action="export-config"]').waitFor();
     assert.equal(await page.locator('[data-slot="config-restore"] input[type="file"]').getAttribute("accept"), ".toml");
     assert.equal(await page.locator('[data-action="stage-config"]').isDisabled(), true);
+  } else if (route === "/system/about") {
+    const info = page.locator('[data-slot="router-info"]');
+    await info.locator('[data-slot="router-version"]').filter({ hasText: "v0.29.2" }).waitFor();
+    const modules = page.locator('[data-slot="router-modules"]');
+    await modules.locator("dd").first().waitFor();
+    assert.doesNotMatch(await modules.innerText(), /\b(?:mem_track|metric_persistent|gateway|container)\b/);
+    assert.equal(await page.locator('a[href="/api/docs"]').count(), 1);
+    await assertZeroHoverDisplacement(page, info.locator('[data-slot="card-header"] button'), [
+      '[data-slot="router-info"]', '[data-slot="router-modules"]',
+    ]);
+    await capturePage(page, viewport, locale, "system-about");
   } else if (route === "/insights/memory") {
     await page.locator('[data-slot="memory-snapshot"] time[datetime]').waitFor();
     const bars = page.locator('[data-slot="memory-modules"] li [aria-hidden="true"] > span[style]');
@@ -32,6 +127,36 @@ export async function checkMaintenancePage(page, route, viewport, locale) {
     assert.doesNotMatch(await page.locator("main").innerText(), /mem_track|metric_persistent|memory\.modules\./);
     await capturePage(page, viewport, locale, "insights-memory");
   }
+  if (route.startsWith("/system/")) await checkSettingsFrame(page, route);
+}
+
+async function checkOverviewLinks(page, baseUrl, copy) {
+  const topology = page.locator('[data-slot="topology-strip"]');
+  const lan = topology.locator('[data-slot="topology-lan-port"]').first();
+  const wan = topology.locator('[data-slot="topology-wan-link"]').first();
+  const readRoute = () => new URL(page.url()).hash.slice(1);
+  const drawer = page.getByRole("dialog");
+
+  await page.goto(`${baseUrl}/#/`);
+  await lan.waitFor();
+  const iface = await lan.getAttribute("data-iface-name");
+  await lan.click();
+  await page.waitForURL("**/#/network/topology?iface=*");
+  assert.equal(readRoute(), `/network/topology?${new URLSearchParams({ iface })}`);
+
+  await page.goto(`${baseUrl}/#/`);
+  await wan.waitFor();
+  const wanId = await wan.getAttribute("data-wan-id");
+  await wan.click();
+  await drawer.getByRole("button", { name: copy.overview.wanDrawer.manageInNetwork }).click();
+  await page.waitForURL("**/#/network/topology?wan=*");
+  assert.equal(readRoute(), `/network/topology?${new URLSearchParams({ wan: wanId })}`);
+
+  await page.goto(`${baseUrl}/#/`);
+  await page.locator('[data-slot="overview-top-devices"]').getByRole("button", { name: /Living Room TV/ }).click();
+  await drawer.getByRole("button", { name: copy.overview.deviceDrawer.openInDevices }).click();
+  await page.waitForURL("**/#/devices?device=dev-tv");
+  await drawer.getByRole("heading", { name: /Living Room TV/ }).waitFor();
 }
 
 export async function checkBackupFlow(page, baseUrl, viewport, locale, copy) {
@@ -117,18 +242,14 @@ export async function checkPasswordFlow(page, baseUrl, copy) {
   page.off("request", observe);
 }
 
-export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
-  // --- 1. /system/general: sync now, dirty/reset isolation, validation, save, 409 conflict & reload, capability gating ---
+export async function checkConfigWrites(page, baseUrl) {
   await page.goto(`${baseUrl}/#/system/general`);
   const timeCard = page.locator('[data-slot="config-time"]');
   const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
   const dnsCacheCard = page.locator('[data-slot="config-dns-cache"]');
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
   await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
-  await lanCard.locator("#lan-hostname-suffix").waitFor();
-  await dnsCacheCard.locator("#dns-cache-ttl").waitFor();
-  await page.locator('[data-slot="config-self-monitor"]').waitFor();
-  await page.locator('[data-slot="config-gateway"]').waitFor();
-  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Trigger Sync Now & verify bounded polling refreshes status cleanly
   const [syncResponse] = await Promise.all([
@@ -150,7 +271,6 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(await serversBox.inputValue(), initialServers);
 
   // Independent dirty tracking + Reset
-  const lanInput = lanCard.locator("#lan-hostname-suffix");
   const originalSuffix = await lanInput.inputValue();
   assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
   assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
@@ -190,7 +310,6 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   page.off("request", watchCache);
 
   // Auto-reveal collapsed Advanced fields when an advanced field fails validation
-  const connectCard = page.locator('[data-slot="config-connect-metric"]');
   const advToggle = connectCard.locator('[data-slot="advanced-disclosure-trigger"]');
   await advToggle.click();
   await connectCard.locator("#connect-cleanup-budget").fill("90");
@@ -201,6 +320,13 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   await connectCard.locator("#connect-cleanup-budget-error").waitFor();
   await connectCard.locator('[data-action="reset-section"]').click();
   await advToggle.click();
+}
+
+export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
+  const timeCard = page.locator('[data-slot="config-time"]');
+  const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
 
   // Omitted minimal router configs: honest placeholders, preserved omitted backend & lan enable=true, disabled sync
   const minimalBodies = {};
@@ -291,7 +417,7 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   page.off("request", watchOptional);
 
-  // --- 2. /system/appearance: palette, mode, custom color, sliders & reset all ---
+  // Appearance: palette, mode, custom color, sliders and reset.
   await page.goto(`${baseUrl}/#/system/appearance`);
   await page.locator('[data-slot="appearance-preview"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
@@ -306,11 +432,26 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   await accentHexInput.fill("#2288ee");
   assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--palette-accent")), "#2288ee");
 
+  const contrast = page.locator('[data-slot="appearance-effects"] [data-setting="contrast"]');
+  const opacity = page.locator('[data-slot="appearance-effects"] [data-setting="opacity"]');
+  await contrast.press("End");
+  await opacity.press("Home");
+  assert.deepEqual(await page.evaluate(() => [
+    document.documentElement.style.getPropertyValue("--vista-contrast"),
+    document.documentElement.style.getPropertyValue("--vista-glass-opacity"),
+  ]), ["200%", "40%"]);
+
+  await accentHexInput.fill("invalid");
+  await accentHexInput.blur();
+  assert.equal(await accentHexInput.getAttribute("aria-invalid"), "true");
   await page.locator('[data-action="reset-appearance"]').click();
   await page.locator('[data-slot="toast"] [role="status"]').waitFor();
+  assert.equal(await accentHexInput.getAttribute("aria-invalid"), null);
+  assert.match(await accentHexInput.inputValue(), /^#[\da-f]{6}$/i);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "vista");
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  if (viewport.width === 390 || viewport.width === 1366) await checkOverviewLinks(page, baseUrl, copy);
 }
 
 export async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
@@ -404,6 +545,9 @@ export async function checkCompatibility(page, baseUrl, viewport) {
   await banner.filter({ hasText: "v0.26.3" }).waitFor();
   assert.equal(await banner.getAttribute("data-status"), "outdated");
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  // Banner geometry is checked everywhere. Dismissal and reopening have three
+  // distinct entry points: mobile menu, sidebar rail and expanded sidebar.
+  if (viewport.width > 1366) return;
   await banner.locator(details).click();
   await dialog.waitFor();
   const text = await dialog.innerText();
@@ -421,6 +565,8 @@ export async function checkCompatibility(page, baseUrl, viewport) {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
 
+  // Link destinations and version comparisons are independent of the shell.
+  if (viewport.width !== 1366) return;
   await page.goto(`${baseUrl}/#/?routerVersion=0.27.0`);
   await banner.filter({ hasText: "v0.27.0" }).waitFor();
   await banner.locator(dismiss).click();

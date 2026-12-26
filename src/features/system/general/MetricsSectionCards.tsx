@@ -40,10 +40,10 @@ function StoreBackendRow({
   const persistentUnavailable = persistentSupported === false;
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid min-w-0 gap-1.5 sm:max-w-xs">
         <span className="text-[13px] font-medium">{t("general.metrics.backend")}</span>
         <SegmentedControl
-          size="xs"
+          variant="field"
           value={value}
           ariaLabel={t("general.metrics.backend")}
           disabled={disabled}
@@ -112,6 +112,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
       slot="config-connect-metric"
       icon={Activity}
       title={t("general.metrics.connectTitle")}
+      description={t("general.metrics.connectHint")}
       titleAddon={
         <GuideHoverCard
           topic="metricStorage"
@@ -153,7 +154,6 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
           <SwitchRow
             id="connect-metric-enabled"
             label={t("general.metrics.enabled")}
-            info={t("general.metrics.connectHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
@@ -459,6 +459,7 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
       slot="config-dns-metric"
       icon={BarChart3}
       title={t("general.metrics.dnsTitle")}
+      description={t("general.metrics.dnsHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -479,7 +480,6 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
           <SwitchRow
             id="dns-metric-enabled"
             label={t("general.metrics.enabled")}
-            info={t("general.metrics.dnsHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}

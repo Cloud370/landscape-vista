@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, RefreshCw, ScrollText, ShieldBan } from "lucide-react";
+import { AlertTriangle, ChevronRight, ShieldBan } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import type { DnsOutcome, DnsSummaryData } from "@/lib/api/insights-meta";
@@ -11,7 +10,6 @@ import { cn, formatLatency, formatNumber } from "@/lib/utils";
 import { DnsLatencyPanel } from "./DnsLatencyPanel";
 import { DnsResolutionRiver } from "./DnsResolutionRiver";
 import {
-  DNS_WINDOWS,
   formatDnsCacheHitRate,
   SLOW_QUERY_THRESHOLD_MS,
   type DnsPresetId,
@@ -24,7 +22,7 @@ interface DnsSummaryStripProps {
   liveMinutes: readonly DnsMinutePoint[] | null;
   liveLatencyBuckets: readonly DnsLatencyBucket[] | null;
   window: DnsWindowKey;
-  historyAvailable: boolean;
+  showCharts: boolean;
   activePreset: DnsPresetId;
   activeStatusToken?: DnsOutcome;
   activeDomainFilter?: string;
@@ -32,12 +30,9 @@ interface DnsSummaryStripProps {
   deviceByIp: ReadonlyMap<string, string>;
   isLoading: boolean;
   isUnavailable: boolean;
-  isFetching: boolean;
   isError: boolean;
-  onWindowChange: (next: DnsWindowKey) => void;
   onSelectPreset: (next: DnsPresetId) => void;
   onSelectToken: (key: string, value: string) => void;
-  onRefresh: () => void;
 }
 
 export function DnsSummaryStrip({
@@ -45,7 +40,7 @@ export function DnsSummaryStrip({
   liveMinutes,
   liveLatencyBuckets,
   window,
-  historyAvailable,
+  showCharts,
   activePreset,
   activeStatusToken,
   activeDomainFilter,
@@ -53,30 +48,14 @@ export function DnsSummaryStrip({
   deviceByIp,
   isLoading,
   isUnavailable,
-  isFetching,
   isError,
-  onWindowChange,
   onSelectPreset,
   onSelectToken,
-  onRefresh,
 }: DnsSummaryStripProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
-  const [chartsExpanded, setChartsExpanded] = useState<boolean | null>(null);
-  const showCharts = chartsExpanded ?? !constrained;
   const [mobileStageTab, setMobileStageTab] = useState<"river" | "latency">("river");
   const [quickTab, setQuickTab] = useState<"domains" | "clients">("domains");
-
-  const windowOptions = useMemo<SegmentedOption<DnsWindowKey>[]>(
-    () =>
-      DNS_WINDOWS.map((key) => ({
-        value: key,
-        label: t(`dnsLogs.windows.${key}`),
-        disabled: key !== "5m" && !historyAvailable,
-      })),
-    [historyAvailable, t],
-  );
 
   const mobileStageOptions = useMemo<SegmentedOption<"river" | "latency">[]>(
     () => [
@@ -105,12 +84,11 @@ export function DnsSummaryStrip({
   const hasQuickItems = topDomains.length > 0 || topClients.length > 0;
 
   return (
-    <div data-slot="dns-summary-strip" className="@container/dns-summary px-4 py-2.5 sm:px-5 lg:px-6">
+    <div data-slot="dns-summary-strip" className="@container/dns-summary border-b border-hairline bg-surface-subtle/35 p-3">
       {/* Hero Top Bar: Display-grade total queries + cache hit rate (effective denom) + P95 + clickable anomaly pills */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:items-center">
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5">
           <h1 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
-            <ScrollText className="size-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden="true" />
             <GuideHoverCard
               topic="dnsLogStatus"
               facts={
@@ -123,11 +101,11 @@ export function DnsSummaryStrip({
                   : []
               }
             >
-              {t("dnsLogs.title")}
+              {t("dnsLogs.summary.windowTitle", { window: t(`dnsLogs.windows.${window}`) })}
             </GuideHoverCard>
           </h1>
 
-          {showCharts && summary && !isLoading && !isUnavailable && !isError ? (
+          {summary && !isLoading && !isUnavailable && !isError ? (
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 tabular-nums">
               {/* Total queries display figure */}
               <div className="flex items-baseline gap-2">
@@ -229,44 +207,9 @@ export function DnsSummaryStrip({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl
-            options={windowOptions}
-            value={window}
-            onChange={onWindowChange}
-            ariaLabel={t("dnsLogs.windowLabel")}
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            size="xs"
-            data-action="refresh-dns"
-            disabled={isFetching}
-            onClick={onRefresh}
-          >
-            <RefreshCw
-              className={`size-3.5 ${isFetching ? "motion-safe:animate-spin" : ""}`}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            {t("dnsLogs.refresh")}
-          </Button>
-          {summary && !isUnavailable && !isError ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              aria-expanded={showCharts}
-              aria-controls="dns-summary-charts"
-              onClick={() => setChartsExpanded(!showCharts)}
-            >
-              {showCharts ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-              {t(showCharts ? "dnsLogs.stage.hideCharts" : "dnsLogs.stage.showCharts")}
-            </Button>
-          ) : null}
-        </div>
       </div>
 
+      <p className="mt-1 text-xs text-muted">{t("dnsLogs.summary.windowScope")}</p>
       {isLoading ? (
         <p className="py-5 text-xs text-muted">{t("common.loading")}</p>
       ) : isUnavailable ? (

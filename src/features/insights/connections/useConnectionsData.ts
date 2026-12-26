@@ -19,6 +19,7 @@ import {
 } from "./guards";
 import {
   buildDeviceNameByIp,
+  buildDeviceTargetByIp,
   buildFlowDirectory,
   buildHistoryServerParams,
   buildIfaceDirectory,
@@ -36,6 +37,7 @@ const LIVE_POLL_MS = 5_000;
 export function useConnectionsData(options: {
   activeTab: ConnectionsTabId;
   historyFilters: HistoryFilterDraft;
+  historyExact?: { exactSrcIp: boolean; exactDstIp: boolean };
   historySort: { key: ConnectSortKey; order: SortOrder };
   historyOffset: number;
   historyPageSize: number;
@@ -113,6 +115,7 @@ export function useConnectionsData(options: {
     [contextQuery.data?.flowsById, overview, defaultFlowLabel],
   );
   const deviceByIp = useMemo(() => buildDeviceNameByIp(overview), [overview]);
+  const deviceTargetByIp = useMemo(() => buildDeviceTargetByIp(overview), [overview]);
   const enrichCtx = useMemo(
     () => ({ flows, ifaces, deviceByIp, defaultFlowLabel }),
     [flows, ifaces, deviceByIp, defaultFlowLabel],
@@ -146,6 +149,7 @@ export function useConnectionsData(options: {
       "connections-history",
       scopeKey,
       options.historyFilters,
+      options.historyExact ?? null,
       options.historySort,
       options.historyOffset,
       options.historyPageSize,
@@ -157,14 +161,18 @@ export function useConnectionsData(options: {
     retry: false,
     queryFn: ({ signal }) =>
       insights.connectionHistory(
-        buildHistoryServerParams({
-          filters: options.historyFilters,
-          sortKey: options.historySort.key,
-          sortOrder: options.historySort.order,
-          limit: options.historyPageSize,
-          offset: options.historyOffset,
-          nowMs: options.historyAnchorMs,
-        }),
+        {
+          ...buildHistoryServerParams({
+            filters: options.historyFilters,
+            sortKey: options.historySort.key,
+            sortOrder: options.historySort.order,
+            limit: options.historyPageSize,
+            offset: options.historyOffset,
+            nowMs: options.historyAnchorMs,
+          }),
+          exactSrcIp: options.historyExact?.exactSrcIp,
+          exactDstIp: options.historyExact?.exactDstIp,
+        },
         signal,
       ),
   });
@@ -195,7 +203,6 @@ export function useConnectionsData(options: {
     enabled:
       options.activeTab === "ip"
       && (effectiveIpScope === "live" ? connectionsEnabled : historyState === "available"),
-    placeholderData: keepPreviousData,
     refetchInterval: !pageHidden && options.activeTab === "ip" && effectiveIpScope === "live" ? LIVE_POLL_MS : false,
     refetchOnWindowFocus: false,
     retry: false,
@@ -258,7 +265,7 @@ export function useConnectionsData(options: {
     void metricStatusQuery.refetch();
   }
 
-  function refreshActive() {
+  function refreshActive(windowChanged = false) {
     if (system.capabilities === null || contextQuery.isError) {
       system.refresh();
       void contextQuery.refetch();
@@ -269,11 +276,11 @@ export function useConnectionsData(options: {
       if (historyQueryEnabled) void globalStatsQuery.refetch();
     } else if (options.activeTab === "history") {
       if (historyQueryEnabled) {
-        void historyQuery.refetch();
+        if (!windowChanged) void historyQuery.refetch();
         void globalStatsQuery.refetch();
       }
     } else if (options.activeTab === "ip") {
-      void ipStatsQuery.refetch();
+      if (!windowChanged) void ipStatsQuery.refetch();
     } else if (connectionsEnabled) {
       void ifaceStatsQuery.refetch();
     }
@@ -287,6 +294,7 @@ export function useConnectionsData(options: {
     ifaces,
     flows,
     deviceByIp,
+    deviceTargetByIp,
     liveRows,
     liveSummary,
     liveUnavailable,
@@ -295,7 +303,8 @@ export function useConnectionsData(options: {
     globalStats: historyQueryEnabled ? (globalStatsQuery.data ?? null) : null,
     historyRows,
     historyTotal: historyQuery.data?.total ?? 0,
-    historyLoading: historyState === "available" && historyQuery.isPending && !historyQuery.data,
+    historySubstringBleed: historyQuery.data?.substringBleed ?? false,
+    historyLoading: historyState === "available" && (historyQuery.isPending || historyQuery.isPlaceholderData),
     historyFetching: historyQuery.isFetching,
     historyError: historyState === "available" && historyQuery.isError,
     effectiveIpScope,

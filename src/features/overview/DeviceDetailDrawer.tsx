@@ -8,6 +8,7 @@ import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { formatBitRateInline } from "@/lib/utils";
+import { overviewDevicePath } from "./device-link";
 import { formatFlowLabel } from "./useOverviewMotion";
 
 export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
@@ -44,7 +45,7 @@ export function DeviceDetailDrawer({ device, capture, onClose, onTrace }: {
             size="sm"
             onClick={() => {
               onClose();
-              navigate("/devices");
+              navigate(overviewDevicePath(device));
             }}
           >
             {t("overview.deviceDrawer.openInDevices")}

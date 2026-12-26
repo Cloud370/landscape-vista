@@ -677,7 +677,7 @@ export function LogicalTopologyCanvas({
 
   return (
     <section data-slot="logical-topology-canvas" className="space-y-4">
-      <div className="relative overflow-hidden rounded-card border border-hairline bg-surface shadow-card">
+      <div className="relative overflow-hidden border-b border-hairline bg-surface-subtle/35">
         <div
           aria-hidden="true"
           className="vista-graticule pointer-events-none absolute inset-0"

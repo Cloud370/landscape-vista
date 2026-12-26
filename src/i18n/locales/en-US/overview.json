@@ -25,7 +25,10 @@
       "unassigned": "{{count}} unassigned",
       "instantRate": "Raw rate",
       "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · Clients {{devices}}",
-      "runningUnverified": "Running · checks unverified"
+      "runningUnverified": "Running · checks unverified",
+      "moreInterfaces_one": "+{{count}} more interface",
+      "moreInterfaces_other": "+{{count}} more interfaces",
+      "openTopology": "Open Topology"
     },
     "flows": {
       "title": "Flows & exits",
@@ -169,7 +172,7 @@
       "probeOffline": "Probe timed out · no response on {{iface}}",
       "reconnectOk": "Reconnect triggered on {{iface}} · lease refreshed",
       "reconnectOffline": "Reconnect attempted on {{iface}} · waiting for carrier",
-      "manageInNetwork": "Adjust in Network",
+      "manageInNetwork": "Manage in Topology",
       "close": "Close",
       "open": "View {{name}} link details",
       "session": "Session",
@@ -190,7 +193,7 @@
       "liveSpeed": "Live throughput",
       "notRecorded": "Not recorded",
       "traceRoute": "Trace Route",
-      "openInDevices": "Jump to Devices",
+      "openInDevices": "Inspect in Devices",
       "close": "Close"
     },
     "noMetrics": "Metrics unavailable.",

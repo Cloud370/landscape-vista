@@ -221,7 +221,7 @@ export function GeneralPostureRail({
               ? "general.posture.staleTag"
               : anyError
                 ? "general.posture.unavailableTag"
-                : "general.posture.appliedTag",
+                : "general.posture.savedTag",
           )}
         </Badge>
       </div>

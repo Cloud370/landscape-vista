@@ -1,23 +1,28 @@
-import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, Database } from "lucide-react";
+import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Database, Network, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RateStack } from "@/components/ui/cells/rate-stack";
 import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
-import { DataView } from "@/components/ui/data-view/data-view";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
 import { DataTable } from "@/components/ui/data-view/table";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MeterBar } from "@/components/ui/meter-bar";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { Input } from "@/components/ui/input";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import type { WorkbenchBar } from "@/components/ui/workbench-bar";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ConnectGlobalStats, ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
 import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
+import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatCompactBytes, formatNumber } from "@/lib/utils";
+import { InsightsLedger } from "../InsightsLedger";
+import { InsightToolbarAction } from "../InsightToolbarAction";
 import { formatProtoLabel } from "./ConnectionDetailModal";
 import { computeServerPageBounds, type PersistenceProbeState } from "./guards";
 import { buildHistoryConnectionColumns, formatHistoryTime, HistoryFilterBar } from "./HistoryFilterBar";
@@ -25,16 +30,20 @@ import {
   EMPTY_HISTORY_FILTERS,
   formatEndpoint,
   HISTORY_RANGES,
+  HISTORY_RANGE_MS,
   type FlowDisplayMeta,
   type HistoryConnectionRow,
   type HistoryFilterDraft,
-  type HistoryRangeKey,
 } from "./model";
 
 interface HistoryConnectionsViewProps {
+  renderBar: (controls?: ComponentProps<typeof WorkbenchBar>) => ReactNode;
+  warning: ReactNode;
+  anchorMs: number;
   persistenceState: PersistenceProbeState;
   rows: readonly HistoryConnectionRow[] | null;
   total: number;
+  substringBleed?: boolean;
   globalStats: ConnectGlobalStats | null;
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   filters: HistoryFilterDraft;
@@ -52,9 +61,13 @@ interface HistoryConnectionsViewProps {
 }
 
 export function HistoryConnectionsView({
+  renderBar,
+  warning,
+  anchorMs,
   persistenceState,
   rows,
   total,
+  substringBleed = false,
   globalStats,
   flows,
   filters,
@@ -73,7 +86,9 @@ export function HistoryConnectionsView({
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [draft, setDraft] = useState<HistoryFilterDraft>(filters);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useSearchShortcut(searchRef, persistenceState === "available");
 
   const [lastSyncedFilters, setLastSyncedFilters] = useState(filters);
   if (lastSyncedFilters !== filters) {
@@ -81,7 +96,7 @@ export function HistoryConnectionsView({
     setDraft(filters);
   }
 
-  const rangeOptions = useMemo<SegmentedOption<HistoryRangeKey>[]>(
+  const rangeOptions = useMemo(
     () => HISTORY_RANGES.map((key) => ({ value: key, label: t(`connections.history.ranges.${key}`) })),
     [t],
   );
@@ -147,56 +162,63 @@ export function HistoryConnectionsView({
   };
 
   if (persistenceState === "pending") {
-    return <p className="border-t border-hairline py-12 text-center text-xs text-muted">{t("common.loading")}</p>;
+    return <>{renderBar()}{warning}
+      <LedgerFrame label={t("connections.tabs.history")} state={{ kind: "loading", message: t("common.loading") }} />
+    </>;
   }
 
   if (persistenceState === "probe_error") {
     return (
-      <div
-        data-slot="connections-history-probe-error"
-        role="status"
-        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
-      >
-        <AlertTriangle className="size-5 text-warn" strokeWidth={1.7} aria-hidden="true" />
-        <p className="text-sm font-medium text-ink">{t("connections.probeErrorTitle")}</p>
-        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.probeErrorDesc")}</p>
-        <Button type="button" variant="secondary" size="xs" onClick={onRetryProbes}>
-          {t("common.retry")}
-        </Button>
-      </div>
+      <>
+        {renderBar()}
+        {warning}
+        <LedgerFrame label={t("connections.tabs.history")}>
+          <div
+            data-slot="connections-history-probe-error"
+            role="status"
+            className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
+          >
+            <AlertTriangle className="size-5 text-warn" strokeWidth={1.7} aria-hidden="true" />
+            <p className="text-sm font-medium text-ink">{t("connections.probeErrorTitle")}</p>
+            <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.probeErrorDesc")}</p>
+            <Button type="button" variant="secondary" size="xs" onClick={onRetryProbes}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        </LedgerFrame>
+      </>
     );
   }
 
   if (persistenceState === "unavailable") {
     return (
-      <div
-        data-slot="connections-history-unavailable"
-        role="status"
-        className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
-      >
-        <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
-        <p className="text-sm font-medium text-ink">{t("connections.history.unavailableTitle")}</p>
-        <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.history.unavailableDesc")}</p>
-      </div>
+      <>
+        {renderBar()}
+        {warning}
+        <LedgerFrame label={t("connections.tabs.history")}>
+          <div
+            data-slot="connections-history-unavailable"
+            role="status"
+            className="flex flex-col items-center gap-2 border-t border-hairline px-5 py-12 text-center"
+          >
+            <Database className="size-5 text-hint" strokeWidth={1.6} aria-hidden="true" />
+            <p className="text-sm font-medium text-ink">{t("connections.history.unavailableTitle")}</p>
+            <p className="max-w-lg text-xs leading-relaxed text-muted">{t("connections.history.unavailableDesc")}</p>
+          </div>
+        </LedgerFrame>
+      </>
     );
   }
 
   const handleApply = (event?: React.FormEvent) => {
     event?.preventDefault();
     onChangeFilters({ ...draft });
-    setDrawerOpen(false);
-  };
-
-  const handleImmediate = (next: HistoryFilterDraft) => {
-    setDraft(next);
-    onChangeFilters(next);
   };
 
   const handleReset = () => {
     const next: HistoryFilterDraft = { ...EMPTY_HISTORY_FILTERS, range: filters.range };
     setDraft(next);
     onChangeFilters(next);
-    setDrawerOpen(false);
   };
 
   const handleRemoveCondition = (id: string) => {
@@ -225,47 +247,35 @@ export function HistoryConnectionsView({
   const globalUlPct = globalTotalBytes > 0 ? 100 - globalDlPct : 0;
 
   return (
-    <DataView
-      variant="embedded"
-      dataSlot="connections-history-view"
-      header={
-        <div className="flex w-full flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <GuideHoverCard
-                topic="connectionHistory"
-                facts={
-                  globalStats && globalDl && globalUl
-                    ? [
-                        { label: t("connections.history.persistedCountLabel"), value: formatNumber(globalStats.total_connect_count) },
-                        {
-                          label: t("connections.stats.persistedVolume"),
-                          value: `↓ ${globalDl.value} ${globalDl.unit} · ↑ ${globalUl.value} ${globalUl.unit}`,
-                        },
-                      ]
-                    : []
-                }
-              >
-                <span className="font-medium text-ink">{t("connections.tabs.history")}</span>
-              </GuideHoverCard>
-              <Badge variant="neutral" size="sm">
-                {t("connections.history.windowBadge", { range: t(`connections.history.ranges.${filters.range}`) })}
-              </Badge>
-              <span className="text-hint tabular-nums">
-                {t("connections.history.matchedSummary", { count: formatNumber(total) })}
-              </span>
-            </div>
-
-            <SegmentedControl
-              options={rangeOptions}
-              value={filters.range}
-              onChange={(nextRange) => handleImmediate({ ...filters, range: nextRange })}
-              ariaLabel={t("connections.history.rangeLabel")}
-            />
+    <>
+      {renderBar({
+        scope: <ScopePicker label={t("connections.history.rangeLabel")} value={filters.range}
+          options={rangeOptions} onChange={(range) => onChangeFilters({ ...filters, range })} />,
+        search: (
+          <div className="flex min-w-0 items-center gap-1">
+            <form className="min-w-0 flex-1" onSubmit={handleApply}>
+              <Input ref={searchRef} value={draft.srcIp} placeholder={t("connections.history.srcIpPlaceholder")}
+                aria-label={t("connections.history.filterSrcIp")}
+                leading={<Search className="size-3.5" aria-hidden="true" />}
+                trailing={<kbd aria-hidden="true" className="font-mono text-xs">{"/"}</kbd>}
+                onChange={(event) => setDraft({ ...draft, srcIp: event.target.value })} />
+            </form>
+            <HistoryFilterBar t={t} draft={draft} flows={flows} onDraftChange={setDraft}
+              onApply={() => handleApply()} onReset={handleReset} onDiscard={() => setDraft(filters)} />
           </div>
-
-          {/* Honest cumulative volume proportion bar from getConnectGlobalStats */}
-          {globalStats && globalDl && globalUl ? (
+        ),
+        actions: <>
+          <GuideHoverCard topic="connectionHistory" facts={[
+            { label: t("connections.history.rangeLabel"), value: `${new Date(Math.max(0, anchorMs - HISTORY_RANGE_MS[filters.range])).toLocaleString(i18n.language)} → ${new Date(anchorMs).toLocaleString(i18n.language)}` },
+            { label: t("connections.history.persistedCountLabel"), value: globalStats ? formatNumber(globalStats.total_connect_count) : "--" },
+          ]} />
+          {globalStats && <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")}
+            aria-expanded={showAnalysis} aria-controls="history-volume-panel" onClick={() => setShowAnalysis(!showAnalysis)} />}
+        </>,
+      })}
+      {warning}
+      <div id="history-volume-panel" hidden={!showAnalysis}>
+        {showAnalysis && globalStats && globalDl && globalUl && (
             <div
               data-slot="history-volume-stage"
               className="rounded-control border border-hairline bg-surface-subtle/45 px-3 py-2.5 text-xs tabular-nums"
@@ -310,25 +320,11 @@ export function HistoryConnectionsView({
                 </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      }
-      toolbar={
-        <HistoryFilterBar
-          t={t}
-          isDesktop={isDesktop}
-          draft={draft}
-          activeCount={activeConditions.length}
-          flows={flows}
-          drawerOpen={drawerOpen}
-          onDrawerOpenChange={setDrawerOpen}
-          onDraftChange={setDraft}
-          onApply={handleApply}
-          onImmediateChange={handleImmediate}
-          onReset={handleReset}
-        />
-      }
-      activeFilters={
+        )}
+      </div>
+      <div data-slot="connections-history-view">
+        {activeConditions.length > 0 && (
+          <div className="py-1.5">
         <ActiveFilterBar
           conditions={activeConditions}
           resultSummary={t("collection.resultCount", { count: total })}
@@ -337,49 +333,14 @@ export function HistoryConnectionsView({
           onRemove={handleRemoveCondition}
           onClearAll={handleReset}
         />
-      }
-      footer={
-        <div
-          data-slot="server-pager"
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
-        >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-hint tabular-nums">
-            <span>
-              {total > 0
-                ? t("connections.history.pageSummary", { from: page.from, to: page.to, total: formatNumber(total) })
-                : t("connections.history.pageEmpty")}
-            </span>
-            {page.truncated ? (
-              <span>
-                {`· ${t("connections.history.offsetCapped", { max: formatNumber(page.maxReachableItems) })}`}
-              </span>
-            ) : null}
+        {substringBleed && (
+          <p role="status" className="mt-1 text-xs text-hint">
+            {t("connections.history.substringMatchNote")}
+          </p>
+        )}
           </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={!page.hasPrev || isFetching}
-              onClick={() => onChangeOffset(page.prevOffset)}
-            >
-              <ChevronLeft className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-              {t("connections.history.prevPage")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={!page.hasNext || isFetching}
-              onClick={() => onChangeOffset(page.nextOffset)}
-            >
-              {t("connections.history.nextPage")}
-              <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-      }
-    >
+        )}
+        <InsightsLedger label={t("connections.tabs.history")}>
       {isLoading ? (
         <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
       ) : isError ? (
@@ -437,6 +398,47 @@ export function HistoryConnectionsView({
           }}
         />
       )}
-    </DataView>
+        </InsightsLedger>
+        <div
+          data-slot="server-pager"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-hint tabular-nums">
+            <span>
+              {total > 0
+                ? t("connections.history.pageSummary", { from: page.from, to: page.to, total: formatNumber(total) })
+                : t("connections.history.pageEmpty")}
+            </span>
+            {page.truncated ? (
+              <span>
+                {`· ${t("connections.history.offsetCapped", { max: formatNumber(page.maxReachableItems) })}`}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={!page.hasPrev || isFetching}
+              onClick={() => onChangeOffset(page.prevOffset)}
+            >
+              <ChevronLeft className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+              {t("connections.history.prevPage")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={!page.hasNext || isFetching}
+              onClick={() => onChangeOffset(page.nextOffset)}
+            >
+              {t("connections.history.nextPage")}
+              <ChevronRight className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

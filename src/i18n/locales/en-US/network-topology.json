@@ -30,7 +30,9 @@
       "selectAll": "All",
       "selectNone": "None",
       "selectEven": "Even",
-      "selectOdd": "Odd"
+      "selectOdd": "Odd",
+      "findNode": "Find node",
+      "more": "More topology actions"
     },
     "kpi": {
       "managedInterfaces": "Connected / managed interfaces",
@@ -183,6 +185,7 @@
       "clickToInspectLan": "Click to inspect {{name}}"
     },
     "inspector": {
+      "removeMember": "Remove {{iface}}",
       "ifaceSubtitle": "Interface · {{kind}}",
       "lanSubtitle": "LAN Network · {{iface}}",
       "wanSubtitle": "WAN Link · {{session}}",
@@ -259,7 +262,8 @@
         "stopped": "Stopped",
         "disabled": "Disabled",
         "unknown": "Unknown"
-      }
+      },
+      "bootLabel": "Enable at boot"
     },
     "confirm": {
       "title": "Confirm {{action}}",

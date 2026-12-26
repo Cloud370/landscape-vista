@@ -46,7 +46,7 @@ export default tseslint.config(
     rules: { "vista/no-raw-design-values": "error" },
   },
   {
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "tests/**/*.mjs"],
     languageOptions: {
       globals: globals.node,
     },

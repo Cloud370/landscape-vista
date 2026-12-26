@@ -175,7 +175,7 @@ export function WanDetailDrawer({ link, capture, onClose }: {
             size="sm"
             onClick={() => {
               onClose();
-              navigate("/network/topology");
+              navigate(`/network/topology?${new URLSearchParams({ wan: link.id })}`);
             }}
           >
             {t("overview.wanDrawer.manageInNetwork")}

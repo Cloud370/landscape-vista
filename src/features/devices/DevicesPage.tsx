@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { PageStateCard } from "@/components/ui/page-state";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 
 const DevicesWorkbench = lazy(() =>
   import("./DevicesWorkbench").then((mod) => ({ default: mod.DevicesWorkbench })),
@@ -11,7 +12,11 @@ export function DevicesPage() {
 
   return (
     <div className="min-w-0">
-      <Suspense fallback={<PageStateCard kind="loading" description={t("devices.loading")} />}>
+      <Suspense fallback={
+        <WorkspaceFrame>
+          <LedgerFrame label={t("devices.presetsLabel")} state={{ kind: "loading", message: t("devices.loading") }} />
+        </WorkspaceFrame>
+      }>
         <DevicesWorkbench />
       </Suspense>
     </div>

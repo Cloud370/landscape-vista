@@ -17,7 +17,7 @@ export type ConnectionsTabId = "live" | "history" | "ip" | "iface";
 export type HistoryRangeKey = "15m" | "1h" | "6h" | "24h" | "7d";
 type ConnectionStatusKey = "active" | "disabled" | "unknow";
 
-export const CONNECTIONS_TABS: readonly ConnectionsTabId[] = ["live", "history", "ip", "iface"];
+export const CONNECTIONS_TABS: readonly ConnectionsTabId[] = ["live", "history", "iface", "ip"];
 export const HISTORY_RANGES: readonly HistoryRangeKey[] = ["15m", "1h", "6h", "24h", "7d"];
 
 export const HISTORY_RANGE_MS: Readonly<Record<HistoryRangeKey, number>> = {
@@ -445,14 +445,70 @@ export function readInitialHistoryFiltersFromParams(params: URLSearchParams): Hi
     rawRange === "15m" || rawRange === "1h" || rawRange === "6h" || rawRange === "24h" || rawRange === "7d"
       ? rawRange : "1h";
   const protoNum = parseL4ProtoInput(params.get("proto") ?? "");
+  const statusCode = statusKeyToCode(params.get("status") ?? "");
   return {
     range,
     srcIp: params.get("src")?.trim() ?? "",
     dstIp: params.get("dst")?.trim() ?? "",
-    srcPort: "",
-    dstPort: "",
+    srcPort: params.get("srcPort")?.trim() ?? "",
+    dstPort: params.get("dstPort")?.trim() ?? "",
     proto: protoNum !== undefined ? String(protoNum) : "",
     flowId: params.get("flow")?.trim() ?? "",
-    status: "",
+    status: statusCode === undefined ? "" : normalizeHistoryStatus(statusCode),
   };
+}
+
+const historyFilterParams = {
+  range: "range", srcIp: "src", dstIp: "dst", srcPort: "srcPort", dstPort: "dstPort",
+  proto: "proto", flowId: "flow", status: "status",
+} as const;
+
+export function writeHistoryLink(
+  params: URLSearchParams,
+  filters: HistoryFilterDraft,
+  end: number,
+  exact?: "src" | "dst" | null,
+): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.set("tab", "history");
+  next.set("end", String(end));
+  for (const key of Object.keys(historyFilterParams) as (keyof HistoryFilterDraft)[]) {
+    const param = historyFilterParams[key];
+    const value = filters[key].trim();
+    if (value) next.set(param, value);
+    else next.delete(param);
+  }
+  if (exact === "src" && filters.srcIp.trim()) next.set("exact", "src");
+  else if (exact === "dst" && filters.dstIp.trim()) next.set("exact", "dst");
+  else next.delete("exact");
+  return next;
+}
+
+export function readHistoryExactFromParams(params: URLSearchParams): { exactSrcIp: boolean; exactDstIp: boolean } {
+  const exact = params.get("exact");
+  return {
+    exactSrcIp: exact === "src" && Boolean(params.get("src")?.trim()),
+    exactDstIp: exact === "dst" && Boolean(params.get("dst")?.trim()),
+  };
+}
+
+export function readHistoryAnchorFromParams(params: URLSearchParams, fallback = Date.now()): number {
+  const end = Number(params.get("end"));
+  return Number.isSafeInteger(end) && end > 0 && end <= 8.64e15 ? end : fallback;
+}
+
+export function buildDeviceTargetByIp(overview?: OverviewSnapshot): ReadonlyMap<string, string> {
+  const owners = new Map<string, string | null>();
+  const devices = [...(overview?.topDevices ?? []), ...(overview?.liveSilentDevices ?? [])];
+  for (const device of devices) {
+    const target = device.deviceId ?? device.entryId;
+    if (!target) continue;
+    for (const address of [device.ip, device.ipv6]) {
+      if (!address) continue;
+      const ip = normalizeIp(address);
+      const previous = owners.get(ip);
+      owners.set(ip, previous === undefined || previous === target ? target : null);
+    }
+  }
+  return new Map([...owners].flatMap(([ip, target]) => target ? [[ip, target] as const] : []));
 }

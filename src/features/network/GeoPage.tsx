@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
-import { Card } from "@/components/ui/card";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import type { VistaSectionMeta } from "@/router/routes";
 
 const GeoWorkbench = lazy(() =>
@@ -12,19 +12,12 @@ export function GeoPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <Suspense
-        fallback={
-          <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-7">
-            <Card>
-              <p className="py-12 text-center text-xs text-muted">{t("geo.loading")}</p>
-            </Card>
-          </div>
-        }
-      >
-        <GeoWorkbench />
-      </Suspense>
-    </div>
+    <Suspense fallback={
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("nav.sub.networkGeo")} state={{ kind: "loading", message: t("geo.loading") }} />
+      </WorkspaceFrame>
+    }>
+      <GeoWorkbench section={section} />
+    </Suspense>
   );
 }

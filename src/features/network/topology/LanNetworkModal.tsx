@@ -3,13 +3,15 @@ import { useTranslation } from "react-i18next";
 import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DialogClose, ModalDialog } from "@/components/ui/dialog";
-import { FormField, Input } from "@/components/ui/input";
+import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type {
   CreateLanNetworkPayload,
   LanNetworkConfig,
   LanNetworkMode,
 } from "./topology-types";
+
+import { topologyFormError, type TopologyWriteResult } from "./useTopologyData";
 
 const MAC_RE = /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/;
 
@@ -21,7 +23,7 @@ interface LanNetworkModalProps {
   onSubmit: (
     original: LanNetworkConfig | null,
     payload: CreateLanNetworkPayload,
-  ) => Promise<boolean>;
+  ) => Promise<TopologyWriteResult>;
 }
 
 export function LanNetworkModal({
@@ -47,6 +49,8 @@ export function LanNetworkModal({
     mac?: string;
   }>({});
 
+  const [submitError, setSubmitError] = useState<string>();
+  const formId = useId();
   const nameId = useId();
   const ifaceId = useId();
   const bridgeId = useId();
@@ -80,9 +84,12 @@ export function LanNetworkModal({
       setMac("");
     }
     setErrors({});
+    setSubmitError(undefined);
   }, [open, original]);
 
   async function handleSave() {
+    if (busy) return;
+    setSubmitError(undefined);
     const nextErrors: typeof errors = {};
     let mode: LanNetworkMode;
 
@@ -94,8 +101,8 @@ export function LanNetworkModal({
         create_bridge: createBridge,
       };
     } else {
-      const parsedVid = Number.parseInt(vid.trim(), 10);
-      const parsedPcp = Number.parseInt(pcp.trim(), 10);
+      const parsedVid = vid.trim() ? Number(vid) : NaN;
+      const parsedPcp = pcp.trim() ? Number(pcp) : NaN;
       if (!Number.isInteger(parsedVid) || parsedVid < 1 || parsedVid > 4094) {
         nextErrors.vid = t("networkTopology.validation.vidRange");
       }
@@ -116,15 +123,40 @@ export function LanNetworkModal({
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
+    const trimmedName = name.trim();
     const payload: CreateLanNetworkPayload = {
-      name: name.trim() || undefined,
+      name: original ? trimmedName : trimmedName || undefined,
       mode,
       enable_routing: enableRouting,
       mac: mac.trim() || null,
     };
 
-    const ok = await onSubmit(original, payload);
-    if (ok) onClose();
+    const result = await onSubmit(original, payload);
+    if (result.kind === "success") {
+      onClose();
+      return;
+    }
+    const failure = topologyFormError(t, result);
+    switch (failure.id) {
+      case "lan_network.invalid_vid":
+      case "lan_network.vid_in_use":
+        setErrors({ vid: failure.message });
+        break;
+      case "lan_network.invalid_pcp":
+        setErrors({ pcp: failure.message });
+        break;
+      case "lan_network.invalid_mac":
+        setErrors({ mac: failure.message });
+        break;
+      case "lan_network.invalid_iface_name":
+      case "lan_network.unsupported_interface":
+      case "iface.bridge_already_exists":
+      case "iface.invalid_bridge_name":
+        setErrors({ ifaceName: failure.message });
+        break;
+      default:
+        setSubmitError(failure.message);
+    }
   }
 
   return (
@@ -146,13 +178,17 @@ export function LanNetworkModal({
               {t("forms.cancel")}
             </Button>
           </DialogClose>
-          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void handleSave()}>
+          <Button type="submit" form={formId} size="sm" variant="primary" disabled={busy}>
             {busy ? t("networkTopology.actions.saving") : t("networkTopology.actions.save")}
           </Button>
         </>
       }
     >
-      <div className="grid gap-4">
+      <form id={formId} className="grid gap-4" noValidate onSubmit={(event) => {
+        event.preventDefault();
+        void handleSave();
+      }}>
+        {submitError && <FormError>{submitError}</FormError>}
         <FormField htmlFor={nameId} label={t("networkTopology.modals.lanNameLabel")}>
           <Input
             id={nameId}
@@ -182,7 +218,7 @@ export function LanNetworkModal({
         </div>
 
         {modeKind === "interface" ? (
-          <div className="grid gap-3 rounded-control border border-hairline bg-surface-subtle/45 p-3.5">
+          <div className="grid items-start gap-3 border-t border-hairline pt-3">
             <FormField
               htmlFor={ifaceId}
               label={t("networkTopology.modals.lanIfaceLabel")}
@@ -202,7 +238,7 @@ export function LanNetworkModal({
             <SwitchRow id={bridgeId} label={t("networkTopology.modals.lanCreateBridge")} checked={createBridge} onChange={setCreateBridge} disabled={busy} />
           </div>
         ) : (
-          <div className="grid gap-3 rounded-control border border-hairline bg-surface-subtle/45 p-3.5 sm:grid-cols-2">
+          <div className="grid items-start gap-3 border-t border-hairline pt-3 sm:grid-cols-2">
             <FormField
               htmlFor={vidId}
               label={t("networkTopology.modals.lanVidLabel")}
@@ -257,7 +293,7 @@ export function LanNetworkModal({
             aria-describedby={errors.mac ? `${macId}-error` : undefined}
           />
         </FormField>
-      </div>
+      </form>
     </ModalDialog>
   );
 }

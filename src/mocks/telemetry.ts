@@ -218,10 +218,26 @@ export function historySrcIpStatsSample(
     });
   }
 
+  const mergedRows = params.flowId === undefined
+    ? [...rows.reduce((map, row) => {
+        const existing = map.get(row.ip);
+        if (!existing) {
+          map.set(row.ip, { ...row, flow_id: 0 });
+        } else {
+          existing.total_ingress_bytes += row.total_ingress_bytes;
+          existing.total_egress_bytes += row.total_egress_bytes;
+          existing.total_ingress_pkts += row.total_ingress_pkts;
+          existing.total_egress_pkts += row.total_egress_pkts;
+          existing.connect_count += row.connect_count;
+        }
+        return map;
+      }, new Map<string, IpHistoryStat>()).values()]
+    : rows;
+
   const sortCol = params.sortKey === "egress" ? "total_egress_bytes" : "total_ingress_bytes";
   const dir = params.sortOrder === "asc" ? 1 : -1;
-  rows.sort((a, b) => (a[sortCol] - b[sortCol]) * dir || a.ip.localeCompare(b.ip));
+  mergedRows.sort((a, b) => (a[sortCol] - b[sortCol]) * dir || a.ip.localeCompare(b.ip));
 
   const limit = params.limit && params.limit > 0 ? Math.min(200, params.limit) : 200;
-  return rows.slice(0, limit);
+  return mergedRows.slice(0, limit);
 }

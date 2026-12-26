@@ -70,15 +70,37 @@ async function checkDnsFlow(page, baseUrl, viewport, copy) {
   await dialog.waitFor({ state: "hidden" });
 }
 
+function workbenchScale(bar) {
+  return bar.evaluate((element) => Number.parseFloat(getComputedStyle(element.ownerDocument.documentElement).fontSize) / 16);
+}
+
+async function checkNetworkLedgerRhythm(page, rows, viewport) {
+  const bar = page.locator('[data-slot="workbench-bar"]');
+  await bar.waitFor();
+  if (viewport.width >= 1024) {
+    const scale = await workbenchScale(bar);
+    assert.equal((await bar.boundingBox()).height, 48 * scale);
+    assert.equal((await page.locator('[data-ledger-header]:visible').boundingBox()).height, 32 * scale);
+    const first = await rows.first().boundingBox();
+    assert.ok(Math.abs(first.y - 169 * scale) <= 2, `First row starts at ${first.y}px on ${viewport.width}px`);
+    assert.ok(first.height >= 52 * scale && first.height <= 60 * scale, `Row height is ${first.height}px`);
+  }
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
 async function checkGeoFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/network/geo`);
   const rows = page.locator('[data-slot="geo-source-card"]');
   await checkLedgerRows(rows, { hasSwitch: false });
+  await checkNetworkLedgerRhythm(page, rows, viewport);
 
   const source = "custom-domains";
   const row = rows.and(page.locator(`[data-source-name="${source}"]`));
   assert.ok(await rows.count() > 1, "The Geo catalog needs multiple sources to exercise filtering");
-  await page.locator("#geo-catalog-search").fill(source);
+  const search = page.locator("#geo-catalog-search");
+  await page.keyboard.press("/");
+  await search.and(page.locator(":focus")).waitFor();
+  await search.fill(source);
   await rows.and(page.locator(`:not([data-source-name="${source}"])`)).first().waitFor({ state: "hidden" });
   await row.waitFor();
 
@@ -90,19 +112,80 @@ async function checkGeoFlow(page, baseUrl, viewport, copy) {
 
   await row.locator('[data-action="edit-source"]').click();
   const dialog = page.getByRole("dialog", { name: copy.geo.editor.editSiteTitle, exact: true });
-  assert.equal(await dialog.locator("#geo-source-name").inputValue(), source);
+  const nameInput = dialog.locator("#geo-source-name");
+  assert.equal(await nameInput.inputValue(), source);
   await dialog.locator(sharedSwitch).first().waitFor();
   await checkDialogLayout(dialog, viewport);
+  await nameInput.fill("geosite-routing");
+  await dialog.locator('[data-action="save-geo-source"]').click();
+  const conflict = dialog.locator("#geo-source-name-error");
+  await conflict.waitFor();
+  assert.equal(await conflict.innerText(), copy.geo.errors.conflict);
+  assert.equal(await nameInput.inputValue(), "geosite-routing");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+
+  const probe = page.locator('[data-slot="geo-probe-bar"]');
+  assert.equal(await probe.count(), 0);
+  await page.getByRole("button", { name: copy.geo.probe.title, exact: true }).click();
+  await probe.locator("#geo-probe-input").fill("video.example.com");
+  await probe.locator('[data-action="geo-probe-submit"]').click();
+  const chip = probe.locator('[data-slot="geo-hit-chip"]').first();
+  await chip.click();
+  const catalog = page.getByRole("dialog").and(page.locator('[data-slot="dialog"]'));
+  await catalog.locator('[data-slot="geo-key-catalog-modal"]').waitFor();
+  await checkDialogLayout(catalog, viewport);
+  await page.keyboard.press("Escape");
+  await catalog.waitFor({ state: "hidden" });
+  await rows.and(page.locator('[data-matched="true"]')).first().waitFor();
 }
 
 async function checkSecurityFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/network/security`);
-  await checkLedgerRows(page.locator('[data-slot="nat-v4-card"], [data-slot="nat-v6-card"], [data-slot="firewall-blacklist-card"]'));
+  const rows = page.locator('[data-slot="security-workbench"] [data-ledger-row]');
+  await checkLedgerRows(rows);
+  await checkNetworkLedgerRhythm(page, rows, viewport);
+
+  const create = page.locator('[data-action="primary-add-security"]');
+  await create.click();
+  const choices = page.getByRole("dialog", { name: copy.networkSecurity.addRule, exact: true });
+  assert.deepEqual((await choices.getByRole("button").allTextContents()).filter(Boolean), [
+    copy.networkSecurity.stage.natV4Label, copy.networkSecurity.stage.natV6Label, copy.networkSecurity.stage.blacklistLabel,
+  ]);
+  await choices.getByRole("button", { name: copy.networkSecurity.stage.natV6Label, exact: true }).click();
+  const newV6 = page.getByRole("dialog", { name: copy.networkSecurity.editor.createNat6Title, exact: true });
+  await newV6.waitFor();
+  await checkDialogLayout(newV6, viewport);
+  await page.keyboard.press("Escape");
+  await newV6.waitFor({ state: "hidden" });
+  await create.click();
+  await choices.getByRole("button", { name: copy.networkSecurity.stage.blacklistLabel, exact: true }).click();
+  const blacklist = page.getByRole("dialog", { name: copy.networkSecurity.editor.createBlacklistTitle, exact: true });
+  const geoTrigger = blacklist.getByRole("button", { name: copy.networkSecurity.editor.geoSourcePlaceholder });
+  await geoTrigger.click();
+  const geoOptions = blacklist.locator('[data-control-popover]:popover-open');
+  await geoOptions.getByRole("combobox").waitFor();
+  await page.keyboard.press("Escape");
+  await geoOptions.waitFor({ state: "hidden" });
+  await checkDialogLayout(blacklist, viewport);
+  await page.keyboard.press("Escape");
+  await blacklist.waitFor({ state: "hidden" });
+
+  const scope = page.locator('[data-slot="scope-picker"] [aria-haspopup="listbox"]');
+  await scope.click();
+  const allPorts = copy.networkSecurity.stage.natV6AllAlert.replace("{{count}}", "1");
+  await page.getByRole("option", { name: allPorts, exact: false }).click();
+  await rows.and(page.locator('[data-port-mode="all"]')).first().waitFor();
+  assert.equal(await rows.count(), 1);
+  await scope.click();
+  await page.getByRole("option", { name: copy.networkSecurity.stage.clearTargetFilter, exact: true }).click();
+  const views = page.locator('[data-slot="workbench-view-tabs"]');
+  await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.nat4}`) }).click();
+
   const row = page.locator('[data-slot="nat-v4-card"]').first();
   const name = await row.getByRole("heading").innerText();
-  await row.getByRole("button", { name: `${copy.networkSecurity.common.edit} · ${name}`, exact: true }).click();
+  await row.locator(rowMenuTrigger).click();
+  await page.getByRole("menuitem", { name: copy.networkSecurity.common.edit, exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: copy.networkSecurity.editor.editNat4Title, exact: true });
   const remark = dialog.getByRole("textbox", { name: copy.networkSecurity.editor.remarkLabel });
@@ -119,48 +202,121 @@ export async function checkNetworkFlows(page, baseUrl, viewport, copy) {
   await checkSecurityFlow(page, baseUrl, viewport, copy);
 }
 
-async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
+async function checkImpactDisplacement(page, control) {
+  const preview = page.locator('[data-slot="topology-impact-preview"]:popover-open');
+  await control.scrollIntoViewIfNeeded();
+  const before = await control.boundingBox();
+  const displacement = (after) => Math.max(Math.abs(before.x - after.x), Math.abs(before.y - after.y));
+  await control.hover();
+  await preview.waitFor();
+  const hover = displacement(await control.boundingBox());
+  await page.mouse.move(0, 0);
+  await preview.waitFor({ state: "hidden" });
+  await control.evaluate((element) => element.focus({ preventScroll: true }));
+  await preview.waitFor();
+  const focus = displacement(await control.boundingBox());
+  await control.evaluate((element) => element.blur());
+  assert.deepEqual({ hover, focus }, { hover: 0, focus: 0 }, "Impact preview moved its trigger");
+}
+
+async function checkTopologyEditors(page, inspector, bar, viewport, copy) {
+  const closeDialog = async (dialog) => {
+    await checkDialogLayout(dialog, viewport);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  };
+
+  await bar.getByRole("button", { name: copy.actions.newWan, exact: true }).click();
+  const wan = page.getByRole("dialog", { name: copy.modals.wanCreateTitle, exact: true });
+  const carrier = wan.getByRole("button", { name: copy.modals.wanAttachLabel });
+  await carrier.click();
+  const options = wan.locator('[data-control-popover]:popover-open');
+  await options.getByRole("combobox").waitFor();
+  await page.keyboard.press("Escape");
+  await options.waitFor({ state: "hidden" });
+  await closeDialog(wan);
+
+  await bar.getByRole("button", { name: copy.actions.newLan, exact: true }).click();
+  const lan = page.getByRole("dialog", { name: copy.modals.lanCreateTitle, exact: true });
+  await lan.locator(sharedSwitch).first().waitFor();
+  await closeDialog(lan);
+
+  await bar.getByRole("button", { name: copy.actions.more, exact: true }).click();
+  await page.getByRole("menuitem", { name: copy.actions.createVlan, exact: true }).click();
+  const vlan = page.getByRole("dialog", { name: copy.modals.vlanCreateTitle, exact: true });
+  const vid = vlan.getByRole("spinbutton", { name: copy.modals.vlanIdLabel, exact: true });
+  await vid.fill("4095");
+  await vlan.getByRole("button", { name: copy.actions.createVlan, exact: true }).click();
+  await vlan.getByText(copy.validation.vidRange, { exact: true }).waitFor();
+  assert.equal(await vid.inputValue(), "4095");
+  await closeDialog(vlan);
+
+  const manageLabel = copy.actions.manage;
+  await page.locator('[data-slot="unmanaged-tray"]')
+    .getByRole("button", { name: manageLabel, exact: true }).first().click();
+  const manage = page.getByRole("dialog").filter({ has: page.getByRole("radiogroup", { name: copy.modals.manageZoneLabel }) });
+  await closeDialog(manage);
+  if (await inspector.isVisible()) await inspector.getByRole("button", { name: copy.actions.close, exact: true }).click();
+}
+
+export async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   const c = copy.networkTopology;
-  await page.goto(`${baseUrl}/#/network/topology`);
+  await page.goto(`${baseUrl}/#/network/topology?wan=wan-fiber-1`);
   const canvas = page.locator('[data-slot="logical-topology-canvas"]');
-  if (viewport.width === 1024) {
-    const tabs = page.getByRole("tablist", { name: c.modes.ariaLabel, exact: true });
-    await tabs.waitFor();
-    const bounds = await tabs.evaluate((element) => ({
-      fits: element.scrollWidth <= element.clientWidth,
-      belowKpis: element.getBoundingClientRect().top >=
-        element.closest('[data-slot="topology-header"]').querySelector('[data-action="show-unmanaged"]').getBoundingClientRect().bottom,
-    }));
-    assert.deepEqual(bounds, { fits: true, belowKpis: true });
-  }
-  const wan = canvas.locator('[data-node-kind="wan-link"]').first();
-  await wan.click();
+  const bar = page.locator('[data-slot="workbench-bar"]');
+  const inspector = viewport.width >= 1024
+    ? page.locator('[data-slot="topology-docked-inspector"]')
+    : page.getByRole("dialog").and(page.locator('[data-slot="drawer"]'));
+  await inspector.getByRole("heading", { name: "Primary Fiber", exact: true }).waitFor();
+  const close = inspector.getByRole("button", { name: c.actions.close, exact: true });
   if (viewport.width >= 1024) {
-    const inspector = page.locator('[data-slot="topology-docked-inspector"]');
-    await inspector.waitFor();
+    const scale = await workbenchScale(bar);
+    assert.equal((await bar.boundingBox()).height, 48 * scale);
     assert.equal(await page.getByRole("dialog").count(), 0);
     const [canvasBounds, inspectorBounds] = await Promise.all([canvas.boundingBox(), inspector.boundingBox()]);
     assert.ok(canvasBounds.x + canvasBounds.width <= inspectorBounds.x);
-    assert.equal(inspectorBounds.width, 384);
+    assert.ok(inspectorBounds.width >= 288 * scale && inspectorBounds.width <= 384 * scale);
     assert.equal(await inspector.evaluate((element) => getComputedStyle(element).backdropFilter), "none");
     assert.equal(await page.locator(".glass-veil:visible").count(), 0);
-    const remove = inspector.getByRole("button", { name: c.inspector.deleteWan });
-    await remove.hover();
-    await canvas.locator('[data-slot="impact-overlay-banner"]').waitFor();
+    const remove = inspector.getByRole("button", { name: c.inspector.deleteWan, exact: true });
+    await checkImpactDisplacement(page, remove);
     await remove.click();
     await page.getByRole("dialog").waitFor();
     assert.ok(await page.locator(".glass-veil:visible").count() > 0);
     await page.keyboard.press("Escape");
-    await inspector.getByRole("button", { name: c.actions.close, exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
   } else {
-    const sheet = page.getByRole("dialog").and(page.locator('[data-slot="drawer"]'));
-    await sheet.waitFor();
-    const bounds = await sheet.boundingBox();
+    const bounds = await inspector.boundingBox();
     assert.ok(Math.abs(bounds.y + bounds.height - viewport.height) < 2);
-    await sheet.getByRole("button", { name: c.actions.close, exact: true }).click();
   }
-  await page.locator('[data-action="show-unmanaged"]').click();
+  await close.click();
+  await inspector.waitFor({ state: "hidden" });
+  await page.waitForURL("**/#/network/topology");
+
+  await page.goto(`${baseUrl}/#/network/topology?iface=eth0.35`);
+  await inspector.getByRole("heading", { name: "eth0.35", exact: true }).waitFor();
+  if (viewport.width >= 1024) {
+    const disable = inspector.locator('button[data-impact-action="disable"]');
+    const unmanage = inspector.locator('button[data-impact-action="unmanage"]');
+    const remove = inspector.locator('button[data-impact-action="delete-vlan"]');
+    const zone = inspector.locator('[data-impact-action="change-zone"]').getByRole("radio").first();
+    for (const control of [disable, unmanage, remove, zone]) await checkImpactDisplacement(page, control);
+  }
+  await close.click();
+  await inspector.waitFor({ state: "hidden" });
+
+  if (viewport.width === 1920) {
+    await page.goto(`${baseUrl}/#/network/topology?iface=br0`);
+    await inspector.getByRole("heading", { name: "br0", exact: true }).waitFor();
+    await checkImpactDisplacement(page, inspector.locator('button[data-impact-action="delete-bridge"]'));
+    await close.click();
+    await inspector.waitFor({ state: "hidden" });
+  }
+
+  await bar.getByRole("button", { name: c.actions.more, exact: true }).click();
+  await page.getByRole("menuitem", { name: c.kpi.unmanagedCandidates, exact: true }).click();
   await page.locator('[data-slot="unmanaged-tray"]:focus').waitFor();
+  if ([390, 1024].includes(viewport.width)) await checkTopologyEditors(page, inspector, bar, viewport, c);
   if (viewport.width === 1920) {
     const grid = page.locator('[data-slot="physical-port-grid"]');
     const columns = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
@@ -181,7 +337,7 @@ async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
     await confirmation.waitFor({ state: "hidden" });
     await inspector.getByRole("button", { name: c.actions.close, exact: true }).click();
   }
-  await page.getByRole("tab", { name: new RegExp(c.modes.ipv6Pd) }).click();
+  await bar.getByRole("button", { name: c.modes.ipv6PdShort, exact: true }).click();
   const matrices = page.locator('[data-slot="pd-prefix-matrix"]');
   await matrices.first().waitFor();
   const counts = await matrices.evaluateAll((grids) => grids.map((grid) =>
@@ -191,7 +347,7 @@ async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
-async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
+export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   const c = copy.networkFlows;
   await page.goto(`${baseUrl}/#/network/flows`);
   await page.locator('[data-slot="flows-workbench"] [data-ledger-row]').first().waitFor();
@@ -258,6 +414,8 @@ async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   assert.equal(await probeBar.getByText(c.probe.cacheUnchecked, { exact: true }).count(), 2);
   await page.getByRole("button", { name: c.workbench.verdictProbe, exact: true }).click();
 
+  // Probe semantics and cascade deletion use the same endpoints at all widths.
+  if (viewport.width !== 390 && viewport.width !== 1366) return;
   // An enabled empty rule has the lowest index but must never match the probe.
   const emptyRuleIgnored = await page.evaluate(async () => {
     const headers = { "Content-Type": "application/json" };
@@ -298,19 +456,6 @@ async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     }));
   });
   assert.deepEqual(remaining, [0, 0]);
-}
-
-export async function checkWave3Network(page, baseUrl, viewport, copy) {
-  await checkTopologyWorkbench(page, baseUrl, viewport, copy);
-  if (viewport.width === 1920) {
-    const scale = await page.context().newPage();
-    try {
-      await checkPolicyWorkbenchScale(scale, baseUrl, viewport, copy, { editors: true });
-    } finally {
-      await scale.close();
-    }
-  }
-  await checkFlowWorkbench(page, baseUrl, viewport, copy);
 }
 
 async function seedPolicyFlows(page, count) {

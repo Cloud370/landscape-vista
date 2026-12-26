@@ -268,6 +268,7 @@ export function useDnsLogsData(options: {
     summaryLoading,
     summaryError,
     logsPage: logsQuery.data ?? null,
+    logsPlaceholder: logsQuery.isPlaceholderData,
     logsLoading: historyState === "available" && logsQuery.isPending && !logsQuery.data,
     logsFetching: logsQuery.isFetching,
     logsError: historyState === "available" && logsQuery.isError,

@@ -4,7 +4,7 @@
       "title": "公网暴露面与静态映射",
       "description": "从外网视角盘点当前开放的入站端口与黑名单拦截防线。",
       "detail": "IPv4 端口映射：把宽带外网端口转换并转发给内网设备（类似传统路由器的端口转发 / DNAT）。\nIPv6 入站放行：终端直持公网地址，不做端口转换，只控制防火墙是否放行入站。\n冲突预检：编辑时预检仅对照已启用宽带的动态 NAT 范围，保存时以路由器校验为准。",
-      "tip": "点顶部「暴露的内网目标」芯片，可一键反查某台设备对外开了哪些 IPv4 与 IPv6 端口。"
+      "tip": "用「暴露的内网目标」筛选器查看单个目标的 IPv4 与 IPv6 规则。"
     },
     "ipv6InboundAllow": {
       "title": "IPv6 入站放行",
@@ -24,7 +24,8 @@
       "nat4": "WAN 入口 · 端口映射",
       "nat6": "WAN 入口 · 放行端口",
       "blacklist": "CIDR · GeoIP",
-      "actions": "操作"
+      "actions": "操作",
+      "portsAndSources": "端口或来源"
     },
     "title": "安全与端口",
     "subtitle": "查看公网开放端口，管理映射与黑名单。",
@@ -53,9 +54,10 @@
       "targetsTitle": "暴露的内网目标",
       "targetsHint": "点击目标主机可联动筛选所有暴露它的 IPv4 与 IPv6 规则",
       "targetsEmpty": "当前未向外网暴露任何内网主机或路由器端口。",
-      "clearTargetFilter": "显示全部目标",
+      "clearTargetFilter": "全部目标",
       "moreTargets": "+{{count}} 更多目标",
       "collapseTargets": "收起目标",
+      "targetPausedAllPortsTip": "该主机的 IPv6 全端口放行规则已停用",
       "targetAllPortsTip": "该主机包含已启用的 IPv6 全端口放行规则"
     },
     "tabs": {
@@ -66,7 +68,7 @@
       "blacklist": "黑名单"
     },
     "search": {
-      "placeholder": "搜索备注、端口、主机或 CIDR...",
+      "placeholder": "搜索规则",
       "clear": "清空搜索",
       "filteringTarget": "已按暴露目标筛选：{{target}}",
       "resultCount": "显示 {{count}} 条规则",
@@ -86,7 +88,8 @@
       "emptyNat6": "尚未配置 IPv6 入站放行规则。",
       "emptyNat6Filtered": "当前筛选条件下无匹配的 IPv6 入站放行。",
       "emptyBlacklist": "尚未配置防火墙黑名单规则。",
-      "emptyBlacklistFiltered": "当前筛选条件下无匹配的防火墙黑名单。"
+      "emptyBlacklistFiltered": "当前筛选条件下无匹配的防火墙黑名单。",
+      "emptyAll": "尚未配置安全规则。"
     },
     "common": {
       "allWan": "全部宽带",
@@ -225,7 +228,7 @@
       "v6AllWarningBody": "启用后，所选协议下 1-65535 全部端口都将直接暴露在公网 IPv6 上。请确认目标设备自身已开启主机防火墙。",
       "v6LocalAllBlocked": "安全限制：目标为路由器本机或未指定地址（::）时，不能启用全端口放行。",
       "cidrSectionLabel": "IP / CIDR 网段",
-      "cidrPlaceholder": "例如：198.51.100.0/24 或 2001:db8:bad::/48",
+      "cidrPlaceholder": "198.51.100.0/24",
       "addCidr": "添加网段",
       "geoSectionLabel": "GeoIP 名单引用",
       "geoSourcePlaceholder": "名单库（如 geoip）",
@@ -237,6 +240,8 @@
       "saving": "正在保存...",
       "reload": "重新加载",
       "validation": {
+        "pendingPorts": "请先将输入加入端口列表。",
+        "pendingSource": "请先将输入加入来源列表。",
         "pendingPair": "请先更新、添加或取消该端口映射，再保存。",
         "pendingRange": "请先添加或清空该端口范围，再保存。",
         "protocols": "请至少选择 TCP 或 UDP 协议。",

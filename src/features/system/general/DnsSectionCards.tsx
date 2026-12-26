@@ -38,6 +38,7 @@ export function DnsCacheCard() {
       slot="config-dns-cache"
       icon={Database}
       title={t("general.dnsCache.title")}
+      description={t("general.dnsCache.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -154,6 +155,7 @@ export function DohConfigCard() {
       slot="config-doh"
       icon={ShieldCheck}
       title={t("general.doh.title")}
+      description={t("general.doh.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
