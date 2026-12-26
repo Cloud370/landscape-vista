@@ -16,12 +16,12 @@ type GeoIpLookupHit = ReturnType<typeof formatGeoIpLookup>[number];
 
 export type GeoProbeMode = "auto" | "domain" | "ip";
 type GeoResolvedProbeKind = "domain" | "ip" | "invalid";
-export type GeoCatalogKindFilter = "all" | "site" | "ip";
+type GeoCatalogKindFilter = "all" | "site" | "ip";
 type GeoSourceHealthStatus = "syncing" | "failed" | "enabled" | "disabled";
 
 const DEFAULT_KEY_PREVIEW_LIMIT = 6;
 
-export interface GeoStageSummary {
+interface GeoStageSummary {
   totalSources: number;
   enabledSources: number;
   siteSourcesCount: number;

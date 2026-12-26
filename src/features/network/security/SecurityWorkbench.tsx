@@ -1,33 +1,36 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeftRight,
   DoorOpen,
   Plus,
   RefreshCw,
   Search,
   ShieldBan,
-  X,
-  type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import type { VistaSectionMeta } from "@/router/routes";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { PageStateCard } from "@/components/ui/page-state";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { ModalDialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
-import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { BlacklistEditorModal } from "./BlacklistEditorModal";
 import {
   BlacklistShieldCard,
   NatV4ConduitCard,
   NatV6ConduitCard,
   SecurityLedgerColumns,
+  SECURITY_GRID,
 } from "./ExposureConduitCards";
 import { NatV4EditorModal } from "./NatV4EditorModal";
 import { NatV6EditorModal } from "./NatV6EditorModal";
-import { SecurityStage } from "./SecurityStage";
 import type {
   FirewallBlacklistConfig,
   SecurityBlacklistEntry,
@@ -59,43 +62,10 @@ type ActiveEditor =
   | { kind: "nat6"; original: StaticNatMappingV6Config | null }
   | { kind: "blacklist"; original: FirewallBlacklistConfig | null };
 
-function SecurityLedger({
-  kind, icon: Icon, iconClassName, count, title, description, emptyLabel, children,
-}: {
-  kind: "nat4" | "nat6" | "blacklist";
-  icon: LucideIcon;
-  iconClassName: string;
-  count: number;
-  title: string;
-  description: string;
-  emptyLabel: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={title} data-slot={`security-section-${kind}`} className="@container/security min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-1 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <Icon className={cn("size-4 shrink-0", iconClassName)} strokeWidth={1.7} aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-ink">{title}</h2>
-          <span className="font-mono text-xs text-hint tabular-nums">{count}</span>
-          <span className="sr-only">{description}</span>
-        </div>
-      </div>
-      {count ? (
-        <>
-          <SecurityLedgerColumns kind={kind} />
-          <div className="divide-y divide-hairline">{children}</div>
-        </>
-      ) : (
-        <p className="px-4 py-5 text-center text-xs text-muted">{emptyLabel}</p>
-      )}
-    </section>
-  );
-}
-
-export function SecurityWorkbench() {
+export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const { notify } = useToast();
+  const desktop = useMediaQuery("(min-width: 768px)");
 
   const {
     bundle,
@@ -109,6 +79,7 @@ export function SecurityWorkbench() {
   } = useSecurityData();
 
   const sessionRef = useRef(0);
+  const [createPickerOpen, setCreatePickerOpen] = useState(false);
   const [allPortsOnly, setAllPortsOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<SecurityTabId>("all");
   const [search, setSearch] = useState("");
@@ -144,17 +115,6 @@ export function SecurityWorkbench() {
       : null;
   }, [selectedTargetKey, stageSummary]);
 
-  const activeTargetLabel = useMemo(() => {
-    if (!effectiveTargetKey || !stageSummary) return null;
-    const target = stageSummary.exposedTargets.find((item) => item.key === effectiveTargetKey);
-    if (!target) return null;
-    if (target.kind === "local") return t("networkSecurity.common.routerLocal");
-    if (target.label) return target.label;
-    if (target.address) return target.address;
-    if (target.deviceId) return t("networkSecurity.common.unknownDevice", { id: target.deviceId.slice(0, 8) });
-    return target.key;
-  }, [effectiveTargetKey, stageSummary, t]);
-
   const filtered = useMemo(
     () =>
       bundle
@@ -166,11 +126,6 @@ export function SecurityWorkbench() {
           })
         : null,
     [bundle, contextIndex, activeTab, search, effectiveTargetKey, allPortsOnly],
-  );
-
-  const tabOptions = useMemo<SegmentedOption<SecurityTabId>[]>(
-    () => SECURITY_TABS.map((tab) => ({ value: tab, label: t(`networkSecurity.tabs.${tab}`) })),
-    [t],
   );
 
   const markBusy = useCallback((id: string, active: boolean) => {
@@ -369,263 +324,167 @@ export function SecurityWorkbench() {
     [markBusy, notify, t],
   );
 
-  if (isLoading && !bundle) {
-    return <PageStateCard kind="loading" description={t("networkSecurity.loading")} />;
+  const hasActiveFilter = Boolean(search.trim() || effectiveTargetKey || allPortsOnly);
+  const counts = {
+    all: (stageSummary?.totalNatV4Rules ?? 0) + (stageSummary?.totalNatV6Rules ?? 0) + (stageSummary?.totalBlacklistRules ?? 0),
+    nat4: stageSummary?.totalNatV4Rules ?? 0,
+    nat6: stageSummary?.totalNatV6Rules ?? 0,
+    blacklist: stageSummary?.totalBlacklistRules ?? 0,
+  };
+  const targets = stageSummary?.exposedTargets ?? [];
+  const targetOptions: ScopePickerOption[] = targets.map((target) => ({
+    value: target.key,
+    label: target.kind === "local" ? t("networkSecurity.common.routerLocal")
+      : target.label ?? target.address ?? t("networkSecurity.common.unknownDevice", { id: target.deviceId?.slice(0, 8) }),
+    count: `v4 ${target.activeV4Count} · v6 ${target.activeV6Count}`,
+    statusTone: target.hasV6AllPorts ? "degraded" : undefined,
+    badge: target.hasV6AllPorts ? t(target.hasActiveV6AllPorts
+      ? "networkSecurity.stage.targetAllPortsTip" : "networkSecurity.stage.targetPausedAllPortsTip") : undefined,
+    searchText: target.address ?? target.deviceId ?? undefined,
+  }));
+  const allPortsCount = stageSummary?.activeV6AllPortsCount ?? 0;
+  if (allPortsCount || allPortsOnly) {
+    targetOptions.unshift({
+      value: "all-ports",
+      label: t("networkSecurity.stage.natV6AllAlert", { count: allPortsCount }),
+      statusTone: "degraded",
+    });
   }
 
-  if (isError || !bundle || !stageSummary || !filtered) {
-    return (
-      <PageStateCard
-        kind="error"
-        title={t("networkSecurity.errorTitle")}
-        description={t("networkSecurity.errorDesc")}
-        retryLabel={t("common.retry")}
-        onRetry={handleRefresh}
-      />
-    );
+  function selectScope(value: string) {
+    setAllPortsOnly(value === "all-ports");
+    setSelectedTargetKey(value === "all" || value === "all-ports" ? null : value);
+    if (value === "all-ports") setActiveTab("nat6");
   }
 
-  const hasActiveFilter = search.trim().length > 0 || effectiveTargetKey !== null || allPortsOnly;
-  const showNat4Section = activeTab === "all" || activeTab === "nat4";
-  const showNat6Section = activeTab === "all" || activeTab === "nat6";
-  const showBlacklistSection =
-    (activeTab === "all" && !effectiveTargetKey) || activeTab === "blacklist";
+  function createRule(kind: Exclude<SecurityTabId, "all">) {
+    setCreatePickerOpen(false);
+    setEditor({ kind, original: null });
+  }
+
+  const createOptions = [
+    { kind: "nat4", icon: ArrowLeftRight, label: t("networkSecurity.stage.natV4Label") },
+    { kind: "nat6", icon: DoorOpen, label: t("networkSecurity.stage.natV6Label") },
+    { kind: "blacklist", icon: ShieldBan, label: t("networkSecurity.stage.blacklistLabel") },
+  ] as const;
+  const createLabel = t(activeTab === "all" ? "networkSecurity.addRule" : activeTab === "nat4" ? "networkSecurity.addNatV4"
+    : activeTab === "nat6" ? "networkSecurity.addNatV6" : "networkSecurity.addBlacklist");
+  const searchLabel = t("networkSecurity.search.placeholder");
 
   return (
-    <div className="mx-auto w-full max-w-[110rem] px-3 py-2 pb-6 sm:px-6 lg:px-7">
-      <section
-        data-slot="security-workbench"
-        aria-busy={isFetching}
-        className="@container/security-shell overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
-      >
-        {/* Top Exposure Posture Visual Stage */}
-        <SecurityStage
-          summary={stageSummary}
-          activeTab={activeTab}
-          allPortsOnly={allPortsOnly}
-          onFilterAllPorts={() => {
-            setActiveTab("nat6");
-            setSearch("");
-            setSelectedTargetKey(null);
-            setAllPortsOnly(!allPortsOnly);
-          }}
-          selectedTargetKey={effectiveTargetKey}
-          onSelectTab={handleSelectTab}
-          onToggleTarget={handleToggleTarget}
-          onClearTarget={() => setSelectedTargetKey(null)}
-        />
-
-        {/* Linked Ledger Controls: Segmented Tabs + Search + Quick Add */}
-        <div className="border-t border-hairline px-3 py-1 sm:px-5">
-          <div className="grid min-w-0 items-center gap-1.5 @min-[46rem]/security-shell:grid-cols-[auto_minmax(0,1fr)_auto]">
-            <SegmentedControl
-              ariaLabel={t("networkSecurity.tabs.ariaLabel")}
-              options={tabOptions}
-              value={activeTab}
-              onChange={handleSelectTab}
-            />
-
-            <div className="flex w-full min-w-0 items-center justify-end gap-2">
-              <div className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control border border-hairline bg-surface px-2.5 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
-                <Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={search}
-                  aria-label={t("networkSecurity.search.placeholder")}
-                  placeholder={t("networkSecurity.search.placeholder")}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-hint"
-                />
-                {search ? (
-                  <button
-                    type="button"
-                    aria-label={t("networkSecurity.search.clear")}
-                    onClick={() => setSearch("")}
-                    className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-badge text-hint hover:bg-surface-subtle hover:text-ink"
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </button>
-                ) : (
-                  <kbd
-                    aria-hidden="true"
-                    className="hidden h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-badge border border-hairline bg-surface-subtle px-1 font-mono text-[0.625rem] leading-none text-hint sm:inline-flex"
-                  >
-                    /
-                  </kbd>
-                )}
-              </div>
-            </div>
-            <div className="order-first flex min-w-0 items-center justify-between gap-1 @min-[46rem]/security-shell:order-none">
-              <div className="inline-flex min-w-0 items-center gap-1">
-                <span className="text-xs font-semibold text-ink @min-[46rem]/security-shell:hidden">
-                  {t("networkSecurity.stage.eyebrow")}
-                </span>
-                <GuideHoverCard
-                  topic="staticNatExposure"
-                  facts={[
-                    { label: t("networkSecurity.stage.natV4Label"), value: stageSummary.exposedNatV4PortCount },
-                    { label: t("networkSecurity.stage.natV6Label"), value: stageSummary.exposedNatV6PortCount },
-                    { label: t("networkSecurity.columns.blacklist"), value: stageSummary.totalActiveBlockEntries },
-                  ]}
-                />
-              </div>
-              <div className="flex items-center gap-0.5">
-                <Button type="button" variant="ghost" size="icon-sm" data-action="refresh-security"
-                  aria-label={t("networkSecurity.refresh")} disabled={isFetching} onClick={handleRefresh}>
-                  <RefreshCw className={cn("size-3.5", isFetching && "motion-safe:animate-spin")} aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="primary" size="xs" data-action="primary-add-security"
-                  onClick={() => setEditor({ kind: activeTab === "all" ? "nat4" : activeTab, original: null })}>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  {t(activeTab === "nat6" ? "networkSecurity.addNatV6" : activeTab === "blacklist" ? "networkSecurity.addBlacklist" : "networkSecurity.addNatV4")}
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {hasActiveFilter ? (
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-              {activeTargetLabel ? (
-                <span className="inline-flex items-center gap-1.5 rounded-badge border border-accent/30 bg-accent-soft px-2 py-0.5 font-medium text-accent">
-                  <span>
-                    {t("networkSecurity.search.filteringTarget", { target: activeTargetLabel })}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={t("networkSecurity.stage.clearTargetFilter")}
-                    onClick={() => setSelectedTargetKey(null)}
-                    className="cursor-pointer hover:text-ink"
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </button>
-                </span>
-              ) : null}
-              {allPortsOnly ? (
-                <button type="button" onClick={() => setAllPortsOnly(false)} className="inline-flex cursor-pointer items-center gap-1 text-warn hover:underline">
-                  <AlertTriangle className="size-3" aria-hidden="true" />
-                  {t("networkSecurity.columns.allPorts")}
-                  <X className="size-3" aria-hidden="true" />
-                </button>
-              ) : null}
-              <span className="text-hint tabular-nums">
-                {t("networkSecurity.search.resultCount", { count: filtered.totalMatched })}
-              </span>
-            </div>
-          ) : null}
-        </div>
-
-        {/* Visual Cross-Section Rule Ledger */}
-        <div className="divide-y divide-hairline border-t border-hairline">
-          {hasActiveFilter && filtered.totalMatched === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-hairline bg-surface px-4 py-10 text-center">
-              <p className="text-sm font-semibold text-ink">
-                {t("networkSecurity.search.emptyFilteredTitle")}
-              </p>
-              <p className="max-w-md text-xs text-muted">
-                {t("networkSecurity.search.emptyFilteredDesc")}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={() => {
-                  setSearch("");
-                  setSelectedTargetKey(null);
-                  setAllPortsOnly(false);
-                }}
-              >
-                {t("networkSecurity.search.clearFilters")}
+    <WorkspaceFrame section={section} bar={
+      <WorkbenchBar
+        views={<WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
+          items={SECURITY_TABS.map((value) => ({
+            value, label: desktop && bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
+          }))} />}
+        scope={<ScopePicker label={t("networkSecurity.stage.targetsTitle")} value={allPortsOnly ? "all-ports" : effectiveTargetKey ?? "all"}
+          options={targetOptions} all={{ value: "all", label: t("networkSecurity.stage.clearTargetFilter") }}
+          disabled={activeTab === "blacklist"} onChange={selectScope} />}
+        search={<Input ref={searchInputRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
+          value={search} onChange={(event) => setSearch(event.target.value)}
+          leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
+          trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
+        meta={
+          <span className="hidden lg:inline-flex">
+            <GuideHoverCard topic="staticNatExposure" facts={stageSummary ? [
+              { label: t("networkSecurity.stage.natV4Label"), value: `${stageSummary.activeNatV4Rules}/${counts.nat4}` },
+              { label: t("networkSecurity.stage.natV6Label"), value: `${stageSummary.activeNatV6Rules}/${counts.nat6}` },
+              { label: t("networkSecurity.stage.blacklistLabel"), value: `${stageSummary.activeBlacklistRules}/${counts.blacklist}` },
+            ] : []} />
+          </span>
+        }
+        actions={
+          <>
+            <Tooltip content={t("networkSecurity.refresh")}>
+              <Button type="button" variant="ghost" size="icon-sm" disabled={isFetching}
+                aria-label={t("networkSecurity.refresh")} onClick={handleRefresh}>
+                <RefreshCw className="size-3.5" aria-hidden="true" />
               </Button>
-            </div>
-          ) : (
-            <>
-              {showNat4Section ? (
-                <SecurityLedger
-                  kind="nat4"
-                  icon={ArrowLeftRight}
-                  iconClassName="text-download"
-                  count={filtered.nat4.length}
-                  title={t("networkSecurity.sections.nat4Title")}
-                  description={t("networkSecurity.sections.nat4Desc")}
-                  emptyLabel={t(hasActiveFilter
-                    ? "networkSecurity.sections.emptyNat4Filtered"
-                    : "networkSecurity.sections.emptyNat4")}
-                >
-                  {filtered.nat4.map((entry, index) => (
-                    <NatV4ConduitCard
-                      key={entry.config.id ?? index}
-                      entry={entry}
-                      context={contextIndex}
-                      selectedTargetKey={effectiveTargetKey}
-                      onSelectTarget={handleToggleTarget}
-                      busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-                      onToggleEnable={(item) => void handleToggleNatV4(item)}
-                      onEdit={(item) => setEditor({ kind: "nat4", original: item.config })}
-                      onDelete={(item) => void handleDeleteNatV4(item)}
-                    />
-                  ))}
-                </SecurityLedger>
-              ) : null}
+            </Tooltip>
+            <Tooltip content={createLabel}>
+              <Button type="button" variant="primary" size={desktop ? "sm" : "icon"} aria-label={createLabel}
+                data-action="primary-add-security" disabled={!bundle}
+                aria-haspopup={activeTab === "all" ? "dialog" : undefined}
+                aria-expanded={activeTab === "all" ? createPickerOpen : undefined}
+                onClick={() => activeTab === "all" ? setCreatePickerOpen(true) : createRule(activeTab)}>
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">{createLabel}</span>
+              </Button>
+            </Tooltip>
+          </>
+        }
+      />
+    }>
+      <div data-slot="security-workbench" className="@container/security min-w-0" aria-busy={isFetching}>
+        <LedgerFrame label={t("networkSecurity.title")} header={<SecurityLedgerColumns blacklist={activeTab === "blacklist"} />}
+          headerClassName={`${SECURITY_GRID} hidden @min-[42rem]/security:grid`}
+          state={isLoading && !bundle ? { kind: "loading", message: t("networkSecurity.loading") }
+            : isError && !bundle ? { kind: "error", message: t("networkSecurity.errorTitle"),
+                action: <Button type="button" size="xs" onClick={handleRefresh}>{t("common.retry")}</Button> }
+            : !filtered?.totalMatched ? {
+                kind: hasActiveFilter ? "filteredEmpty" : "unconfigured",
+                message: t(hasActiveFilter ? "networkSecurity.search.emptyFilteredTitle" : activeTab === "all"
+                  ? "networkSecurity.sections.emptyAll" : activeTab === "nat4" ? "networkSecurity.sections.emptyNat4"
+                  : activeTab === "nat6" ? "networkSecurity.sections.emptyNat6" : "networkSecurity.sections.emptyBlacklist"),
+                action: hasActiveFilter ? (
+                  <Button type="button" size="xs" onClick={() => { setSearch(""); selectScope("all"); }}>
+                    {t("networkSecurity.search.clearFilters")}
+                  </Button>
+                ) : undefined,
+              } : undefined}>
+          {filtered?.nat4.map((entry, index) => (
+            <NatV4ConduitCard
+              key={entry.config.id ?? index}
+              entry={entry}
+              context={contextIndex}
+              selectedTargetKey={effectiveTargetKey}
+              onSelectTarget={handleToggleTarget}
+              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
+              onToggleEnable={(item) => void handleToggleNatV4(item)}
+              onEdit={(item) => setEditor({ kind: "nat4", original: item.config })}
+              onDelete={(item) => void handleDeleteNatV4(item)}
+            />
+          ))}
+          {filtered?.nat6.map((entry, index) => (
+            <NatV6ConduitCard
+              key={entry.config.id ?? index}
+              entry={entry}
+              context={contextIndex}
+              selectedTargetKey={effectiveTargetKey}
+              onSelectTarget={handleToggleTarget}
+              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
+              onToggleEnable={(item) => void handleToggleNatV6(item)}
+              onEdit={(item) => setEditor({ kind: "nat6", original: item.config })}
+              onDelete={(item) => void handleDeleteNatV6(item)}
+            />
+          ))}
+          {filtered?.blacklists.map((entry, index) => (
+            <BlacklistShieldCard
+              key={entry.config.id ?? index}
+              entry={entry}
+              mixedView={activeTab === "all"}
+              busy={entry.config.id ? busyIds.has(entry.config.id) : false}
+              onToggleEnable={(item) => void handleToggleBlacklist(item)}
+              onEdit={(item) => setEditor({ kind: "blacklist", original: item.config })}
+              onDelete={(item) => void handleDeleteBlacklist(item)}
+            />
+          ))}
+        </LedgerFrame>
+      </div>
 
-              {showNat6Section ? (
-                <SecurityLedger
-                  kind="nat6"
-                  icon={DoorOpen}
-                  iconClassName="text-upload"
-                  count={filtered.nat6.length}
-                  title={t("networkSecurity.sections.nat6Title")}
-                  description={t("networkSecurity.sections.nat6Desc")}
-                  emptyLabel={t(hasActiveFilter
-                    ? "networkSecurity.sections.emptyNat6Filtered"
-                    : "networkSecurity.sections.emptyNat6")}
-                >
-                  {filtered.nat6.map((entry, index) => (
-                    <NatV6ConduitCard
-                      key={entry.config.id ?? index}
-                      entry={entry}
-                      context={contextIndex}
-                      selectedTargetKey={effectiveTargetKey}
-                      onSelectTarget={handleToggleTarget}
-                      busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-                      onToggleEnable={(item) => void handleToggleNatV6(item)}
-                      onEdit={(item) => setEditor({ kind: "nat6", original: item.config })}
-                      onDelete={(item) => void handleDeleteNatV6(item)}
-                    />
-                  ))}
-                </SecurityLedger>
-              ) : null}
-
-              {showBlacklistSection ? (
-                <SecurityLedger
-                  kind="blacklist"
-                  icon={ShieldBan}
-                  iconClassName="text-dns-block"
-                  count={filtered.blacklists.length}
-                  title={t("networkSecurity.sections.blacklistTitle")}
-                  description={t("networkSecurity.sections.blacklistDesc")}
-                  emptyLabel={t(hasActiveFilter
-                    ? "networkSecurity.sections.emptyBlacklistFiltered"
-                    : "networkSecurity.sections.emptyBlacklist")}
-                >
-                  {filtered.blacklists.map((entry, index) => (
-                    <BlacklistShieldCard
-                      key={entry.config.id ?? index}
-                      entry={entry}
-                      busy={entry.config.id ? busyIds.has(entry.config.id) : false}
-                      onToggleEnable={(item) => void handleToggleBlacklist(item)}
-                      onEdit={(item) => setEditor({ kind: "blacklist", original: item.config })}
-                      onDelete={(item) => void handleDeleteBlacklist(item)}
-                    />
-                  ))}
-                </SecurityLedger>
-              ) : null}
-            </>
-          )}
+      <ModalDialog open={createPickerOpen} onOpenChange={setCreatePickerOpen} size="compact"
+        title={t("networkSecurity.addRule")} closeLabel={t("forms.cancel")}>
+        <div className="grid gap-2 pt-2">
+          {createOptions.map(({ kind, icon: Icon, label }) => (
+            <Button key={kind} type="button" size="lg" onClick={() => createRule(kind)}>
+              <Icon className="size-4" aria-hidden="true" />
+              {label}
+            </Button>
+          ))}
         </div>
-      </section>
+      </ModalDialog>
 
-      {/* Centered Wide Modals (Bottom Sheet on 390px) */}
       <NatV4EditorModal
         open={editor.kind === "nat4"}
         original={editor.kind === "nat4" ? editor.original : null}
@@ -650,6 +509,6 @@ export function SecurityWorkbench() {
         onOpenChange={closeEditor}
         onReload={handleReload}
       />
-    </div>
+    </WorkspaceFrame>
   );
 }

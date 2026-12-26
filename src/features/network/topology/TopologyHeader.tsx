@@ -1,34 +1,23 @@
-import {
-  AlertTriangle,
-  Cable,
-  Globe,
-  Grid2x2,
-  HelpCircle,
-  Network,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Tags,
-} from "lucide-react";
+import { Cable, Globe, Plus, RefreshCw, Tags } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MetricValue } from "@/components/ui/metric-value";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { StatusDot } from "@/components/ui/status-dot";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import type {
-  CallerStatusSummary,
-  TopologyHeaderKpis,
-  TopologyViewMode,
-} from "./topology-workbench-model";
+import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import type { TopologyNode } from "./topology-types";
+import type { CallerStatusSummary, TopologyHeaderKpis, TopologyViewMode } from "./topology-workbench-model";
 
 interface TopologyHeaderProps {
   kpis: TopologyHeaderKpis;
   callerSummary: CallerStatusSummary;
+  nodes: readonly TopologyNode[];
+  selectedNodeId: string | null;
   mode: TopologyViewMode;
   isFetching: boolean;
+  onSelectNode: (id: string) => void;
   onShowUnmanaged: () => void;
   onModeChange: (mode: TopologyViewMode) => void;
   onRefresh: () => void;
@@ -38,264 +27,77 @@ interface TopologyHeaderProps {
 }
 
 export function TopologyHeader({
-  kpis,
-  callerSummary,
-  mode,
-  isFetching,
-  onModeChange,
-  onShowUnmanaged,
-  onRefresh,
-  onNewLan,
-  onNewWan,
-  onCreateVlan,
+  kpis, callerSummary, nodes, selectedNodeId, mode, isFetching,
+  onSelectNode, onModeChange, onShowUnmanaged, onRefresh, onNewLan, onNewWan, onCreateVlan,
 }: TopologyHeaderProps) {
   const { t } = useTranslation();
-
-  const callerTip =
-    callerSummary.status === "critical"
-      ? t("networkTopology.caller.criticalTip", {
-          iface: callerSummary.callerIface ?? "",
-          ip: callerSummary.callerIp ?? "",
-        })
-      : callerSummary.status === "high"
-        ? t("networkTopology.caller.highTip", {
-            iface: callerSummary.callerIface ?? "",
-            ip: callerSummary.callerIp ?? "",
-          })
-        : t("networkTopology.caller.unknownTip");
-
-  const callerLabel =
-    callerSummary.status === "critical"
-      ? t("networkTopology.caller.criticalBadge")
-      : callerSummary.status === "high"
-        ? t("networkTopology.caller.highBadge")
-        : t("networkTopology.caller.unknownBadge");
-
-  const modeTabs: {
-    id: TopologyViewMode;
-    label: string;
-    shortLabel: string;
-    Icon: typeof Network;
-    badge?: number;
-    hasWarning?: boolean;
-  }[] = [
-    { id: "logical", label: t("networkTopology.modes.logical"), shortLabel: t("networkTopology.modes.logicalShort"), Icon: Network },
-    {
-      id: "physical",
-      label: t("networkTopology.modes.physical"),
-      shortLabel: t("networkTopology.modes.physicalShort"),
-      Icon: Cable,
-      badge: kpis.unmanagedCount > 0 ? kpis.unmanagedCount : undefined,
-    },
-    {
-      id: "ipv6-pd",
-      label: t("networkTopology.modes.ipv6Pd"),
-      shortLabel: t("networkTopology.modes.ipv6PdShort"),
-      Icon: Grid2x2,
-      badge: kpis.pdActiveCount,
-      hasWarning: kpis.pdMismatchCount > 0,
-    },
-  ];
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const callerTip = t(`networkTopology.caller.${callerSummary.status}Tip`, {
+    iface: callerSummary.callerIface ?? "",
+    ip: callerSummary.callerIp ?? "",
+  });
 
   return (
-    <header
-      data-slot="topology-header"
-      className="border-b border-hairline bg-surface"
-    >
-      {/* Row 1: Title + Honest Caller Identity + Quick Create Actions */}
-      <div className="mx-auto flex w-full max-w-[110rem] flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-7">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <Network className="size-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden="true" />
-            <h1 className="text-sm font-semibold tracking-tight text-ink">
-              <GuideHoverCard
-                topic="topologyGuard"
-                facts={[
-                  {
-                    label: t("networkTopology.kpi.managedInterfaces"),
-                    value: `${kpis.managedUp}/${kpis.managedTotal}`,
-                  },
-                  {
-                    label: t("networkTopology.kpi.wanLinks"),
-                    value: `${kpis.wanOnline}/${kpis.wanTotal}`,
-                  },
-                  {
-                    label: t("networkTopology.kpi.lanNetworks"),
-                    value: kpis.lanCount,
-                  },
-                ]}
-              >
-                {t("networkTopology.title")}
-              </GuideHoverCard>
-            </h1>
-          </div>
-
+    <WorkbenchBar
+      views={
+        <WorkbenchViewTabs label={t("networkTopology.modes.ariaLabel")} value={mode} onChange={onModeChange}
+          items={[
+            { value: "logical", label: t(desktop ? "networkTopology.modes.logical" : "networkTopology.modes.logicalShort") },
+            { value: "physical", label: t(desktop ? "networkTopology.modes.physical" : "networkTopology.modes.physicalShort") },
+            { value: "ipv6-pd", label: t("networkTopology.modes.ipv6PdShort") },
+          ]} />
+      }
+      scope={
+        <SelectMenu variant="scope" searchable label={t("networkTopology.actions.findNode")} value={selectedNodeId ?? ""}
+          onChange={onSelectNode} options={nodes.filter((node) => node.kind !== "router-core").map((node) => ({
+            value: node.id,
+            label: node.name,
+            searchText: node.ifaceName ?? undefined,
+          }))} />
+      }
+      meta={
+        <div className="hidden items-center gap-1.5 lg:flex">
           <Tooltip content={callerTip}>
-            <span
-              data-slot="caller-identity"
-              data-caller-status={callerSummary.status}
-              className="inline-flex max-w-full cursor-help items-center gap-1.5"
-            >
-              <Badge
-                variant={
-                  callerSummary.status === "critical"
-                    ? "accent"
-                    : callerSummary.status === "high"
-                      ? "warn"
-                      : "neutral"
-                }
-                size="sm"
-              >
-                {callerSummary.status === "critical" ? (
-                  <ShieldCheck className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                ) : callerSummary.status === "high" ? (
-                  <AlertTriangle className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                ) : (
-                  <HelpCircle className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                )}
-                <span>{callerLabel}</span>
-                {callerSummary.callerIface && callerSummary.status !== "unknown" ? (
-                  <span className="font-mono text-[11px] opacity-85">
-                    {callerSummary.callerIface}
-                  </span>
-                ) : null}
-              </Badge>
+            <span tabIndex={0} data-slot="caller-identity" data-caller-status={callerSummary.status}
+              className="cursor-help rounded-sm outline-accent focus-visible:outline-2">
+              {t(`networkTopology.caller.${callerSummary.status}Badge`)}
             </span>
           </Tooltip>
+          <GuideHoverCard topic="topologyGuard" facts={[
+            { label: t("networkTopology.kpi.managedInterfaces"), value: `${kpis.managedUp}/${kpis.managedTotal}` },
+            { label: t("networkTopology.kpi.wanLinks"), value: `${kpis.wanOnline}/${kpis.wanTotal}` },
+            { label: t("networkTopology.kpi.lanNetworks"), value: kpis.lanCount },
+          ]} />
         </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
-          <Button type="button" variant="secondary" size="xs" onClick={onNewLan}>
-            <Plus className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
-            <span>{t("networkTopology.actions.newLan")}</span>
-          </Button>
-          <Button type="button" variant="secondary" size="xs" onClick={onNewWan}>
-            <Globe className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            <span>{t("networkTopology.actions.newWan")}</span>
-          </Button>
-          <Button type="button" variant="secondary" size="xs" onClick={onCreateVlan}>
-            <Tags className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            <span>{t("networkTopology.actions.createVlan")}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={isFetching}
-            aria-label={t("networkTopology.actions.refresh")}
-            onClick={onRefresh}
-          >
-            <RefreshCw
-              className={cn("size-3.5", isFetching && "motion-safe:animate-spin")}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">{t("networkTopology.actions.refresh")}</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Row 2: Display-Scale Tabular-Nums Anchors + Triple Mode Switcher */}
-      <div className="border-t border-hairline/75 bg-surface-subtle/45">
-        <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-3 px-4 py-2.5 sm:px-6 lg:px-7 xl:flex-row xl:items-center xl:justify-between">
-          {/* 4 KPI Anchors */}
-          <div className="grid grid-cols-2 items-start gap-x-5 gap-y-2 tabular-nums sm:grid-cols-4 xl:flex xl:gap-7">
-            <button
-              type="button"
-              data-action="show-unmanaged"
-              onClick={onShowUnmanaged}
-              className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
-            >
-              <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
-                {t("networkTopology.kpi.managedInterfaces")}
-              </span>
-              <span className="mt-0.5 flex items-baseline gap-1 text-lg leading-tight font-semibold text-ink">
-                <MetricValue value={String(kpis.managedUp)} size="2xl" weight="semibold" />
-                <span className="text-xs font-normal text-hint">/ {kpis.managedTotal}</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onModeChange("logical")}
-              className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 lg:border-l lg:border-hairline lg:pl-6"
-            >
-              <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
-                {t("networkTopology.kpi.wanOnline")}
-              </span>
-              <span className="mt-0.5 flex items-baseline gap-1.5 text-lg leading-tight font-semibold text-ink">
-                <StatusDot
-                  size="sm"
-                  tone={kpis.wanDegraded > 0 ? "warn" : kpis.wanOnline > 0 ? "healthy"
-                    : kpis.wanTotal > 0 && kpis.wanOffline === kpis.wanTotal ? "danger" : "hint"}
-                />
-                <MetricValue value={String(kpis.wanOnline)} size="2xl" weight="semibold" />
-                <span className="text-xs font-normal text-hint">/ {kpis.wanTotal}</span>
-              </span>
-              {kpis.wanRunning > 0 ? (
-                <span className="block text-[11px] text-muted">{t("networkTopology.kpi.wanRunning", { count: kpis.wanRunning })}</span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onModeChange("logical")}
-              className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 lg:border-l lg:border-hairline lg:pl-6"
-            >
-              <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
-                {t("networkTopology.kpi.lanNetworks")}
-              </span>
-              <MetricValue value={String(kpis.lanCount)} size="2xl" weight="semibold" className="mt-0.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onModeChange("physical")}
-              className="group min-w-0 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 lg:border-l lg:border-hairline lg:pl-6"
-            >
-              <span className="block text-[11px] font-medium text-hint transition-colors group-hover:text-muted">
-                {t("networkTopology.kpi.unmanagedCandidates")}
-              </span>
-              <MetricValue value={String(kpis.unmanagedCount)} size="2xl" weight="semibold" className="mt-0.5" />
-            </button>
-          </div>
-
-          {/* Triple Mode Switcher */}
-          <div
-            role="tablist"
-            aria-label={t("networkTopology.modes.ariaLabel")}
-            data-slot="topology-mode-switcher"
-            className="inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-control border border-hairline bg-surface p-0.5 shadow-card"
-          >
-            {modeTabs.map(({ id, label, shortLabel, Icon, badge, hasWarning }) => {
-              const active = mode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-label={label}
-                  aria-selected={active}
-                  onClick={() => onModeChange(id)}
-                  className={cn(
-                    "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
-                    active
-                      ? "bg-accent-soft text-accent"
-                      : "text-muted hover:bg-surface-subtle hover:text-ink",
-                  )}
-                >
-                  <Icon className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden="true" />
-                  <span className="md:hidden">{shortLabel}</span>
-                  <span className="hidden md:inline">{label}</span>
-                  {badge !== undefined ? (
-                    <Badge variant={hasWarning ? "warn" : "neutral"} size="sm">{badge}</Badge>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </header>
+      }
+      actions={
+        <>
+          <Tooltip content={t("networkTopology.actions.refresh")}>
+            <Button type="button" variant="ghost" size="icon-sm" disabled={isFetching}
+              aria-label={t("networkTopology.actions.refresh")} onClick={onRefresh}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("networkTopology.actions.newWan")}>
+            <Button type="button" variant="secondary" size={desktop ? "sm" : "icon"}
+              aria-label={t("networkTopology.actions.newWan")} onClick={onNewWan}>
+              <Globe className="size-3.5" aria-hidden="true" />
+              <span className="hidden lg:inline">{t("networkTopology.actions.newWan")}</span>
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("networkTopology.actions.newLan")}>
+            <Button type="button" variant="primary" size={desktop ? "sm" : "icon"}
+              aria-label={t("networkTopology.actions.newLan")} onClick={onNewLan}>
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span className="hidden lg:inline">{t("networkTopology.actions.newLan")}</span>
+            </Button>
+          </Tooltip>
+          <RowActionMenu label={t("networkTopology.actions.more")} items={[
+            { id: "vlan", icon: Tags, label: t("networkTopology.actions.createVlan"), onSelect: onCreateVlan },
+            { id: "unmanaged", icon: Cable, label: t("networkTopology.kpi.unmanagedCandidates"), onSelect: onShowUnmanaged },
+          ]} />
+        </>
+      }
+    />
   );
 }

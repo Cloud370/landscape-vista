@@ -27,24 +27,18 @@ import {
 } from "./geo-workbench-model";
 import { formatGeoScheduleTime } from "./useGeoWorkbench";
 
-const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_minmax(5.25rem,0.8fr)] items-center gap-x-3 px-3 sm:px-4 @min-[650px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_5.25rem] @min-[900px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_7rem_5.25rem]";
+export const SOURCE_GRID = "grid grid-cols-[minmax(0,1fr)_minmax(5.25rem,0.8fr)] items-center gap-x-3 px-3 sm:px-4 @min-[650px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_5.25rem] @min-[900px]/geo-ledger:grid-cols-[minmax(13rem,1.4fr)_minmax(7rem,0.7fr)_minmax(8rem,1fr)_7rem_5.25rem]";
 
 export function GeoLedgerColumns() {
   const { t } = useTranslation();
   return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        SOURCE_GRID,
-        "hidden border-b border-hairline bg-surface-subtle/60 py-1.5 text-[0.6875rem] font-medium text-muted @min-[650px]/geo-ledger:grid",
-      )}
-    >
+    <>
       <span>{t("geo.catalog.columns.source")}</span>
       <span>{t("geo.catalog.columns.status")}</span>
       <span>{t("geo.card.cacheTitle")}</span>
       <span className="hidden @min-[900px]/geo-ledger:block">{t("geo.catalog.columns.nextSync")}</span>
-      <span className="text-right">{t("geo.catalog.columns.actions")}</span>
-    </div>
+      <span data-ledger-actions="">{t("geo.catalog.columns.actions")}</span>
+    </>
   );
 }
 
@@ -132,8 +126,9 @@ export function GeoSourceCard({
     entries: origin.directEntryCount,
   });
 
-  const nextSync = scheduleText && origin.nextUpdateAt ? (
-    <Tooltip content={t("geo.card.nextUpdate", { time: scheduleText })}>
+  const nextSyncLabel = scheduleText ? t("geo.card.nextUpdate", { time: scheduleText }) : t("geo.catalog.noSchedule");
+  const nextSync = scheduleText ? (
+    <Tooltip content={nextSyncLabel}>
       <span className="block truncate font-mono text-[0.6875rem] leading-tight text-muted">{scheduleText}</span>
     </Tooltip>
   ) : <span className="text-muted">{t("geo.catalog.noSchedule")}</span>;
@@ -152,6 +147,7 @@ export function GeoSourceCard({
   return (
     <article
       data-slot="geo-source-card"
+      data-ledger-row=""
       data-kind={entry.kind}
       data-source-name={entry.config.name}
       data-matched={isMatched ? "true" : undefined}
@@ -161,21 +157,21 @@ export function GeoSourceCard({
         isMatched ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
       )}
     >
-      <div className={cn(SOURCE_GRID, "min-h-14 gap-y-1.5 py-1.5")}>
+      <div className={cn(SOURCE_GRID, "min-h-14 gap-y-1 py-1 @min-[650px]/geo-ledger:py-1.5")}>
         <div className="col-start-1 row-start-1 min-w-0 space-y-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className={cn("shrink-0 text-xs font-medium", entry.kind === "site" ? "text-accent" : "text-muted")}>
               {t(entry.kind === "site" ? "geo.kind.site" : "geo.kind.ip")}
             </span>
             <Tooltip content={entry.config.name}>
-              <h2 className="min-w-0 truncate text-[0.8125rem] font-semibold text-ink">
+              <h2 className="min-w-0 truncate text-[0.8125rem] leading-tight font-semibold text-ink">
                 {entry.config.name}
               </h2>
             </Tooltip>
           </div>
 
-          <Tooltip content={`${sourceType} · ${sourceDetail}`}>
-            <p className="truncate text-[0.6875rem] text-muted">
+          <Tooltip content={`${sourceType} · ${sourceDetail} · ${nextSyncLabel}`}>
+            <p className="truncate text-[0.6875rem] leading-tight text-muted">
               <span className={cn(origin.url && "font-mono")}>{sourceDetail}</span>
             </p>
           </Tooltip>
@@ -189,9 +185,9 @@ export function GeoSourceCard({
               className="min-w-0"
             >
               <div className="flex items-center justify-between gap-1">
-                <div className="flex items-center gap-1.5 text-xs leading-tight font-medium text-download">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs leading-tight font-medium text-download">
                   <StatusDot tone="download" size="sm" />
-                  {statusLabel}
+                  <span className="truncate">{phaseLabel ?? statusLabel}</span>
                 </div>
                 <Tooltip content={[phaseLabel, taskView.phaseDetail, progressLabel].filter(Boolean).join(" · ")}>
                   <div className="min-w-3 flex-1">
@@ -227,7 +223,7 @@ export function GeoSourceCard({
               {statusLabel}
             </div>
           )}
-          <div className="text-[0.6875rem] leading-tight @min-[900px]/geo-ledger:hidden">
+          <div className="hidden text-[0.6875rem] leading-tight @min-[650px]/geo-ledger:block @min-[900px]/geo-ledger:hidden">
             {nextSync}
           </div>
         </div>
@@ -290,6 +286,7 @@ export function GeoSourceCard({
 
         <div
           data-slot="geo-card-actions"
+          data-ledger-actions=""
           className="col-start-2 row-start-1 flex min-w-0 items-center justify-end @min-[650px]/geo-ledger:col-start-4 @min-[900px]/geo-ledger:col-start-5"
         >
           <input

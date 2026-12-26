@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import type { VistaSectionMeta } from "@/router/routes";
 import { PageStateCard } from "@/components/ui/page-state";
 import { planVlanMembershipChange } from "@/lib/domain/lan";
 import { assessInterfaceActionRisk } from "@/lib/domain/iface-guard";
@@ -34,6 +37,7 @@ import {
   buildImpactOverlay,
   buildLogicalFabricLayout,
   buildTopologyKpis,
+  readTopologyLink,
   summarizeCallerPath,
   type TopologyViewMode,
 } from "./topology-workbench-model";
@@ -56,6 +60,7 @@ import {
   setInterfaceController,
   setInterfaceStatus,
   unmanageInterface,
+  type TopologyWriteResult,
   useTopologyFeedback,
   useTopologySnapshot,
 } from "./useTopologyData";
@@ -68,15 +73,19 @@ type ActiveModal =
   | { kind: "vlan" }
   | { kind: "manage"; target: InterfaceNode };
 
-export function TopologyWorkbench() {
+export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const reportFeedback = useTopologyFeedback();
   const query = useTopologySnapshot();
   const topology = query.data ?? null;
 
   const unmanagedTray = useRef<HTMLDivElement>(null);
+  const [params, setParams] = useSearchParams();
+  const wanParam = params.get("wan");
+  const ifaceParam = params.get("iface");
+  const hasTopologyLink = Boolean(wanParam || ifaceParam);
   const [mode, setMode] = useState<TopologyViewMode>("logical");
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [localSelection, setLocalSelection] = useState<string | null>(null);
   const [previewAction, setPreviewAction] = useState<InterfaceAction | null>(null);
   const [modal, setModal] = useState<ActiveModal>({ kind: "closed" });
   const [pendingConfirm, setPendingConfirm] = useState<PendingRiskConfirmation | null>(null);
@@ -103,10 +112,27 @@ export function TopologyWorkbench() {
     [topology, previewAction],
   );
 
+  const linkedNode = useMemo(() => readTopologyLink(topology?.logical.nodes ?? [], wanParam, ifaceParam),
+    [topology, wanParam, ifaceParam]);
+  const selectedNodeId = hasTopologyLink ? linkedNode?.id ?? null : localSelection;
+  const setSelectedNodeId = useCallback((id: string | null) => {
+    setLocalSelection(id);
+    if (hasTopologyLink) {
+      const next = new URLSearchParams(params);
+      next.delete("wan");
+      next.delete("iface");
+      setParams(next, { replace: true });
+    }
+  }, [hasTopologyLink, params, setParams]);
+
   const selectedNode = useMemo(() => {
     if (!topology || !selectedNodeId) return null;
     return topology.logical.nodes.find((n) => n.id === selectedNodeId) ?? null;
   }, [topology, selectedNodeId]);
+
+  const currentMode = linkedNode
+    ? topology?.physicalPorts.some((port) => port.id === linkedNode.id) ? "physical" : "logical"
+    : mode;
 
   const vlanParentCandidates = useMemo(() => {
     if (!topology) return [];
@@ -125,14 +151,16 @@ export function TopologyWorkbench() {
   }, [topology]);
 
   const runMutation = useCallback(
-    async <T,>(
-      fn: () => Promise<{ kind: "success"; data?: T } | { kind: "stale" | "conflict" | "validation" | "error"; error?: unknown }>,
+    async (
+      fn: () => Promise<TopologyWriteResult>,
       successKey: "saved" | "created" | "deleted" | "updated" = "saved",
+      inlineErrors = false,
     ) => {
       setBusy(true);
       try {
         const result = await fn();
-        return reportFeedback(result, successKey);
+        if (!inlineErrors || result.kind === "success") reportFeedback(result, successKey);
+        return result;
       } finally {
         setBusy(false);
       }
@@ -145,7 +173,7 @@ export function TopologyWorkbench() {
       action: InterfaceAction,
       labelKind: ConfirmActionLabelKind,
       targetName: string,
-      execute: () => Promise<void>,
+      execute: () => Promise<TopologyWriteResult>,
     ) => {
       if (!topology) return;
       const assessment = assessInterfaceActionRisk(topology, topology.caller, action);
@@ -155,10 +183,7 @@ export function TopologyWorkbench() {
           actionKind: labelKind,
           targetName,
           assessment,
-          onConfirm: async () => {
-            await execute();
-            setPreviewAction(null);
-          },
+          onConfirm: execute,
         });
       } else {
         void execute();
@@ -169,29 +194,29 @@ export function TopologyWorkbench() {
 
   const handleToggleUp = useCallback(
     async (ifaceName: string, up: boolean) => {
-      await runMutation(() => setInterfaceStatus(ifaceName, up), "updated");
+      return runMutation(() => setInterfaceStatus(ifaceName, up), "updated");
     },
     [runMutation],
   );
 
   const handleToggleBoot = useCallback(
     async (ifaceName: string, enabled: boolean) => {
-      await runMutation(() => setInterfaceBootStatus(ifaceName, enabled), "updated");
+      return runMutation(() => setInterfaceBootStatus(ifaceName, enabled), "updated");
     },
     [runMutation],
   );
 
   const handleChangeZone = useCallback(
     async (ifaceName: string, zone: IfaceZoneType) => {
-      await runMutation(() => changeInterfaceZone({ iface_name: ifaceName, zone }), "updated");
+      return runMutation(() => changeInterfaceZone({ iface_name: ifaceName, zone }), "updated");
     },
     [runMutation],
   );
 
   const handleSetController = useCallback(
     async (iface: InterfaceNode, masterBridge: InterfaceNode | null) => {
-      if (iface.index === null) return;
-      await runMutation(
+      if (iface.index === null) return { kind: "validation" } as const;
+      return runMutation(
         () =>
           setInterfaceController({
             link_name: iface.ifaceName,
@@ -207,13 +232,13 @@ export function TopologyWorkbench() {
 
   const handleManageSubmit = useCallback(
     async (ifaceName: string, payload: ManageIfacePayload) =>
-      runMutation(() => manageInterface(ifaceName, payload), "updated"),
+      runMutation(() => manageInterface(ifaceName, payload), "updated", true),
     [runMutation],
   );
 
   const handleUnmanage = useCallback(
     async (ifaceName: string) => {
-      await runMutation(() => unmanageInterface(ifaceName), "updated");
+      return runMutation(() => unmanageInterface(ifaceName), "updated");
     },
     [runMutation],
   );
@@ -221,30 +246,33 @@ export function TopologyWorkbench() {
   const handleDeleteVlan = useCallback(
     async (ifaceName: string) => {
       const ok = await runMutation(() => deleteVlanInterface(ifaceName), "deleted");
-      if (ok) setSelectedNodeId(null);
+      if (ok.kind === "success") setSelectedNodeId(null);
+      return ok;
     },
-    [runMutation],
+    [runMutation, setSelectedNodeId],
   );
 
   const handleDeleteBridge = useCallback(
     async (ifaceName: string) => {
       const ok = await runMutation(() => deleteBridgeInterface(ifaceName), "deleted");
-      if (ok) setSelectedNodeId(null);
+      if (ok.kind === "success") setSelectedNodeId(null);
+      return ok;
     },
-    [runMutation],
+    [runMutation, setSelectedNodeId],
   );
 
   const handleDeleteOfflineIface = useCallback(
     async (ifaceName: string) => {
       const ok = await runMutation(() => deleteOfflineInterface(ifaceName), "deleted");
-      if (ok) setSelectedNodeId(null);
+      if (ok.kind === "success") setSelectedNodeId(null);
+      return ok;
     },
-    [runMutation],
+    [runMutation, setSelectedNodeId],
   );
 
   const handleSaveCpuBalance = useCallback(
     async (ifaceName: string, balance: CpuBalanceConfig | null) => {
-      await runMutation(() => saveInterfaceCpuBalance(ifaceName, balance), "saved");
+      return runMutation(() => saveInterfaceCpuBalance(ifaceName, balance), "saved", true);
     },
     [runMutation],
   );
@@ -254,6 +282,7 @@ export function TopologyWorkbench() {
       runMutation(
         () => (original ? saveLanNetwork(original, payload) : saveLanNetwork(null, payload)),
         original ? "saved" : "created",
+        true,
       ),
     [runMutation],
   );
@@ -261,9 +290,10 @@ export function TopologyWorkbench() {
   const handleDeleteLan = useCallback(
     async (lanNetworkId: string) => {
       const ok = await runMutation(() => removeLanNetwork(lanNetworkId), "deleted");
-      if (ok) setSelectedNodeId(null);
+      if (ok.kind === "success") setSelectedNodeId(null);
+      return ok;
     },
-    [runMutation],
+    [runMutation, setSelectedNodeId],
   );
 
   const handleSaveLanMember = useCallback(
@@ -273,14 +303,14 @@ export function TopologyWorkbench() {
       tagged: boolean,
       original: LanNetworkMemberConfig | null,
     ) => {
-      await runMutation(() => saveLanMember(lanId, ifaceName, tagged, original), "saved");
+      return runMutation(() => saveLanMember(lanId, ifaceName, tagged, original), "saved");
     },
     [runMutation],
   );
 
   const handleRemoveLanMember = useCallback(
     async (lanId: string, ifaceName: string) => {
-      await runMutation(() => removeLanMember(lanId, ifaceName), "deleted");
+      return runMutation(() => removeLanMember(lanId, ifaceName), "deleted");
     },
     [runMutation],
   );
@@ -294,7 +324,7 @@ export function TopologyWorkbench() {
         { kind: "replace-lan-memberships", ifaceName, lanNetworkIds: changedLanIds },
         "replace-lan-memberships",
         ifaceName,
-        async () => { await runMutation(() => replaceInterfaceLanMembers(ifaceName, topology.lan.members, desired), "saved"); },
+        () => runMutation(() => replaceInterfaceLanMembers(ifaceName, topology.lan.members, desired), "saved"),
       );
     },
     [topology, handleExecuteGuarded, runMutation],
@@ -305,6 +335,7 @@ export function TopologyWorkbench() {
       runMutation(
         () => (original ? saveWanLink(original, payload) : saveWanLink(null, payload)),
         original ? "saved" : "created",
+        true,
       ),
     [runMutation],
   );
@@ -312,42 +343,55 @@ export function TopologyWorkbench() {
   const handleDeleteWan = useCallback(
     async (wanLinkId: string) => {
       const ok = await runMutation(() => removeWanLink(wanLinkId), "deleted");
-      if (ok) setSelectedNodeId(null);
+      if (ok.kind === "success") setSelectedNodeId(null);
+      return ok;
     },
-    [runMutation],
+    [runMutation, setSelectedNodeId],
   );
 
   const handleCreateVlan = useCallback(
     async (payload: VlanCreatePayload) =>
-      runMutation(() => createVlanInterface(payload), "created"),
+      runMutation(() => createVlanInterface(payload), "created", true),
     [runMutation],
   );
 
   if (query.isLoading) {
-    return <PageStateCard kind="loading" description={t("networkTopology.loading")} />;
+    return <WorkspaceFrame section={section}><PageStateCard kind="loading" description={t("networkTopology.loading")} /></WorkspaceFrame>;
   }
 
-  if (query.isError || !topology || !callerSummary || !kpis || !fabricLayout || !pdReport) {
+  if (!topology || !callerSummary || !kpis || !fabricLayout || !pdReport) {
     return (
-      <PageStateCard
-        kind="error"
-        title={t("networkTopology.errorTitle")}
-        description={t("networkTopology.errorDesc")}
-        retryLabel={t("common.retry")}
-        onRetry={() => void query.refetch()}
-      />
+      <WorkspaceFrame section={section}>
+        <PageStateCard
+          kind="error"
+          title={t("networkTopology.errorTitle")}
+          description={t("networkTopology.errorDesc")}
+          retryLabel={t("common.retry")}
+          onRetry={() => void query.refetch()}
+        />
+      </WorkspaceFrame>
     );
   }
 
   return (
-    <div data-slot="topology-workbench" className="min-w-0 pb-10">
+    <WorkspaceFrame section={section} bar={
       <TopologyHeader
         kpis={kpis}
         callerSummary={callerSummary}
-        mode={mode}
+        mode={currentMode}
+        nodes={topology.logical.nodes}
+        selectedNodeId={selectedNodeId}
         isFetching={query.isFetching}
-        onModeChange={setMode}
+        onSelectNode={(id) => {
+          setMode(topology.physicalPorts.some((port) => port.id === id) ? "physical" : "logical");
+          setSelectedNodeId(id);
+        }}
+        onModeChange={(nextMode) => {
+          if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
+          setMode(nextMode);
+        }}
         onShowUnmanaged={() => {
+          if (hasTopologyLink) setSelectedNodeId(selectedNodeId);
           setMode("physical");
           requestAnimationFrame(() => {
             unmanagedTray.current?.scrollIntoView({ block: "nearest" });
@@ -359,10 +403,13 @@ export function TopologyWorkbench() {
         onNewWan={() => setModal({ kind: "wan", editWanId: null })}
         onCreateVlan={() => setModal({ kind: "vlan" })}
       />
-
-      <div className="grid min-w-0 lg:has-[[data-slot=topology-docked-inspector]]:grid-cols-[minmax(0,1fr)_384px]">
-        <div className="mx-auto w-full min-w-0 max-w-[110rem] px-4 py-4 sm:px-6 lg:px-7">
-          {mode === "logical" ? (
+    }>
+      {query.isRefetchError && (
+        <p role="status" className="border-b border-hairline py-2 text-xs text-danger">{t("networkTopology.errorTitle")}</p>
+      )}
+      <div data-slot="topology-workbench" className="grid min-w-0 items-start lg:has-[[data-slot=topology-docked-inspector]]:grid-cols-[minmax(0,1fr)_clamp(18rem,29%,24rem)]">
+        <div className="@container/topology-graph min-w-0">
+          {currentMode === "logical" ? (
             <LogicalTopologyCanvas
               layout={fabricLayout}
               callerSummary={callerSummary}
@@ -372,7 +419,7 @@ export function TopologyWorkbench() {
               onNewLan={() => setModal({ kind: "lan", original: null })}
               onNewWan={() => setModal({ kind: "wan", editWanId: null })}
             />
-          ) : mode === "physical" ? (
+          ) : currentMode === "physical" ? (
             <PhysicalBackplaneView
               physicalPorts={topology.physicalPorts}
               unmanagedCandidates={topology.unmanagedCandidates}
@@ -397,6 +444,7 @@ export function TopologyWorkbench() {
           topology={topology}
           callerSummary={callerSummary}
           impactOverlay={impactOverlay}
+          confirmationOpen={pendingConfirm !== null}
           busy={busy}
           onClose={() => {
             setSelectedNodeId(null);
@@ -442,13 +490,14 @@ export function TopologyWorkbench() {
         onSubmit={handleSaveWan}
       />
 
-      <CreateVlanModal
-        open={modal.kind === "vlan"}
-        parentCandidates={vlanParentCandidates}
-        busy={busy}
-        onClose={() => setModal({ kind: "closed" })}
-        onSubmit={handleCreateVlan}
-      />
+      {modal.kind === "vlan" && (
+        <CreateVlanModal
+          parentCandidates={vlanParentCandidates}
+          busy={busy}
+          onClose={() => setModal({ kind: "closed" })}
+          onSubmit={handleCreateVlan}
+        />
+      )}
 
       <ManageInterfaceModal
         target={modal.kind === "manage" ? modal.target : null}
@@ -465,6 +514,6 @@ export function TopologyWorkbench() {
           setPreviewAction(null);
         }}
       />
-    </div>
+    </WorkspaceFrame>
   );
 }

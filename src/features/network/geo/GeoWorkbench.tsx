@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Plus, Search, X } from "lucide-react";
+import { BookOpen, Plus, Radar, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import type { VistaSectionMeta } from "@/router/routes";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { Input } from "@/components/ui/input";
-import { PageStateCard } from "@/components/ui/page-state";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import {
   cancelGeoIpTask,
@@ -23,11 +27,12 @@ import {
   uploadGeoIpFile,
   uploadGeoSiteFile,
 } from "@/lib/api/geo";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { GeoKeyCatalogModal } from "./GeoKeyCatalogModal";
-import { GeoLedgerColumns, GeoSourceCard, type GeoCardBusyState } from "./GeoSourceCard";
+import { GeoLedgerColumns, GeoSourceCard, SOURCE_GRID, type GeoCardBusyState } from "./GeoSourceCard";
 import { GeoSourceEditorModal } from "./GeoSourceEditorModal";
-import { GeoStage } from "./GeoStage";
+import { GeoLookupPanel } from "./GeoLookupPanel";
 import {
   buildLookupHighlightMap,
   classifyProbeInput,
@@ -35,7 +40,6 @@ import {
   sourceCardKey,
   summarizeGeoStage,
   type ActiveProbeLookup,
-  type GeoCatalogKindFilter,
   type GeoIpConfig,
   type GeoProbeMode,
   type GeoSiteConfig,
@@ -60,21 +64,31 @@ interface CatalogModalState {
   key: string | null;
 }
 
-export function GeoWorkbench() {
+type SourceScope = "all" | "ready" | "syncing" | "attention";
+
+function sourceScope(entry: GeoSourceEntry, hasError: boolean): Exclude<SourceScope, "all"> {
+  if (entry.task) return "syncing";
+  return hasError || entry.keys === null ? "attention" : "ready";
+}
+
+export function GeoWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const { notify } = useToast();
+  const desktop = useMediaQuery("(min-width: 768px)");
 
-  const [kindFilter, setKindFilter] = useState<GeoCatalogKindFilter>("all");
+  const [kindFilter, setKindFilter] = useState<"site" | "ip">("site");
+  const [scope, setScope] = useState<SourceScope>("all");
   const [catalogQuery, setCatalogQuery] = useState("");
   const catalogSearchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(catalogSearchRef);
 
-  // Live ProbeBar state
+  const [probeOpen, setProbeOpen] = useState(false);
   const [probeInput, setProbeInput] = useState("");
   const [probeMode, setProbeMode] = useState<GeoProbeMode>("auto");
   const [probePending, setProbePending] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [activeLookup, setActiveLookup] = useState<ActiveProbeLookup | null>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
   const probeAbortRef = useRef<AbortController | null>(null);
 
   // Global & per-card operational state
@@ -141,7 +155,7 @@ export function GeoWorkbench() {
     [activeLookup],
   );
 
-  const visibleSources = useMemo(
+  const matchingSources = useMemo(
     () =>
       data
         ? filterAndSortGeoSources(data, {
@@ -153,14 +167,19 @@ export function GeoWorkbench() {
     [data, kindFilter, catalogQuery, highlightMap],
   );
 
-  const kindFilterOptions = useMemo<SegmentedOption<GeoCatalogKindFilter>[]>(
-    () => [
-      { value: "all", label: `${t("geo.kind.all")} (${stageSummary.totalSources})` },
-      { value: "site", label: `${t("geo.kind.site")} (${stageSummary.siteSourcesCount})` },
-      { value: "ip", label: `${t("geo.kind.ip")} (${stageSummary.ipSourcesCount})` },
-    ],
-    [t, stageSummary.totalSources, stageSummary.siteSourcesCount, stageSummary.ipSourcesCount],
-  );
+  const visibleSources = scope === "all" ? matchingSources : matchingSources.filter((entry) =>
+    sourceScope(entry, Boolean(cardErrors[sourceCardKey(entry.kind, entry.config.name)])) === scope);
+  const scopeOptions: ScopePickerOption<SourceScope>[] = [
+    { value: "ready", label: t("geo.toolbar.scope.ready"), statusTone: "healthy" },
+    { value: "syncing", label: t("geo.toolbar.scope.syncing") },
+    { value: "attention", label: t("geo.toolbar.scope.attention"), statusTone: "degraded" },
+  ];
+  const kindFilterOptions = (["site", "ip"] as const).map((value) => ({
+    value,
+    label: desktop && data
+      ? `${t(`geo.kind.${value}`)} (${value === "site" ? stageSummary.siteSourcesCount : stageSummary.ipSourcesCount})`
+      : t(`geo.kind.${value}`),
+  }));
 
   const handleProbeSubmit = useCallback(
     async (overrideQuery?: string, overrideMode?: GeoProbeMode) => {
@@ -389,219 +408,141 @@ export function GeoWorkbench() {
     return data.ips.sources.find((s) => s.config.id === editorModal.sourceId)?.config ?? null;
   }, [editorModal, data]);
 
-  if (query.isPending && !data) {
-    return <PageStateCard kind="loading" description={t("geo.loading")} />;
+  function openHit({ kind, name, key }: { kind: "site" | "ip"; name: string; key: string }) {
+    setKindFilter(kind);
+    setScope("all");
+    setCatalogQuery("");
+    setCatalogModal({ open: true, kind, sourceName: name, key });
+    requestAnimationFrame(() => {
+      const row = rowsRef.current?.querySelector(
+        `[data-kind="${kind}"][data-source-name="${CSS.escape(name)}"]`,
+      );
+      row?.scrollIntoView({ block: "nearest" });
+    });
   }
 
-  if (query.isError && !data) {
-    return (
-      <PageStateCard
-        kind="error"
-        title={t("geo.errorTitle")}
-        description={t("geo.errorDesc")}
-        retryLabel={t("common.retry")}
-        onRetry={() => void query.refetch()}
-      />
-    );
-  }
-
-  const isFilteredEmpty = visibleSources.length === 0 && stageSummary.totalSources > 0;
+  const isFiltered = Boolean(catalogQuery.trim() || scope !== "all");
+  const searchLabel = t("geo.toolbar.searchPlaceholder");
+  const createLabel = t("geo.toolbar.addSource");
+  const lookupLabel = t("geo.probe.title");
 
   return (
-    <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 sm:py-5 lg:px-7">
-      <section
-        data-slot="geo-workbench"
-        className="@container/geo rounded-card border border-hairline bg-surface shadow-card"
-      >
-        <GeoStage
-          summary={stageSummary}
-          probeInput={probeInput}
-          probeMode={probeMode}
-          probePending={probePending}
-          probeError={probeError}
-          activeLookup={activeLookup}
-          refreshingSites={refreshingSites}
-          refreshingIps={refreshingIps}
-          onProbeInputChange={(next) => {
-            setProbeInput(next);
-            if (probeError) setProbeError(null);
-          }}
-          onProbeModeChange={(next) => {
-            setProbeMode(next);
-            if (probeError) setProbeError(null);
-          }}
-          onProbeSubmit={(overrideQuery, overrideMode) =>
-            void handleProbeSubmit(overrideQuery, overrideMode)
-          }
-          onClearProbe={handleClearProbe}
-          onRefreshAllSites={() => void handleRefreshAllSites()}
-          onRefreshAllIps={() => void handleRefreshAllIps()}
-          onSelectHit={({ kind, name, key }) =>
-            setCatalogModal({ open: true, kind, sourceName: name, key })
-          }
-        />
+    <WorkspaceFrame section={section} bar={
+      <WorkbenchBar
+        views={<WorkbenchViewTabs label={t("geo.toolbar.filterKindLabel")} items={kindFilterOptions}
+          value={kindFilter} onChange={setKindFilter} />}
+        scope={<ScopePicker label={t("geo.toolbar.scope.label")} value={scope} options={scopeOptions} onChange={setScope}
+          all={{ value: "all", label: t("geo.toolbar.scope.all") }} />}
+        search={<Input ref={catalogSearchRef} id="geo-catalog-search" type="search" aria-label={searchLabel}
+          value={catalogQuery} placeholder={searchLabel} onChange={(event) => setCatalogQuery(event.target.value)}
+          leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
+          trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
+        meta={
+          <span className="hidden lg:inline-flex">
+            <GuideHoverCard topic="geoRulesets" facts={[
+              { label: t("geo.stage.activeSources"), value: `${stageSummary.enabledSources}/${stageSummary.totalSources}` },
+              { label: t("geo.stage.siteKeys"), value: stageSummary.siteKeysCount ?? t("geo.stage.cacheUnavailable") },
+              { label: t("geo.stage.ipKeys"), value: stageSummary.ipKeysCount ?? t("geo.stage.cacheUnavailable") },
+              { label: t("geo.stage.activeTasks"), value: stageSummary.activeTaskCount === null ? t("geo.stage.tasksUnavailable")
+                : `${stageSummary.activeTaskCount}${stageSummary.tasksPartiallyUnavailable ? "+" : ""}` },
+            ]} />
+          </span>
+        }
+        actions={
+          <>
+            <Tooltip content={lookupLabel}>
+              <Button type="button" variant={probeOpen ? "subtle" : "ghost"} size="icon-sm"
+                aria-label={lookupLabel} aria-expanded={probeOpen} onClick={() => setProbeOpen((open) => !open)}>
+                <Radar className="size-3.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("geo.toolbar.browseKeys")}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.toolbar.browseKeys")}
+                data-action="open-key-catalog"
+                onClick={() => setCatalogModal({ open: true, kind: kindFilter, sourceName: null, key: null })}>
+                <BookOpen className="size-3.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("geo.stage.refreshAll")}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t("geo.stage.refreshAll")}
+                disabled={refreshingSites || refreshingIps}
+                onClick={() => { void handleRefreshAllSites(); void handleRefreshAllIps(); }}>
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Tooltip content={createLabel}>
+              <Button type="button" variant="primary" size={desktop ? "sm" : "icon"} aria-label={createLabel}
+                onClick={() => setEditorModal({ open: true, kind: kindFilter, sourceId: null })}>
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span className="hidden lg:inline">{createLabel}</span>
+              </Button>
+            </Tooltip>
+          </>
+        }
+      />
+    }>
+      <div data-slot="geo-workbench" className="@container/geo-ledger min-w-0">
+        {probeOpen && (
+          <GeoLookupPanel probeInput={probeInput} probeMode={probeMode} probePending={probePending}
+            probeError={probeError} activeLookup={activeLookup}
+            onProbeInputChange={(next) => { setProbeInput(next); setProbeError(null); }}
+            onProbeModeChange={(next) => { setProbeMode(next); setProbeError(null); }}
+            onProbeSubmit={(value, mode) => void handleProbeSubmit(value, mode)}
+            onClearProbe={handleClearProbe} onSelectHit={openHit} />
+        )}
 
-        {/* Source Catalog Filter & Creation Bar */}
-        <div
-          data-slot="geo-catalog-toolbar"
-          className="grid min-w-0 gap-2 border-b border-hairline px-3 py-2 sm:px-5 @min-[56rem]/geo:grid-cols-[minmax(0,1fr)_auto] @min-[56rem]/geo:items-center"
-        >
-          <div className="grid min-w-0 items-center gap-2 @min-[37rem]/geo:grid-cols-[auto_minmax(15rem,1fr)]">
-            <SegmentedControl
-              options={kindFilterOptions}
-              value={kindFilter}
-              onChange={setKindFilter}
-              ariaLabel={t("geo.toolbar.filterKindLabel")}
-              size="xs"
-            />
-
-            <Input
-              ref={catalogSearchRef}
-              id="geo-catalog-search"
-              type="search"
-              aria-label={t("geo.toolbar.searchPlaceholder")}
-              value={catalogQuery}
-              placeholder={t("geo.toolbar.searchPlaceholder")}
-              onChange={(event) => setCatalogQuery(event.currentTarget.value)}
-              className="w-full"
-              leading={<Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />}
-              trailing={
-                catalogQuery ? (
-                  <button
-                    type="button"
-                    aria-label={t("geo.probe.clear")}
-                    onClick={() => setCatalogQuery("")}
-                    className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-badge text-hint hover:bg-surface-subtle hover:text-ink"
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                ) : (
-                  <kbd
-                    aria-hidden="true"
-                    className="hidden h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-badge border border-hairline bg-surface-subtle px-1 font-mono text-[0.625rem] leading-none text-hint sm:inline-flex"
-                  >
-                    /
-                  </kbd>
-                )
-              }
-            />
-          </div>
-
-          <div className="grid max-w-full grid-flow-col auto-cols-max items-center gap-1.5 sm:gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              data-action="open-key-catalog"
-              onClick={() =>
-                setCatalogModal({
-                  open: true,
-                  kind: kindFilter === "ip" ? "ip" : "site",
-                  sourceName: null,
-                  key: null,
-                })
-              }
-            >
-              <BookOpen className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-              <span>{t("geo.toolbar.browseKeys")}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="primary"
-              size="xs"
-              aria-label={t("geo.toolbar.addSite")}
-              data-action="create-geosite"
-              onClick={() => setEditorModal({ open: true, kind: "site", sourceId: null })}
-            >
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span className="sm:hidden">{t("geo.kind.site")}</span>
-              <span className="hidden sm:inline">{t("geo.toolbar.addSite")}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              aria-label={t("geo.toolbar.addIp")}
-              data-action="create-geoip"
-              onClick={() => setEditorModal({ open: true, kind: "ip", sourceId: null })}
-            >
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span className="sm:hidden">{t("geo.kind.ip")}</span>
-              <span className="hidden sm:inline">{t("geo.toolbar.addIp")}</span>
-            </Button>
-          </div>
-        </div>
-
-        <div data-slot="geo-catalog-matrix" className="bg-surface-subtle/20 p-3 sm:px-4 lg:px-5">
-          <Card padding="none" className="@container/geo-ledger min-w-0 overflow-hidden">
-            {visibleSources.length === 0 ? (
-              <div className="flex flex-col items-center gap-2.5 py-12 text-center">
-                <p className="text-sm font-semibold text-ink">
-                  {t(isFilteredEmpty ? "geo.catalog.emptyFilteredTitle" : "geo.catalog.emptyTitle")}
-                </p>
-                <p className="max-w-md text-xs text-muted">
-                  {t(isFilteredEmpty ? "geo.catalog.emptyFilteredDesc" : "geo.catalog.emptyDesc")}
-                </p>
-                {isFilteredEmpty ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setKindFilter("all");
-                      setCatalogQuery("");
-                    }}
-                  >
+        <LedgerFrame label={t("geo.title")} header={<GeoLedgerColumns />}
+          headerClassName={`${SOURCE_GRID} hidden @min-[650px]/geo-ledger:grid`}
+          state={query.isPending && !data ? { kind: "loading", message: t("geo.loading") }
+            : query.isError && !data ? { kind: "error", message: t("geo.errorTitle"),
+                action: <Button type="button" size="xs" onClick={() => void query.refetch()}>{t("common.retry")}</Button> }
+            : visibleSources.length === 0 ? {
+                kind: isFiltered ? "filteredEmpty" : "unconfigured",
+                message: t(isFiltered ? "geo.catalog.emptyFilteredTitle" : "geo.catalog.emptyTitle"),
+                action: isFiltered ? (
+                  <Button type="button" size="xs" onClick={() => { setScope("all"); setCatalogQuery(""); }}>
                     {t("geo.catalog.clearFilter")}
                   </Button>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <GeoLedgerColumns />
-                <div className="divide-y divide-hairline">
-                  {visibleSources.map((entry) => {
-                    const cardKey = sourceCardKey(entry.kind, entry.config.name);
-                    const matchedKeys = highlightMap.bySourceKey.get(cardKey) ?? [];
-                    return (
-                      <GeoSourceCard
-                        key={entry.config.id ?? cardKey}
-                        entry={entry}
-                        matchedKeys={matchedKeys}
-                        busy={cardBusy[cardKey] ?? {}}
-                        errorMessage={cardErrors[cardKey] ?? null}
-                        onDismissError={() => setCardError(cardKey, null)}
-                        onRefresh={(target) => void handleRefreshSource(target)}
-                        onCancelTask={(target) => void handleCancelTask(target)}
-                        onUploadFile={(target, file) => void handleUploadFile(target, file)}
-                        onDownloadFile={(target, file) => void handleDownloadFile(target, file)}
-                        onEdit={(target) =>
-                          setEditorModal({
-                            open: true,
-                            kind: target.kind,
-                            sourceId: target.config.id ?? null,
-                          })
-                        }
-                        onDelete={(target) => void handleDeleteSource(target)}
-                        onInspectKey={(target, key) =>
-                          setCatalogModal({
-                            open: true,
-                            kind: target.kind,
-                            sourceName: target.config.name,
-                            key,
-                          })
-                        }
-                      />
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </Card>
-        </div>
-      </section>
+                ) : undefined,
+              } : undefined}>
+          <div ref={rowsRef}>
+            {visibleSources.map((entry) => {
+              const cardKey = sourceCardKey(entry.kind, entry.config.name);
+              const matchedKeys = highlightMap.bySourceKey.get(cardKey) ?? [];
+              return (
+                <GeoSourceCard
+                  key={entry.config.id ?? cardKey}
+                  entry={entry}
+                  matchedKeys={matchedKeys}
+                  busy={cardBusy[cardKey] ?? {}}
+                  errorMessage={cardErrors[cardKey] ?? null}
+                  onDismissError={() => setCardError(cardKey, null)}
+                  onRefresh={(target) => void handleRefreshSource(target)}
+                  onCancelTask={(target) => void handleCancelTask(target)}
+                  onUploadFile={(target, file) => void handleUploadFile(target, file)}
+                  onDownloadFile={(target, file) => void handleDownloadFile(target, file)}
+                  onEdit={(target) =>
+                    setEditorModal({
+                      open: true,
+                      kind: target.kind,
+                      sourceId: target.config.id ?? null,
+                    })
+                  }
+                  onDelete={(target) => void handleDeleteSource(target)}
+                  onInspectKey={(target, key) =>
+                    setCatalogModal({
+                      open: true,
+                      kind: target.kind,
+                      sourceName: target.config.name,
+                      key,
+                    })
+                  }
+                />
+              );
+            })}
+          </div>
+        </LedgerFrame>
+      </div>
 
       <GeoKeyCatalogModal
         open={catalogModal.open}
@@ -624,6 +565,6 @@ export function GeoWorkbench() {
           await query.refetch();
         }}
       />
-    </div>
+    </WorkspaceFrame>
   );
 }

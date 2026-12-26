@@ -34,7 +34,7 @@
       "refreshing": "Refreshing..."
     },
     "probe": {
-      "title": "Test Domain or IP Match",
+      "title": "Look up IP or domain",
       "readOnlyHint": "Read-only cache lookup",
       "modeLabel": "Match lookup mode",
       "modes": {
@@ -42,9 +42,9 @@
         "domain": "Domain",
         "ip": "IP"
       },
-      "placeholder": "Domain or IP address",
+      "placeholder": "Domain or IP",
       "placeholderDomain": "Domain name",
-      "placeholderIp": "IPv4 or IPv6 address",
+      "placeholderIp": "IP address",
       "submit": "Test match",
       "testing": "Checking...",
       "clear": "Clear input",
@@ -69,10 +69,18 @@
     },
     "toolbar": {
       "filterKindLabel": "Filter by ruleset kind",
-      "searchPlaceholder": "Search sources or keys",
+      "searchPlaceholder": "Search sources",
       "browseKeys": "Browse keys",
       "addSite": "GeoSite Source",
-      "addIp": "GeoIP Source"
+      "addIp": "GeoIP Source",
+      "addSource": "Add source",
+      "scope": {
+        "label": "Source status",
+        "all": "All statuses",
+        "ready": "Ready",
+        "syncing": "Syncing",
+        "attention": "Error or uncached"
+      }
     },
     "catalog": {
       "columns": {
@@ -176,7 +184,7 @@
       "kindLabel": "Ruleset kind",
       "sourceScope": "Source: {{name}}",
       "clearSourceScope": "All sources",
-      "searchPlaceholder": "Search key or source name, e.g. STREAMING, CN...",
+      "searchPlaceholder": "Search keys or sources",
       "searchingKeys": "Searching cached keys...",
       "keysCount": "{{count}} matching keys",
       "keysEmpty": "No cached keys match this search.",
@@ -192,7 +200,7 @@
       "allIpVersions": "All",
       "ipv4Only": "IPv4",
       "ipv6Only": "IPv6",
-      "entryFilterPlaceholder": "Filter domains, patterns, or CIDRs in this key...",
+      "entryFilterPlaceholder": "Filter entries",
       "showingEntries": "Showing {{shown}} of {{filtered}} ({{total}} total)",
       "entriesEmpty": "No entries match the current filter.",
       "showMore": "Show more ({{remaining}} left)"

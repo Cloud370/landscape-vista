@@ -99,7 +99,7 @@ export interface ResolvedTargetRef {
   unresolvedDeviceId: string | null;
 }
 
-export interface ExposedTargetPill {
+interface ExposedTargetPill {
   key: string;
   kind: Exclude<ResolvedTargetKind, "unbound">;
   label: string | null;
@@ -113,10 +113,11 @@ export interface ExposedTargetPill {
   activeV6Count: number;
   totalRuleCount: number;
   activeRuleCount: number;
+  hasV6AllPorts: boolean;
   hasActiveV6AllPorts: boolean;
 }
 
-export interface ExposureStageSummary {
+interface ExposureStageSummary {
   activeNatV4Rules: number;
   totalNatV4Rules: number;
   exposedNatV4PortCount: number;
@@ -447,6 +448,7 @@ export function buildExposureStageSummary(
     v6RuleIds: Set<string>;
     activeV4Count: number;
     activeV6Count: number;
+    hasV6AllPorts: boolean;
     hasActiveV6AllPorts: boolean;
   }
 
@@ -468,6 +470,7 @@ export function buildExposureStageSummary(
         v6RuleIds: new Set<string>(),
         activeV4Count: 0,
         activeV6Count: 0,
+        hasV6AllPorts: false,
         hasActiveV6AllPorts: false,
       };
       targetMap.set(ref.key, acc);
@@ -516,6 +519,7 @@ export function buildExposureStageSummary(
       const acc = ensureTarget(ref);
       if (acc) {
         acc.v6RuleIds.add(id);
+        if (isAllPorts) acc.hasV6AllPorts = true;
         if (enabled) {
           acc.activeV6Count += 1;
           if (isAllPorts) acc.hasActiveV6AllPorts = true;
@@ -547,6 +551,7 @@ export function buildExposureStageSummary(
       activeV6Count: acc.activeV6Count,
       totalRuleCount: acc.v4RuleIds.size + acc.v6RuleIds.size,
       activeRuleCount: acc.activeV4Count + acc.activeV6Count,
+      hasV6AllPorts: acc.hasV6AllPorts,
       hasActiveV6AllPorts: acc.hasActiveV6AllPorts,
     }))
     .sort((a, b) => {
@@ -735,7 +740,8 @@ export function isUnspecifiedIpv6(ip: string): boolean {
 }
 
 export function extractValidationIssues(error: unknown): string[] {
-  if (!error || typeof error !== "object" || !("issues" in error)) return [];
-  const raw = (error as { issues?: unknown }).issues;
-  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+  if (!error || typeof error !== "object") return [];
+  const { issues, errorId } = error as { issues?: unknown; errorId?: unknown };
+  if (Array.isArray(issues)) return issues.filter((item): item is string => typeof item === "string");
+  return typeof errorId === "string" ? [errorId] : [];
 }

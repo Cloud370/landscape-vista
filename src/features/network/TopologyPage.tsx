@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { PageStateCard } from "@/components/ui/page-state";
 import type { VistaSectionMeta } from "@/router/routes";
 
@@ -12,11 +12,12 @@ export function TopologyPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <Suspense fallback={<PageStateCard kind="loading" description={t("networkTopology.loading")} />}>
-        <TopologyWorkbench />
-      </Suspense>
-    </div>
+    <Suspense fallback={
+      <WorkspaceFrame section={section}>
+        <PageStateCard kind="loading" description={t("networkTopology.loading")} />
+      </WorkspaceFrame>
+    }>
+      <TopologyWorkbench section={section} />
+    </Suspense>
   );
 }
