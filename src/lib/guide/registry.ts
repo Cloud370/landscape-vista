@@ -108,6 +108,10 @@ const topics = {
     route: "/insights/dns", category: "metrics",
     keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
   },
+  geoRulesets: {
+    route: "/network/geo", category: "routing", docsUrl: docs,
+    keywords: ["地区与名单", "规则集", "GeoSite", "GeoIP", "缓存键", "域名命中", "IP命中", "AdGuard", "CIDR", "geo lists", "ruleset", "cache key", "lookup"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

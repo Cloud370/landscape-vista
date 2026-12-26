@@ -192,7 +192,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkGeo",
         descriptionKey: "placeholder.sub.networkGeoDesc",
         icon: MapPin,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "geo",
           "geosite",
