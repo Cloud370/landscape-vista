@@ -73,6 +73,7 @@ export function useConfigSection<
   isDirty,
   validate,
   onValidationError,
+  savedMessageKey = "general.saved",
 }: {
   sectionKey: string;
   enabled?: boolean;
@@ -83,6 +84,7 @@ export function useConfigSection<
   isDirty: (config: TConfig, draft: TDraft) => boolean;
   validate: (config: TConfig, draft: TDraft) => PatchBuildResult<TPatch, TDraft>;
   onValidationError?: (errors: ValidationErrors<TDraft>) => void;
+  savedMessageKey?: string;
 }) {
   const { t } = useTranslation();
   const { notify } = useToast();
@@ -171,7 +173,7 @@ export function useConfigSection<
     const result = await save(snapshot, built.patch);
     if (sessionManager.getGeneration() !== generation) return;
     if (result.kind === "success") {
-      notify(t("general.saved"), "success");
+      notify(t(savedMessageKey), "success");
       // Keep the card locked on the submitted draft until the fresh hash settles.
       const refreshed = await query.refetch();
       if (sessionManager.getGeneration() !== generation) return;
@@ -221,24 +223,6 @@ export function useConfigSection<
   };
 }
 
-export function SectionGroupHeading({
-  children,
-  aside,
-}: {
-  children: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-3 px-0.5 pt-0.5">
-      <h3 className="shrink-0 text-xs font-semibold tracking-wide text-muted">
-        {children}
-      </h3>
-      <div aria-hidden="true" className="h-px flex-1 bg-hairline/80" />
-      {aside ? <span className="shrink-0 text-[11px] text-hint">{aside}</span> : null}
-    </div>
-  );
-}
-
 export function AdvancedDisclosure({
   open,
   onToggle,
@@ -274,6 +258,7 @@ export function ConfigSectionCard({
   slot,
   icon,
   title,
+  description,
   titleAddon,
   headerActions,
   topSlot,
@@ -296,6 +281,7 @@ export function ConfigSectionCard({
   slot: string;
   icon: LucideIcon;
   title: string;
+  description: string;
   titleAddon?: ReactNode;
   headerActions?: ReactNode;
   topSlot?: ReactNode;
@@ -333,16 +319,13 @@ export function ConfigSectionCard({
         />
       ) : null}
       <CardHeader actions={headerActions}>
-        <CardTitle icon={icon}>
-          <span className="truncate">{title}</span>
-          {showDirtyAccent ? (
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-accent"
-            />
-          ) : null}
-          {titleAddon}
-        </CardTitle>
+        <div className="grid min-w-0 gap-1">
+          <CardTitle icon={icon}>
+            <span>{title}</span>
+            {titleAddon}
+          </CardTitle>
+          <p className="text-xs leading-5 text-muted">{description}</p>
+        </div>
       </CardHeader>
       {topSlot}
       {isPending && !hasData ? (
@@ -410,25 +393,22 @@ export function ConfigSectionCard({
             data-slot="card-footer"
             className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-3 sm:px-5"
           >
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              data-action="reset-section"
+              disabled={!dirty || locked}
+              onClick={onReset}
+            >
+              {t("general.reset")}
+            </Button>
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
               {showDirtyAccent ? (
-                <>
-                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
-                  <span className="font-medium text-accent">{t("general.unsaved")}</span>
-                </>
+                <span className="text-xs font-medium text-accent">
+                  {t("general.unsaved")}
+                </span>
               ) : null}
-            </span>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                data-action="reset-section"
-                disabled={!dirty || locked}
-                onClick={onReset}
-              >
-                {t("general.reset")}
-              </Button>
               <Button
                 type="submit"
                 size="xs"

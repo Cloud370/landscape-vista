@@ -3,7 +3,7 @@
     "save": "保存",
     "saving": "正在保存",
     "reset": "还原",
-    "saved": "配置已保存。",
+    "saved": "设置已保存，路由器将自动应用。",
     "unsaved": "有未保存更改",
     "defaultValue": "默认 {{value}}",
     "loadFailed": "暂时无法读取此项配置，请检查路由器连接后重试。",
@@ -54,7 +54,7 @@
     },
     "posture": {
       "title": "运行配置态势",
-      "appliedTag": "当前生效",
+      "savedTag": "已保存设置",
       "staleTag": "上次确认",
       "unavailableTag": "暂不可用",
       "timeSection": "时间校准",
@@ -159,6 +159,7 @@
     },
     "ui": {
       "title": "控制台默认项",
+      "description": "设置路由器的默认语言、主题和时区。",
       "language": "默认语言",
       "languageDefault": "跟随浏览器",
       "languageZh": "简体中文",
@@ -181,6 +182,7 @@
     },
     "dnsCache": {
       "title": "DNS 缓存",
+      "description": "设置 DNS 缓存容量与应答保留时间。",
       "capacity": "最大缓存条目数",
       "ttl": "默认缓存 TTL（秒）",
       "negativeTtl": "否定缓存 TTL（秒）",
@@ -188,6 +190,7 @@
     },
     "doh": {
       "title": "DoH 服务",
+      "description": "设置 DNS over HTTPS 的本地端口和路径。",
       "listenPort": "监听端口",
       "listenPortHint": "设为 0 将由系统自动分配可用端口；53 端口为常规 DNS 保留。",
       "endpoint": "HTTP 路径",
@@ -229,6 +232,9 @@
       "title": "反向代理网关",
       "enable": "启用反向代理服务",
       "enableHint": "将公网 HTTPS 域名按规则转发到局域网内服务。",
+      "saved": "设置已保存。重启 Web 网关后生效。",
+      "restartHint": "保存后重启 Web 网关以应用设置。",
+      "openService": "打开 Web 网关",
       "httpPort": "HTTP 监听端口",
       "httpsPort": "HTTPS 监听端口"
     }

@@ -7,6 +7,8 @@ import {
   createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval, SESSION_RING_CAPACITY,
 } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
+import { overviewDevicePath } from "../src/features/overview/device-link.ts";
+import { measureTopologyRows, selectTopologyRows } from "../src/features/overview/topology-strip-model.ts";
 import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats, summarizeWanLinkCounts } from "../src/lib/domain/overview.ts";
 import { dnsBreakdown, mapDnsMetrics } from "../src/lib/domain/telemetry.ts";
 import {
@@ -26,6 +28,41 @@ const at = Date.UTC(2026, 0, 1);
 const stat = (ifindex, ingress_bps, egress_bps) => ({ ifindex, stats: { ingress_bps, egress_bps } });
 const connection = (src_ip, flow_id, l4_proto, ingress_bps, egress_bps) =>
   ({ src_ip, flow_id, l4_proto, ingress_bps, egress_bps });
+
+test("Overview caps 20 interfaces and prioritizes faults before traffic", () => {
+  const wans = Array.from({ length: 10 }, (_, i) => ({
+    id: `wan-${i}`,
+    state: i === 8 ? "offline" : i === 9 ? "degraded" : "online",
+    role: i === 0 ? "primary" : "secondary",
+    downloadBps: i === 6 ? 1_000_000 : 0,
+    uploadBps: i === 7 ? 2_000_000 : 0,
+  }));
+  const lans = Array.from({ length: 10 }, (_, i) => ({
+    ifaceName: `lan-${i}`,
+    dhcp: i === 9 ? "stopped" : "running",
+    online: 0,
+    downloadBps: i >= 6 && i < 9 ? i * 10_000 : 0,
+    uploadBps: 0,
+  }));
+
+  const desktop = selectTopologyRows(wans, lans, false);
+  assert.deepEqual(desktop.visibleWans.map(({ id }) => id), ["wan-8", "wan-9", "wan-7", "wan-6"]);
+  assert.deepEqual(desktop.visibleLans.map(({ ifaceName }) => ifaceName), ["lan-9", "lan-8", "lan-7", "lan-6"]);
+  assert.equal(desktop.hiddenCount, 12);
+  assert.equal(desktop.wans.length + desktop.lans.length, 20);
+  assert.equal(measureTopologyRows(Math.max(desktop.visibleWans.length, desktop.visibleLans.length)), 240);
+
+  const mobile = selectTopologyRows(wans, lans, true);
+  assert.deepEqual(mobile.visibleWans.map(({ id }) => id), ["wan-8", "wan-9"]);
+  assert.deepEqual(mobile.visibleLans.map(({ ifaceName }) => ifaceName), ["lan-9", "lan-8"]);
+  assert.equal(mobile.hiddenCount, 16);
+  assert.equal(measureTopologyRows(mobile.visibleWans.length) + measureTopologyRows(mobile.visibleLans.length), 232);
+});
+
+test("Overview device links use the enrolled ID or the exact observation ID", () => {
+  assert.equal(overviewDevicePath({ deviceId: "dev-1", entryId: "obs-1" }), "/devices?device=dev-1");
+  assert.equal(overviewDevicePath({ deviceId: null, entryId: "obs:1+2" }), "/devices?device=obs%3A1%2B2");
+});
 
 function payload() {
   return {

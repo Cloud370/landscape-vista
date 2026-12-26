@@ -55,6 +55,7 @@ export function UiDefaultsCard() {
       slot="config-ui"
       icon={SlidersHorizontal}
       title={t("general.ui.title")}
+      description={t("general.ui.description")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -72,22 +73,23 @@ export function UiDefaultsCard() {
     >
       {draft ? (
         <>
-          <div className="divide-y divide-hairline/70">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-              <span className="text-[13px] font-medium">{t("general.ui.language")}</span>
+          <div className="grid min-w-0 items-start gap-4 @min-[42rem]/general-main:grid-cols-3">
+            <FormField htmlFor="ui-language" label={t("general.ui.language")}>
               <SelectMenu
+                id="ui-language"
                 label={t("general.ui.language")}
+                variant="field"
                 value={draft.language}
                 options={languageOptions}
                 disabled={section.locked}
                 onChange={(language) => section.updateDraft((prev) => ({ ...prev, language }))}
               />
-            </div>
+            </FormField>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="grid min-w-0 gap-1.5">
               <span className="text-[13px] font-medium">{t("general.ui.theme")}</span>
               <SegmentedControl
-                size="xs"
+                variant="field"
                 value={themeValue}
                 ariaLabel={t("general.ui.theme")}
                 disabled={section.locked}
@@ -103,27 +105,25 @@ export function UiDefaultsCard() {
               />
             </div>
 
-            <div className="pt-3">
-              <FormField
-                htmlFor="ui-timezone"
-                label={t("general.ui.timezone")}
-                error={formatValidationIssue(t, errors.timezone)}
-              >
-                <Input
-                  id="ui-timezone"
-                  spellCheck={false}
-                  disabled={section.locked}
-                  value={draft.timezone}
-                  placeholder={t("general.ui.timezonePlaceholder")}
-                  aria-invalid={Boolean(errors.timezone)}
-                  aria-describedby={errors.timezone ? "ui-timezone-error" : undefined}
-                  onChange={(e) => {
-                    const timezone = e.currentTarget.value;
-                    section.updateDraft((prev) => ({ ...prev, timezone }));
-                  }}
-                />
-              </FormField>
-            </div>
+            <FormField
+              htmlFor="ui-timezone"
+              label={t("general.ui.timezone")}
+              error={formatValidationIssue(t, errors.timezone)}
+            >
+              <Input
+                id="ui-timezone"
+                spellCheck={false}
+                disabled={section.locked}
+                value={draft.timezone}
+                placeholder={t("general.ui.timezonePlaceholder")}
+                aria-invalid={Boolean(errors.timezone)}
+                aria-describedby={errors.timezone ? "ui-timezone-error" : undefined}
+                onChange={(e) => {
+                  const timezone = e.currentTarget.value;
+                  section.updateDraft((prev) => ({ ...prev, timezone }));
+                }}
+              />
+            </FormField>
           </div>
 
           <Link
@@ -163,6 +163,7 @@ export function LanHostnameCard() {
       slot="config-lan-hostname"
       icon={Globe}
       title={t("general.lanHostname.title")}
+      description={t("general.lanHostname.enableHint")}
       isPending={section.query.isPending}
       isError={section.query.isError}
       hasData={Boolean(draft)}
@@ -183,7 +184,6 @@ export function LanHostnameCard() {
           <SwitchRow
             id="lan-hostname-enable"
             label={t("general.lanHostname.enable")}
-            info={t("general.lanHostname.enableHint")}
             checked={draft.enable}
             disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}

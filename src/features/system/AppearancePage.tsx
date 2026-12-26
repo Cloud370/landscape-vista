@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Eye,
-  Languages,
   Palette,
   Paintbrush,
   RotateCcw,
@@ -22,7 +21,6 @@ import {
   AppearanceSliders,
   CustomColorEditor,
   LanguageSwitch,
-  ModeSwitch,
   PaletteGrid,
 } from "@/features/appearance/AppearanceControls";
 import { setAppLocale } from "@/i18n";
@@ -30,29 +28,16 @@ import { defaults, updateAppearance, useAppearance } from "@/lib/theme";
 import type { VistaSectionMeta } from "@/router/routes";
 
 function AppearancePreviewCard() {
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
   const { opacity, contrast } = useAppearance();
   const [sampleTab, setSampleTab] = useState<"live" | "history">("live");
-  const isZh = i18n.language === "zh-CN";
   const isLive = sampleTab === "live";
   const sampleDownload = isLive ? 684_000_000 : 1_180_000_000_000;
   const sampleUpload = isLive ? 158_600_000 : 300_000_000_000;
 
   return (
     <Card padding="none" data-slot="appearance-preview">
-      <CardHeader
-        actions={
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={() => setAppLocale(isZh ? "en-US" : "zh-CN")}
-          >
-            <Languages className="size-3.5" strokeWidth={1.6} />
-            {t("appearanceStudio.previewQuickLang")}
-          </Button>
-        }
-      >
+      <CardHeader actions={<LanguageSwitch size="sm" />}>
         <CardTitle icon={Eye}>{t("appearanceStudio.previewTitle")}</CardTitle>
       </CardHeader>
 
@@ -157,13 +142,15 @@ function AppearancePreviewCard() {
 }
 
 export function AppearancePage({ section }: { section: VistaSectionMeta }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { notify } = useToast();
   const theme = useAppearance();
   const overrideCount = Object.keys(theme[theme.mode]).length;
+  const [colorRevision, setColorRevision] = useState(0);
 
   function resetAll() {
     updateAppearance(defaults);
+    setColorRevision((current) => current + 1);
     notify(t("appearanceStudio.resetDone"), "success");
   }
 
@@ -188,14 +175,32 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
             >
               <CardTitle icon={Palette}>{t("appearanceStudio.basicsTitle")}</CardTitle>
             </CardHeader>
-            <div className="divide-y divide-hairline px-4 text-[13px] sm:px-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <span className="font-medium">{t("appearanceStudio.language")}</span>
-                <LanguageSwitch size="sm" />
+            <div className="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
+              <div className="grid min-w-0 gap-1.5">
+                <span className="text-[13px] font-medium">{t("appearanceStudio.language")}</span>
+                <SegmentedControl
+                  variant="field"
+                  value={i18n.language === "zh-CN" ? "zh-CN" : "en-US"}
+                  ariaLabel={t("appearanceStudio.language")}
+                  options={[
+                    { value: "zh-CN", label: t("appearanceStudio.languageZh") },
+                    { value: "en-US", label: t("appearanceStudio.languageEn") },
+                  ]}
+                  onChange={(locale: "zh-CN" | "en-US") => setAppLocale(locale)}
+                />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <span className="font-medium">{t("appearanceStudio.mode")}</span>
-                <ModeSwitch size="sm" />
+              <div className="grid min-w-0 gap-1.5">
+                <span className="text-[13px] font-medium">{t("appearanceStudio.mode")}</span>
+                <SegmentedControl
+                  variant="field"
+                  value={theme.mode}
+                  ariaLabel={t("appearance.mode")}
+                  options={[
+                    { value: "light", label: t("appearance.light") },
+                    { value: "dark", label: t("appearance.dark") },
+                  ]}
+                  onChange={(mode: "light" | "dark") => updateAppearance({ mode })}
+                />
               </div>
             </div>
           </Card>
@@ -204,7 +209,7 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
             <CardHeader>
               <CardTitle icon={SwatchBook}>{t("appearanceStudio.presetsTitle")}</CardTitle>
             </CardHeader>
-            <div className="space-y-3 p-4 sm:p-6">
+            <div className="space-y-3 p-4 sm:p-5">
               <p className="text-xs leading-5 text-muted">{t("appearanceStudio.presetsHint")}</p>
               <PaletteGrid layout="studio" />
             </div>
@@ -214,7 +219,7 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
             <CardHeader>
               <CardTitle icon={SlidersHorizontal}>{t("appearanceStudio.effectsTitle")}</CardTitle>
             </CardHeader>
-            <div className="space-y-2 p-4 sm:px-6 sm:py-5">
+            <div className="space-y-2 p-4 sm:p-5">
               <p className="text-xs leading-5 text-muted">{t("appearanceStudio.effectsHint")}</p>
               <AppearanceSliders layout="studio" />
             </div>
@@ -227,31 +232,29 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
 
         <Card padding="none" data-slot="appearance-custom-colors">
           <CardHeader
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
-                {overrideCount > 0 ? (
-                  <Badge variant="accent">
-                    {t("appearanceStudio.overrideCount", { count: overrideCount })}
-                  </Badge>
-                ) : null}
-                <SegmentedControl
-                  size="xs"
-                  value={theme.custom ? "custom" : "presets"}
-                  ariaLabel={t("appearanceStudio.customToggle")}
-                  options={[
-                    { value: "presets", label: t("appearance.presets") },
-                    { value: "custom", label: t("appearance.custom") },
-                  ]}
-                  onChange={(next) => updateAppearance({ custom: next === "custom" })}
-                />
-              </div>
-            }
+            actions={overrideCount > 0 ? (
+              <Badge variant="accent">
+                {t("appearanceStudio.overrideCount", { count: overrideCount })}
+              </Badge>
+            ) : undefined}
           >
             <CardTitle icon={Paintbrush}>{t("appearanceStudio.customTitle")}</CardTitle>
           </CardHeader>
-          <div className="space-y-3 p-4 sm:p-6">
+          <div className="space-y-3 p-4 sm:p-5">
             <p className="text-xs leading-5 text-muted">{t("appearanceStudio.customHint")}</p>
-            <CustomColorEditor key={theme.mode} layout="studio" />
+            <div className="sm:max-w-xs">
+              <SegmentedControl
+                variant="field"
+                value={theme.custom ? "custom" : "presets"}
+                ariaLabel={t("appearanceStudio.customToggle")}
+                options={[
+                  { value: "presets", label: t("appearance.presets") },
+                  { value: "custom", label: t("appearance.custom") },
+                ]}
+                onChange={(next) => updateAppearance({ custom: next === "custom" })}
+              />
+            </div>
+            <CustomColorEditor key={`${theme.mode}:${colorRevision}`} layout="studio" />
           </div>
         </Card>
       </div>

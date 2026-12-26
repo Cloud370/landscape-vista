@@ -25,7 +25,10 @@
       "unassigned": "未归属 {{count}} 台",
       "instantRate": "瞬时速率",
       "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · 终端 {{devices}}",
-      "runningUnverified": "已运行 · 探测尚无成功响应"
+      "runningUnverified": "已运行 · 探测尚无成功响应",
+      "moreInterfaces_one": "另有 {{count}} 个接口",
+      "moreInterfaces_other": "另有 {{count}} 个接口",
+      "openTopology": "打开拓扑"
     },
     "flows": {
       "title": "流与出口",
@@ -169,7 +172,7 @@
       "probeOffline": "探测超时 · 接口 {{iface}} 当前无响应",
       "reconnectOk": "已向 {{iface}} 下发重连指令 · 租约已刷新",
       "reconnectOffline": "已尝试重连 {{iface}} · 正在等待物理载波恢复",
-      "manageInNetwork": "前往网络页面调整",
+      "manageInNetwork": "在拓扑中管理",
       "close": "关闭",
       "open": "查看 {{name}} 线路详情",
       "session": "接入会话",
@@ -190,7 +193,7 @@
       "liveSpeed": "当前实时速率",
       "notRecorded": "未记录",
       "traceRoute": "测试分流路径",
-      "openInDevices": "前往设备页",
+      "openInDevices": "在设备页查看",
       "close": "关闭"
     },
     "noMetrics": "暂无监控数据。",

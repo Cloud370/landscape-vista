@@ -70,7 +70,7 @@ function ExportCard() {
       }>
         <CardTitle icon={FileDown}>{t("backup.export")}</CardTitle>
       </CardHeader>
-      <div className="grid min-w-0 gap-2 p-4 text-[13px] leading-5 sm:px-6 sm:py-5">
+      <div className="grid min-w-0 gap-2 p-4 text-[13px] leading-5 sm:px-5 sm:py-5">
         <p className="text-muted">{t(__VISTA_MOCK__ ? "backup.demoHint" : "backup.exportHint")}</p>
         {failed && <FormError>{t("backup.exportFailed")}</FormError>}
         {last && (
@@ -146,7 +146,7 @@ function RestoreCard() {
           ]} />
         </CardTitle>
       </CardHeader>
-      <div className="divide-y divide-hairline px-4 text-[13px] leading-5 sm:px-6">
+      <div className="divide-y divide-hairline px-4 text-[13px] leading-5 sm:px-5">
         <div className="grid gap-3 py-4 sm:py-5">
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-1 sm:flex-1">

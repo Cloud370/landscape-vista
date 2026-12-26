@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
-import { ArrowDown, ArrowUp, Network, Plus, Unplug } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Network, Plus, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { LinkArtwork } from "@/components/icons/LinkArtwork";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { IconTile } from "@/components/ui/icon-tile";
@@ -16,9 +17,7 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatBitRateInline, formatLatency, formatNumber } from "@/lib/utils";
 import { useInterpolatedValue, usePageHidden } from "./useOverviewMotion";
 
-const ROW_HEIGHT = 54;
-const ROW_GAP = 8;
-const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
+import { ROW_HEIGHT, ROW_STRIDE, measureTopologyRows, selectTopologyRows } from "./topology-strip-model";
 
 interface TopologyStripProps {
   data: OverviewSnapshot;
@@ -27,17 +26,6 @@ interface TopologyStripProps {
   onSelectWan: (link: WanLinkSummary) => void;
   onOpenDevices: () => void;
   onConfigureNetwork: () => void;
-}
-
-function sortVisibleWans(links: readonly WanLinkSummary[]): WanLinkSummary[] {
-  const configured = links.filter((link) => link.state !== "unconfigured");
-  const rank = (link: WanLinkSummary) => {
-    if (link.state === "offline") return 3;
-    if (link.role === "primary" || link.defaultRoute) return 0;
-    if (link.role === "backup") return 1;
-    return 2;
-  };
-  return [...configured].sort((a, b) => rank(a) - rank(b));
 }
 
 function wanRoleKey(link: WanLinkSummary): string {
@@ -86,6 +74,8 @@ function WanNodeRow({
       <button
         type="button"
         onClick={onSelect}
+        data-slot="topology-wan-link"
+        data-wan-id={link.id}
         aria-label={`${t("overview.wanDrawer.open", { name: link.name })} · ${statusLabel}`}
         className={cn(
           "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
@@ -145,11 +135,9 @@ function WanNodeRow({
 function LanNodeRow({
   port,
   smoothed,
-  onOpenDevices,
 }: {
   port: OverviewSnapshot["lan"]["ports"][number];
   smoothed: SmoothedOverviewView["lanByIface"];
-  onOpenDevices: () => void;
 }) {
   const { t } = useTranslation();
   const rate = smoothed.get(port.ifaceName);
@@ -162,19 +150,22 @@ function LanNodeRow({
     ? t("overview.lan.dhcp")
     : port.dhcp === "disabled"
       ? t("overview.lan.dhcpState", { state: t("status.disabled") })
-      : null;
+      : port.dhcp === "stopped"
+        ? t("overview.lan.dhcpState", { state: t("status.stopped") })
+        : null;
 
-  const tooltipText = !hasRates
+  const trafficTip = !hasRates
     ? `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.noRateStatsTip")}`
     : isIdle
       ? `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.idlePort")}`
       : `${port.ifaceName} · ${t("overview.lan.counts", { online: port.online, total: port.discovered })} · ${t("overview.topology.instantRate")}: ↓ ${formatBitRateInline(port.downloadBps)} · ↑ ${formatBitRateInline(port.uploadBps)}`;
 
   return (
-    <Tooltip content={tooltipText}>
-      <button
-        type="button"
-        onClick={onOpenDevices}
+    <Tooltip content={dhcpTag ? `${trafficTip} · ${dhcpTag}` : trafficTip}>
+      <Link
+        data-slot="topology-lan-port"
+        data-iface-name={port.ifaceName}
+        to={`/network/topology?${new URLSearchParams({ iface: port.ifaceName })}`}
         className={cn(
           "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-hairline/70 bg-surface-subtle px-3.5 text-left transition-colors hover:bg-hairline/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isIdle && "opacity-75 hover:opacity-100",
@@ -195,7 +186,10 @@ function LanNodeRow({
                 {port.ifaceName}
               </span>
               {dhcpTag ? (
-                <span className="shrink-0 rounded-badge bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none text-muted">
+                <span className={cn(
+                  "min-w-0 truncate rounded-badge bg-surface px-1.5 py-0.5 text-[0.6875rem] leading-none",
+                  port.dhcp === "stopped" ? "shrink-0 text-warn" : "text-muted",
+                )}>
                   {dhcpTag}
                 </span>
               ) : null}
@@ -217,7 +211,7 @@ function LanNodeRow({
             <TrafficPair download={dlBps} upload={ulBps} />
           )}
         </span>
-      </button>
+      </Link>
     </Tooltip>
   );
 }
@@ -322,34 +316,31 @@ export function TopologyStrip({
   // and page/card paddings (112px), 77rem (1232px) ensures the wide layout always has clean margins.
   const isWide = useMediaQuery("(min-width: 77rem)");
 
-  const visibleWans = sortVisibleWans(data.wanLinks);
-  const visibleLans = data.lan.ports.filter((port) => Boolean(port.ifaceName));
+  const isStacked = !useMediaQuery("(min-width: 48rem)");
+  const { visibleWans, visibleLans, wans, lans, hiddenCount } =
+    selectTopologyRows(data.wanLinks, data.lan.ports, isStacked);
   const unassignedCount = data.lan.unassignedCount ?? 0;
 
-  const { online, degraded } = summarizeWanLinkCounts(visibleWans);
+  const { online, degraded } = summarizeWanLinkCounts(wans);
   const wanActiveCount = online + degraded;
-  const wanTotalCount = visibleWans.length;
-  const lanCount = visibleLans.length;
+  const wanTotalCount = wans.length;
+  const lanCount = lans.length;
 
-  const wanRows = Math.max(1, visibleWans.length);
-  const lanRows = Math.max(1, visibleLans.length);
-  const maxRows = Math.max(2, wanRows, lanRows);
-  const trackHeight = maxRows * ROW_HEIGHT + (maxRows - 1) * ROW_GAP;
+  const trackHeight = measureTopologyRows(Math.max(2, visibleWans.length, visibleLans.length));
   const coreY = trackHeight / 2;
 
-  const wanBlockH = wanRows * ROW_HEIGHT + (wanRows - 1) * ROW_GAP;
-  const wanStartY = (trackHeight - wanBlockH) / 2;
-  const wanCenters = visibleWans.map((_, i) => wanStartY + i * ROW_STRIDE + ROW_HEIGHT / 2);
-
-  const lanBlockH = lanRows * ROW_HEIGHT + (lanRows - 1) * ROW_GAP;
-  const lanStartY = (trackHeight - lanBlockH) / 2;
-  const lanCenters = visibleLans.map((_, i) => lanStartY + i * ROW_STRIDE + ROW_HEIGHT / 2);
+  const rowCenters = (count: number) => {
+    const start = (trackHeight - measureTopologyRows(count)) / 2;
+    return Array.from({ length: count }, (_, i) => start + i * ROW_STRIDE + ROW_HEIGHT / 2);
+  };
+  const wanCenters = rowCenters(visibleWans.length);
+  const lanCenters = rowCenters(visibleLans.length);
 
   return (
     <section
       data-slot="topology-strip"
       data-motion-paused={pageHidden ? "true" : undefined}
-      className="rounded-card border border-hairline bg-surface px-5 py-3.5 shadow-card lg:px-6 lg:py-3.5"
+      className="rounded-card border border-hairline bg-surface px-5 py-3 shadow-card lg:px-6 lg:py-3.5"
     >
       {/* Single-mounted responsive topology strip so RouterCoreCard never runs duplicate rAF loops */}
       {isWide ? (
@@ -381,18 +372,17 @@ export function TopologyStrip({
             </span>
           </div>
 
-          <div className="flex items-center" style={{ height: trackHeight }}>
+          <div className="flex items-center" data-slot="topology-tracks" style={{ height: trackHeight }}>
             {/* Column 1 (Left): LAN Ports (Source) */}
             <div
-              className="flex w-[276px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[312px]"
-              style={{ height: trackHeight }}
+              className="flex w-[276px] shrink-0 flex-col justify-center @min-[82rem]/workspace:w-[312px]"
+              style={{ height: trackHeight, rowGap: ROW_STRIDE - ROW_HEIGHT }}
             >
               {visibleLans.map((port) => (
                 <LanNodeRow
                   key={port.ifaceName}
                   port={port}
                   smoothed={smoothed.lanByIface}
-                  onOpenDevices={onOpenDevices}
                 />
               ))}
             </div>
@@ -561,8 +551,8 @@ export function TopologyStrip({
 
             {/* Column 3 (Right): Active WAN links (Egress) */}
             <div
-              className="flex w-[260px] shrink-0 flex-col justify-center gap-2 @min-[82rem]/workspace:w-[296px]"
-              style={{ height: trackHeight }}
+              className="flex w-[260px] shrink-0 flex-col justify-center @min-[82rem]/workspace:w-[296px]"
+              style={{ height: trackHeight, rowGap: ROW_STRIDE - ROW_HEIGHT }}
             >
               {visibleWans.length > 0 ? (
                 visibleWans.map((link) => (
@@ -600,7 +590,7 @@ export function TopologyStrip({
         </div>
       </div>
       ) : (
-      <div className="space-y-3">
+      <div className="space-y-2.5 md:space-y-3">
         <RouterCoreCard
           data={data}
           smoothed={smoothed}
@@ -611,7 +601,7 @@ export function TopologyStrip({
           className="w-full"
         />
 
-        <div className="ml-2 grid gap-3 border-l border-hairline pl-3 md:ml-0 md:grid-cols-2 md:border-l-0 md:pl-0">
+        <div className="ml-2 grid gap-2.5 border-l border-hairline pl-3 md:ml-0 md:grid-cols-2 md:gap-3 md:border-l-0 md:pl-0">
           <div className="min-w-0 space-y-2">
             <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
             {visibleLans.map((port) => (
@@ -619,7 +609,6 @@ export function TopologyStrip({
                 key={port.ifaceName}
                 port={port}
                 smoothed={smoothed.lanByIface}
-                onOpenDevices={onOpenDevices}
               />
             ))}
             {unassignedCount > 0 ? (
@@ -658,6 +647,19 @@ export function TopologyStrip({
         </div>
       </div>
       )}
+      {hiddenCount > 0 ? (
+        <div className="mx-auto mt-2.5 flex max-w-[1460px] justify-end border-t border-hairline pt-2 sm:mt-3">
+          <Link
+            to="/network/topology"
+            data-slot="topology-overflow-link"
+            className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-control text-xs font-medium text-accent outline-accent hover:underline focus-visible:outline-2"
+          >
+            <span className="text-muted">{t("overview.topology.moreInterfaces", { count: hiddenCount })}</span>
+            <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
+            <span>{t("overview.topology.openTopology")}</span>
+          </Link>
+        </div>
+      ) : null}
     </section>
   );
 }

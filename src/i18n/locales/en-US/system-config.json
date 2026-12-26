@@ -3,7 +3,7 @@
     "save": "Save",
     "saving": "Saving",
     "reset": "Reset",
-    "saved": "Configuration saved.",
+    "saved": "Settings saved. The router applies these changes automatically.",
     "unsaved": "Unsaved changes",
     "defaultValue": "Default {{value}}",
     "loadFailed": "Couldn’t load this section. Check the router connection and try again.",
@@ -53,8 +53,8 @@
       "totalUnsaved": "{{count}} unsaved section(s)"
     },
     "posture": {
-      "title": "Live posture",
-      "appliedTag": "Applied",
+      "title": "Router status",
+      "savedTag": "Saved settings",
       "staleTag": "Last confirmed",
       "unavailableTag": "Unavailable",
       "timeSection": "Time calibration",
@@ -159,6 +159,7 @@
     },
     "ui": {
       "title": "Router UI defaults",
+      "description": "Set the router’s default language, theme and time zone.",
       "language": "Default language",
       "languageDefault": "Browser default",
       "languageZh": "简体中文",
@@ -181,6 +182,7 @@
     },
     "dnsCache": {
       "title": "DNS cache",
+      "description": "Set the cache size and how long DNS answers are kept.",
       "capacity": "Max cache entries",
       "ttl": "Default TTL (s)",
       "negativeTtl": "Negative TTL (s)",
@@ -188,6 +190,7 @@
     },
     "doh": {
       "title": "DoH service",
+      "description": "Set the local port and path for DNS over HTTPS.",
       "listenPort": "Listen port",
       "listenPortHint": "Port 0 lets the system assign an available port; port 53 is reserved for plain DNS.",
       "endpoint": "HTTP endpoint",
@@ -229,6 +232,9 @@
       "title": "Web Gateway",
       "enable": "Enable reverse proxy",
       "enableHint": "Forward public HTTPS hostnames to internal LAN services.",
+      "saved": "Settings saved. Restart Web Gateway to apply them.",
+      "restartHint": "Restart Web Gateway after saving to apply these settings.",
+      "openService": "Open Web Gateway",
       "httpPort": "HTTP listen port",
       "httpsPort": "HTTPS listen port"
     }
