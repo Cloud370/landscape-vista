@@ -19,6 +19,39 @@ import {
 } from "./ui-checks/system.mjs";
 
 const failDir = path.join(os.tmpdir(), "vista-check-ui-failures");
+
+function resolveConcurrency() {
+  const requested = Number.parseInt(process.env.VISTA_UI_CONCURRENCY || "", 10);
+  if (Number.isFinite(requested) && requested > 0) return requested;
+  const cpuCount = typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length;
+  return Math.min(6, Math.max(2, Math.floor(cpuCount / 2)));
+}
+
+async function runPool(tasks, concurrency) {
+  const errors = [];
+  let cursor = 0;
+  const workerCount = Math.min(concurrency, tasks.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < tasks.length) {
+        const current = tasks[cursor++];
+        try {
+          await current.run();
+        } catch (error) {
+          errors.push({ name: current.name, error });
+        }
+      }
+    }),
+  );
+  if (errors.length) {
+    const names = errors.map((item) => item.name).join(", ");
+    throw new AggregateError(
+      errors.map((item) => item.error),
+      `Checks crashed on ${names}`,
+    );
+  }
+}
+
 async function checkSurface(browser, baseUrl, routes, viewport, locale, copy, failures) {
   console.log(`Checking ${viewport.name} · ${locale}`);
   const context = await browser.newContext({
@@ -94,16 +127,19 @@ async function main() {
   let browser;
   try {
     browser = await launchBrowser();
-    await checkSharedControls(browser);
-    await checkDnsLivePolling(browser, baseUrl);
-    await checkLiveRouterTerminal(browser);
     const copies = LOCALES.map((locale) => [locale, loadLocaleCopy(locale)]);
-    for (const viewport of VIEWPORTS) {
-      const results = await Promise.allSettled(copies.map(([locale, copy]) =>
-        checkSurface(browser, baseUrl, routes, viewport, locale, copy, failures)));
-      const errors = results.filter((result) => result.status === "rejected").map((result) => result.reason);
-      if (errors.length) throw new AggregateError(errors, `Checks crashed on ${viewport.name}`);
-    }
+    const tasks = [
+      { name: "shared-controls", run: () => checkSharedControls(browser) },
+      { name: "dns-live-polling", run: () => checkDnsLivePolling(browser, baseUrl) },
+      { name: "live-router-terminal", run: () => checkLiveRouterTerminal(browser) },
+      ...VIEWPORTS.flatMap((viewport) =>
+        copies.map(([locale, copy]) => ({
+          name: `${viewport.name} · ${locale}`,
+          run: () => checkSurface(browser, baseUrl, routes, viewport, locale, copy, failures),
+        })),
+      ),
+    ];
+    await runPool(tasks, resolveConcurrency());
   } finally {
     if (failures.length) {
       console.error(`UI check failed (${failures.length} route/surface violations):\n${failures.join("\n")}`);
