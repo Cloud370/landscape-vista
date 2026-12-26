@@ -17,6 +17,7 @@ const pageLoaders = new Map<string, SectionPageLoader>([
   ["network-dns", () => import("@/features/network/DnsPage").then((m) => m.DnsPage)],
   ["network-geo", () => import("@/features/network/GeoPage").then((m) => m.GeoPage)],
   ["network-security", () => import("@/features/network/SecurityPage").then((m) => m.SecurityPage)],
+  ["services-containers", () => import("@/features/services/ContainersPage").then((m) => m.ContainersPage)],
   ["insights-traffic", () => import("@/features/insights/TrafficInsightsPage").then((m) => m.TrafficInsightsPage)],
   ["insights-connections", () => import("@/features/insights/ConnectionsPage").then((m) => m.ConnectionsPage)],
   ["insights-dns", () => import("@/features/insights/DnsLogsPage").then((m) => m.DnsLogsPage)],
