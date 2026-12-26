@@ -7,7 +7,7 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { MetricValue, TrafficPair } from "@/components/ui/metric-value";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tooltip } from "@/components/ui/tooltip";
-import type { OverviewSnapshot, WanLinkSummary } from "@/lib/domain/overview";
+import { summarizeWanLinkCounts, type OverviewSnapshot, type WanLinkSummary } from "@/lib/domain/overview";
 import {
   formatBitRateWithUnit,
   type SmoothedOverviewView,
@@ -60,14 +60,17 @@ function WanNodeRow({
   const rate = smoothed.get(link.id);
   const isOffline = link.state === "offline";
   const isDegraded = link.state === "degraded";
-  const isHealthy = link.state === "online" || link.state === "running";
-  const isUnprobedRunning = !link.probeEnabled && isHealthy;
+  const isHealthy = link.state === "online";
+  const isRunning = link.state === "running";
+  const statusLabel = isRunning
+    ? t(link.probeEnabled ? "overview.topology.runningUnverified" : "overview.topology.runningUnprobed")
+    : t(`status.${link.state}`);
   const dlBps = rate?.smoothedDownloadBps ?? link.downloadBps;
   const ulBps = rate?.smoothedUploadBps ?? link.uploadBps;
 
   const tooltipLines = [
     `${link.name} (${link.ifaceName})`,
-    isUnprobedRunning ? t("overview.topology.runningUnprobed") : null,
+    statusLabel,
     link.addressHidden
       ? `${t("overview.wanDrawer.ipv4")}: ${t("overview.capture.hidden")}`
       : link.ipv4
@@ -83,7 +86,7 @@ function WanNodeRow({
       <button
         type="button"
         onClick={onSelect}
-        aria-label={t("overview.wanDrawer.open", { name: link.name })}
+        aria-label={`${t("overview.wanDrawer.open", { name: link.name })} · ${statusLabel}`}
         className={cn(
           "flex h-[54px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
           isOffline
@@ -114,7 +117,7 @@ function WanNodeRow({
             <StatusDot
               tone={isOffline ? "danger" : isDegraded ? "warn" : isHealthy ? "healthy" : "hint"}
               size="md"
-              hollow={isUnprobedRunning}
+              hollow={isRunning}
               pulse={isOffline || isDegraded}
             />
           </span>
@@ -323,7 +326,8 @@ export function TopologyStrip({
   const visibleLans = data.lan.ports.filter((port) => Boolean(port.ifaceName));
   const unassignedCount = data.lan.unassignedCount ?? 0;
 
-  const wanActiveCount = visibleWans.filter((link) => link.state !== "offline").length;
+  const { online, degraded } = summarizeWanLinkCounts(visibleWans);
+  const wanActiveCount = online + degraded;
   const wanTotalCount = visibleWans.length;
   const lanCount = visibleLans.length;
 
@@ -607,8 +611,8 @@ export function TopologyStrip({
           className="w-full"
         />
 
-        <div className="ml-2 space-y-3 border-l border-hairline pl-3">
-          <div className="space-y-2">
+        <div className="ml-2 grid gap-3 border-l border-hairline pl-3 md:ml-0 md:grid-cols-2 md:border-l-0 md:pl-0">
+          <div className="min-w-0 space-y-2">
             <p className="text-xs font-medium text-hint">{t("overview.topology.lanColumn")}</p>
             {visibleLans.map((port) => (
               <LanNodeRow
@@ -629,7 +633,7 @@ export function TopologyStrip({
             ) : null}
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <p className="text-xs font-medium text-hint">{t("overview.topology.wanColumn")}</p>
             {visibleWans.length > 0 ? (
               visibleWans.map((link) => (

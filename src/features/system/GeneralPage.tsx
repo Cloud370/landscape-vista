@@ -163,9 +163,9 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
         <SectionSubNav section={section} />
 
         <div className="mx-auto w-full max-w-[92rem] px-3 py-3 sm:px-5 sm:py-5 xl:px-6 xl:py-6">
-          {/* Mobile (< lg): compact single-line horizontal section jump bar */}
+          {/* Compact horizontal section index below xl */}
           <GeneralSectionNav
-            variant="mobile"
+            variant="horizontal"
             activeGroupId={resolvedActiveGroupId}
             dirtyCounts={dirtyCounts}
             hasMemoryTracking={hasMemoryTracking}
@@ -173,10 +173,8 @@ export function GeneralPage({ section }: { section: VistaSectionMeta }) {
             onSelect={scrollToGroup}
           />
 
-          {/* Adaptive 3-tier workbench: 1-col (< lg) | 2-col (lg..2xl) | 3-col (2xl+) */}
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[196px_minmax(0,1fr)] lg:items-start lg:gap-5 2xl:grid-cols-[210px_minmax(0,1fr)_296px] 2xl:gap-6">
-            {/* Left sticky section index rail (lg+) */}
-            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto lg:block">
+          <div className="grid min-w-0 gap-4 xl:grid-cols-[13.5rem_minmax(0,1fr)] xl:items-start xl:gap-5 2xl:grid-cols-[13.5rem_minmax(0,1fr)_296px] 2xl:gap-6">
+            <aside className="sticky top-[calc(var(--workspace-top)+1rem)] hidden min-w-0 max-h-[calc(var(--workspace-height)-2rem)] overflow-y-auto xl:block">
               <GeneralSectionNav
                 variant="rail"
                 activeGroupId={resolvedActiveGroupId}

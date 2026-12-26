@@ -26,8 +26,11 @@
       "releases": "版本发布记录",
       "releasesHint": "查看变更和下载文件",
       "api": "本机 OpenAPI",
-      "apiHint": "查看此路由器提供的接口"
-    }
+      "apiHint": "查看此路由器提供的接口",
+      "apiOffline": "离线演示中不可用。"
+    },
+    "builtIn": "已内置",
+    "refreshFailed": "部分路由器信息读取失败。已有信息仍可查看。"
   },
   "security": {
     "session": "当前会话",
@@ -63,7 +66,7 @@
     "applies": "生效时间",
     "nextStart": "下次启动时",
     "validate": "1. 校验备份文件",
-    "validateHint": "选择同版本的 TOML 备份。校验不会修改配置。",
+    "validateHint": "请选择与当前路由器版本 {{version}} 一致的 TOML 备份。",
     "select": "选择文件",
     "checking": "正在校验",
     "replace": "重新选择",

@@ -121,7 +121,7 @@ export function DnsResolutionRiver({
 
           {isLive5m && pulses.length > 0 ? (
             <div data-slot="dns-minute-pulses" className="space-y-1 pb-1">
-              <p className="text-[0.625rem] text-hint">{t("dnsLogs.stage.minutePulseLabel")}</p>
+              <p className="text-[0.625rem] whitespace-nowrap text-muted">{t("dnsLogs.stage.minutePulseLabel")}</p>
               <div className="flex h-11 items-end gap-1 rounded-badge border border-hairline/80 bg-surface px-1.5 py-1">
                 {pulses.map((pulse) => {
                   const timeLabel = formatMinuteLabel(pulse.startMs, i18n.language);

@@ -68,7 +68,7 @@
     },
     "dns": {
       "title": "DNS cache hit rate",
-      "description": "Share of lookups answered directly from local router cache over the last 5 minutes.",
+      "description": "Share of lookups answered directly from the router cache in the displayed window.",
       "detail": "Outcomes: Cache hits answer locally; Forwarded follows DNS rules to upstreams (normal).\nDenominator: Hit rate divides by effective queries (excluding filtered, blocked, and failed), while the bar shows all queries.",
       "tip": "A lower hit rate often just means diverse browsing; focus on red Failed spikes instead."
     },
@@ -80,7 +80,7 @@
     },
     "percentile": {
       "title": "DNS response times",
-      "description": "Compares typical lookup speed against the slowest tail over the last 5 minutes.",
+      "description": "Compares typical and slow-tail lookup times in the displayed window.",
       "detail": "Percentiles: P50 (typical) means half finish faster; P95 (slowest 5%) exposes lagging upstreams.\nScope: Covers all queries handled by Landscape's DNS resolver, including cache hits.",
       "tip": "If P50 stays flat while P95 rises, check DNS Logs with Slow ≥200ms to spot the slow upstream."
     },

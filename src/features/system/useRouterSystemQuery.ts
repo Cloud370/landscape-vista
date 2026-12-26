@@ -46,7 +46,7 @@ export function useRouterSystemQuery() {
     queryFn: ({ signal }) => fetchRouterCapabilities(signal),
   });
 
-  const details = info.isError ? null : info.data;
+  const details = info.data ?? (info.isError ? null : undefined);
   const version = details?.version;
   const status = evaluateRouterCompatibility(version);
   const label = version && status !== "unknown" ? `v${version.replace(/^v/, "")}` : version;
@@ -55,7 +55,9 @@ export function useRouterSystemQuery() {
 
   return {
     info: details,
-    capabilities: modules.isError ? null : modules.data,
+    capabilities: modules.data !== undefined ? modules.data : modules.isError ? null : undefined,
+    infoError: info.isError,
+    capabilitiesError: modules.isError,
     status,
     version: label,
     notice: needsNotice && details && label ? { ...dismissal, status, version: label, info: details } : null,

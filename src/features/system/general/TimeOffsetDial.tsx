@@ -289,28 +289,11 @@ export function TimeOffsetDial({
   if (variant === "rail") {
     return (
       <div data-slot="time-offset-dial-rail" className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-1">
-              <span
-                className={cn(
-                  "text-[1.75rem] leading-none font-semibold tracking-[-0.025em] tabular-nums",
-                  TONE_TEXT_CLASS[needleTone],
-                )}
-              >
-                {scale.displayValue}
-              </span>
-              {scale.displayUnit ? (
-                <span className="text-xs font-medium text-muted">{scale.displayUnit}</span>
-              ) : null}
-            </div>
-            <p className="mt-1 text-[11px] text-hint tabular-nums">
-              {t("general.time.rttSummary", { delay: delayText })}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <Badge variant={badgeTone} dot>
             {t(`general.time.stage.${status.sync_stage}`)}
           </Badge>
+          {t(`general.time.source.${status.current_source}`)}
         </div>
 
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-hairline pt-2.5 text-xs">

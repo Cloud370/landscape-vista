@@ -34,6 +34,9 @@ function AppearancePreviewCard() {
   const { opacity, contrast } = useAppearance();
   const [sampleTab, setSampleTab] = useState<"live" | "history">("live");
   const isZh = i18n.language === "zh-CN";
+  const isLive = sampleTab === "live";
+  const sampleDownload = isLive ? 684_000_000 : 1_180_000_000_000;
+  const sampleUpload = isLive ? 158_600_000 : 300_000_000_000;
 
   return (
     <Card padding="none" data-slot="appearance-preview">
@@ -55,8 +58,8 @@ function AppearancePreviewCard() {
 
       <div className="divide-y divide-hairline text-[13px]">
         <div className="space-y-2.5 p-4">
-          <p className="text-xs text-muted">{t("appearanceStudio.previewSubtitle")}</p>
-          <p className="text-xs font-medium text-hint">{t("appearanceStudio.previewBadges")}</p>
+          <p className="hidden text-xs text-muted lg:block">{t("appearanceStudio.previewSubtitle")}</p>
+          <p className="hidden text-xs font-medium text-muted lg:block">{t("appearanceStudio.previewBadges")}</p>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="healthy" dot>{t("status.online")}</Badge>
             <Badge variant="warn" dot>{t("status.degraded")}</Badge>
@@ -78,35 +81,28 @@ function AppearancePreviewCard() {
           </div>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <MetricValue
-              value={sampleTab === "live" ? "842.6" : "1.48"}
-              unit={sampleTab === "live" ? "Mbps" : "TB"}
+              value={isLive ? "842.6" : "1.48"}
+              unit={isLive ? "Mbps" : "TB"}
               size="xl"
               weight="semibold"
             />
             <TrafficPair
-              download={sampleTab === "live" ? 684_000_000 : 1_180_000_000_000}
-              upload={sampleTab === "live" ? 158_600_000 : 300_000_000_000}
-              unitMode={sampleTab === "live" ? "bps" : "bytes"}
+              download={sampleDownload}
+              upload={sampleUpload}
+              unitMode={isLive ? "bps" : "bytes"}
             />
           </div>
           <MeterBar
             size="md"
             gap="hairline"
-            segments={
-              sampleTab === "live"
-                ? [
-                    { tone: "download", value: 78 },
-                    { tone: "upload", value: 22 },
-                  ]
-                : [
-                    { tone: "download", value: 80 },
-                    { tone: "upload", value: 20 },
-                  ]
-            }
+            segments={[
+              { tone: "download", value: sampleDownload },
+              { tone: "upload", value: sampleUpload },
+            ]}
           />
         </div>
 
-        <div className="space-y-2 p-4">
+        <div className="hidden space-y-2 p-4 lg:block">
           <p className="text-xs font-medium text-muted">{t("appearanceStudio.previewGlass")}</p>
           <div className="relative overflow-hidden rounded-control border border-hairline bg-canvas p-3">
             <div aria-hidden="true" className="vista-graticule pointer-events-none absolute inset-0" />
@@ -127,7 +123,7 @@ function AppearancePreviewCard() {
           </div>
         </div>
 
-        <div className="space-y-3 p-4">
+        <div className="hidden space-y-3 p-4 lg:block">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted">
               {t("appearanceStudio.previewControls")}
@@ -173,7 +169,7 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
 
   return (
     <SectionPage section={section}>
-      <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+      <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="grid min-w-0 gap-3 sm:gap-4">
           <Card padding="none" data-slot="appearance-basics">
             <CardHeader
@@ -223,41 +219,41 @@ export function AppearancePage({ section }: { section: VistaSectionMeta }) {
               <AppearanceSliders layout="studio" />
             </div>
           </Card>
-
-          <Card padding="none" data-slot="appearance-custom-colors">
-            <CardHeader
-              actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  {overrideCount > 0 ? (
-                    <Badge variant="accent">
-                      {t("appearanceStudio.overrideCount", { count: overrideCount })}
-                    </Badge>
-                  ) : null}
-                  <SegmentedControl
-                    size="xs"
-                    value={theme.custom ? "custom" : "presets"}
-                    ariaLabel={t("appearanceStudio.customToggle")}
-                    options={[
-                      { value: "presets", label: t("appearance.presets") },
-                      { value: "custom", label: t("appearance.custom") },
-                    ]}
-                    onChange={(next) => updateAppearance({ custom: next === "custom" })}
-                  />
-                </div>
-              }
-            >
-              <CardTitle icon={Paintbrush}>{t("appearanceStudio.customTitle")}</CardTitle>
-            </CardHeader>
-            <div className="space-y-3 p-4 sm:p-6">
-              <p className="text-xs leading-5 text-muted">{t("appearanceStudio.customHint")}</p>
-              <CustomColorEditor key={theme.mode} layout="studio" />
-            </div>
-          </Card>
         </div>
 
-        <div className="min-w-0 lg:sticky lg:top-[calc(var(--workspace-top)+1rem)]">
+        <div className="min-w-0 lg:sticky lg:top-[calc(var(--workspace-top)+1rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <AppearancePreviewCard />
         </div>
+
+        <Card padding="none" data-slot="appearance-custom-colors">
+          <CardHeader
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                {overrideCount > 0 ? (
+                  <Badge variant="accent">
+                    {t("appearanceStudio.overrideCount", { count: overrideCount })}
+                  </Badge>
+                ) : null}
+                <SegmentedControl
+                  size="xs"
+                  value={theme.custom ? "custom" : "presets"}
+                  ariaLabel={t("appearanceStudio.customToggle")}
+                  options={[
+                    { value: "presets", label: t("appearance.presets") },
+                    { value: "custom", label: t("appearance.custom") },
+                  ]}
+                  onChange={(next) => updateAppearance({ custom: next === "custom" })}
+                />
+              </div>
+            }
+          >
+            <CardTitle icon={Paintbrush}>{t("appearanceStudio.customTitle")}</CardTitle>
+          </CardHeader>
+          <div className="space-y-3 p-4 sm:p-6">
+            <p className="text-xs leading-5 text-muted">{t("appearanceStudio.customHint")}</p>
+            <CustomColorEditor key={theme.mode} layout="studio" />
+          </div>
+        </Card>
       </div>
     </SectionPage>
   );

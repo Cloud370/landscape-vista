@@ -65,7 +65,8 @@
       "ttlSummary": "TTL {{ttl}}",
       "dohAutoEndpoint": "Auto {{endpoint}}",
       "metricsStore": "Metric store",
-      "backendMixed": "Mixed"
+      "backendMixed": "Mixed",
+      "enabled": "Enabled"
     },
     "ruler": {
       "title": "Metric retention horizon",
@@ -153,7 +154,8 @@
         "ntp_set_failed": "Clock update failed",
         "fallback_system": "Using system clock"
       },
-      "statusUnavailable": "Time sync status is currently unavailable."
+      "statusUnavailable": "Time sync status is currently unavailable.",
+      "syncUsesSaved": "Sync uses the router’s saved settings."
     },
     "ui": {
       "title": "Router UI defaults",
@@ -248,7 +250,7 @@
     "customToggle": "Use custom overrides",
     "overrideCount": "{{count}} edited",
     "previewTitle": "Live preview",
-    "previewSubtitle": "Badges, metrics, controls, and glass overlays reflect changes immediately.",
+    "previewSubtitle": "Badges, metrics, controls, and overlays update as you edit.",
     "previewBadges": "Status badges",
     "previewThroughput": "Throughput sample",
     "previewGlass": "Frosted glass surface",
@@ -262,7 +264,9 @@
     "previewSwitchLabel": "Preview tabs",
     "previewTabLive": "Live",
     "previewTabHistory": "History",
-    "previewQuickLang": "Switch language"
+    "previewQuickLang": "Switch language",
+    "invalidHex": "Enter a six-digit HEX color, such as #12AB34.",
+    "lowContrast": "Custom text contrast is as low as {{ratio}}:1. Aim for at least 4.5:1."
   },
   "guide": {
     "timeSync": {

@@ -90,7 +90,9 @@
         "emptyFiltered": "No matching entries for the current selection.",
         "showMoreBatch": "Show {{next}} more ({{total}} total)",
         "showLess": "Show less"
-      }
+      },
+      "showDiagram": "Show traffic diagram",
+      "hideDiagram": "Hide traffic diagram"
     }
   },
   "memory": {
@@ -135,6 +137,7 @@
       "sys": "System",
       "pppd": "PPP service",
       "unattributed": "Unattributed"
-    }
+    },
+    "shareDenominator": "Share of {{total}} tracked live memory"
   }
 }

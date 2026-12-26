@@ -87,8 +87,7 @@ function ExportCard() {
 type Restore =
   | { stage: "checking" | "writing"; filename: string }
   | { stage: "failed"; filename: string; message: string }
-  | ({ stage: "validated"; file: File } & FileInfo)
-  | ({ stage: "staged" } & FileInfo);
+  | ({ stage: "validated"; file: File } & FileInfo);
 
 function importError(error: unknown, uploadOnly: boolean) {
   const failure = error as NormalizedApiError | null;
@@ -107,9 +106,9 @@ function RestoreCard() {
   const { version } = useRouterSystem();
   const input = useRef<HTMLInputElement>(null);
   const [restore, setRestore] = useState<Restore | null>(null);
+  const [staged, setStaged] = useState<FileInfo | null>(null);
   const busy = restore?.stage === "checking" || restore?.stage === "writing";
   const verified = restore?.stage === "validated" ? restore : null;
-  const staged = restore?.stage === "staged";
 
   async function upload(file: File, uploadOnly: boolean) {
     const filename = file.name;
@@ -123,7 +122,8 @@ function RestoreCard() {
     if (result.kind !== "success") {
       setRestore({ stage: "failed", filename, message: importError(result.error, uploadOnly) });
     } else if (result.data.stage === "staged") {
-      setRestore({ stage: "staged", filename, version: result.data.version });
+      setStaged({ filename, version: result.data.version });
+      setRestore(null);
     } else {
       setRestore({ stage: "validated", filename, version: result.data.version, file });
     }
@@ -136,7 +136,7 @@ function RestoreCard() {
   );
 
   return (
-    <Card padding="none" data-slot="config-restore" data-stage={restore?.stage ?? "idle"} aria-busy={busy}>
+    <Card padding="none" data-slot="config-restore" data-stage={restore?.stage ?? (staged ? "staged" : "idle")} aria-busy={busy}>
       <CardHeader>
         <CardTitle icon={ArchiveRestore}>
           {t("backup.restore")}
@@ -151,7 +151,9 @@ function RestoreCard() {
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-1 sm:flex-1">
               <h3 className="font-medium">{t("backup.validate")}</h3>
-              <p className="text-muted">{t("backup.validateHint")}</p>
+              <p className="text-muted">
+                {t("backup.validateHint", { version: version ?? t("about.notReported") })}
+              </p>
             </div>
             <input type="file" accept=".toml" hidden ref={input} aria-label={t("backup.select")}
               onChange={(event) => {
@@ -161,7 +163,7 @@ function RestoreCard() {
               }} />
             <Button type="button" size="sm" data-action="select-config" disabled={busy} onClick={() => input.current?.click()}>
               <FileCheck2 className="size-3.5 text-muted" strokeWidth={1.6} />
-              {t(restore?.stage === "checking" ? "backup.checking" : restore ? "backup.replace" : "backup.select")}
+              {t(restore?.stage === "checking" ? "backup.checking" : restore || staged ? "backup.replace" : "backup.select")}
             </Button>
           </div>
           <div aria-live="polite" className="empty:hidden">
@@ -175,19 +177,24 @@ function RestoreCard() {
           <div className="min-w-0 space-y-1 sm:flex-1">
             <h3 className="flex flex-wrap items-center gap-2 font-medium">
               {t("backup.prepare")}
-              {(verified || staged) && <Badge variant="healthy" dot>{t(staged ? "backup.staged" : "backup.valid")}</Badge>}
+              {verified ? <Badge variant="healthy" dot>{t("backup.valid")}</Badge> : null}
             </h3>
-            <p role="status" className="text-muted">
-              {t(staged ? (__VISTA_MOCK__ ? "backup.demoStaged" : "backup.ready") : "backup.prepareHint")}
-            </p>
+            {verified || !staged ? <p className="text-muted">{t("backup.prepareHint")}</p> : null}
           </div>
           {verified ? (
             <ConfirmDialog trigger={writeButton} title={t("backup.confirmTitle")} description={t("backup.confirmDescription")}
               confirmLabel={t("backup.confirm")} onConfirm={() => void upload(verified.file, false)}>
               <FileDetails {...verified} />
             </ConfirmDialog>
-          ) : !staged && writeButton}
+          ) : (!staged || restore) && writeButton}
         </div>
+        {staged ? (
+          <div data-slot="staged-config" role="status" className="space-y-1 py-4 sm:py-5">
+            <Badge variant="healthy" dot>{t("backup.staged")}</Badge>
+            <p className="text-muted">{t(__VISTA_MOCK__ ? "backup.demoStaged" : "backup.ready")}</p>
+            <FileDetails {...staged} />
+          </div>
+        ) : null}
       </div>
     </Card>
   );

@@ -24,7 +24,8 @@
       "onlineCount": "{{count}} online",
       "unassigned": "{{count}} unassigned",
       "instantRate": "Raw rate",
-      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · Clients {{devices}}"
+      "coreSummary": "WAN {{wanActive}}/{{wanTotal}} · LAN {{lanCount}} · Clients {{devices}}",
+      "runningUnverified": "Running · checks unverified"
     },
     "flows": {
       "title": "Flows & exits",
@@ -120,7 +121,9 @@
       "percentile": "P{{percentile}}",
       "cached": "Cache hit",
       "misses": "Forwarded",
-      "failures": "Failed"
+      "failures": "Failed",
+      "window": "Window",
+      "minutes": "Last {{count}} min"
     },
     "quickTrace": {
       "title": "Domain lookup",
@@ -260,7 +263,9 @@
       "metricsOffDesc": "Enable connection metrics to map live device-to-flow traffic here. Configured exits remain visible on the right.",
       "onboardingNote": "All devices currently share the default exit. Add smart flows or a backup link anytime.",
       "sampleNote": "Device and flow rates come from active connections, while exit rates reflect independent link counters.",
-      "historyExitScopeNote": "Shows cumulative bytes of connections active in the selected window across currently configured and active flows (long-lived connections include lifetime totals); WAN exits show live link rates rather than synthetic per-WAN totals."
+      "historyExitScopeNote": "Shows cumulative bytes of connections active in the selected window across currently configured and active flows (long-lived connections include lifetime totals); WAN exits show live link rates rather than synthetic per-WAN totals.",
+      "flowMeta_one": "{{count}} device · {{pct}}%",
+      "flowMeta_other": "{{count}} devices · {{pct}}%"
     }
   },
   "events": {

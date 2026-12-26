@@ -34,7 +34,7 @@
       "pausedBadge": "已暂停",
       "switchingWindow": "切换窗口中",
       "refresh": "刷新",
-      "historyScopeNote": "窗口内活跃连接的累计流量（长连接包含其生命周期累计字节）",
+      "historyScopeNote": "统计窗口内活跃的连接。长连接计入全程流量。",
       "asOf": "截至 {{time}}",
       "partialNotice": "部分统计：{{reasons}}",
       "partialReasons": {
@@ -90,7 +90,9 @@
         "emptyFiltered": "当前筛选条件下没有匹配的明细记录。",
         "showMoreBatch": "再显示 {{next}} 条（共 {{total}} 条）",
         "showLess": "收起"
-      }
+      },
+      "showDiagram": "展开流量图",
+      "hideDiagram": "收起流量图"
     }
   },
   "memory": {
@@ -135,6 +137,7 @@
       "sys": "系统",
       "pppd": "PPP 服务",
       "unattributed": "未归类"
-    }
+    },
+    "shareDenominator": "占已追踪活跃内存的比例（总计 {{total}}）"
   }
 }

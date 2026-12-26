@@ -54,6 +54,7 @@ export function DnsLogsWorkbench() {
   const [offset, setOffset] = useState(0);
   const [windowAnchorMs, setWindowAnchorMs] = useState(() => Date.now());
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
+  const [rowFocused, setRowFocused] = useState(false);
   const [traceTarget, setTraceTarget] = useState<{
     domain: string;
     flowId: number;
@@ -120,10 +121,21 @@ export function DnsLogsWorkbench() {
     offset,
     pageSize: PAGE_SIZE,
     windowAnchorMs,
+    pauseLiveLogs: rowFocused || selectedLog !== null || traceTarget !== null,
     onLivePollTimestamp: (ms) => {
       livePollAnchorRef.current = ms;
     },
   });
+
+  const handleRowFocusChange = (focused: boolean) => {
+    if (focused) vm.cancelLiveRefresh();
+    setRowFocused(focused);
+  };
+
+  const handleSelectLog = (item: DnsLogItem) => {
+    vm.cancelLiveRefresh();
+    setSelectedLog(item);
+  };
 
   const handleWindowChange = (nextWindow: DnsWindowKey) => {
     setWindowKey(nextWindow);
@@ -263,7 +275,7 @@ export function DnsLogsWorkbench() {
     if (pf.srcIp) list.push({ id: "token:src", kind: "token", key: "src", value: pf.srcIp, label: t("dnsLogs.tokenSrc"), valueLabel: pf.srcIp });
     if (pf.queryType) list.push({ id: "token:type", kind: "token", key: "type", value: pf.queryType, label: t("dnsLogs.tokenType"), valueLabel: pf.queryType });
     if (pf.flowId !== undefined) {
-      list.push({ id: "token:flow", kind: "token", key: "flow", value: String(pf.flowId), label: t("dnsLogs.tokenFlow"), valueLabel: vm.flows.get(pf.flowId)?.label ?? `#${pf.flowId}` });
+      list.push({ id: "token:flow", kind: "token", key: "flow", value: pf.flowToken, label: t("dnsLogs.tokenFlow"), valueLabel: vm.flows.get(pf.flowId)?.label ?? `#${pf.flowId}` });
     }
     if (pf.status && (preset === "all" || preset === "slow")) {
       list.push({ id: "token:status", kind: "token", key: "status", value: pf.status, label: t("dnsLogs.tokenStatus"), valueLabel: t(`dnsLogs.outcomes.${pf.status}`) });
@@ -406,7 +418,8 @@ export function DnsLogsWorkbench() {
                 onToggleSort={handleToggleSort}
                 onChangeOffset={handleChangeOffset}
                 onRetry={vm.refreshAll}
-                onSelectRow={setSelectedLog}
+                onSelectRow={handleSelectLog}
+                onRowFocusChange={handleRowFocusChange}
               />
             )}
           </>

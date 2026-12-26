@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { LiveLock } from "@/components/ui/data-view/live-lock";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MetricValue } from "@/components/ui/metric-value";
+import { StatusDot } from "@/components/ui/status-dot";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn, formatBitRate, formatBitRateInline, formatCompactBitRate } from "@/lib/utils";
 import { DeviceIcon } from "./DeviceIcon";
@@ -69,7 +71,7 @@ function SubnetPulseSvg({
     return (
       <svg
         viewBox="0 0 144 16"
-        className={cn("block shrink-0", compact ? "h-3.5 w-20" : "h-3.5 w-full short:h-2.5")}
+        className={cn("block shrink-0", compact ? "h-3 w-full" : "h-3.5 w-full short:h-2.5")}
         aria-hidden="true"
       >
         {Array.from({ length: barCount }, (_, idx) => (
@@ -91,7 +93,7 @@ function SubnetPulseSvg({
   return (
     <svg
       viewBox="0 0 144 16"
-      className={cn("block shrink-0", compact ? "h-3.5 w-20" : "h-3.5 w-full short:h-2.5")}
+      className={cn("block shrink-0", compact ? "h-3 w-full" : "h-3.5 w-full short:h-2.5")}
       aria-hidden="true"
       onMouseLeave={onHoverSlot ? () => onHoverSlot(null) : undefined}
     >
@@ -217,20 +219,20 @@ function DeviceChip({
           "relative flex h-7 w-[8rem] shrink-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-control border px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent 2xl:w-[9.25rem]",
           row.online
             ? "border-hairline bg-surface text-ink hover:border-accent/50 hover:bg-surface-subtle/50"
-            : "border-dashed border-hairline bg-transparent text-hint opacity-70 hover:border-muted/50 hover:opacity-100",
-          dimmed && !highlighted && "opacity-35 hover:opacity-90",
+            : "border-dashed border-hairline bg-transparent text-muted hover:border-muted/50",
+          dimmed && !highlighted && "bg-surface-subtle text-muted",
           highlighted && "border-accent bg-accent-soft/75 text-ink opacity-100 ring-1 ring-accent/35",
         )}
       >
         <DeviceIcon
           icon={row.record.binding?.icon}
-          className={cn("size-3.5 shrink-0", !row.online && "opacity-65")}
+          className="size-3.5 shrink-0"
         />
+        <StatusDot tone={row.online ? "healthy" : "hint"} size="sm" hollow={!row.online} />
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-xs leading-none",
             row.identityKind === "unnamed" ? "font-mono font-medium" : "font-medium",
-            !row.online && "text-hint",
           )}
         >
           {shortName}
@@ -375,7 +377,6 @@ function DesktopSubnetLane({
   lane,
   summary,
   isSelected,
-  hasIfaceFilter,
   hasNonIfaceFilter,
   canFilterSubnet,
   matchedDeviceIds,
@@ -388,7 +389,6 @@ function DesktopSubnetLane({
   lane: SubnetSwimlane;
   summary: DevicesStageSummary;
   isSelected: boolean;
-  hasIfaceFilter: boolean;
   hasNonIfaceFilter: boolean;
   canFilterSubnet: boolean;
   matchedDeviceIds: ReadonlySet<string>;
@@ -476,10 +476,8 @@ function DesktopSubnetLane({
           : containsHighlight
             ? "border-accent/35 bg-surface-subtle/55"
             : "border-hairline/80 bg-surface-subtle/30 hover:border-hairline hover:bg-surface-subtle/55",
-        hasIfaceFilter && !isSelected && !containsHighlight && "opacity-60 hover:opacity-100",
       )}
     >
-      {/* Left segment: subnet identity + 24-scan aggregate pulse */}
       <div className="min-w-0 space-y-0.5">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <button
@@ -516,7 +514,7 @@ function DesktopSubnetLane({
         </div>
 
         <Tooltip content={pulseTooltip}>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1">
               <SubnetPulseSvg
                 pulse={lane.pulse}
@@ -531,7 +529,6 @@ function DesktopSubnetLane({
         </Tooltip>
       </div>
 
-      {/* Middle segment: fixed-width living device chips + overflow capsule */}
       <SubnetChipStrip
         lane={lane}
         maxDeviceRateBps={summary.maxDeviceRateBps}
@@ -606,6 +603,9 @@ export function DevicesStage({
 }: DevicesStageProps) {
   const { t } = useTranslation();
   const [expandedLanes, setExpandedLanes] = useState(false);
+  const [chipsExpanded, setChipsExpanded] = useState<boolean | null>(null);
+  const roomy = useMediaQuery("(min-width: 1280px) and (min-height: 801px)");
+  const showDeviceChips = chipsExpanded ?? roomy;
 
   const selectedSet = useMemo(() => new Set(selectedIfaceKeys), [selectedIfaceKeys]);
   const hasIfaceFilter = selectedSet.size > 0;
@@ -666,7 +666,7 @@ export function DevicesStage({
               ...(summary.trafficAvailable
                 ? [
                     {
-                      label: t("devices.stage.attributableLabel"),
+                      label: t("devices.stage.attributableCoverage"),
                       value: `${summary.measuredOnlineCount} / ${summary.onlineCount}`,
                     },
                   ]
@@ -753,7 +753,7 @@ export function DevicesStage({
       {lanes.length > 0 ? (
         <div className="px-4 py-2 sm:px-5 lg:px-6 short:py-1">
           {/* Desktop micro-column header (hidden in short viewports to stay inside 150-185px budget) */}
-          <div className="mb-1 hidden grid-cols-[12.5rem_minmax(0,1fr)_9.75rem] items-center gap-3 px-3 text-[0.6875rem] font-medium text-hint md:grid 2xl:grid-cols-[14rem_minmax(0,1fr)_11rem] short:hidden">
+          <div className="mb-1 hidden items-center justify-between gap-2 px-3 text-[0.6875rem] font-medium text-muted md:flex">
             <div className="flex items-center gap-1">
               <span>{t("devices.stage.colSubnetPulse")}</span>
               <GuideHoverCard
@@ -763,33 +763,42 @@ export function DevicesStage({
                 ]}
               />
             </div>
-            <div>{t("devices.stage.colDevices")}</div>
-            <div className="text-right">{t("devices.stage.colSubnetRate")}</div>
+            <button
+              type="button"
+              aria-expanded={showDeviceChips}
+              onClick={() => setChipsExpanded(!showDeviceChips)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-control px-1.5 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {showDeviceChips ? <ChevronUp className="size-3" aria-hidden="true" /> : <ChevronDown className="size-3" aria-hidden="true" />}
+              {t(showDeviceChips ? "devices.stage.hideDeviceChips" : "devices.stage.showDeviceChips")}
+            </button>
           </div>
 
-          {/* Desktop horizontal swimlanes */}
-          <div className="hidden space-y-1 md:block">
-            {visibleLanes.map((lane) => (
-              <DesktopSubnetLane
-                key={lane.key}
-                lane={lane}
-                summary={summary}
-                isSelected={selectedSet.has(lane.key)}
-                hasIfaceFilter={hasIfaceFilter}
-                hasNonIfaceFilter={hasNonIfaceFilter}
-                canFilterSubnet={canFilterSubnet}
-                matchedDeviceIds={matchedDeviceIds}
-                highlightedDeviceId={highlightedDeviceId}
-                nowMs={nowMs}
-                onToggleSubnet={onToggleSubnet}
-                onSelectDevice={onSelectDevice}
-                onChipHoverChange={onChipHoverChange}
-              />
-            ))}
-          </div>
+          {showDeviceChips ? (
+            <div className="hidden space-y-1 md:block">
+              {visibleLanes.map((lane) => (
+                <DesktopSubnetLane
+                  key={lane.key}
+                  lane={lane}
+                  summary={summary}
+                  isSelected={selectedSet.has(lane.key)}
+                  hasNonIfaceFilter={hasNonIfaceFilter}
+                  canFilterSubnet={canFilterSubnet}
+                  matchedDeviceIds={matchedDeviceIds}
+                  highlightedDeviceId={highlightedDeviceId}
+                  nowMs={nowMs}
+                  onToggleSubnet={onToggleSubnet}
+                  onSelectDevice={onSelectDevice}
+                  onChipHoverChange={onChipHoverChange}
+                />
+              ))}
+            </div>
+          ) : null}
 
-          {/* Mobile compact subnet pulse bars (tappable filter without chip bloat) */}
-          <div className="space-y-1.5 md:hidden">
+          <div className={cn(
+            "grid auto-cols-[minmax(6rem,1fr)] grid-flow-col gap-1.5 overflow-x-auto p-0.5 md:auto-cols-[minmax(9rem,1fr)]",
+            showDeviceChips && "md:hidden",
+          )}>
             {visibleLanes.map((lane) => {
               const isSelected = selectedSet.has(lane.key);
               const totalFmt = formatCompactBitRate(lane.totalBps);
@@ -805,38 +814,26 @@ export function DevicesStage({
                     if (canFilterSubnet) onToggleSubnet(lane.key);
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-control border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                    "grid min-w-0 content-start items-center gap-x-2 gap-y-0.5 rounded-control border px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent md:grid-cols-[minmax(0,1fr)_auto]",
                     canFilterSubnet ? "cursor-pointer" : "cursor-default",
                     isSelected
                       ? "border-accent/45 bg-accent-soft/45"
                       : "border-hairline/80 bg-surface-subtle/35",
-                    hasIfaceFilter && !isSelected && "opacity-60",
                   )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-1.5">
-                      <span
-                        className={cn(
-                          "truncate text-xs font-semibold",
-                          isSelected ? "text-accent" : "text-ink",
-                        )}
-                      >
-                        {lane.name}
-                      </span>
-                      <span className="shrink-0 font-mono text-[0.6875rem] text-muted tabular-nums">
-                        {lane.onlineCount}/{lane.totalCount}
-                      </span>
-                    </div>
-                  </div>
-
+                  <span className={cn("truncate text-xs leading-tight font-semibold md:col-span-2", isSelected ? "text-accent" : "text-ink")}>
+                    {lane.name}
+                  </span>
                   <SubnetPulseSvg pulse={lane.pulse} compact />
-
-                  <span className="w-16 shrink-0 text-right font-mono text-[0.6875rem] text-muted tabular-nums">
-                    {lane.totalBps !== null && lane.totalBps > 0
-                      ? `${totalFmt.value}${totalFmt.unit ? ` ${totalFmt.unit}` : ""}`
-                      : lane.totalBps === 0
-                        ? t("devices.rate.idle")
-                        : t("devices.modal.facts.none")}
+                  <span className="flex items-baseline justify-between gap-1 font-mono text-[0.625rem] leading-tight whitespace-nowrap text-muted tabular-nums md:gap-2 md:text-[0.6875rem]">
+                    <span>{lane.onlineCount}/{lane.totalCount}</span>
+                    <span>
+                      {lane.totalBps !== null && lane.totalBps > 0
+                        ? `${totalFmt.value}${totalFmt.unit ? ` ${totalFmt.unit}` : ""}`
+                        : lane.totalBps === 0
+                          ? t("devices.rate.idle")
+                          : t("devices.modal.facts.none")}
+                    </span>
                   </span>
                 </button>
               );

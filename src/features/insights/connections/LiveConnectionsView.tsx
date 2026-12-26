@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Database } from "lucide-react";
+import { ChevronDown, ChevronUp, Database } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
@@ -73,6 +73,9 @@ export function LiveConnectionsView({
 }: LiveConnectionsViewProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
+  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
+  const [scatterExpanded, setScatterExpanded] = useState<boolean | null>(null);
+  const showScatter = scatterExpanded ?? !constrained;
 
   const [regionFilter, setRegionFilter] = useState<ScatterRegionId | null>(null);
   const [durationBucket, setDurationBucket] = useState<MobileDurationBucketId | null>(null);
@@ -372,19 +375,38 @@ export function LiveConnectionsView({
 
   return (
     <>
-      <ConnectionsScatterStage
-        rows={rows}
-        isDesktop={isDesktop}
-        activeRegion={regionFilter}
-        activeDurationBucket={durationBucket}
-        selectedProtos={view.selectedFacets.fproto ?? []}
-        hoveredTableRowId={hoveredTableRowId}
-        onToggleRegion={handleToggleRegion}
-        onToggleDurationBucket={handleToggleDurationBucket}
-        onToggleProto={handleToggleProto}
-        onHoverRowIds={setHoveredScatterRowIds}
-        onSelectRow={onSelectRow}
-      />
+      <div className="flex justify-end border-t border-hairline px-4 py-1 sm:px-5 lg:px-6">
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-expanded={showScatter}
+          aria-controls="connections-scatter"
+          onClick={() => {
+            setScatterExpanded(!showScatter);
+            setHoveredScatterRowIds(null);
+          }}
+        >
+          {showScatter ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          {t(showScatter ? "connections.scatter.hide" : "connections.scatter.show")}
+        </Button>
+      </div>
+      <div id="connections-scatter" hidden={!showScatter}>
+        {showScatter ? (
+          <ConnectionsScatterStage
+            rows={rows}
+            isDesktop={isDesktop}
+            activeRegion={regionFilter}
+            activeDurationBucket={durationBucket}
+            selectedProtos={view.selectedFacets.fproto ?? []}
+            hoveredTableRowId={hoveredTableRowId}
+            onToggleRegion={handleToggleRegion}
+            onToggleDurationBucket={handleToggleDurationBucket}
+            onToggleProto={handleToggleProto}
+            onHoverRowIds={setHoveredScatterRowIds}
+            onSelectRow={onSelectRow}
+          />
+        ) : null}
+      </div>
 
       <DataView
         variant="embedded"

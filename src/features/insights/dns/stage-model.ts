@@ -77,13 +77,11 @@ interface LatencyRulerMarker {
   ms: number;
   norm: number;
   shape: "needle" | "diamond";
-  lane: 0 | 1;
   elevated: boolean;
 }
 
 export interface LatencyRulerModel {
   hasSamples: boolean;
-  crowded: boolean;
   domainMaxMs: number;
   ticks: readonly LatencyRulerTick[];
   markers: readonly LatencyRulerMarker[];
@@ -285,7 +283,6 @@ export function buildLatencyRuler(input: {
   if (!input.hasSamples) {
     return {
       hasSamples: false,
-      crowded: false,
       domainMaxMs: 250,
       ticks: [
         { ms: 0, norm: 0, label: "0" },
@@ -354,32 +351,10 @@ export function buildLatencyRuler(input: {
     }))
     .sort((a, b) => a.norm - b.norm);
 
-  // Detect severe crowding (>= 3 distinct marker positions packed within 0.24 normalized width).
-  let crowded = false;
-  for (let i = 0; i + 2 < positioned.length; i++) {
-    if (positioned[i + 2]!.norm - positioned[i]!.norm < 0.24) {
-      crowded = true;
-      break;
-    }
-  }
-
-  // Alternate top/bottom label lanes when adjacent markers fall close on the log scale.
-  const markers: LatencyRulerMarker[] = [];
-  let prevNorm = -1;
-  let prevLane: 0 | 1 = 0;
-  for (const item of positioned) {
-    const tooClose = prevNorm >= 0 && item.norm - prevNorm < 0.14;
-    const lane: 0 | 1 = tooClose ? (prevLane === 0 ? 1 : 0) : 0;
-    markers.push({ ...item, lane });
-    prevNorm = item.norm;
-    prevLane = lane;
-  }
-
   return {
     hasSamples: true,
-    crowded,
     domainMaxMs,
     ticks,
-    markers,
+    markers: positioned,
   };
 }

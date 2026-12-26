@@ -26,8 +26,11 @@
       "releases": "Release notes",
       "releasesHint": "See changes and download builds",
       "api": "Local OpenAPI",
-      "apiHint": "Explore this router’s API"
-    }
+      "apiHint": "Explore this router’s API",
+      "apiOffline": "Unavailable in the offline demo."
+    },
+    "builtIn": "Built in",
+    "refreshFailed": "Some router information couldn’t be refreshed. Showing any previously loaded details."
   },
   "security": {
     "session": "Current session",
@@ -63,7 +66,7 @@
     "applies": "Takes effect",
     "nextStart": "On next start",
     "validate": "1. Validate a backup",
-    "validateHint": "Choose a TOML backup from the same router version. Validation changes no settings.",
+    "validateHint": "Choose a TOML backup that matches this router’s version ({{version}}).",
     "select": "Choose file",
     "checking": "Validating",
     "replace": "Choose another file",

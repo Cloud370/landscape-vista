@@ -102,7 +102,9 @@
       "mobileCounts": "Active rate {{active}} · Zero-rate {{zero}}",
       "tooltipClusterTitle": "{{count}} clustered sessions",
       "tooltipZeroTitle": "{{count}} zero-rate sessions",
-      "tooltipZeroHint": "Click bottom band to filter 0 bps sessions"
+      "tooltipZeroHint": "Click bottom band to filter 0 bps sessions",
+      "show": "Show connection plot",
+      "hide": "Hide connection plot"
     },
     "live": {
       "searchPlaceholder": "Search IP, device, or proto: / flow:",
@@ -310,7 +312,7 @@
     "stage": {
       "riverTitle": "Resolution flow",
       "riverHint": "Proportional bands · click any branch to filter logs",
-      "minutePulseLabel": "5-min pulse",
+      "minutePulseLabel": "Last 5 min",
       "minutePulseTooltip": "{{time}} · {{queries}} queries · {{hits}} hits · {{errors}} errors",
       "windowAggregateNote": "Window aggregate",
       "branches": {
@@ -321,8 +323,7 @@
         "failures": "Errors"
       },
       "uncachedMenuTitle": "Filter uncached outcome",
-      "latencyLiveTitle": "Latency buckets & percentiles",
-      "latencyHistoryTitle": "Latency scale & slowest domains",
+      "latencyTitle": "DNS latency",
       "rulerTitle": "Percentile ruler",
       "avgShort": "Avg",
       "maxLabel": "Max",
@@ -336,7 +337,9 @@
       "quickCrossLabel": "Quick summary chips",
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
-      "quickScopeNote": "Window summary · separate from log filters"
+      "quickScopeNote": "Window summary · separate from log filters",
+      "showCharts": "Show charts",
+      "hideCharts": "Hide charts"
     },
     "presetsLabel": "Quick filters",
     "presets": {
@@ -380,7 +383,9 @@
       "pageEmpty": "0 results",
       "offsetCapped": "Browsing capped at first {{max}} results; refine filters to narrow",
       "prevPage": "Previous",
-      "nextPage": "Next"
+      "nextPage": "Next",
+      "jumpPage": "Go to page, {{total}} pages total",
+      "jumpGo": "Go"
     },
     "detail": {
       "title": "DNS query detail",
