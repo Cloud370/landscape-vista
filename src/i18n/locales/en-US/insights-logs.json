@@ -400,9 +400,6 @@
       "timestamp": "Timestamp",
       "answers": "Answers",
       "noAnswers": "No answer records",
-      "policyHint": "Current rule match",
-      "policyUpstream": "Configured upstream",
-      "policyDisclaimer": "Reflects current router policy for reference; actual outcome comes from the logged query.",
       "filterClient": "Filter client logs",
       "traceDomain": "Trace domain"
     }

@@ -7,18 +7,13 @@
 
 import type { traceFlowEntryMatch, traceFlowVerdict } from "../../../lib/api/flows.ts";
 import type { DeviceRecord } from "../../../lib/domain/devices.ts";
-import {
-  FLOW_COLOR_CSS,
-  normalizeIp,
-  normalizeMac,
-  type FlowColorKey,
-} from "../../../lib/domain/flow-identity.ts";
+export { flowColorForId as colorForFlowLane } from "../../../lib/domain/flow-colors.ts";
+import { normalizeIp, normalizeMac } from "../../../lib/domain/flow-identity.ts";
 import type { buildFlowsBundle } from "../../../lib/domain/flows.ts";
 import type { LinkHealthState, LinkMediaKind } from "../../../lib/domain/overview.ts";
 
 type FlowsBundle = ReturnType<typeof buildFlowsBundle>;
 export type FlowLane = FlowsBundle["lanes"][number];
-type FlowLaneState = FlowLane["state"];
 export type FlowRuleConfig = NonNullable<FlowLane["flow"]>;
 export type FlowEntryMatchRule = FlowRuleConfig["flow_match_rules"][number];
 export type FlowEntryMatchModeKind = FlowEntryMatchRule["mode"]["t"];
@@ -112,16 +107,6 @@ function exitKeyForTarget(target: FlowWeightedTarget["target"]): string {
   return target.t === "interface"
     ? `interface:${target.link_id}`
     : `netns:${target.container_name}`;
-}
-
-export function colorForFlowLane(flowId: number, state: FlowLaneState, customOrderIndex: number): string {
-  if (flowId === 0 || state === "default") return FLOW_COLOR_CSS["0"];
-  if (state === "disabled" || state === "unknown" || state === "blocked") {
-    return FLOW_COLOR_CSS.slate;
-  }
-  const palette: readonly FlowColorKey[] = ["1", "2", "3", "4"];
-  const key = palette[Math.abs(customOrderIndex) % palette.length] ?? "1";
-  return FLOW_COLOR_CSS[key];
 }
 
 export function resolveBalanceMode(flow: FlowRuleConfig | null): FlowBalanceModeKind {
@@ -465,6 +450,7 @@ interface VerdictHighlightResult {
   highlightedFlowIds: ReadonlySet<number>;
   /** Matched destination rule priority indices per flow (honest: priority only, NEVER a rule UUID). */
   matchedPrioritiesByFlowId: ReadonlyMap<number, ReadonlySet<number>>;
+  matchedDnsPrioritiesByFlowId: ReadonlyMap<number, ReadonlySet<number>>;
   /** Exit interface names selected by the verdict trace, if any. */
   selectedExitIfaces: ReadonlySet<string>;
 }
@@ -482,6 +468,7 @@ export function resolveVerdictHighlight(
   const entryFlowIds = new Set<number>();
   const highlightedFlowIds = new Set<number>();
   const matchedPrioritiesByFlowId = new Map<number, Set<number>>();
+  const matchedDnsPrioritiesByFlowId = new Map<number, Set<number>>();
   const selectedExitIfaces = new Set<string>();
 
   for (const verdict of verdictResponse?.verdicts ?? []) {
@@ -502,11 +489,14 @@ export function resolveVerdictHighlight(
     finalFlowIds.add(targetFlowId);
     highlightedFlowIds.add(targetFlowId);
 
-    if (verdict.effective_rule_source === "ip_rule" && verdict.ip_rule_match) {
-      if (!matchedPrioritiesByFlowId.has(inputFlowId)) {
-        matchedPrioritiesByFlowId.set(inputFlowId, new Set());
-      }
-      matchedPrioritiesByFlowId.get(inputFlowId)!.add(verdict.ip_rule_match.priority);
+    const isIpRule = verdict.effective_rule_source === "ip_rule";
+    const rule = isIpRule ? verdict.ip_rule_match
+      : verdict.effective_rule_source === "dns_rule" ? verdict.dns_rule_match : null;
+    if (rule) {
+      const byFlow = isIpRule ? matchedPrioritiesByFlowId : matchedDnsPrioritiesByFlowId;
+      const priorities = byFlow.get(inputFlowId) ?? new Set<number>();
+      priorities.add(rule.priority);
+      byFlow.set(inputFlowId, priorities);
     }
 
     const iface = verdict.egress?.selected_target?.iface_name?.trim();
@@ -519,11 +509,12 @@ export function resolveVerdictHighlight(
     finalFlowIds,
     highlightedFlowIds,
     matchedPrioritiesByFlowId,
+    matchedDnsPrioritiesByFlowId,
     selectedExitIfaces,
   };
 }
 
-export interface FlowsWorkbenchSummary {
+interface FlowsWorkbenchSummary {
   totalCustomFlows: number;
   routedFlows: number;
   blockedFlows: number;
@@ -598,6 +589,20 @@ export function laneMatchesExitFilter(
   return Boolean(lane.targets?.some((t) => exitKeyForTarget(t.target) === selectedExitKey));
 }
 
+export function resolveFlowExitScope(raw: string | null, exits: readonly CrossbarExitItem[]): string | null {
+  const name = raw?.trim();
+  if (!name) return null;
+  const exact = exits.find((exit) => exit.exitKey === name);
+  if (exact) return exact.exitKey;
+  return (exits.find((exit) => exit.id === name)
+    ?? exits.find((exit) => exit.ifaceName === name)
+    ?? exits.find((exit) => exit.label === name))?.exitKey ?? name;
+}
+
+export function revealVerdictFlows(expanded: ReadonlySet<number>, highlight: Pick<VerdictHighlightResult, "highlightedFlowIds">) {
+  return new Set([...expanded, ...highlight.highlightedFlowIds]);
+}
+
 export function formatKbpsRate(kbps: number | null | undefined): string {
   if (kbps === null || kbps === undefined || !Number.isFinite(kbps) || kbps <= 0) return "--";
   if (kbps >= 1_000_000) {
@@ -653,6 +658,7 @@ export function suggestNextDstRuleIndex(
 
 export function extractValidationIssues(error: unknown): string[] {
   if (!error || typeof error !== "object") return [];
-  const raw = (error as { issues?: unknown }).issues;
-  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+  const { issues, errorId } = error as { issues?: unknown; errorId?: unknown };
+  if (Array.isArray(issues)) return issues.filter((item): item is string => typeof item === "string");
+  return typeof errorId === "string" ? [errorId] : [];
 }

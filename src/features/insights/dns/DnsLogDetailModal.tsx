@@ -6,8 +6,7 @@ import { FlowChip } from "@/components/ui/cells/flow-chip";
 import { ModalDialog } from "@/components/ui/dialog";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import type { DnsLogItem, DnsOutcome } from "@/lib/api/insights-meta";
-import type { OverviewSnapshot } from "@/lib/domain/overview";
-import { resolveDomainTrace } from "@/lib/domain/trace";
+import type { LoggedDnsQuery } from "@/lib/domain/trace";
 import { cn, formatLatency } from "@/lib/utils";
 import type { FlowDisplayMeta } from "../connections/model";
 import { SLOW_QUERY_THRESHOLD_MS } from "./model";
@@ -56,10 +55,9 @@ interface DnsLogDetailModalProps {
   item: DnsLogItem | null;
   flowMeta: FlowDisplayMeta | null;
   deviceName: string | null;
-  overview?: OverviewSnapshot;
   onClose: () => void;
   onFilterByClient: (ip: string) => void;
-  onTraceDomain: (domain: string, flowId: number, clientIp: string) => void;
+  onTraceDomain: (query: LoggedDnsQuery) => void;
 }
 
 function formatFullTimestamp(ms: number, locale: string): string {
@@ -73,7 +71,6 @@ export function DnsLogDetailModal({
   item,
   flowMeta,
   deviceName,
-  overview,
   onClose,
   onFilterByClient,
   onTraceDomain,
@@ -82,7 +79,6 @@ export function DnsLogDetailModal({
   if (!item) return null;
 
   const isSlow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
-  const policyMatch = overview ? resolveDomainTrace(item.domain, overview)?.policy ?? null : null;
 
   return (
     <ModalDialog
@@ -118,7 +114,7 @@ export function DnsLogDetailModal({
             data-action="trace-dns-domain"
             onClick={() => {
               onClose();
-              onTraceDomain(item.domain, item.flowId, item.client);
+              onTraceDomain({ domain: item.domain, flowId: item.flowId, recordType: item.queryType, client: item.client });
             }}
           >
             <Compass className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
@@ -194,27 +190,7 @@ export function DnsLogDetailModal({
           )}
         </KeyValueRow>
 
-        {policyMatch?.rule || policyMatch?.upstream ? (
-          <>
-            {policyMatch.rule ? (
-              <KeyValueRow label={t("dnsLogs.detail.policyHint")} mono>
-                {policyMatch.rule}
-              </KeyValueRow>
-            ) : null}
-            {policyMatch.upstream ? (
-              <KeyValueRow label={t("dnsLogs.detail.policyUpstream")} mono>
-                {policyMatch.upstream}
-              </KeyValueRow>
-            ) : null}
-          </>
-        ) : null}
       </dl>
-
-      {policyMatch?.rule || policyMatch?.upstream ? (
-        <p className="mt-3 text-[0.6875rem] leading-relaxed text-hint">
-          {t("dnsLogs.detail.policyDisclaimer")}
-        </p>
-      ) : null}
     </ModalDialog>
   );
 }

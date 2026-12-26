@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FormField, Input, PasswordInput } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -19,8 +19,11 @@ export function DraftInput({ name, invalid, disabled, value, onChange, multiline
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const [numberText, setNumberText] = useState<string>();
+  const display = numeric && numberText !== undefined && (Object.is(Number(numberText), value)
+    || (numberText === "" && (value === undefined || Number.isNaN(value)))) ? numberText : value;
   const props = {
-    id, disabled, value: value ?? "",
+    id, disabled, value: display ?? "",
     "aria-invalid": Boolean(invalid),
     "aria-describedby": invalid ? `${id}-error` : undefined,
     placeholder: optional ? t("domains.value.default") : undefined,
@@ -34,14 +37,17 @@ export function DraftInput({ name, invalid, disabled, value, onChange, multiline
           onChange={(event) => onChange(event.target.value)} />
       ) : (
         <InputControl {...props} inputMode={numeric ? "numeric" : undefined} autoComplete={secret ? "new-password" : "off"}
-          onChange={(event) => onChange(event.target.value)} />
+          onChange={(event) => {
+            if (numeric) setNumberText(event.target.value);
+            onChange(event.target.value);
+          }} />
       )}
     </FormField>
   );
 }
 
-export function DraftSelect<T extends string>({ name, invalid, disabled, value, options, onChange }: FieldProps & {
-  value: T; options: readonly Choice<T>[]; onChange: (value: T) => void;
+export function DraftSelect<T extends string>({ name, invalid, disabled, value, options, searchable, onChange }: FieldProps & {
+  value: T; options: readonly Choice<T>[]; searchable?: boolean; onChange: (value: T) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -52,7 +58,7 @@ export function DraftSelect<T extends string>({ name, invalid, disabled, value, 
   return (
     <FormField htmlFor={id} label={label} error={invalid ? t(`domains.validation.${name}`, { defaultValue: t("domains.validation.generic") }) : undefined}>
       <SelectMenu id={id} variant="field" label={label} value={value} disabled={disabled}
-        options={available} onChange={onChange} aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-error` : undefined} />
+        options={available} searchable={searchable} onChange={onChange} aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-error` : undefined} />
     </FormField>
   );
 }
@@ -61,11 +67,15 @@ export function DraftSegment<T extends string>({ name, value, options, onChange,
   value: T; options: readonly Choice<T>[]; onChange: (value: T) => void;
 }) {
   const { t } = useTranslation();
-  return <SegmentedControl variant="field" value={value} options={options} ariaLabel={t(`domains.fields.${name}`)} onChange={onChange} disabled={disabled} />;
+  const label = t(`domains.fields.${name}`);
+  return <div className="grid min-w-0 content-start gap-1.5">
+    <span className="text-[13px] font-medium">{label}</span>
+    <SegmentedControl variant="field" value={value} options={options} ariaLabel={label} onChange={onChange} disabled={disabled} />
+  </div>;
 }
 
 export function FieldGrid({ children }: { children: ReactNode }) {
-  return <div className="grid min-w-0 gap-3 sm:grid-cols-2">{children}</div>;
+  return <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">{children}</div>;
 }
 
 export function useDraftFields<T extends object>({ draft, setDraft, disabled, errors }: DraftFieldsProps<T>) {

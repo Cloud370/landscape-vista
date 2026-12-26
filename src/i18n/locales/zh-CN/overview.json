@@ -338,6 +338,14 @@
     "noRule": "未返回匹配规则",
     "blocked": "阻断访问",
     "container": "容器 {{name}}",
-    "unknownExit": "未获取出口配置"
+    "unknownExit": "未获取出口配置",
+    "loggedQuery": "原始查询",
+    "liveCheck": "按原查询重新检查",
+    "previewCheck": "原查询的模拟检查",
+    "unsupportedType": "路由器仅支持检查 A、AAAA 和 HTTPS 记录。无法重新检查 {{type}} 查询。",
+    "deviceMatch": "{{device}} 当前的分流匹配",
+    "ipv4Flow": "IPv4 分流",
+    "ipv6Flow": "IPv6 分流",
+    "deviceMatchUnavailable": "无法读取设备当前的分流匹配。"
   }
 }

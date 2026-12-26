@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -14,40 +15,23 @@ interface DnsUpstreamIndexProps {
   selectedUpstreamId: string | null;
   probedUpstreamId: string | null;
   onSelectUpstream: (id: string | null) => void;
-  onHoverUpstream: (id: string | null) => void;
-  onAddUpstream?: () => void;
   onEditUpstream: (upstream: DnsUpstreamIndexItem) => void;
   onDeleteUpstream: (upstream: DnsUpstreamIndexItem) => void;
 }
 
 export function DnsUpstreamIndex({
-  upstreams, selectedUpstreamId, probedUpstreamId, onSelectUpstream, onHoverUpstream, onAddUpstream,
+  upstreams, selectedUpstreamId, probedUpstreamId, onSelectUpstream,
   onEditUpstream, onDeleteUpstream,
 }: DnsUpstreamIndexProps) {
   const { t } = useTranslation();
   const [deleteTarget, setDeleteTarget] = useState<DnsUpstreamIndexItem | null>(null);
 
   return (
-    <aside data-slot="dns-upstream-index" aria-label={t("networkDns.upstreams.title")}
-      className="min-w-0 bg-surface-subtle/20 xl:border-l xl:border-hairline">
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-hairline px-3 py-1.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Server className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-          <h2 className="text-[13px] font-semibold">{t("networkDns.upstreams.title")}</h2>
-          <span className="font-mono text-xs text-muted">{upstreams.length}</span>
-        </div>
-        {onAddUpstream ? (
-          <Button type="button" variant="secondary" size="xs" data-action="add-dns-upstream" onClick={onAddUpstream}>
-            <Plus className="size-3.5" aria-hidden="true" />{t("networkDns.upstreams.add")}
-          </Button>
-        ) : null}
-      </div>
-      {upstreams.length === 0 ? (
-        <div className="space-y-1 px-4 py-8 text-center text-xs">
-          <p className="font-medium">{t("networkDns.upstreams.emptyTitle")}</p>
-          <p className="text-muted">{t("networkDns.upstreams.emptyDesc")}</p>
-        </div>
-      ) : (
+    <div data-slot="dns-upstream-index">
+      <LedgerFrame label={t("networkDns.upstreams.title")}
+        headerClassName="grid grid-cols-[minmax(0,1fr)_auto] px-3"
+        header={<><span>{t("networkDns.upstreams.title")}</span><span data-ledger-actions="">{t("networkDns.columns.actions")}</span></>}
+        state={upstreams.length ? undefined : { kind: "unconfigured", message: t("networkDns.upstreams.emptyTitle") }}>
         <ul className="divide-y divide-hairline">
           {upstreams.map((item) => {
             const selected = selectedUpstreamId === item.id;
@@ -59,12 +43,11 @@ export function DnsUpstreamIndex({
               item.endpointSummary,
               item.hasBindConfig ? t("networkDns.upstreams.bindTag", { addr: [item.bindAddr4, item.bindAddr6].filter(Boolean).join(", ") }) : "",
               item.config.enable_ip_validation ? t("networkDns.upstreams.ipValidation") : "",
-              t("networkDns.upstreams.filterTip"),
+              t("networkDns.workbench.inspectUpstream"),
             ].filter(Boolean).join(" · ");
             return (
-              <li key={item.id} data-slot="dns-upstream-item" data-upstream-id={item.id}
+              <li key={item.id} data-ledger-row="" data-slot="dns-upstream-item" data-upstream-id={item.id}
                 data-selected={selected ? "true" : undefined} data-probed={probed ? "true" : undefined}
-                onMouseEnter={() => onHoverUpstream(item.id)} onMouseLeave={() => onHoverUpstream(null)}
                 className={cn("grid min-h-13 min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2 px-3 py-1.5",
                   selected || probed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
                 <Tooltip content={details}>
@@ -97,13 +80,13 @@ export function DnsUpstreamIndex({
             );
           })}
         </ul>
-      )}
+      </LedgerFrame>
       <ConfirmDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title={t("networkDns.upstreams.deleteConfirmTitle")}
         description={t(deleteTarget?.ruleCount ? "networkDns.upstreams.deleteConfirmInUseDesc" : "networkDns.upstreams.deleteConfirmDesc",
           { name: deleteTarget?.displayName ?? "", count: deleteTarget?.ruleCount ?? 0 })}
         confirmLabel={t("networkDns.upstreams.deleteConfirmAction")}
         onConfirm={() => { if (deleteTarget) onDeleteUpstream(deleteTarget); }} />
-    </aside>
+    </div>
   );
 }

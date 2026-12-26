@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
 import { ModalDialog } from "@/components/ui/dialog";
-import { FormError } from "@/components/ui/input";
+import { FormError, FormField } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -170,29 +170,16 @@ export function NativeLogsModal({ open, target, onOpenChange }: NativeLogsModalP
       }
     >
       <div data-slot="native-logs-viewer" className="space-y-3">
-        {/* Controls Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
-            <SelectMenu
-              variant="field"
-              label={t("containers.native.logsModal.tailSizeLabel")}
-              value={tailBytesStr}
-              options={tailOptions}
-              onChange={(next) => {
-                setTailBytesStr(next);
-                setPage(1);
-              }}
-            />
-            <SelectMenu
-              variant="field"
-              label={t("containers.native.logsModal.pageSizeLabel")}
-              value={pageSizeStr}
-              options={pageSizeOptions}
-              onChange={(next) => {
-                setPageSizeStr(next);
-                setPage(1);
-              }}
-            />
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="grid w-full min-w-0 grid-cols-2 items-start gap-2 sm:w-auto">
+            <FormField htmlFor="native-log-tail" label={t("containers.native.logsModal.tailSizeLabel")}>
+              <SelectMenu id="native-log-tail" variant="field" label={t("containers.native.logsModal.tailSizeLabel")}
+                value={tailBytesStr} options={tailOptions} onChange={(next) => { setTailBytesStr(next); setPage(1); }} />
+            </FormField>
+            <FormField htmlFor="native-log-page" label={t("containers.native.logsModal.pageSizeLabel")}>
+              <SelectMenu id="native-log-page" variant="field" label={t("containers.native.logsModal.pageSizeLabel")}
+                value={pageSizeStr} options={pageSizeOptions} onChange={(next) => { setPageSizeStr(next); setPage(1); }} />
+            </FormField>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">

@@ -338,6 +338,14 @@
     "noRule": "No rule reported",
     "blocked": "Blocked",
     "container": "Container {{name}}",
-    "unknownExit": "Exit unavailable"
+    "unknownExit": "Exit unavailable",
+    "loggedQuery": "Logged query",
+    "liveCheck": "Re-check the logged query",
+    "previewCheck": "Simulated re-check",
+    "unsupportedType": "The router checks A, AAAA and HTTPS records only. It cannot re-check this {{type}} query.",
+    "deviceMatch": "Current flow match for {{device}}",
+    "ipv4Flow": "IPv4 flow",
+    "ipv6Flow": "IPv6 flow",
+    "deviceMatchUnavailable": "The current device flow match is unavailable."
   }
 }

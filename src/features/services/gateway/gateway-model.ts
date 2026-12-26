@@ -36,6 +36,22 @@ export function matchesGatewayRule(rule: GatewayRule, search: string) {
   ].some((value) => value?.toLowerCase().includes(query));
 }
 
+export function readGatewayScope(params: URLSearchParams) {
+  return {
+    host: params.get("host")?.trim().toLowerCase().replace(/\.+$/, "") || null,
+    ruleId: params.get("rule")?.trim() || null,
+  };
+}
+
+export function matchesGatewayScope(rule: Pick<GatewayRule, "id" | "domains">, scope: ReturnType<typeof readGatewayScope>) {
+  const { host, ruleId } = scope;
+  return (!ruleId || rule.id === ruleId) && (!host || rule.domains.some((domain) => {
+    const pattern = domain.toLowerCase().replace(/\.+$/, "");
+    return pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))
+      && host.length > pattern.length - 1);
+  }));
+}
+
 export function gatewayCertificateIndex(chains: GatewayBundle["chains"]) {
   return new Map(chains.map(({ domain, certificates }) => {
     const matching = certificates.filter((cert) => cert.forGateway);
@@ -73,7 +89,7 @@ export function gatewayRuleEdit(
     match_rule: mode === "host"
       ? draft.match_rule.t === "host" ? draft.match_rule : { t: "host" }
       : { t: "sni_proxy" },
-    upstream: mode === "sni_proxy" && draft.match_rule.t !== "sni_proxy"
+    upstream: mode === "sni_proxy"
       ? { ...draft.upstream, request_headers: [], client_ip_headers: "none" }
       : draft.upstream,
   };

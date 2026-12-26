@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Network, Plus, Radar, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchBar } from "@/components/ui/workbench-bar";
+import { fetchDnsConfigBundle } from "@/lib/api/dns";
+import { queryKeys } from "@/lib/query-keys";
+import type { VistaSectionMeta } from "@/router/routes";
 import { useTranslation } from "react-i18next";
 import { ipAddress, ipMatchesPrefix } from "@/lib/domain/policy";
 import { fetchFlowDeleteCounts } from "@/lib/api/flows";
@@ -10,14 +21,12 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Button } from "@/components/ui/button";
-import { PageStateCard } from "@/components/ui/page-state";
 import { useToast } from "@/components/ui/toast";
 import { CakeShaperModal } from "./CakeShaperModal";
 import { DstIpRuleModal } from "./DstIpRuleModal";
 import { ExitCrossbarStrip } from "./ExitCrossbarStrip";
 import { FlowRuleModal } from "./FlowRuleModal";
-import { FlowsStageHeader } from "./FlowsStageHeader";
-import { PolicySwimlaneCard } from "./PolicySwimlaneCard";
+import { flowLedgerColumns, PolicySwimlaneCard } from "./PolicySwimlaneCard";
 import {
   VerdictProbeBar,
   type FlowProbeState,
@@ -32,7 +41,8 @@ import {
   laneMatchesExitFilter,
   parseDstIpList,
   resolveVerdictHighlight,
-  summarizeFlowsWorkbench,
+  resolveFlowExitScope,
+  revealVerdictFlows,
   type CrossbarExitItem,
   type DstIpRuleConfig,
   type FlowMatchRequestInput,
@@ -67,7 +77,7 @@ function l4ProtoNumber(proto: ProbeProtocolOption): number | undefined {
   return undefined;
 }
 
-export function FlowsWorkbench() {
+export function FlowsWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const { notify } = useToast();
 
@@ -82,8 +92,26 @@ export function FlowsWorkbench() {
     contextIndex,
   } = useFlowsData();
 
-  // Exit crossbar filter + redirect arc hover state
-  const inlineFilters = useMediaQuery("(min-width: 48rem)");
+  const dnsQuery = useQuery({
+    queryKey: queryKeys.dns.all,
+    queryFn: ({ signal }) => fetchDnsConfigBundle(signal),
+    staleTime: 5_000,
+    retry: 1,
+  });
+  const dnsCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const rule of dnsQuery.data?.rules ?? []) counts.set(rule.flowId, (counts.get(rule.flowId) ?? 0) + 1);
+    return counts;
+  }, [dnsQuery.data]);
+
+  const [params, setParams] = useSearchParams();
+  const desktopBar = useMediaQuery("(min-width: 768px)");
+  const [expandedFlows, setExpandedFlows] = useState<ReadonlySet<number>>(() => new Set());
+  const [exitsOpen, setExitsOpen] = useState(false);
+  const [probeOpen, setProbeOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const ledgerRef = useRef<HTMLDivElement>(null);
+
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -94,7 +122,6 @@ export function FlowsWorkbench() {
     flow: FlowRuleConfig;
     counts: Awaited<ReturnType<typeof fetchFlowDeleteCounts>>;
   } | null>(null);
-  const [selectedExitKey, setSelectedExitKey] = useState<string | null>(null);
   const [redirectHover, setRedirectHover] = useState<{
     targetFlowId: number;
     sourceFlowId: number;
@@ -155,15 +182,15 @@ export function FlowsWorkbench() {
     [bundle?.lanes],
   );
 
-  const summary = useMemo(
-    () => (bundle ? summarizeFlowsWorkbench(bundle, crossbarExits) : null),
-    [bundle, crossbarExits],
-  );
-
-  const effectiveSelectedExitKey = useMemo(() => {
-    if (!selectedExitKey) return null;
-    return crossbarByKey.has(selectedExitKey) ? selectedExitKey : null;
-  }, [selectedExitKey, crossbarByKey]);
+  const effectiveSelectedExitKey = resolveFlowExitScope(params.get("exit"), crossbarExits);
+  const setSelectedExitKey = useCallback((exitKey: string | null) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (exitKey) next.set("exit", exitKey);
+      else next.delete("exit");
+      return next;
+    }, { replace: true });
+  }, [setParams]);
 
   const activeShaperExit = useMemo<CrossbarExitItem | null>(() => {
     if (!shaperModalExitId) return null;
@@ -171,9 +198,20 @@ export function FlowsWorkbench() {
   }, [crossbarExits, shaperModalExitId]);
 
   const verdictHighlight = useMemo(() => {
-    if (probe.status !== "done" || probe.entryFlowId === null) return null;
+    if (!probeOpen || probe.status !== "done" || probe.entryFlowId === null) return null;
     return resolveVerdictHighlight(probe.entryFlowId, probe.verdict, probe.flowMatch);
-  }, [probe]);
+  }, [probeOpen, probe]);
+
+  useEffect(() => {
+    if (!verdictHighlight) return;
+    const rows = ledgerRef.current?.querySelectorAll<HTMLElement>('[data-verdict-hit="true"]');
+    if (!rows?.length) return;
+    const entry = [...rows].find((row) => Number(row.dataset.flowId) === verdictHighlight.entryFlowId);
+    const target = entry?.querySelector("[data-verdict-rule-hit]")
+      ?? ledgerRef.current?.querySelector("[data-verdict-rule-hit]")
+      ?? entry ?? rows[0];
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [verdictHighlight]);
 
   const flowNames = useMemo(() => new Map(bundle?.lanes.map((lane) => [lane.flowId, lane.flowId === 0
     ? t("networkFlows.lanes.defaultFlowName")
@@ -190,6 +228,7 @@ export function FlowsWorkbench() {
     const query = search.trim().toLocaleLowerCase();
     const device = devices.find(({ id }) => id === deviceFilter);
     return (bundle?.lanes ?? []).filter((lane) => {
+      if (verdictHighlight?.highlightedFlowIds.has(lane.flowId)) return true;
       if (!laneMatchesExitFilter(lane, effectiveSelectedExitKey, crossbarByKey)) return false;
       if (actionFilter && !lane.destinations.some((rule) => rule.mark.action.t === actionFilter)) return false;
       if (device && !lane.matches.some(({ mode }) => {
@@ -206,7 +245,7 @@ export function FlowsWorkbench() {
           laneMatchesExitFilter(lane, exit.exitKey, crossbarByKey)).map((exit) => exit.label),
       ].some((value) => value?.toLocaleLowerCase().includes(query));
     });
-  }, [bundle?.lanes, effectiveSelectedExitKey, crossbarByKey, search, actionFilter, deviceFilter, devices, flowNames, contextIndex]);
+  }, [bundle?.lanes, effectiveSelectedExitKey, crossbarByKey, search, actionFilter, deviceFilter, devices, flowNames, contextIndex, verdictHighlight]);
 
   const clearFilters = () => {
     setSearch("");
@@ -331,6 +370,8 @@ export function FlowsWorkbench() {
         const verdict = { verdicts: results.flatMap((result) => result.verdicts) };
         if (controller.signal.aborted) return;
 
+        const highlight = resolveVerdictHighlight(entryFlowId, verdict, flowMatch);
+        setExpandedFlows((expanded) => revealVerdictFlows(expanded, highlight));
         setProbe({
           status: "done",
           entryFlowId,
@@ -435,34 +476,29 @@ export function FlowsWorkbench() {
     [notify, t],
   );
 
-  const handleToggleExitKey = useCallback((exitKey: string) => {
-    setSelectedExitKey((prev) => (prev === exitKey ? null : exitKey));
-  }, []);
+  const handleToggleExitKey = (exitKey: string) => {
+    setSelectedExitKey(effectiveSelectedExitKey === exitKey ? null : exitKey);
+  };
 
-  if (isLoading && !bundle) {
-    return (
-      <div className="mx-auto w-full max-w-[110rem] px-3 py-6 sm:px-5 lg:px-6">
-        <PageStateCard kind="loading" description={t("networkFlows.loading")} />
-      </div>
-    );
+  function toggleFlowDetails(flowId: number) {
+    setExpandedFlows((expanded) => {
+      const next = new Set(expanded);
+      if (!next.delete(flowId)) next.add(flowId);
+      return next;
+    });
   }
 
-  if (isError && !bundle) {
+  if (!bundle) {
     return (
-      <div className="mx-auto w-full max-w-[110rem] px-3 py-6 sm:px-5 lg:px-6">
-        <PageStateCard
-          kind="error"
-          title={t("networkFlows.loadErrorTitle")}
-          description={t("networkFlows.loadErrorDesc")}
-          onRetry={() => void refetch()}
-        />
-      </div>
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("networkFlows.title")} state={{
+          kind: isError ? "error" : isLoading ? "loading" : "unavailable",
+          message: t(isError ? "networkFlows.loadErrorDesc" : "networkFlows.loading"),
+          action: isError ? <Button type="button" size="sm" onClick={() => void refetch()}>{t("common.retry")}</Button> : undefined,
+        }} />
+      </WorkspaceFrame>
     );
   }
-
-  if (!bundle || !summary) return null;
-
-  let customColorCursor = 0;
 
   const activeFilters = [deviceFilter, effectiveSelectedExitKey, actionFilter].filter(Boolean).length;
   const filterFields = (
@@ -476,6 +512,8 @@ export function FlowsWorkbench() {
         onChange={(value) => setSelectedExitKey(value || null)}
         label={t("networkFlows.filters.exit")} options={[
           { value: "", label: t("networkFlows.filters.allExits") },
+          ...(effectiveSelectedExitKey && !crossbarByKey.has(effectiveSelectedExitKey)
+            ? [{ value: effectiveSelectedExitKey, label: effectiveSelectedExitKey }] : []),
           ...crossbarExits.map((exit) => ({ value: exit.exitKey, label: exit.label })),
         ]} />
       <SelectMenu variant="field" value={actionFilter} onChange={setActionFilter}
@@ -486,24 +524,77 @@ export function FlowsWorkbench() {
     </>
   );
 
-  return (
-    <div
-      data-slot="flows-workbench"
-      className="mx-auto w-full max-w-[110rem] px-3 py-4 sm:px-5 lg:px-6"
-    >
-      <div className="overflow-hidden rounded-card border border-hairline bg-surface shadow-card">
-        {/* 1. Switchboard Stage Header */}
-        <FlowsStageHeader
-          summary={summary}
-          isFetching={isFetching}
-          resettingCache={resettingCache}
-          onRefresh={() => void refetch()}
-          onResetCache={() => void handleResetCache()}
-          onCreateFlow={() => setFlowModal({ open: true, flow: null, initialFlowId: null })}
-          onCreateDstRule={() => setDstModal({ open: true, rule: null, defaultFlowId: 0 })}
-        />
+  const exitLabel = effectiveSelectedExitKey
+    ? crossbarByKey.get(effectiveSelectedExitKey)?.label ?? effectiveSelectedExitKey : null;
+  const columns = ["flow", "entry", "exceptions", "exits", "status", "actions"] as const;
 
-        {/* 2. End-to-End Read-Only Route Verdict ProbeBar */}
+  const exitScope = exitLabel && (
+    <div className="flex min-w-0 items-center gap-1">
+      <span className="min-w-0 truncate text-xs text-muted">{t("networkFlows.workbench.exitScope", { name: exitLabel })}</span>
+      <Button type="button" size="icon-sm" variant="ghost" aria-label={t("networkFlows.crossbar.clearFilter")}
+        onClick={() => setSelectedExitKey(null)}><X className="size-3.5" aria-hidden="true" /></Button>
+    </div>
+  );
+  const flowSearch = (
+    <Input ref={searchRef} type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+        placeholder={t("networkFlows.filters.searchPlaceholder")} aria-label={t("networkFlows.filters.search")}
+        leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />} />
+  );
+
+  return (
+    <WorkspaceFrame section={section} bar={
+      <>
+        <WorkbenchBar
+          scope={desktopBar && exitScope}
+          search={desktopBar && flowSearch}
+          meta={<GuideHoverCard topic="flowSwimlanes" facts={[{
+            label: t("networkFlows.lanes.sectionTitle"),
+            value: t("networkFlows.lanes.countMeta", { shown: visibleLanes.length, total: bundle.lanes.length }),
+          }]} />}
+          actions={(
+            <>
+              <Tooltip content={t("networkFlows.filters.title")}>
+                <Button type="button" size={activeFilters ? "sm" : "icon-sm"} variant="ghost"
+                  aria-label={t("networkFlows.filters.title")} onClick={() => setFiltersOpen(true)}>
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  {activeFilters ? <span className="font-mono">{activeFilters}</span> : null}
+                </Button>
+              </Tooltip>
+              <Tooltip content={t("networkFlows.workbench.verdictProbe")}>
+                <Button type="button" size="sm" variant={probeOpen ? "subtle" : "ghost"}
+                  aria-label={t("networkFlows.workbench.verdictProbe")} aria-expanded={probeOpen} onClick={() => setProbeOpen(!probeOpen)}>
+                  <Radar className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("networkFlows.workbench.verdictProbe")}</span>
+                </Button>
+              </Tooltip>
+              <Tooltip content={t("networkFlows.crossbar.title")}>
+                <Button type="button" size="icon-sm" variant={exitsOpen ? "subtle" : "ghost"} aria-expanded={exitsOpen}
+                  aria-label={t("networkFlows.crossbar.title")} onClick={() => setExitsOpen(!exitsOpen)}>
+                  <Network className="size-3.5" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+              <Button type="button" size="sm" variant="primary" data-action="create-flow"
+                onClick={() => setFlowModal({ open: true, flow: null, initialFlowId: null })}>
+                <Plus className="size-3.5" aria-hidden="true" />{t("networkFlows.actions.newFlow")}
+              </Button>
+              <RowActionMenu label={t("networkFlows.actions.more")} items={[
+                { id: "add-dst-rule", icon: Plus, label: t("networkFlows.actions.newDstRule"),
+                  onSelect: () => setDstModal({ open: true, rule: null, defaultFlowId: 0 }) },
+                { id: "reset-route-cache", icon: RotateCcw, label: t("networkFlows.actions.resetCache"),
+                  disabled: resettingCache, onSelect: () => setConfirmReset(true) },
+                { id: "refresh", icon: RefreshCw, label: t("networkFlows.refresh"), disabled: isFetching,
+                  onSelect: () => { void refetch(); void dnsQuery.refetch(); } },
+              ]} />
+            </>
+          )}
+        />
+        {!desktopBar && (
+          <div className="flex min-w-0 items-center gap-2 border-b border-hairline py-1.5">
+            {exitScope && <div className="min-w-0 max-w-[44%] shrink-0">{exitScope}</div>}
+            <div className="min-w-0 flex-1">{flowSearch}</div>
+          </div>
+        )}
+        {probeOpen && (
         <VerdictProbeBar
           lanes={bundle.lanes}
           devices={devices}
@@ -529,140 +620,105 @@ export function FlowsWorkbench() {
           }}
         />
 
-        {/* 4. Policy Swimlanes Matrix */}
-        <section
-          data-slot="policy-swimlanes-section"
-          className="px-4 py-3 sm:px-5 lg:px-6"
-        >
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold tracking-tight text-ink">
-              {t("networkFlows.lanes.sectionTitle")}
-            </h2>
-            <span className="font-mono text-[0.6875rem] text-hint tabular-nums">
-              {t("networkFlows.lanes.countMeta", {
-                shown: visibleLanes.length,
-                total: bundle.lanes.length,
-              })}
+        )}
+        {exitsOpen && (
+          <ExitCrossbarStrip exits={crossbarExits} selectedExitKey={effectiveSelectedExitKey}
+            verdictSelectedIfaces={verdictHighlight?.selectedExitIfaces ?? new Set()}
+            onToggleExitFilter={handleToggleExitKey} onClearExitFilter={() => setSelectedExitKey(null)}
+            onEditShaper={(exit) => setShaperModalExitId(exit.id)} />
+        )}
+      </>
+    }>
+      <div ref={ledgerRef} data-slot="flows-workbench" className="@container/flow-ledger">
+        <LedgerFrame label={t("networkFlows.lanes.sectionTitle")}
+          headerClassName={`${flowLedgerColumns} hidden @min-[43rem]/flow-ledger:grid`}
+          header={columns.map((column) => (
+            <span key={column} data-ledger-actions={column === "actions" || undefined}>
+              {t(`networkFlows.workbench.columns.${column}`)}
             </span>
-          </div>
+          ))}
+          state={visibleLanes.length ? undefined : {
+            kind: "filteredEmpty", message: t("networkFlows.lanes.filteredEmptyDesc"),
+            action: <Button type="button" size="xs" onClick={clearFilters}>{t("networkFlows.filters.clear")}</Button>,
+          }}>
+          {visibleLanes.map((lane) => {
+            const laneColor = colorForFlowLane(lane.flowId);
+            const isVerdictEntry = Boolean(verdictHighlight?.entryFlowIds.has(lane.flowId));
+            const isVerdictFinal = Boolean(verdictHighlight?.finalFlowIds.has(lane.flowId));
+            const matchedPriorities =
+              verdictHighlight?.matchedPrioritiesByFlowId.get(lane.flowId) ?? null;
+            const redirectHoverFromFlowId =
+              redirectHover && redirectHover.targetFlowId === lane.flowId
+                ? redirectHover.sourceFlowId
+                : null;
 
-          <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-2 xl:grid-cols-[minmax(12rem,2fr)_repeat(3,minmax(0,1fr))]">
-            <Input ref={searchRef} type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-              placeholder={t("networkFlows.filters.searchPlaceholder")} aria-label={t("networkFlows.filters.search")} />
-            {inlineFilters ? filterFields : (
-              <Button type="button" size="sm" variant="secondary" onClick={() => setFiltersOpen(true)}>
-                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                {t("networkFlows.filters.title")}
-                {activeFilters > 0 ? <span className="font-mono">{activeFilters}</span> : null}
-              </Button>
-            )}
-          </div>
-
-          {visibleLanes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-control border border-dashed border-hairline px-4 py-8 text-center">
-              <p className="text-sm font-medium text-ink">
-                {t("networkFlows.lanes.filteredEmptyTitle")}
-              </p>
-              <p className="max-w-md text-xs text-muted">
-                {t("networkFlows.lanes.filteredEmptyDesc")}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={clearFilters}
-              >
-                {t("networkFlows.crossbar.clearFilter")}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {visibleLanes.map((lane) => {
-                const colorIdx = lane.state === "routed" ? customColorCursor++ : 0;
-                const laneColor = colorForFlowLane(lane.flowId, lane.state, colorIdx);
-                const isVerdictEntry = Boolean(verdictHighlight?.entryFlowIds.has(lane.flowId));
-                const isVerdictFinal = Boolean(verdictHighlight?.finalFlowIds.has(lane.flowId));
-                const matchedPriorities =
-                  verdictHighlight?.matchedPrioritiesByFlowId.get(lane.flowId) ?? null;
-                const redirectHoverFromFlowId =
-                  redirectHover && redirectHover.targetFlowId === lane.flowId
-                    ? redirectHover.sourceFlowId
-                    : null;
-
-                return (
-                  <PolicySwimlaneCard
-                    key={`${lane.flowId}-${lane.flow?.id ?? lane.state}`}
-                    lane={lane}
-                    laneColor={laneColor}
-                    initiallyCollapsed={bundle.lanes.length > 8 && !isVerdictEntry && !isVerdictFinal}
-                    flowNames={flowNames}
-                    contextIndex={contextIndex}
-                    crossbarByKey={crossbarByKey}
-                    defaultExits={defaultExits}
-                    redirectGraph={redirectGraph}
-                    isVerdictEntry={isVerdictEntry}
-                    isVerdictFinal={isVerdictFinal}
-                    verdictMatchedPriorities={matchedPriorities}
-                    redirectHoverFromFlowId={redirectHoverFromFlowId}
-                    selectedExitKey={effectiveSelectedExitKey}
-                    busyFlowId={busyFlowId}
-                    busyRuleId={busyRuleId}
-                    onToggleFlow={(flow) => void handleToggleFlow(flow)}
-                    onEditFlow={(flow) => setFlowModal({ open: true, flow, initialFlowId: null })}
-                    onDeleteFlow={(flow) => void requestDeleteFlow(flow)}
-                    onAdoptFlow={(flowId) =>
-                      setFlowModal({ open: true, flow: null, initialFlowId: flowId })
-                    }
-                    onAddDstRule={(flowId) =>
-                      setDstModal({ open: true, rule: null, defaultFlowId: flowId })
-                    }
-                    onToggleDstRule={(rule) => void handleToggleDstRule(rule)}
-                    onEditDstRule={(rule) =>
-                      setDstModal({ open: true, rule, defaultFlowId: rule.flow_id })
-                    }
-                    onDeleteDstRule={(rule) => void handleDeleteDstRule(rule)}
-                    onHoverRedirectTarget={(targetFlowId, sourceFlowId) =>
-                      setRedirectHover(
-                        targetFlowId !== null && sourceFlowId !== null
-                          ? { targetFlowId, sourceFlowId }
-                          : null,
-                      )
-                    }
-                    onSelectExitKey={handleToggleExitKey}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </section>
-        {/* 3. Exit Crossbar Strip + CAKE Egress Shaper Nameplates */}
-        <ExitCrossbarStrip
-          exits={crossbarExits}
-          selectedExitKey={effectiveSelectedExitKey}
-          verdictSelectedIfaces={verdictHighlight?.selectedExitIfaces ?? new Set()}
-          onToggleExitFilter={handleToggleExitKey}
-          onClearExitFilter={() => setSelectedExitKey(null)}
-          onEditShaper={(exit) => setShaperModalExitId(exit.id)}
-        />
-
+            return (
+              <PolicySwimlaneCard
+                key={`${lane.flowId}-${lane.flow?.id ?? lane.state}`}
+                lane={lane}
+                laneColor={laneColor}
+                expanded={expandedFlows.has(lane.flowId)}
+                dnsRuleCount={dnsQuery.data ? dnsCounts.get(lane.flowId) ?? 0 : undefined}
+                verdictDnsPriorities={verdictHighlight?.matchedDnsPrioritiesByFlowId.get(lane.flowId)}
+                onExpand={() => toggleFlowDetails(lane.flowId)}
+                onEditShaper={setShaperModalExitId}
+                flowNames={flowNames}
+                contextIndex={contextIndex}
+                crossbarByKey={crossbarByKey}
+                defaultExits={defaultExits}
+                redirectGraph={redirectGraph}
+                isVerdictEntry={isVerdictEntry}
+                isVerdictFinal={isVerdictFinal}
+                verdictMatchedPriorities={matchedPriorities}
+                redirectHoverFromFlowId={redirectHoverFromFlowId}
+                selectedExitKey={effectiveSelectedExitKey}
+                busyFlowId={busyFlowId}
+                busyRuleId={busyRuleId}
+                onToggleFlow={(flow) => void handleToggleFlow(flow)}
+                onEditFlow={(flow) => setFlowModal({ open: true, flow, initialFlowId: null })}
+                onDeleteFlow={(flow) => void requestDeleteFlow(flow)}
+                onAdoptFlow={(flowId) =>
+                  setFlowModal({ open: true, flow: null, initialFlowId: flowId })
+                }
+                onAddDstRule={(flowId) =>
+                  setDstModal({ open: true, rule: null, defaultFlowId: flowId })
+                }
+                onToggleDstRule={(rule) => void handleToggleDstRule(rule)}
+                onEditDstRule={(rule) =>
+                  setDstModal({ open: true, rule, defaultFlowId: rule.flow_id })
+                }
+                onDeleteDstRule={(rule) => void handleDeleteDstRule(rule)}
+                onHoverRedirectTarget={(targetFlowId, sourceFlowId) =>
+                  setRedirectHover(
+                    targetFlowId !== null && sourceFlowId !== null
+                      ? { targetFlowId, sourceFlowId }
+                      : null,
+                  )
+                }
+                onSelectExitKey={handleToggleExitKey}
+              />
+            );
+          })}
+        </LedgerFrame>
       </div>
+      <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset}
+        title={t("networkFlows.actions.resetCacheTitle")} description={t("networkFlows.actions.resetCacheDesc")}
+        confirmLabel={t("networkFlows.actions.resetCacheConfirm")} onConfirm={() => void handleResetCache()} />
 
-      {!inlineFilters ? (
-        <ResponsiveDrawer open={filtersOpen} onOpenChange={setFiltersOpen}
-          title={t("networkFlows.filters.title")} closeLabel={t("common.close")}
-          footer={
-            <div className="flex items-center justify-between gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                {t("networkFlows.filters.clear")}
-              </Button>
-              <Button type="button" variant="primary" size="sm" onClick={() => setFiltersOpen(false)}>
-                {t("networkFlows.filters.done")}
-              </Button>
-            </div>
-          }>
-          <div className="grid gap-2">{filterFields}</div>
-        </ResponsiveDrawer>
-      ) : null}
+      <ResponsiveDrawer open={filtersOpen} onOpenChange={setFiltersOpen}
+        title={t("networkFlows.filters.title")} closeLabel={t("networkFlows.filters.close")}
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+              {t("networkFlows.filters.clear")}
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={() => setFiltersOpen(false)}>
+              {t("networkFlows.filters.done")}
+            </Button>
+          </div>
+        }>
+        <div className="grid gap-2">{filterFields}</div>
+      </ResponsiveDrawer>
 
       <ConfirmDialog open={deleteRequest !== null}
         onOpenChange={(open) => { if (!open) setDeleteRequest(null); }}
@@ -704,6 +760,6 @@ export function FlowsWorkbench() {
         }}
         onReload={handleReload}
       />
-    </div>
+    </WorkspaceFrame>
   );
 }

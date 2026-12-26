@@ -514,6 +514,21 @@ export function parseNativeArgv(text: string): string[] | null {
   }
 }
 
+export function buildDockerRestartSpec(
+  restart: string,
+  retries: string,
+): Pick<DockerCmdSpec, "restart" | "restart_max_retries"> {
+  if (restart === "none") return {};
+  const trimmedRetries = retries.trim();
+  if (restart === "on-failure" && /^\d+$/.test(trimmedRetries)) {
+    return {
+      restart: "on-failure:<max-retries>",
+      restart_max_retries: Number(trimmedRetries),
+    };
+  }
+  return { restart };
+}
+
 export function buildDockerRawSpec(input: {
   image: string;
   networkMode: string;

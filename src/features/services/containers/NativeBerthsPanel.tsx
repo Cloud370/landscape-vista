@@ -2,11 +2,12 @@ import { useState } from "react";
 import { FileText, Pencil, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ModalDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerMessage, LedgerState } from "./ContainerLedger";
+import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
 import type { NativeContainerItem, NativeNetworkItem } from "./containers-workbench-model";
 
 export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyIds, onEditContainer, onInspectLogs, onStartContainer, onRestartContainer, onStopContainer, onDeleteContainer }: {
@@ -26,7 +27,6 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
   const [deleteTarget, setDeleteTarget] = useState<NativeContainerItem | null>(null);
   const [forceDelete, setForceDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const missing = t("containers.ledger.missing");
 
   async function confirmDelete() {
     if (!deleteTarget?.id || deleting) return;
@@ -37,14 +37,17 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
   }
 
   if (!rows.length) {
-    return <LedgerMessage>{t(!available ? "containers.native.unavailableTitle" : filtered ? "containers.native.emptyFilteredTitle" : "containers.native.emptyTitle")}</LedgerMessage>;
+    return <LedgerFrame label={t("containers.tabs.native")} state={{
+      kind: !available ? "unavailable" : filtered ? "filteredEmpty" : "unconfigured",
+      message: t(!available ? "containers.native.unavailableTitle" : filtered ? "containers.native.emptyFilteredTitle" : "containers.native.emptyTitle"),
+    }} />;
   }
 
   return (
     <>
       <ContainerLedger kind="native" label={t("containers.tabs.native")} columns={[
-        t("containers.ledger.name"), t("containers.ledger.runtime"), t("containers.native.fields.network"),
-        t("containers.native.fields.ipv4"), t("containers.native.fields.pid"), t("containers.ledger.actions"),
+        t("containers.ledger.identity"), t("containers.ledger.runningStatus"), t("containers.ledger.networkAddress"),
+        t("containers.ledger.routingExit"), t("containers.ledger.actions"),
       ]}>
         {rows.map((item) => {
           const { id, name, state } = item;
@@ -54,32 +57,24 @@ export function NativeBerthsPanel({ rows, available, filtered, networkMap, busyI
           const Icon = canStop ? Square : Play;
           const actionLabel = t(canStop ? "containers.native.actions.stop" : "containers.native.actions.start");
           return (
-            <div key={id ?? name} role="row" data-slot="native-ledger-row" className="container-ledger-row text-[13px] hover:bg-surface-subtle">
+            <div key={id ?? name} role="row" data-ledger-row="" data-slot="native-ledger-row" className="container-ledger-row text-[13px] hover:bg-surface-subtle">
               <LedgerIdentity name={name} detail={item.image} />
               <LedgerState label={t(`containers.native.states.${state}`)} running={state === "running"}
                 detail={t(item.enabled ? "containers.ledger.autostartOn" : "containers.ledger.autostartOff")} />
               <LedgerCell>
-                <div className="truncate">{t(`containers.native.networkModes.${item.networkMode}`)}</div>
-                {bridge ? <div className="truncate font-mono text-xs text-muted">{bridge.bridge}</div> : null}
+                <div className="truncate">{bridge?.bridge ?? t(`containers.native.networkModes.${item.networkMode}`)}</div>
+                {item.ipv4 && <div className="truncate font-mono text-xs text-muted">{item.ipv4}</div>}
               </LedgerCell>
-              <LedgerCell className="font-mono text-xs text-muted">
-                <div className="truncate">{item.ipv4 ?? missing}</div>
-                {item.mac ? <div className="truncate">{item.mac}</div> : null}
-              </LedgerCell>
-              <LedgerCell className="truncate font-mono text-xs text-muted">{item.pid ?? missing}</LedgerCell>
-              <LedgerCell className="flex items-center gap-1">
-                <Tooltip content={actionLabel}>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={actionLabel} disabled={busy}
-                    onClick={() => { if (id) (canStop ? onStopContainer : onStartContainer)(id, name); }}>
-                    <Icon className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </Tooltip>
+              <LedgerCell className="truncate text-muted">{t("containers.docker.exitBadge.unregistered")}</LedgerCell>
+              <LedgerCell actions className="flex items-center">
                 <Tooltip content={t("containers.native.actions.logs")}>
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={t("containers.native.actions.logs")} disabled={!id} onClick={() => { if (id) onInspectLogs({ id, name }); }}>
                     <FileText className="size-3.5" aria-hidden="true" />
                   </Button>
                 </Tooltip>
                 <RowActionMenu label={t("containers.ledger.rowActions", { name })} items={[
+                  { id: canStop ? "stop" : "start", label: actionLabel, icon: Icon, disabled: busy,
+                    onSelect: () => { if (id) (canStop ? onStopContainer : onStartContainer)(id, name); } },
                   { id: "restart", label: t("containers.native.actions.restart"), icon: RotateCw, disabled: busy || !canStop, onSelect: () => { if (id) onRestartContainer(id, name); } },
                   { id: "edit", label: t("containers.native.actions.edit"), icon: Pencil, disabled: busy, onSelect: () => { if (id) onEditContainer(id); } },
                   { id: "delete", label: t("containers.native.actions.delete"), icon: Trash2, tone: "danger", disabled: busy, onSelect: () => {

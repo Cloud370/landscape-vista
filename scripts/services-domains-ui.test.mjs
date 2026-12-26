@@ -4,7 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { buildDomainChains, parsedCertificate, prepareCertificate, prepareDdns } from "../src/lib/domain/domains.ts";
 import {
   aggregateFamily, certificateDays, compareExpiry, coverageRows, dayMs, expiryBucket, matchingWildcard,
-  selectCoverageCertificate, selectExpiry,
+  selectCoverageCertificate, selectDomainScope, selectExpiry,
 } from "../src/features/services/domains/workbench-model.ts";
 import {
   providerDefaults, validateAccountDraft, validateCertificateDraft, validateJobDraft, validateProviderDraft,
@@ -105,6 +105,17 @@ test("IPv4 success never hides IPv6 failure or turns a mixed family into success
   assert.equal(aggregateFamily([{ enabled: false, ipv6: failed }, { enabled: true, ipv6: ok }], "ipv6").status, "success");
   assert.equal(aggregateFamily([{ enabled: true, ipv6: null }, { enabled: true, ipv6: ok }], "ipv6").status, null);
   assert.equal(aggregateFamily([{ enabled: true, ipv6: { status: "idle", reason: "not_configured", ips: [] } }], "ipv6").reason, "not_configured");
+});
+
+test("scope counts follow observed health and the actual certificate renewal window", () => {
+  const bundle = sample();
+  const coverage = coverageRows(bundle.chains, bundle.gateway, now);
+  const read = (scope) => selectDomainScope(bundle, coverage, scope, now);
+  assert.deepEqual(read("expiring").certificates.map(({ id }) => id), ["wildcard", "api-only"]);
+  assert.deepEqual(read("attention").ddns.map(({ id }) => id), ["d"]);
+  assert.deepEqual(read("healthy").ddns, []);
+  assert.deepEqual(read("healthy").certificates.map(({ id }) => id), ["healthy", "long"]);
+  assert.deepEqual(read("healthy").coverage.map(({ domain }) => domain), ["example.net", "new.home.arpa"]);
 });
 
 test("expiry selections scope all five ledgers through certificate associations", () => {

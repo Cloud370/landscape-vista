@@ -9,7 +9,7 @@ import { computeLeaseRemainingRatio } from "./devices-stage-model";
 const RING_RADIUS = 4.2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-export function formatLeaseRemainingLabel(
+function formatLeaseRemainingLabel(
   t: TFunction,
   remainingMs: number | null,
 ): string | null {
@@ -29,12 +29,12 @@ export function formatLeaseRemainingLabel(
 }
 
 /**
- * Pure graphical IPv4 source marker shared across stage device chips and directory rows:
+ * IPv4 source marker for the device directory and inspector:
  * - Static binding: crisp lock glyph
  * - DHCP lease: precision SVG remaining-lease arc ring (falls back to Clock when duration/time is missing)
  * - ARP only: dashed circle
  */
-export function IpSourceGlyph({
+function IpSourceGlyph({
   row,
   nowMs,
   className,

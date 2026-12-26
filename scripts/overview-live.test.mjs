@@ -803,7 +803,7 @@ test("blocked flows (empty or all-zero-weight flow_targets) mark blocked=true wi
   const wsBlocked = model.routes.find((r) => r.flowId === 205);
   assert.ok(wsBlocked);
   assert.equal(wsBlocked.blocked, true);
-  assert.equal(wsBlocked.colorKey, "slate");
+  assert.equal(wsBlocked.colorKey, "1");
   assert.deepEqual(wsBlocked.exitIds, []);
   assert.ok(model.exitEdges.every((edge) => edge.routeId !== wsBlocked.id));
   assert.ok(model.exits.every((exit) => exit.id !== "exit:default"));

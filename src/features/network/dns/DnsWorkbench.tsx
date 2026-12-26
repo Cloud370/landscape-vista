@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { PageStateCard } from "@/components/ui/page-state";
-import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { StatusDot } from "@/components/ui/status-dot";
+import { useSearchParams } from "react-router";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { Button } from "@/components/ui/button";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import type { VistaSectionMeta } from "@/router/routes";
 import { useToast } from "@/components/ui/toast";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
 import {
@@ -16,18 +18,20 @@ import {
   startDns,
   stopDns,
 } from "@/lib/api/dns";
+import { fetchFlowsBundle } from "@/lib/api/flows";
 import { fetchDomainTrace } from "@/lib/api/trace";
 import { looksLikeDomain, normalizeDomainInput } from "@/lib/domain/overview";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { queryKeys } from "@/lib/query-keys";
-import { cn } from "@/lib/utils";
+import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { DnsCacheModal } from "./DnsCacheModal";
 import { DnsProbeBar, type DnsProbeState } from "./DnsProbeBar";
 import { DnsRedirectModal } from "./DnsRedirectModal";
 import { DnsRedirectsStage } from "./DnsRedirectsStage";
 import { DnsRuleModal } from "./DnsRuleModal";
 import { DnsRulePipeline } from "./DnsRulePipeline";
-import { DnsStageHeader } from "./DnsStageHeader";
+import { DnsWorkbenchBar, type DnsView } from "./DnsWorkbenchBar";
+import { DnsReferences, type DnsReference } from "./DnsReferences";
 import { DnsUpstreamIndex } from "./DnsUpstreamIndex";
 import { DnsUpstreamModal } from "./DnsUpstreamModal";
 import {
@@ -36,6 +40,9 @@ import {
   buildStaticRedirectViews,
   buildUpstreamIndex,
   extractProbeSampleDomains,
+  filterDnsRules,
+  resolveDnsFlowScope,
+  parseDnsInteger,
   matchProbeOutcomeToBundle,
   summarizeDnsWorkbench,
   type DnsPipelineRule,
@@ -46,8 +53,6 @@ import {
   type DnsUpstreamIndexItem,
 } from "./dns-workbench-model";
 
-type WorkbenchTab = "pipeline" | "redirects" | "upstreams";
-
 const IDLE_PROBE: DnsProbeState = {
   domain: "",
   flowId: 0,
@@ -56,11 +61,12 @@ const IDLE_PROBE: DnsProbeState = {
   match: null,
 };
 
-export function DnsWorkbench() {
+export function DnsWorkbench({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const wide = useMediaQuery("(min-width: 1280px)");
+  const dockInspector = useMediaQuery("(min-width: 1024px)");
+  const [params, setParams] = useSearchParams();
 
   const dnsQuery = useQuery({
     queryKey: queryKeys.dns.all,
@@ -69,22 +75,25 @@ export function DnsWorkbench() {
     retry: 1,
   });
 
-  // Read cached overview snapshot quietly for WAN links (used by fetchDomainTrace) and friendly flow names.
-  const overviewQuery = useOverviewQuery({ paused: true });
-  const overview = overviewQuery.data;
+  const flowsQuery = useQuery({
+    queryKey: queryKeys.flows.all,
+    queryFn: ({ signal }) => fetchFlowsBundle(signal),
+    staleTime: 8_000,
+    retry: 1,
+  });
+  const overview = useOverviewQuery({ paused: true }).data;
 
-  const [storedTab, setActiveTab] = useState<WorkbenchTab>("pipeline");
-  const activeTab = wide && storedTab === "upstreams" ? "pipeline" : storedTab;
+  const [activeTab, setActiveTab] = useState<DnsView>("pipeline");
   const [ruleSearch, setRuleSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useSearchShortcut(searchRef, activeTab === "pipeline");
   const [focusRequest, setFocusRequest] = useState<{ ruleId: string } | null>(null);
   const clearFocusRequest = useCallback(() => setFocusRequest(null), []);
-  const [activeFlowId, setActiveFlowId] = useState<number>(0);
-  const [selectedUpstreamId, setSelectedUpstreamId] = useState<string | null>(null);
-  const [hoveredUpstreamId, setHoveredUpstreamId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ kind: "rule" | "upstream"; id: string } | null>(null);
 
-  // Domain probe state
+  const [probeOpen, setProbeOpen] = useState(false);
   const [probeInput, setProbeInput] = useState("");
-  const [probeFlowId, setProbeFlowId] = useState<number>(0);
+  const [probeScope, setProbeScope] = useState<{ scope: string; id: number } | null>(null);
   const [probe, setProbe] = useState<DnsProbeState>(IDLE_PROBE);
   const probeAbortRef = useRef<AbortController | null>(null);
 
@@ -134,8 +143,11 @@ export function DnsWorkbench() {
         map.set(route.flowId, route.routeLabel.trim());
       }
     }
+    for (const lane of flowsQuery.data?.lanes ?? []) {
+      map.set(lane.flowId, lane.flow?.name?.trim() || lane.flow?.remark?.trim() || map.get(lane.flowId) || "");
+    }
     return map;
-  }, [overview]);
+  }, [overview, flowsQuery.data]);
 
   const bundle = dnsQuery.data ?? null;
 
@@ -167,45 +179,37 @@ export function DnsWorkbench() {
     [bundle, flowLanes],
   );
 
-  // Reconcile activeFlowId and selectedUpstreamId when data updates
-  const activeLane = useMemo(
-    () => flowLanes.find((lane) => lane.flowId === activeFlowId) ?? flowLanes[0] ?? null,
-    [flowLanes, activeFlowId],
-  );
-  const resolvedFlowId = activeLane?.flowId ?? 0;
+  const scope = resolveDnsFlowScope(params.get("flow"), flowLanes);
+  const resolvedFlowId = scope === "all" ? 0 : Number(scope);
+  const probeFlowId = probeScope?.scope === scope
+    && flowLanes.some((lane) => lane.flowId === probeScope.id) ? probeScope.id : resolvedFlowId;
 
-  const selectedUpstream = useMemo(
-    () => (selectedUpstreamId ? upstreamById.get(selectedUpstreamId) ?? null : null),
-    [selectedUpstreamId, upstreamById],
-  );
-
-  const sampleDomains = useMemo(
-    () => (bundle ? extractProbeSampleDomains(bundle, probeFlowId) : []),
-    [bundle, probeFlowId],
-  );
-
-  const knownFlowIds = useMemo(
-    () => flowLanes.map((lane) => lane.flowId),
-    [flowLanes],
-  );
-
+  const sampleDomains = bundle ? extractProbeSampleDomains(bundle, probeFlowId) : [];
+  const visibleRules = filterDnsRules(flowLanes, scope, upstreamById, ruleSearch);
+  const rulesById = useMemo(() => new Map(flowLanes.flatMap((lane) => lane.rules.map((rule) => [rule.id, rule] as const))), [flowLanes]);
+  const selectedUpstream = selection?.kind === "upstream" ? upstreamById.get(selection.id) : undefined;
+  const selectedRule = selection?.kind === "rule" ? rulesById.get(selection.id) : undefined;
+  const reference: DnsReference | null = selectedUpstream ? {
+    kind: "upstream", upstream: selectedUpstream,
+    rules: selectedUpstream.referencingRuleIds.flatMap((id) => {
+      const rule = rulesById.get(id);
+      return rule ? [rule] : [];
+    }),
+  } : selectedRule ? {
+    kind: "rule", rule: selectedRule, upstream: upstreamById.get(selectedRule.config.upstream_id),
+  } : null;
+  const linkPriority = parseDnsInteger(params.get("priority") ?? "");
+  const linkedRule = linkPriority === null || scope === "all" ? undefined
+    : visibleRules.find((rule) => rule.index === linkPriority && rule.config.enable);
   const activeProbeMatch = probe.status === "done" ? probe.match : null;
 
-  const tabOptions = useMemo<SegmentedOption<WorkbenchTab>[]>(
-    () => {
-      const options: SegmentedOption<WorkbenchTab>[] = [{
-        value: "pipeline",
-        label: `${t("networkDns.tabs.pipeline")} (${summary?.totalRules ?? 0})`,
-      },
-      {
-        value: "redirects",
-        label: `${t("networkDns.tabs.redirects")} (${summary?.totalRedirects ?? 0})`,
-      }];
-      if (!wide) options.push({ value: "upstreams", label: t("networkDns.tabs.upstreams") });
-      return options;
-    },
-    [summary?.totalRedirects, summary?.totalRules, t, wide],
-  );
+  const applyFlowScope = useCallback((value: string) => {
+    const next = new URLSearchParams(params);
+    next.delete("priority");
+    if (value === "all") next.delete("flow");
+    else next.set("flow", value);
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  }, [params, setParams]);
 
   const handleReload = useCallback(async () => {
     await dnsQuery.refetch();
@@ -243,7 +247,6 @@ export function DnsWorkbench() {
           normalized,
           overview?.wanLinks ?? [],
           controller.signal,
-          null,
           targetFlowId,
         );
         if (controller.signal.aborted) return;
@@ -272,11 +275,10 @@ export function DnsWorkbench() {
           setActiveTab("redirects");
         } else if (match?.kind === "rule") {
           setActiveTab("pipeline");
-          setActiveFlowId(targetFlowId);
+          applyFlowScope(String(targetFlowId));
           setRuleSearch("");
-          if (selectedUpstreamId && match.matchedUpstreamId && selectedUpstreamId !== match.matchedUpstreamId) {
-            setSelectedUpstreamId(null);
-          }
+          setSelection(null);
+          if (match.matchedRuleId) setFocusRequest({ ruleId: match.matchedRuleId });
         }
       } catch {
         if (controller.signal.aborted) return;
@@ -295,7 +297,7 @@ export function DnsWorkbench() {
       overview?.wanLinks,
       probeFlowId,
       probeInput,
-      selectedUpstreamId,
+      applyFlowScope,
       upstreamIndex,
     ],
   );
@@ -368,7 +370,7 @@ export function DnsWorkbench() {
     if (!item.config.id) return;
     const res = await deleteDnsUpstream(item.config.id);
     if (res.kind === "success") {
-      if (selectedUpstreamId === item.id) setSelectedUpstreamId(null);
+      if (selection?.kind === "upstream" && selection.id === item.id) setSelection(null);
       notify(t("networkDns.upstreams.deletedToast", { name: item.displayName }), "success");
     } else {
       notify(t("networkDns.upstreams.deleteFailed"), "error");
@@ -413,201 +415,98 @@ export function DnsWorkbench() {
     }
   };
 
-  function selectFlow(flowId: number) {
-    if (flowId !== resolvedFlowId || flowId !== probeFlowId) clearProbe();
-    setActiveFlowId(flowId);
-    setProbeFlowId(flowId);
+  function selectFlow(value: string) {
+    clearProbe();
+    setProbeScope(null);
+    setSelection(null);
+    applyFlowScope(value);
   }
 
   function jumpToRule(flowId: number, ruleId: string) {
     setActiveTab("pipeline");
-    setSelectedUpstreamId(null);
     setRuleSearch("");
-    selectFlow(flowId);
-    setFocusRequest({ ruleId });
+    applyFlowScope(String(flowId));
+    setSelection({ kind: "rule", id: ruleId });
+    if (dockInspector) setFocusRequest({ ruleId });
   }
 
-  function handleJumpShadowed() {
-    const lane = flowLanes.find((candidate) => candidate.shadowedCount > 0);
-    const rule = lane?.rules.find((candidate) => candidate.shadowedBy);
-    if (lane && rule) jumpToRule(lane.flowId, rule.id);
+  function jumpToUpstream(id: string) {
+    setActiveTab("upstreams");
+    setSelection({ kind: "upstream", id });
   }
 
-  if (dnsQuery.isLoading) {
-    return <PageStateCard kind="loading" description={t("networkDns.loading")} />;
-  }
-
-  if (dnsQuery.isError || !bundle || !summary || !activeLane) {
+  if (!bundle || !summary) {
     return (
-      <PageStateCard
-        kind="error"
-        title={t("networkDns.loadErrorTitle")}
-        description={t("networkDns.loadErrorDesc")}
-        retryLabel={t("common.retry")}
-        onRetry={() => void dnsQuery.refetch()}
-      />
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("networkDns.title")} state={{
+          kind: dnsQuery.isError ? "error" : "loading",
+          message: t(dnsQuery.isError ? "networkDns.loadErrorDesc" : "networkDns.loading"),
+          action: dnsQuery.isError ? (
+            <Button type="button" size="sm" onClick={() => void dnsQuery.refetch()}>{t("common.retry")}</Button>
+          ) : undefined,
+        }} />
+      </WorkspaceFrame>
     );
   }
 
-  const upstreamRail = (
-    <DnsUpstreamIndex
-      upstreams={upstreamIndex}
-      selectedUpstreamId={selectedUpstream?.id ?? null}
-      probedUpstreamId={activeProbeMatch?.matchedUpstreamId ?? null}
-      onSelectUpstream={(id) => {
-        setSelectedUpstreamId(id);
-        setHoveredUpstreamId(null);
-        if (!wide) setActiveTab("pipeline");
-      }}
-      onHoverUpstream={setHoveredUpstreamId}
-      onAddUpstream={wide ? () => setUpstreamModal({ open: true, upstream: null }) : undefined}
-      onEditUpstream={(item) => setUpstreamModal({ open: true, upstream: item.config })}
-      onDeleteUpstream={(item) => void handleDeleteUpstream(item)}
-    />
+  function createForView() {
+    if (activeTab === "pipeline") setRuleModal({ open: true, rule: null });
+    else if (activeTab === "upstreams") setUpstreamModal({ open: true, upstream: null });
+    else setRedirectModal({ open: true, redirect: null });
+  }
+
+  const inspector = reference && (
+    <DnsReferences reference={reference} desktop={dockInspector} onClose={() => setSelection(null)}
+      onRule={jumpToRule} onUpstream={jumpToUpstream} />
   );
 
   return (
-    <div className="mx-auto w-full max-w-[110rem] px-3 py-2 sm:px-6 sm:py-4 lg:px-7">
-      <section
-        data-slot="dns-workbench"
-        aria-busy={dnsQuery.isFetching}
-        className="@container/dns-shell overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
-      >
-        {/* 1. Top Visual Stage + Honest DNS Service Status Bar */}
-        <DnsStageHeader
-          summary={summary}
-          activeTab={activeTab}
-          isFetching={dnsQuery.isFetching}
-          serviceBusy={serviceBusy}
-          onStartService={() => void handleStartService()}
-          onStopService={() => void handleStopService()}
-          onOpenCacheModal={() => setCacheModalOpen(true)}
-          onRefresh={() => void dnsQuery.refetch()}
-          onPrimaryCreate={() => {
-            if (activeTab === "pipeline") {
-              setRuleModal({ open: true, rule: null });
-            } else if (activeTab === "upstreams") {
-              setUpstreamModal({ open: true, upstream: null });
-            } else {
-              setRedirectModal({ open: true, redirect: null });
-            }
-          }}
-          onJumpShadowed={handleJumpShadowed}
-        />
-
-        {/* 2. Read-Only Domain ProbeBar */}
-        <DnsProbeBar
-          inputDomain={probeInput}
-          probeFlowId={probeFlowId}
-          flowLanes={flowLanes}
-          sampleDomains={sampleDomains}
-          probe={probe}
-          onChangeDomain={(domain) => { setProbeInput(domain); clearProbe(); }}
-          onChangeFlowId={(nextFlowId) => { setProbeFlowId(nextFlowId); clearProbe(); }}
-          onSubmitProbe={(domain, fid) => void handleRunProbe(domain, fid)}
-          onClearProbe={clearProbe}
-        />
-
-        {/* 3. Segmented Section Switch + Flow Switcher Bar */}
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface px-3 py-1.5 lg:flex-nowrap lg:gap-3 sm:px-5">
-          <SegmentedControl
-            options={tabOptions}
-            value={activeTab}
-            onChange={setActiveTab}
-            ariaLabel={t("networkDns.tabs.ariaLabel")}
-            size="sm"
-          />
-
-          {activeTab === "pipeline" ? (
-            <div
-              data-slot="dns-flow-switcher"
-              role="group"
-              aria-label={t("networkDns.flows.switcherLabel")}
-              className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain p-0.5"
-            >
-              {flowLanes.map((lane) => {
-                const isActive = lane.flowId === resolvedFlowId;
-                const label = lane.isDefault
-                  ? t("networkDns.flows.defaultName")
-                  : lane.flowName
-                    ? t("networkDns.flows.customNamed", { id: lane.flowId, name: lane.flowName })
-                    : t("networkDns.flows.customName", { id: lane.flowId });
-
-                return (
-                  <button
-                    key={lane.flowId}
-                    type="button"
-                    data-slot="dns-flow-pill"
-                    data-flow-id={lane.flowId}
-                    aria-pressed={isActive}
-                    onClick={() => selectFlow(lane.flowId)}
-                    className={cn(
-                      "inline-flex h-7 max-w-44 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                      isActive
-                        ? "border-accent/40 bg-accent-soft text-accent"
-                        : "border-hairline bg-surface-subtle/50 text-muted hover:border-muted/40 hover:text-ink",
-                    )}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: lane.color }}
-                    />
-                    <span className="min-w-0 truncate">{label}</span>
-                    <span className="font-mono text-[0.6875rem] opacity-75 tabular-nums">
-                      {`${lane.enabledCount}/${lane.totalCount}`}
-                    </span>
-                    {lane.status?.phase === "failed" ? (
-                      <StatusDot tone="danger" size="sm" />
-                    ) : lane.shadowedCount > 0 ? (
-                      <StatusDot tone="warn" size="sm" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-
-        {/* 4. Linked Primary Content: Pipeline + Shared Upstreams OR Redirects */}
+    <WorkspaceFrame section={section} inspector={dockInspector ? inspector : undefined} bar={
+      <>
+        <DnsWorkbenchBar summary={summary} view={activeTab} lanes={flowLanes} scope={scope}
+          search={ruleSearch} searchRef={searchRef} fetching={dnsQuery.isFetching} serviceBusy={serviceBusy}
+          probeOpen={probeOpen} onProbe={() => setProbeOpen(!probeOpen)}
+          onView={(view) => { setActiveTab(view); setSelection(null); }}
+          onScope={selectFlow} onSearch={setRuleSearch} onStart={() => void handleStartService()}
+          onStop={() => void handleStopService()} onCache={() => setCacheModalOpen(true)}
+          onRefresh={() => { void dnsQuery.refetch(); void flowsQuery.refetch(); }} onCreate={createForView} />
+        {probeOpen && (
+          <DnsProbeBar inputDomain={probeInput} probeFlowId={probeFlowId} flowLanes={flowLanes}
+            sampleDomains={sampleDomains} probe={probe}
+            onChangeDomain={(domain) => { setProbeInput(domain); clearProbe(); }}
+            onChangeFlowId={(id) => { setProbeScope({ scope, id }); clearProbe(); }}
+            onSubmitProbe={(domain, id) => void handleRunProbe(domain, id)} onClearProbe={clearProbe} />
+        )}
+      </>
+    }>
+      <div data-slot="dns-workbench" aria-busy={dnsQuery.isFetching}>
         {activeTab === "pipeline" ? (
-          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,25%)]">
-            <DnsRulePipeline
-              lane={activeLane}
-              upstreamById={upstreamById}
-              selectedUpstream={selectedUpstream}
-              hoveredUpstreamId={hoveredUpstreamId}
-              probedRuleId={activeProbeMatch?.matchedRuleId ?? null}
-              busyRuleIds={busyRuleIds}
-              focusRequest={focusRequest}
-              onFocusHandled={clearFocusRequest}
-              search={ruleSearch}
-              onSearch={setRuleSearch}
-              onSelectUpstream={setSelectedUpstreamId}
-              onJumpToFlow={selectFlow}
-              onJumpToRule={jumpToRule}
-              onToggleRule={(rule) => void handleToggleRule(rule)}
-              onEditRule={(rule) => setRuleModal({ open: true, rule: rule.config })}
-              onDeleteRule={(rule) => void handleDeleteRule(rule)}
-            />
-
-            {wide ? upstreamRail : null}
-          </div>
-        ) : activeTab === "upstreams" ? upstreamRail : (
-          <DnsRedirectsStage
-            staticRedirects={staticRedirects}
-            dynamicState={dynamicState}
+          <DnsRulePipeline rules={visibleRules} allFlows={scope === "all"} filtered={Boolean(ruleSearch.trim())}
+            upstreamById={upstreamById} selectedRuleId={selectedRule?.id ?? null}
+            selectedUpstreamId={selectedUpstream?.id ?? null} probedRuleId={activeProbeMatch?.matchedRuleId ?? linkedRule?.id ?? null}
+            busyRuleIds={busyRuleIds} focusRequest={focusRequest} onFocusHandled={clearFocusRequest}
+            onSelectUpstream={(id) => setSelection({ kind: "upstream", id })}
+            onSelectRule={(id) => setSelection({ kind: "rule", id })} onJumpToRule={jumpToRule}
+            onToggleRule={(rule) => void handleToggleRule(rule)}
+            onEditRule={(rule) => setRuleModal({ open: true, rule: rule.config })}
+            onDeleteRule={(rule) => void handleDeleteRule(rule)} />
+        ) : activeTab === "upstreams" ? (
+          <DnsUpstreamIndex upstreams={upstreamIndex} selectedUpstreamId={selectedUpstream?.id ?? null}
+            probedUpstreamId={activeProbeMatch?.matchedUpstreamId ?? null}
+            onSelectUpstream={(id) => setSelection(id ? { kind: "upstream", id } : null)}
+            onEditUpstream={(item) => setUpstreamModal({ open: true, upstream: item.config })}
+            onDeleteUpstream={(item) => void handleDeleteUpstream(item)} />
+        ) : (
+          <DnsRedirectsStage staticRedirects={staticRedirects} dynamicState={dynamicState}
             probedRedirectId={activeProbeMatch?.matchedRedirectId ?? null}
-            probedDynamicSourceId={activeProbeMatch?.matchedDynamicSourceId ?? null}
-            busyRedirectIds={busyRedirectIds}
+            probedDynamicSourceId={activeProbeMatch?.matchedDynamicSourceId ?? null} busyRedirectIds={busyRedirectIds}
             onToggleRedirect={(item) => void handleToggleRedirect(item)}
             onEditRedirect={(item) => setRedirectModal({ open: true, redirect: item.config })}
-            onDeleteRedirect={(item) => void handleDeleteRedirect(item)}
-          />
+            onDeleteRedirect={(item) => void handleDeleteRedirect(item)} />
         )}
-      </section>
+      </div>
+      {!dockInspector && inspector}
 
-      {/* Modals (Centered ModalDialog size="wide", Bottom Sheet on 390px) */}
       <DnsRuleModal
         open={ruleModal.open}
         rule={ruleModal.rule}
@@ -628,7 +527,7 @@ export function DnsWorkbench() {
       <DnsRedirectModal
         open={redirectModal.open}
         redirect={redirectModal.redirect}
-        knownFlowIds={knownFlowIds}
+        flowLanes={flowLanes}
         onOpenChange={(open) => setRedirectModal((prev) => ({ ...prev, open }))}
         onReload={handleReload}
       />
@@ -640,6 +539,6 @@ export function DnsWorkbench() {
         flowLanes={flowLanes}
         onOpenChange={setCacheModalOpen}
       />
-    </div>
+    </WorkspaceFrame>
   );
 }

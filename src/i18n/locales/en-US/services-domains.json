@@ -38,12 +38,6 @@
     "actionDone": "Action completed.",
     "noMatches": "No entries match these filters.",
     "clearFilters": "Clear filters",
-    "kpi": {
-      "domains": "Domains",
-      "certificates": "Certificates",
-      "ddns": "DDNS Jobs",
-      "expiring": "Expiring"
-    },
     "views": {
       "label": "Domain workbench views",
       "coverage": "Coverage",
@@ -108,7 +102,8 @@
       "addSource": "Add address source",
       "removeSource": "Remove address source",
       "addRecord": "Add record",
-      "removeRecord": "Remove record"
+      "removeRecord": "Remove record",
+      "refresh": "Refresh"
     },
     "confirm": {
       "revoke": "Revoke {{name}} with its certificate authority?",
@@ -211,7 +206,22 @@
       "account_id": "Choose an ACME account.",
       "challenge": "Choose a DNS provider for DNS validation.",
       "validity_days": "Enter a positive whole number of days.",
-      "renew_before_days": "Enter zero or a positive whole number of days."
+      "renew_before_days": "Enter zero or a positive whole number of days.",
+      "api_token": "Enter this required value.",
+      "access_key_id": "Enter this required value.",
+      "access_key_secret": "Enter this required value.",
+      "secret_id": "Enter this required value.",
+      "secret_key": "Enter this required value.",
+      "secret_access_key": "Enter this required value.",
+      "region": "Enter this required value.",
+      "service_account_json": "Enter this required value.",
+      "eabKid": "Enter this required value.",
+      "eabKey": "Enter this required value.",
+      "wanLink": "Choose a WAN link.",
+      "pdLink": "Choose the IPv6 prefix source.",
+      "device": "Choose an enrolled device.",
+      "record": "Enter a relative record name.",
+      "max_ips_per_record": "Enter a positive whole number or use the default."
     },
     "certType": {
       "acme": "ACME",
@@ -292,6 +302,19 @@
       "network_error": "Provider connection failed",
       "remote_rejected": "Provider rejected the update",
       "unknown_error": "Unknown publishing error"
+    },
+    "columns": {
+      "identity": "Hostname / Source",
+      "resolution": "DNS Status",
+      "addresses": "IPv4 / IPv6",
+      "expiry": "Certificate Expiry"
+    },
+    "scope": {
+      "label": "Attention scope",
+      "all": "All",
+      "attention": "Attention",
+      "expiring": "Expiring ≤ 30d",
+      "healthy": "Healthy"
     }
   }
 }

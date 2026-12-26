@@ -11,16 +11,17 @@ import { SwitchRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { fetchGatewayRule, saveGatewayRule } from "@/lib/api/domains";
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
-import { GatewayInput, GatewayUpstreamFields } from "./GatewayUpstreamFields";
+import { GatewayInput, GatewayUpstreamFields, useGatewayRowKeys } from "./GatewayUpstreamFields";
 import { duplicateGatewayRule, gatewayRuleEdit, newGatewayRule, newGatewayTarget, type GatewayMode } from "./gateway-model";
 
 export type GatewayEditorRequest = { kind: "new" } | { kind: "edit" | "duplicate"; id: string };
 
-function GatewayPathGroupFields({ group, onChange, onRemove, number }: {
+function GatewayPathGroupFields({ group, onChange, onRemove, number, issues }: {
   group: GatewayPathGroup;
   onChange: (group: GatewayPathGroup) => void;
   onRemove: () => void;
   number: number;
+  issues: readonly string[];
 }) {
   const { t } = useTranslation();
   const rewriteId = useId();
@@ -29,6 +30,7 @@ function GatewayPathGroupFields({ group, onChange, onRemove, number }: {
       <legend className="text-xs font-medium text-muted">{t("servicesGateway.editor.pathNumber", { number })}</legend>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2">
         <GatewayInput label={t("servicesGateway.editor.prefix")} value={group.prefix} placeholder={t("servicesGateway.editor.prefixPlaceholder")}
+          error={issues.includes("prefix") ? t("servicesGateway.editor.validation.prefix") : undefined}
           onValue={(prefix) => onChange({ ...group, prefix })} />
         <FormField htmlFor={rewriteId} label={t("servicesGateway.editor.rewrite")}>
           <SelectMenu id={rewriteId} variant="field" label={t("servicesGateway.editor.rewrite")}
@@ -39,15 +41,25 @@ function GatewayPathGroupFields({ group, onChange, onRemove, number }: {
             value={group.rewrite_mode ?? "preserve"}
             onChange={(rewrite_mode) => onChange({ ...group, rewrite_mode })} />
         </FormField>
-        <Button type="button" variant="ghost" size="icon-sm" className="mt-5"
+        <Button type="button" variant="ghost" size="icon-sm" className="mt-7"
           aria-label={t("servicesGateway.editor.removePath", { number })} onClick={onRemove}>
           <X className="size-3.5" aria-hidden="true" />
         </Button>
       </div>
-      <GatewayUpstreamFields upstream={group.upstream} http
+      <GatewayUpstreamFields upstream={group.upstream} http issues={nestedIssues(issues, "upstream")}
         onChange={(upstream) => onChange({ ...group, upstream })} />
     </fieldset>
   );
+}
+
+function nestedIssues(issues: readonly string[], path: string) {
+  const prefix = `${path}.`;
+  return issues.filter((issue) => issue.startsWith(prefix)).map((issue) => issue.slice(prefix.length));
+}
+
+function missingHeaderNames(upstream: GatewayRuleConfig["upstream"], path: string) {
+  return (upstream.request_headers ?? []).flatMap(({ name }, index) => name.trim()
+    ? [] : [`${path}.request_headers.${index}.name`]);
 }
 
 type SaveFeedback = { kind: "validation" | "stale" | "conflict" | "error"; issues: string[] };
@@ -104,6 +116,17 @@ export function GatewayRuleEditor({ request, onClose }: { request: GatewayEditor
 
   async function submit(draft: GatewayRuleConfig, mode: GatewayMode) {
     if (savingRef.current || load?.kind !== "ready" || feedback?.kind === "stale") return;
+    if (mode === "host") {
+      const groups = draft.match_rule.t === "host" ? draft.match_rule.path_groups ?? [] : [];
+      const issues = [
+        ...missingHeaderNames(draft.upstream, "upstream"),
+        ...groups.flatMap(({ upstream }, index) => missingHeaderNames(upstream, `match_rule.path_groups.${index}.upstream`)),
+      ];
+      if (issues.length) {
+        setFeedback({ kind: "validation", issues });
+        return;
+      }
+    }
     const current = session.current;
     savingRef.current = true;
     setSaving(true);
@@ -134,14 +157,14 @@ export function GatewayRuleEditor({ request, onClose }: { request: GatewayEditor
       description={t(kind === "duplicate" ? "servicesGateway.editor.duplicateHint" : "servicesGateway.editor.description")}
       closeLabel={t("servicesGateway.close")}
       footer={
-        <>
+        <div className="flex w-full items-center justify-between gap-2">
           <Button type="button" size="sm" onClick={close}>{t("forms.cancel")}</Button>
           {load?.kind === "ready" && (
             <Button type="submit" form={formId} variant="primary" size="sm" disabled={saving || feedback?.kind === "stale"}>
               {t("servicesGateway.editor.save")}
             </Button>
           )}
-        </>
+        </div>
       }>
       {request && load?.kind === "ready" ? (
         <GatewayRuleForm key={revision} formId={formId} initial={load.draft} saving={saving} feedback={feedback}
@@ -169,6 +192,7 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
   const [domainText, setDomainText] = useState(() => initial.domains?.join(", ") ?? "");
   const [mode, setMode] = useState<GatewayMode>(initial.match_rule.t === "sni_proxy" ? "sni_proxy" : "host");
   const groups = draft.match_rule.t === "host" ? draft.match_rule.path_groups ?? [] : [];
+  const groupKeys = useGatewayRowKeys(groups.length);
   const hasHttpSettings = groups.length > 0 || Boolean(draft.upstream.request_headers?.length)
     || draft.upstream.client_ip_headers === "standard";
 
@@ -184,12 +208,9 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
     void onSubmit(draft, mode);
   }
 
-  const invalidFields = [...new Set(feedback?.issues.map((issue) => {
-    if (issue.startsWith("domains")) return "domains";
-    if (issue.startsWith("match_rule")) return "paths";
-    if (issue.startsWith("upstream")) return "upstream";
-    return "config";
-  }))];
+  const issues = feedback?.issues ?? [];
+  const upstreamIssues = nestedIssues(issues, "upstream");
+  const pathIssues = nestedIssues(issues, "match_rule.path_groups");
 
   return (
     <form id={formId} data-slot="proxy-rule-form" onSubmit={handleSubmit} className="text-ink">
@@ -206,13 +227,13 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <GatewayInput label={t("servicesGateway.editor.name")} value={draft.name}
             onValue={(name) => setDraft((current) => ({ ...current, name }))} />
-          <SwitchRow label={t("servicesGateway.editor.enabled")} checked={draft.enable}
+          <div className="sm:pt-6"><SwitchRow label={t("servicesGateway.editor.enabled")} checked={draft.enable}
             info={t("servicesGateway.editor.enabledHint")}
-            onChange={(enable) => setDraft((current) => ({ ...current, enable }))} />
+            onChange={(enable) => setDraft((current) => ({ ...current, enable }))} /></div>
         </div>
         <div className="space-y-1">
           <GatewayInput label={t("servicesGateway.editor.domains")} value={domainText} placeholder={t("servicesGateway.editor.domainsPlaceholder")}
-            error={invalidFields.includes("domains") ? t("servicesGateway.editor.validation.domains") : undefined}
+            error={issues.some((issue) => issue === "domains" || issue.startsWith("domains.")) ? t("servicesGateway.editor.validation.domains") : undefined}
             onValue={(value) => {
               setDomainText(value);
               setDraft((current) => ({ ...current, domains: value.split(/[\s,，]+/).filter(Boolean) }));
@@ -221,27 +242,31 @@ function GatewayRuleForm({ formId, initial, saving, feedback, onSubmit, onReload
         </div>
         <section className="space-y-2 border-t border-hairline pt-3">
           <h3 className="text-sm font-semibold">{t("servicesGateway.editor.defaultUpstream")}</h3>
-          <GatewayUpstreamFields upstream={draft.upstream} http={mode === "host"}
+          <GatewayUpstreamFields upstream={draft.upstream} http={mode === "host"} issues={upstreamIssues}
             onChange={(upstream) => setDraft((current) => ({ ...current, upstream }))} />
-          {invalidFields.includes("upstream") && <FormError>{t("servicesGateway.editor.validation.upstream")}</FormError>}
+          {issues.includes("upstream") && <FormError>{t("servicesGateway.editor.validation.upstream")}</FormError>}
         </section>
         {mode === "host" && (
           <section className="space-y-3 border-t border-hairline pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">{t("servicesGateway.editor.pathGroups")}</h3>
-              <Button type="button" size="xs" onClick={() => updatePaths([
-                ...groups, { prefix: "", rewrite_mode: "preserve", upstream: { targets: [newGatewayTarget()] } },
-              ])}>
+              <Button type="button" size="xs" onClick={() => {
+                groupKeys.add();
+                updatePaths([...groups, { prefix: "", rewrite_mode: "preserve", upstream: { targets: [newGatewayTarget()] } }]);
+              }}>
                 <Plus className="size-3.5" aria-hidden="true" />
                 {t("servicesGateway.editor.addPath")}
               </Button>
             </div>
             {groups.map((group, index) => (
-              <GatewayPathGroupFields key={index} group={group} number={index + 1}
+              <GatewayPathGroupFields key={groupKeys.keys[index]} group={group} number={index + 1} issues={nestedIssues(pathIssues, String(index))}
                 onChange={(next) => updatePaths(groups.map((item, i) => i === index ? next : item))}
-                onRemove={() => updatePaths(groups.filter((_, i) => i !== index))} />
+                onRemove={() => {
+                  groupKeys.remove(index);
+                  updatePaths(groups.filter((_, i) => i !== index));
+                }} />
             ))}
-            {invalidFields.includes("paths") && <FormError>{t("servicesGateway.editor.validation.paths")}</FormError>}
+            {(issues.includes("match_rule") || issues.includes("match_rule.path_groups")) && <FormError>{t("servicesGateway.editor.validation.paths")}</FormError>}
           </section>
         )}
         {feedback && (

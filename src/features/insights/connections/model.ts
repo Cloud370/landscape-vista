@@ -8,7 +8,8 @@ import type {
   SortOrder,
 } from "../../../lib/api/insights-meta.ts";
 import type { SortComparator } from "../../../lib/domain/collection/stable-sort.ts";
-import { FLOW_COLOR_CSS, isDefaultFlow, normalizeIp, type FlowColorKey } from "../../../lib/domain/flow-identity.ts";
+import { flowColorForId } from "../../../lib/domain/flow-colors.ts";
+import { isDefaultFlow, normalizeIp } from "../../../lib/domain/flow-identity.ts";
 import { connectionQuery } from "../../../lib/domain/insights.ts";
 import type { OverviewSnapshot } from "../../../lib/domain/overview.ts";
 
@@ -116,7 +117,6 @@ export const EMPTY_HISTORY_FILTERS: HistoryFilterDraft = {
   status: "",
 };
 
-const FLOW_PALETTE: readonly FlowColorKey[] = ["0", "1", "2", "3", "4"];
 
 export function parseConnectionsTab(raw: string | null): ConnectionsTabId {
   if (raw === "history" || raw === "ip" || raw === "iface" || raw === "live") return raw;
@@ -201,17 +201,15 @@ export function buildFlowDirectory(
   defaultFlowLabel: string,
 ): ReadonlyMap<number, FlowDisplayMeta> {
   const map = new Map<number, FlowDisplayMeta>();
-  const nonDefaultIds: number[] = [];
 
   const register = (flowId: number, label: string, exits: readonly string[]) => {
     const isDef = isDefaultFlow({ flowId });
-    if (!isDef && !map.has(flowId)) nonDefaultIds.push(flowId);
     const existing = map.get(flowId);
     map.set(flowId, {
       flowId,
       label: isDef ? defaultFlowLabel : (label.trim() || existing?.label || `#${flowId}`),
       isDefault: isDef,
-      color: isDef ? FLOW_COLOR_CSS.slate : (existing?.color ?? FLOW_COLOR_CSS["0"]),
+      color: flowColorForId(flowId),
       exits: exits.length > 0 ? exits : (existing?.exits ?? []),
     });
   };
@@ -235,14 +233,6 @@ export function buildFlowDirectory(
       policy.exits.map((target) => target.id),
     );
   }
-
-  nonDefaultIds.sort((a, b) => a - b);
-  nonDefaultIds.forEach((flowId, idx) => {
-    const entry = map.get(flowId);
-    if (!entry) return;
-    const colorKey = FLOW_PALETTE[idx % FLOW_PALETTE.length]!;
-    map.set(flowId, { ...entry, color: FLOW_COLOR_CSS[colorKey] });
-  });
 
   return map;
 }
@@ -294,7 +284,7 @@ function buildBaseRow(
     protoKey: l4ProtoKey(row.l4_proto),
     flowId: row.flow_id,
     flowLabel: flowMeta?.label ?? (row.flow_id === 0 ? ctx.defaultFlowLabel : `#${row.flow_id}`),
-    flowColor: flowMeta?.color ?? (row.flow_id === 0 ? FLOW_COLOR_CSS.slate : FLOW_COLOR_CSS["0"]),
+    flowColor: flowMeta?.color ?? flowColorForId(row.flow_id),
     flowExits: flowMeta?.exits ?? [],
     ifindex: row.ifindex,
     ifaceName: iface?.name ?? `#${row.ifindex}`,

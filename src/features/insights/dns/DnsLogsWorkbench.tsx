@@ -13,6 +13,7 @@ import {
   type ActiveCondition,
 } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
+import type { LoggedDnsQuery } from "@/lib/domain/trace";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { DnsLogDetailModal } from "./DnsLogDetailModal";
 import { DnsLogsTable } from "./DnsLogsTable";
@@ -55,11 +56,7 @@ export function DnsLogsWorkbench() {
   const [windowAnchorMs, setWindowAnchorMs] = useState(() => Date.now());
   const [selectedLog, setSelectedLog] = useState<DnsLogItem | null>(null);
   const [rowFocusLocked, setRowFocusLocked] = useState(false);
-  const [traceTarget, setTraceTarget] = useState<{
-    domain: string;
-    flowId: number;
-    device: TopDeviceSummary | null;
-  } | null>(null);
+  const [traceTarget, setTraceTarget] = useState<{ query: LoggedDnsQuery; device: TopDeviceSummary | null } | null>(null);
 
   const searchParamsRef = useRef(searchParams);
   searchParamsRef.current = searchParams;
@@ -302,16 +299,11 @@ export function DnsLogsWorkbench() {
     commitUrl({ window: windowKey, preset, rawQuery: trimmed });
   };
 
-  const handleTraceDomain = (domain: string, flowId: number, clientIp: string) => {
-    const matchedDevice =
-      vm.overview?.topDevices.find((d) => d.ip === clientIp || d.ipv6 === clientIp)
-      ?? vm.overview?.liveSilentDevices?.find((d) => d.ip === clientIp || d.ipv6 === clientIp)
-      ?? null;
-    if (vm.overview) {
-      setTraceTarget({ domain, flowId, device: matchedDevice });
-    } else {
-      navigate(`/?trace=${encodeURIComponent(domain)}`);
-    }
+  const handleTraceDomain = (query: LoggedDnsQuery) => {
+    const client = normalizeIp(query.client);
+    const device = [...(vm.overview?.topDevices ?? []), ...(vm.overview?.liveSilentDevices ?? [])]
+      .find((item) => [item.ip, item.ipv6].some((ip) => ip && normalizeIp(ip) === client)) ?? null;
+    setTraceTarget({ query, device });
   };
 
   return (
@@ -430,21 +422,19 @@ export function DnsLogsWorkbench() {
         item={selectedLog}
         flowMeta={selectedLog ? (vm.flows.get(selectedLog.flowId) ?? null) : null}
         deviceName={selectedLog ? (vm.deviceByIp.get(normalizeIp(selectedLog.client)) ?? null) : null}
-        overview={vm.overview}
         onClose={() => setSelectedLog(null)}
         onFilterByClient={(ip) => handleSelectToken("src", ip)}
         onTraceDomain={handleTraceDomain}
       />
 
-      {traceTarget && vm.overview ? (
+      {traceTarget ? (
         <Suspense fallback={null}>
           <DomainTraceDrawer
             open
             onOpenChange={(open) => { if (!open) setTraceTarget(null); }}
             snapshot={vm.overview}
-            initialDomain={traceTarget.domain}
+            logged={traceTarget.query}
             deviceContext={traceTarget.device}
-            flowId={traceTarget.flowId}
             onManageNetwork={() => navigate("/network/flows")}
           />
         </Suspense>

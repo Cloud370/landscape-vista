@@ -25,7 +25,7 @@ interface EntityEditorProps<T extends object> {
   initial: T;
   load: (id: string, signal: AbortSignal) => Promise<T | null>;
   validate: (draft: T) => string[];
-  save: (original: T | null, draft: T) => Promise<{ kind: string }>;
+  save: (original: T | null, draft: T) => Promise<{ kind: string; error?: unknown }>;
   fields: (props: DraftFieldsProps<T>) => ReactNode;
   verify?: (draft: T, signal: AbortSignal) => Promise<unknown>;
 }
@@ -72,7 +72,7 @@ function EntityEditor<T extends object>({ request, onClose, initial, load, valid
   }
 
   async function submit(intent: "save" | "verify") {
-    if (!draft || busy) return;
+    if (!draft || busy || (intent === "save" && failure === "stale")) return;
     const call = session.current;
     const issues = validate(draft);
     setErrors(issues);
@@ -91,7 +91,13 @@ function EntityEditor<T extends object>({ request, onClose, initial, load, valid
         if (result.kind === "success") {
           notify(t("domains.saved"), "success");
           onClose();
-        } else setFailure(result.kind);
+        } else {
+          setFailure(result.kind);
+          if (result.kind === "validation" && result.error && typeof result.error === "object"
+            && "issues" in result.error && Array.isArray(result.error.issues)) {
+            setErrors(result.error.issues.filter((issue): issue is string => typeof issue === "string"));
+          }
+        }
       }
     } catch {
       if (call === session.current) setFailure(intent === "verify" ? "verify" : "error");

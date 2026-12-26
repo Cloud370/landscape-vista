@@ -25,7 +25,6 @@ import {
   computeLeaseRemainingRatio,
   computeRateBarSegments,
   computeSubnetPresencePulse,
-  formatChipShortName,
   summarizeDevicesStage,
 } from "../src/features/devices/devices-stage-model.ts";
 import { sortCollectionItems } from "../src/lib/domain/collection/index.ts";
@@ -345,14 +344,18 @@ test("regression: DHCP filter/vendor validation and Option 42 NTP vs Option 162 
   assert.deepEqual(classifyPreservedDhcpOption({ FutureCustomOpt: "v1" }), { kind: "unknown", key: "FutureCustomOpt" });
 });
 
-test("stage swimlanes aggregate subnets stably, sort online before offline, and keep rates honest", () => {
+test("subnet scopes follow configuration order, include empty networks, and keep rates honest", () => {
   const { devices, networks, trafficAvailable } = sampleInventory(true);
   const rows = buildDeviceRows(devices, trafficAvailable, NOW);
   // Reverse configured networks order to prove swimlane ordering follows router config, not traffic.
-  const reversedNetworks = [...networks].reverse();
+  const emptyNetwork = { ...networks[0], id: "10000000-aaaa-4ddd-bbbb-000000000003", name: "Empty LAN" };
+  const reversedNetworks = [emptyNetwork, ...[...networks].reverse()];
   const lanes = buildSubnetSwimlanes(rows, reversedNetworks, trafficAvailable, "Unassigned");
 
-  assert.deepEqual(lanes.map((lane) => lane.name), ["Guest VLAN", "Home LAN"]);
+  assert.deepEqual(lanes.map((lane) => lane.name), ["Empty LAN", "Guest VLAN", "Home LAN"]);
+  assert.equal(lanes[0].totalCount, 0);
+  assert.equal(lanes[0].pulse.known, false);
+  assert.equal(lanes[0].totalBps, null);
 
   const homeLane = lanes.find((lane) => lane.name === "Home LAN");
   const guestLane = lanes.find((lane) => lane.name === "Guest VLAN");
@@ -360,21 +363,12 @@ test("stage swimlanes aggregate subnets stably, sort online before offline, and 
 
   assert.equal(homeLane.totalCount, 4);
   assert.equal(homeLane.onlineCount, 3);
-  assert.equal(homeLane.offlineCount, 1);
   assert.equal(homeLane.downloadBps, 62_000_000);
   assert.equal(homeLane.uploadBps, 4_000_000);
-  // Online named chips come first, unnamed online chip next, offline ghost chip at the tail.
-  assert.equal(homeLane.devices.at(-1).id, "device:dev-offline");
-  assert.equal(homeLane.devices.at(-1).online, false);
-  assert.equal(homeLane.devices.at(-2).identityKind, "unnamed");
-
-  const summary = summarizeDevicesStage(rows, lanes, trafficAvailable);
+  const summary = summarizeDevicesStage(rows, trafficAvailable);
   assert.equal(summary.onlineCount, 4);
-  assert.equal(summary.totalCount, 5);
   assert.equal(summary.totalDownloadBps, 62_000_000);
-  assert.equal(summary.totalUploadBps, 4_000_000);
-  assert.equal(summary.maxDeviceRateBps, 51_000_000);
-  assert.equal(summary.maxSubnetRateBps, 66_000_000);
+  assert.equal(summary.measuredOnlineCount, 4);
 
   // Unassigned enrolled devices always sort into a trailing unassigned lane, and disabled metrics stay null.
   const offlineMetrics = sampleInventory(false);
@@ -475,13 +469,4 @@ test("DHCP lease remaining ratio and dual-tone rate bar scaling cover all bounda
   const trickle = computeRateBarSegments(100, 0, 100_000_000);
   assert.ok(trickle.totalPct >= 6 && trickle.totalPct < full.totalPct);
   assert.equal(trickle.uploadPct, 0);
-
-  // Short chip name keeps long hostnames compact and unnamed devices anchored to last octets
-  const { devices, trafficAvailable } = sampleInventory(true);
-  const rows = buildDeviceRows(devices, trafficAvailable, NOW);
-  const longHost = rows.find((r) => r.id === "entry:ent-host-only");
-  const unnamed = rows.find((r) => r.id === "entry:ent-unnamed");
-  const shortHost = formatChipShortName(longHost, "Unnamed device");
-  assert.ok(shortHost.length <= 13 && shortHost.includes("…"));
-  assert.equal(formatChipShortName(unnamed, "Unnamed device"), ".2.2");
 });

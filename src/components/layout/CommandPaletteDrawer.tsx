@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowUpRight, BookOpen, ChevronRight, Compass, Search } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronRight, Compass, Monitor, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { DeviceArtwork } from "@/components/icons/DeviceArtwork";
+import { useDevicesQuery } from "@/features/devices/useDevicesQuery";
+import { filterDevices, sortDevices, type DeviceRecord } from "@/lib/domain/devices";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { useDomainTrace } from "@/features/diagnostics/useDomainTrace";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const trace = useDomainTrace(data);
+  const { data: directory, isPending: devicesPending } = useDevicesQuery({ paused: true });
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
   const queryIsDomain = looksLikeDomain(trimmedQuery);
@@ -56,20 +58,20 @@ export function CommandPaletteDrawer({ data, onClose }: {
   }, [normalizedQuery, t]);
 
   const filteredDevices = useMemo(() => {
-    if (!data) return [];
-    if (!normalizedQuery) return data.topDevices.slice(0, 4);
-    return data.topDevices.filter(
-      (dev) =>
-        dev.name.toLowerCase().includes(normalizedQuery) ||
-        dev.ip?.includes(normalizedQuery) ||
-        dev.routeLabel.toLowerCase().includes(normalizedQuery),
-    );
-  }, [data, normalizedQuery]);
+    if (!directory) return [];
+    return normalizedQuery
+      ? filterDevices(directory.devices, { keyword: normalizedQuery })
+      : sortDevices(directory.devices, "traffic").slice(0, 4);
+  }, [directory, normalizedQuery]);
   const matches = useMemo(() => searchGuideTopics(query, t), [query, t]);
 
   function go(path: string) {
     onClose();
     void navigate(path);
+  }
+
+  function openDevice(device: DeviceRecord) {
+    go(`/devices?${new URLSearchParams({ device: device.id })}`);
   }
 
   function openGuide(topic: GuideTopic) {
@@ -132,6 +134,8 @@ export function CommandPaletteDrawer({ data, onClose }: {
                   openGuide(matches[0]);
                 } else if (filteredRoutes[0]) {
                   go(filteredRoutes[0].path);
+                } else if (filteredDevices[0]) {
+                  openDevice(filteredDevices[0]);
                 }
               }
             }}
@@ -214,23 +218,25 @@ export function CommandPaletteDrawer({ data, onClose }: {
             <div className="divide-y divide-hairline overflow-hidden rounded-[var(--radius-card)] border border-hairline">
               {filteredDevices.map((device) => (
                 <button
-                  key={device.entryId}
+                  key={device.id}
                   type="button"
-                  onClick={() => go("/devices")}
+                  onClick={() => openDevice(device)}
                   className="flex w-full cursor-pointer items-center justify-between gap-2 bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-subtle/70"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <DeviceArtwork kind={device.kind} className="h-4 w-4 shrink-0" />
+                    <Monitor className="size-4 shrink-0 text-muted" strokeWidth={1.6} aria-hidden="true" />
                     <div className="min-w-0">
                       <p className="truncate text-[0.8125rem] font-medium text-ink">{device.name}</p>
                       <p className="truncate font-mono text-xs text-muted tabular-nums">
-                        {device.ip ?? device.ifaceName} · {device.routeLabel}
+                        {device.ipv4 ?? device.ipv6[0] ?? device.mac ?? device.ifaceName}
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 font-mono text-xs font-medium text-muted tabular-nums">
-                    {formatBitRateInline(device.downloadBps + device.uploadBps)}
-                  </span>
+                  {device.downloadBps !== null && device.uploadBps !== null && (
+                    <span className="shrink-0 font-mono text-xs font-medium text-muted tabular-nums">
+                      {formatBitRateInline(device.downloadBps + device.uploadBps)}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -238,7 +244,7 @@ export function CommandPaletteDrawer({ data, onClose }: {
         ) : null}
         {!normalizedQuery ? guideResults : null}
 
-        {!activeTraceDomain && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
+        {!devicesPending && !activeTraceDomain && !matches.length && filteredRoutes.length === 0 && filteredDevices.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted">{t("command.noResults")}</p>
         ) : null}
       </div>

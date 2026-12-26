@@ -1,3 +1,4 @@
+import { flowColorKey } from "./flow-colors.ts";
 import { isDefaultFlow, isIpv4Address, type FlowColorKey } from "./flow-identity.ts";
 import {
   sampleDomainForRoute,
@@ -353,27 +354,22 @@ function isNeutralDefaultRoute(route: {
 
 /**
  * Assigns deterministic mineral blue-cyan hues to routes based on stable config identity
- * (ascending flowId, then label) so flow hues never swap when switching windows or directions.
- * Default / Direct / collapsed remainder flows stay neutral slate.
+ * so flow hues stay consistent across windows and pages. Legacy routes without
+ * an ID fall back to label order, while aggregate routes stay neutral.
  */
 export function assignStableRouteColors(routes: readonly WatershedRouteNode[]): Map<string, WatershedFlowColorKey> {
   const colorById = new Map<string, WatershedFlowColorKey>();
   const uniqueRoutes = Array.from(new Map(routes.map((r) => [r.id, r])).values());
   const nonNeutral = uniqueRoutes
-    .filter((r) => !isNeutralDefaultRoute(r))
-    .sort((a, b) => {
-      if (a.flowId !== undefined && b.flowId !== undefined && a.flowId !== b.flowId) {
-        return a.flowId - b.flowId;
-      }
-      if (a.flowId !== undefined && b.flowId === undefined) return -1;
-      if (a.flowId === undefined && b.flowId !== undefined) return 1;
-      return a.routeLabel.localeCompare(b.routeLabel) || a.id.localeCompare(b.id);
-    });
+    .filter((r) => r.flowId === undefined && !isNeutralDefaultRoute(r))
+    .sort((a, b) => a.routeLabel.localeCompare(b.routeLabel) || a.id.localeCompare(b.id));
   for (let i = 0; i < nonNeutral.length; i++) {
     colorById.set(nonNeutral[i]!.id, FLOW_COLOR_KEYS[i % FLOW_COLOR_KEYS.length]!);
   }
   for (const route of uniqueRoutes) {
-    if (!colorById.has(route.id)) colorById.set(route.id, "slate");
+    if (colorById.has(route.id)) continue;
+    colorById.set(route.id, route.flowId === undefined || route.isOtherRoutes || route.isUnattributed
+      ? "slate" : flowColorKey(route.flowId));
   }
   return colorById;
 }

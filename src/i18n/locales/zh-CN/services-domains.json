@@ -38,15 +38,9 @@
     "actionDone": "操作完成。",
     "noMatches": "没有符合筛选条件的条目。",
     "clearFilters": "清除筛选",
-    "kpi": {
-      "domains": "域名",
-      "certificates": "证书",
-      "ddns": "DDNS 任务",
-      "expiring": "即将到期"
-    },
     "views": {
       "label": "域名工作台视图",
-      "coverage": "覆盖",
+      "coverage": "覆盖总览",
       "ddns": "DDNS",
       "certificates": "证书",
       "providers": "服务商",
@@ -108,7 +102,8 @@
       "addSource": "添加地址来源",
       "removeSource": "移除地址来源",
       "addRecord": "添加记录",
-      "removeRecord": "移除记录"
+      "removeRecord": "移除记录",
+      "refresh": "刷新"
     },
     "confirm": {
       "revoke": "向证书颁发机构吊销 {{name}}？",
@@ -211,7 +206,22 @@
       "account_id": "请选择 ACME 账户。",
       "challenge": "请选择用于 DNS 验证的服务商。",
       "validity_days": "请输入正整数天数。",
-      "renew_before_days": "请输入零或正整数天数。"
+      "renew_before_days": "请输入零或正整数天数。",
+      "api_token": "请填写此项。",
+      "access_key_id": "请填写此项。",
+      "access_key_secret": "请填写此项。",
+      "secret_id": "请填写此项。",
+      "secret_key": "请填写此项。",
+      "secret_access_key": "请填写此项。",
+      "region": "请填写此项。",
+      "service_account_json": "请填写此项。",
+      "eabKid": "请填写此项。",
+      "eabKey": "请填写此项。",
+      "wanLink": "请选择宽带出口。",
+      "pdLink": "请选择 IPv6 前缀来源。",
+      "device": "请选择固定设备。",
+      "record": "请输入相对记录名称。",
+      "max_ips_per_record": "请输入正整数或使用默认值。"
     },
     "certType": {
       "acme": "ACME",
@@ -292,6 +302,19 @@
       "network_error": "服务商连接失败",
       "remote_rejected": "服务商拒绝更新",
       "unknown_error": "未知发布错误"
+    },
+    "columns": {
+      "identity": "域名 / 来源",
+      "resolution": "解析状态",
+      "addresses": "IPv4 / IPv6",
+      "expiry": "证书有效期"
+    },
+    "scope": {
+      "label": "关注范围",
+      "all": "全部",
+      "attention": "需关注",
+      "expiring": "30 天内到期",
+      "healthy": "正常"
     }
   }
 }

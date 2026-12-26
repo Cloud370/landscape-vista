@@ -6,14 +6,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { isGatewayRuleEditable, targetAddress, toggleGatewayExpansion, type GatewayCertificate, type GatewayRule } from "./gateway-model";
 
-const desktopGrid = "@min-[44rem]/proxy:grid-cols-[3.35rem_minmax(0,1.5fr)_6.25rem_4.25rem_minmax(0,1fr)_minmax(0,1.25fr)_1.75rem] @min-[62rem]/proxy:grid-cols-[3.35rem_minmax(0,1.5fr)_7.75rem_5.25rem_minmax(0,1.1fr)_minmax(0,1.3fr)_6.75rem_1.75rem]";
-const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)_auto] items-center gap-x-2 px-3 @min-[44rem]/proxy:px-4";
+const desktopGrid = "@min-[44rem]/proxy:grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1fr)_8.5rem_3.5rem]";
+const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3";
+
+function domainsHref(domain: string, certificate?: GatewayCertificate | null) {
+  const params = new URLSearchParams(certificate?.id ? { cert: certificate.id } : { domain });
+  return `/services/domains?${params}`;
+}
 
 type Policy = Pick<GatewayRule, "loadBalance" | "healthCheck" | "targets">;
 type CertificateIndex = ReadonlyMap<string, GatewayCertificate | null>;
@@ -80,23 +86,33 @@ function CertificateCell({ cert }: { cert: GatewayCertificate | null }) {
 
 function RuleCertificate({ rule, certificates }: { rule: GatewayRule; certificates: CertificateIndex }) {
   const { t } = useTranslation();
-  if (rule.type !== "host") return <span aria-label={t("servicesGateway.cert.notApplicable")}>{"\u2014"}</span>;
-  const matches = rule.domains.map((domain) => certificates.get(domain) ?? null);
-  const missing = matches.filter((cert) => !cert).length;
-  if (!matches.length || missing === matches.length) return <CertificateCell cert={null} />;
-  const limitingCert = matches.reduce<GatewayCertificate | null>((selected, cert) => {
+  if (rule.type !== "host") return <span aria-label={t("servicesGateway.cert.notApplicable")}>{"--"}</span>;
+  const matches = rule.domains.map((domain) => ({ domain, cert: certificates.get(domain) ?? null }));
+  const missing = matches.filter(({ cert }) => !cert).length;
+  const limitingMatch = matches.reduce<typeof matches[number] | undefined>((selected, item) => {
+    const cert = item.cert;
     if (!cert) return selected;
-    if (!selected) return cert;
-    if (cert.status !== selected.status) {
+    if (!selected?.cert) return item;
+    if (cert.status !== selected.cert.status) {
       if (cert.status === "valid") return selected;
-      if (selected.status === "valid") return cert;
+      if (selected.cert.status === "valid") return item;
     }
-    return (cert.daysLeft ?? -Infinity) < (selected.daysLeft ?? -Infinity) ? cert : selected;
-  }, null);
+    return (cert.daysLeft ?? -Infinity) < (selected.cert.daysLeft ?? -Infinity) ? item : selected;
+  }, undefined);
+  const domain = limitingMatch?.domain ?? rule.domains[0];
+  const cert = limitingMatch?.cert ?? null;
+  const missingHost = matches.find(({ cert }) => !cert)?.domain;
+  const cell = <CertificateCell cert={cert} />;
   return (
-    <div className="grid justify-items-start gap-0.5 leading-tight">
-      <CertificateCell cert={limitingCert} />
-      {missing > 0 && <span className="max-w-full truncate text-xs text-warn">{t("servicesGateway.cert.partial", { count: missing })}</span>}
+    <div className="grid min-w-0 justify-items-start gap-0.5 leading-tight">
+      {domain ? (
+        <Link to={domainsHref(domain, cert)} className="inline-flex max-w-full min-w-0 hover:underline">{cell}</Link>
+      ) : cell}
+      {cert && missingHost && (
+        <Link to={domainsHref(missingHost)} className="max-w-full truncate text-xs text-warn hover:underline">
+          {t("servicesGateway.cert.partial", { count: missing })}
+        </Link>
+      )}
     </div>
   );
 }
@@ -107,22 +123,19 @@ function TreeRows({ groups, id }: { groups: GatewayRule["pathGroups"]; id: strin
     <ul id={id} aria-label={t("servicesGateway.editor.pathGroups")} className="bg-surface-subtle/45">
       {groups.map((group, index) => (
         <li key={group.prefix} data-slot="proxy-path-row"
-          className={cn(rowGrid, desktopGrid, "relative h-10 border-t border-hairline pl-7 @min-[44rem]/proxy:pl-4")}>
+          className={cn(rowGrid, desktopGrid, "relative min-h-10 border-t border-hairline")}>
           <span aria-hidden="true"
-            className={cn("pointer-events-none absolute top-0 left-4 w-2.5 border-l border-b border-hairline @min-[44rem]/proxy:left-9",
+            className={cn("pointer-events-none absolute top-0 left-2 w-2.5 border-l border-b border-hairline",
               index === groups.length - 1 ? "h-1/2" : "h-full border-b-0 after:absolute after:top-1/2 after:left-0 after:w-2.5 after:border-t after:border-hairline")} />
-          <div className="min-w-0 @min-[44rem]/proxy:col-span-3 @min-[44rem]/proxy:col-start-2 @min-[44rem]/proxy:row-start-1">
+          <div className="min-w-0 pl-6">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="min-w-0 truncate font-mono text-xs font-medium">{group.prefix}</span>
               <Badge>{t(`servicesGateway.rewrite.${group.rewriteMode}`)}</Badge>
             </span>
-            <div className="@min-[44rem]/proxy:hidden"><PolicyCell {...group} inline /></div>
           </div>
-          <div className="col-span-2 min-w-0 @min-[44rem]/proxy:col-span-1 @min-[44rem]/proxy:col-start-6 @min-[44rem]/proxy:row-start-1">
+          <div className="col-span-2 min-w-0 py-1 @min-[44rem]/proxy:col-span-1 @min-[44rem]/proxy:col-start-3">
             <UpstreamCell targets={group.targets} />
-          </div>
-          <div className="hidden min-w-0 @min-[44rem]/proxy:col-start-5 @min-[44rem]/proxy:row-start-1 @min-[44rem]/proxy:block @min-[62rem]/proxy:col-start-7">
-            <PolicyCell {...group} />
+            <PolicyCell {...group} inline />
           </div>
         </li>
       ))}
@@ -155,10 +168,41 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
 
   return (
     <li>
-      <div data-slot="proxy-rule-row"
-        className={cn(rowGrid, desktopGrid, "cursor-pointer gap-y-1 py-2.5 hover:bg-surface-subtle/40 @min-[44rem]/proxy:h-[52px] @min-[44rem]/proxy:py-0")}
+      <div data-slot="proxy-rule-row" data-ledger-row=""
+        className={cn(rowGrid, desktopGrid, "cursor-pointer gap-y-2 py-2 hover:bg-surface-subtle/50 @min-[44rem]/proxy:py-0")}
         onClick={inspectRow}>
-        <div className="col-start-3 row-start-1 flex items-center gap-0.5 @min-[44rem]/proxy:col-start-1">
+        <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 @min-[44rem]/proxy:col-span-1">
+          <div className="grid min-w-0 flex-1 justify-items-start leading-tight">
+            <div className="flex min-w-0 max-w-full items-center gap-1 leading-tight">
+              <button type="button" onClick={() => onInspect(rule)} aria-haspopup="dialog"
+                aria-label={rule.domains.length ? `${firstHost} · ${name}` : name}
+                className="max-w-full min-w-0 cursor-pointer truncate rounded-sm text-left text-[13px] font-medium outline-accent hover:text-accent focus-visible:-outline-offset-2 focus-visible:outline-2">
+                {rule.name || firstHost}
+              </button>
+              {rule.pathGroups.length > 0 && (
+                <Button type="button" size="xs" variant={open ? "subtle" : "ghost"}
+                  aria-label={t(open ? "servicesGateway.hidePaths" : "servicesGateway.showPaths", { name, count: rule.pathGroups.length })}
+                  aria-expanded={open} aria-controls={open ? `${id}-paths` : undefined}
+                  onClick={onExpand}>
+                  <ChevronDown className={cn("size-3", open && "rotate-180")} aria-hidden="true" />
+                  {rule.pathGroups.length}
+                </Button>
+              )}
+            </div>
+            <div className="flex w-full min-w-0 items-center gap-1.5 text-xs text-muted">
+              {rule.domains[0] ? (
+                <Link to={domainsHref(firstHost)} className="min-w-0 truncate font-mono hover:text-accent hover:underline">
+                  {firstHost}
+                </Link>
+              ) : (
+                <span className="min-w-0 truncate font-mono">{rule.legacyPrefix ?? firstHost}</span>
+              )}
+              {rule.domains.length > 1 && <span className="shrink-0">{t("servicesGateway.more", { count: rule.domains.length - 1 })}</span>}
+              {rule.type !== "host" && <span className="min-w-0 truncate">{t(`servicesGateway.mode.${rule.type}`)}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="col-start-3 row-start-1 flex items-center gap-0.5 @min-[44rem]/proxy:col-start-2">
           <Switch size="sm" checked={rule.enabled} disabled={!editable || busy || !rule.id}
             aria-label={t("servicesGateway.toggleLabel", { name })}
             aria-describedby={editable ? undefined : `${id}-legacy`}
@@ -170,49 +214,13 @@ function GatewayLedgerRow({ rule, certificates, expanded, busy, onExpand, onInsp
             </>
           )}
         </div>
-        <div className="col-span-2 col-start-1 row-start-1 min-w-0 @min-[44rem]/proxy:col-span-1 @min-[44rem]/proxy:col-start-2">
-          <button type="button" onClick={() => onInspect(rule)} aria-haspopup="dialog"
-            className="block w-full min-w-0 cursor-pointer rounded-sm text-left outline-accent focus-visible:outline-2">
-            <span className="flex min-w-0 items-center gap-1.5 leading-tight">
-              <span className="truncate font-mono text-[13px] font-medium">{firstHost}</span>
-              {rule.domains.length > 1 && <span className="shrink-0 text-xs text-muted">{t("servicesGateway.more", { count: rule.domains.length - 1 })}</span>}
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted">
-              <span className="truncate">{rule.name || t("servicesGateway.unnamed")}</span>
-              {!rule.enabled && <span className="shrink-0">{t("servicesGateway.paused")}</span>}
-            </span>
-          </button>
-        </div>
         <div className="col-start-1 row-start-2 min-w-0 @min-[44rem]/proxy:col-start-3 @min-[44rem]/proxy:row-start-1">
-          <Badge>{t(`servicesGateway.mode.${rule.type}`)}</Badge>
+          <UpstreamCell targets={rule.targets} />
         </div>
         <div className="col-start-2 row-start-2 min-w-0 text-xs text-muted @min-[44rem]/proxy:col-start-4 @min-[44rem]/proxy:row-start-1">
           <RuleCertificate rule={rule} certificates={certificates} />
         </div>
-        <div className="col-start-1 row-start-3 flex min-w-0 items-center gap-0.5 @min-[44rem]/proxy:col-start-5 @min-[44rem]/proxy:row-start-1">
-          {rule.paths.length > 0 ? (
-            <>
-              <div className="grid min-w-0 text-xs leading-tight">
-                <span className="truncate font-mono">{rule.paths[0]}</span>
-                {rule.paths.length > 1 && <span className="truncate font-mono text-muted">{rule.paths.slice(1, 3).join(" · ")}</span>}
-              </div>
-              <Button type="button" size="xs" variant={open ? "subtle" : "ghost"}
-                aria-label={t(open ? "servicesGateway.hidePaths" : "servicesGateway.showPaths", { name, count: rule.pathGroups.length })}
-                aria-expanded={open} aria-controls={open ? `${id}-paths` : undefined}
-                onClick={onExpand}>
-                <ChevronDown className={cn("size-3", open && "rotate-180")} aria-hidden="true" />
-                {rule.pathGroups.length}
-              </Button>
-            </>
-          ) : <span className="truncate font-mono text-xs text-muted">{rule.legacyPrefix ?? "\u2014"}</span>}
-        </div>
-        <div className="col-span-2 col-start-2 row-start-3 min-w-0 @min-[44rem]/proxy:col-span-1 @min-[44rem]/proxy:col-start-6 @min-[44rem]/proxy:row-start-1">
-          <UpstreamCell targets={rule.targets} />
-        </div>
-        <div className="hidden min-w-0 @min-[62rem]/proxy:col-start-7 @min-[62rem]/proxy:row-start-1 @min-[62rem]/proxy:block">
-          <PolicyCell {...rule} />
-        </div>
-        <div className="col-start-3 row-start-2 justify-self-end @min-[44rem]/proxy:col-start-7 @min-[44rem]/proxy:row-start-1 @min-[62rem]/proxy:col-start-8">
+        <div data-ledger-actions="" className="col-start-3 row-start-2 @min-[44rem]/proxy:col-start-5 @min-[44rem]/proxy:row-start-1">
           <RowActionMenu label={t("servicesGateway.actions", { name })} disabled={busy || !rule.id} items={[
             ...(editable ? [
               { id: "edit", label: t("servicesGateway.edit"), icon: Pencil, onSelect: () => onEdit(rule) },
@@ -236,29 +244,31 @@ export function GatewayLedger({ rules, busy, ...rowProps }: RowProps & {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   return (
-    <section className="@container/proxy" aria-label={t("servicesGateway.ledger")}>
-      <div className={cn(rowGrid, desktopGrid, "hidden h-8 border-b border-hairline bg-surface-subtle/45 text-xs font-medium text-muted @min-[44rem]/proxy:grid")}>
-        <span>{t("servicesGateway.columns.enabled")}</span>
-        <span>{t("servicesGateway.columns.host")}</span>
-        <span>{t("servicesGateway.columns.mode")}</span>
-        <span className="inline-flex items-center gap-0.5">
-          {t("servicesGateway.columns.cert")}
-          <GuideHoverCard topic="gatewayReverseProxy" facts={[]} />
-        </span>
-        <span>{t("servicesGateway.columns.paths")}</span>
-        <span>{t("servicesGateway.columns.upstream")}</span>
-        <span className="hidden @min-[62rem]/proxy:block">{t("servicesGateway.columns.policy")}</span>
-      </div>
-      <ul data-slot="proxy-ledger" className="divide-y divide-hairline">
-        {rules.map((rule, index) => {
-          const key = rule.id ?? `unidentified-${index}`;
-          return (
-            <GatewayLedgerRow key={key} rule={rule} {...rowProps} busy={busy}
-              expanded={expanded.has(key)} onExpand={() => setExpanded((current) => toggleGatewayExpansion(current, key))} />
-          );
-        })}
-      </ul>
-    </section>
+    <div className="@container/proxy">
+      <LedgerFrame
+        label={t("servicesGateway.ledger")}
+        headerClassName={cn(rowGrid, desktopGrid, "hidden @min-[44rem]/proxy:grid")}
+        header={
+          <>
+            <span>{t("servicesGateway.columns.host")}</span>
+            <span>{t("servicesGateway.columns.enabled")}</span>
+            <span>{t("servicesGateway.columns.upstream")}</span>
+            <span>{t("servicesGateway.columns.cert")}</span>
+            <span data-ledger-actions="">{t("servicesGateway.columns.actions")}</span>
+          </>
+        }
+      >
+        <ul data-slot="proxy-ledger" className="divide-y divide-hairline">
+          {rules.map((rule, index) => {
+            const key = rule.id ?? `unidentified-${index}`;
+            return (
+              <GatewayLedgerRow key={key} rule={rule} {...rowProps} busy={busy}
+                expanded={expanded.has(key)} onExpand={() => setExpanded((current) => toggleGatewayExpansion(current, key))} />
+            );
+          })}
+        </ul>
+      </LedgerFrame>
+    </div>
   );
 }
 
@@ -317,8 +327,10 @@ export function GatewayInspector({ rule, certificates, onClose }: {
                   return (
                     <li key={domain} className="py-1.5">
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                        <span className="font-mono text-xs [overflow-wrap:anywhere]">{domain}</span>
-                        {rule.type === "host" && <CertificateCell cert={cert} />}
+                        <Link to={domainsHref(domain)} className="font-mono text-xs text-accent [overflow-wrap:anywhere] hover:underline">{domain}</Link>
+                        {rule.type === "host" && (
+                          <Link to={domainsHref(domain, cert)} className="hover:underline"><CertificateCell cert={cert} /></Link>
+                        )}
                       </div>
                       {rule.type === "host" && cert && <p className="text-xs text-muted [overflow-wrap:anywhere]">{cert.name}</p>}
                     </li>

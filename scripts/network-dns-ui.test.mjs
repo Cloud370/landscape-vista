@@ -11,6 +11,8 @@ import {
   extractProbeSampleDomains,
   EMPTY_DNS_SOURCE_TEXT,
   findEarlierDnsRule,
+  filterDnsRules,
+  resolveDnsFlowScope,
   matchProbeOutcomeToBundle,
   normalizeDnsServiceStatus,
   parseIpListInput,
@@ -608,3 +610,26 @@ test("DNS redirect flow chips preserve unfinished text while toggling valid flow
   assert.equal(toggleDnsFlowToken("0, draft, 23x", 5), "0, draft, 23x, 5");
   assert.equal(toggleDnsFlowToken("0, draft, 05, 23x", 5), "0, draft, 23x");
 });
+
+for (const count of [11, 25]) {
+  test(`DNS scope includes ${count} flows and searches across them`, () => {
+    const names = new Map(Array.from({ length: count - 1 }, (_, index) => [index + 1, `Flow ${index + 1}`]));
+    const last = count - 1;
+    const bundle = buildDnsConfigBundle({
+      upstreams: [UP_DOH], redirects: [], dynamic: null, service: null, flowStatuses: null,
+      rules: [
+        makeRule({ id: "default", name: "Shared rule", flow_id: 0 }),
+        makeRule({ id: "last", name: "Shared rule", flow_id: last }),
+      ],
+    });
+    const lanes = buildFlowLanes(bundle, names);
+    const upstreams = new Map(buildUpstreamIndex(bundle).map((item) => [item.id, item]));
+    assert.equal(lanes.length, count);
+    assert.equal(lanes[1].totalCount, 0, "Configured flows without rules remain selectable");
+    assert.equal(resolveDnsFlowScope(String(last), lanes), String(last));
+    assert.equal(resolveDnsFlowScope("missing", lanes), "all");
+    assert.deepEqual(filterDnsRules(lanes, "all", upstreams, "shared cloudflare").map((item) => item.flowId), [0, last]);
+    assert.deepEqual(filterDnsRules(lanes, String(last), upstreams, "shared").map((item) => item.flowId), [last]);
+    assert.equal(lanes.at(-1).color, buildFlowLanes(bundle).at(-1).color);
+  });
+}

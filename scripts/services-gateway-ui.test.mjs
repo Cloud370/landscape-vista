@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  duplicateGatewayRule, gatewayCertificateIndex, gatewayRuleEdit, isGatewayRuleEditable, matchesGatewayRule,
-  newGatewayRule, supportsGateway, targetAddress, toggleGatewayExpansion,
+  duplicateGatewayRule, gatewayCertificateIndex, gatewayRuleEdit, isGatewayRuleEditable, matchesGatewayRule, matchesGatewayScope,
+  newGatewayRule, readGatewayScope, supportsGateway, targetAddress, toggleGatewayExpansion,
 } from "../src/features/services/gateway/gateway-model.ts";
 import { buildDomainChains, prepareGatewayRule } from "../src/lib/domain/domains.ts";
 import { interceptRouter, loadApi } from "./sdk-test.mjs";
@@ -76,6 +76,15 @@ test("the route tree expands independently and carries only projected path forks
   assert.equal(matchesGatewayRule(gateway.rules[0], "2001:DB8"), true);
   assert.equal(matchesGatewayRule(gateway.rules[0], "fixture-path-sensitive"), false);
   assert.doesNotMatch(JSON.stringify({ gateway, bundle }), /request_headers|fixture-.*-sensitive|diagnostic is read/);
+});
+
+test("a linked hostname finds Gateway wildcard routes without including the zone or unrelated suffixes", () => {
+  const rule = { id: "wildcard", domains: ["*.Apps.Example.Net."] };
+  const matches = (host) => matchesGatewayScope(rule, readGatewayScope(new URLSearchParams({ host })));
+  assert.equal(matches("NAS.Apps.Example.Net."), true);
+  assert.equal(matches("deep.nas.apps.example.net"), true);
+  assert.equal(matches("apps.example.net"), false);
+  assert.equal(matches("nas.apps.example.net.invalid"), false);
 });
 
 test("configured certificate matching uses only proxy assignments and single-label wildcard coverage", () => {
@@ -155,6 +164,21 @@ test("duplicate creates a fresh rule from the detail data and mode changes drop 
   const newSni = prepareGatewayRule(...gatewayRuleEdit(null, { ...newGatewayRule(), domains: ["git.example.net"], upstream: snapshot.upstream }, "sni_proxy"));
   assert.equal(newSni.kind, "create");
   assert.equal(newSni.data.upstream.client_ip_headers, "none");
+  assert.deepEqual(newSni.data.upstream.request_headers, []);
+
+  // Round-trip: existing SNI rule -> toggle Host + add header -> toggle back to SNI must still clear headers
+  const sniRoundTrip = prepareGatewayRule(...gatewayRuleEdit(
+    passthrough,
+    {
+      ...passthrough,
+      upstream: { ...passthrough.upstream, request_headers: [{ name: "X-Test", value: "1" }], client_ip_headers: "standard" },
+    },
+    "sni_proxy",
+  ));
+  assert.equal(sniRoundTrip.kind, "update");
+  assert.deepEqual(sniRoundTrip.data.match_rule, { t: "sni_proxy" });
+  assert.deepEqual(sniRoundTrip.data.upstream.request_headers, []);
+  assert.equal(sniRoundTrip.data.upstream.client_ip_headers, "none");
 });
 
 test("a stale write reports the conflict without attempting to retry", async (t) => {

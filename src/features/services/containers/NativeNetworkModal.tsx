@@ -129,13 +129,13 @@ export function NativeNetworkModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || loading || (networkId && !original)) return;
+    if (saving || loading || staleConflict || (networkId && !original)) return;
 
     setFieldErrors({});
     setFormError(null);
     setStaleConflict(false);
 
-    const parsedPrefix = Number(draft.prefix.trim());
+    const parsedPrefix = /^\d+$/.test(draft.prefix.trim()) ? Number(draft.prefix.trim()) : -1;
     const payload: NativeNetworkSpec = {
       name: draft.name.trim(),
       bridge_name: draft.bridgeName.trim(),
@@ -189,7 +189,7 @@ export function NativeNetworkModal({
   return (
     <ModalDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => { if (!saving) onOpenChange(next); }}
       size="wide"
       title={t(
         networkId
@@ -199,7 +199,7 @@ export function NativeNetworkModal({
       description={t("containers.assets.networks.modal.description")}
       closeLabel={t("containers.assets.networks.modal.close")}
       footer={
-        <>
+        <div className="flex w-full items-center justify-between gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -225,7 +225,7 @@ export function NativeNetworkModal({
                     : "containers.assets.networks.modal.create",
                 )}
           </Button>
-        </>
+        </div>
       }
     >
       {loading ? (
@@ -248,7 +248,7 @@ export function NativeNetworkModal({
           ) : null}
         </div>
       ) : (
-        <form id="native-network-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <form noValidate id="native-network-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           {staleConflict && networkId ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warn/30 bg-warn-soft/50 px-3 py-2 text-xs text-ink">
               <span>{t("containers.assets.networks.modal.staleNotice")}</span>
@@ -264,7 +264,7 @@ export function NativeNetworkModal({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
             <FormField
               htmlFor="native-net-name"
               label={t("containers.assets.networks.modal.name")}
@@ -299,7 +299,7 @@ export function NativeNetworkModal({
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
             <FormField
               htmlFor="native-net-gateway"
               label={t("containers.assets.networks.modal.gateway")}
@@ -322,9 +322,7 @@ export function NativeNetworkModal({
             >
               <Input
                 id="native-net-prefix"
-                type="number"
-                min={1}
-                max={32}
+                inputMode="numeric"
                 aria-invalid={fieldErrors.prefix ? "true" : undefined}
                 aria-describedby={fieldErrors.prefix ? "native-net-prefix-error" : undefined}
                 value={draft.prefix}

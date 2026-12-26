@@ -19,12 +19,14 @@ const ACTIVE_TASK_POLL_MS = 2_500;
 
 export function useContainersBundleQuery(options: {
   includeNative: boolean;
+  enabled: boolean;
   paused?: boolean;
 }) {
-  const { includeNative, paused = false } = options;
+  const { includeNative, enabled, paused = false } = options;
   return useQuery({
     queryKey: [...queryKeys.containers.all, includeNative ? "with-native" : "docker-only"],
     queryFn: ({ signal }) => fetchContainersBundle(signal, { includeNative }),
+    enabled,
     staleTime: 1_500,
     refetchInterval: (query) => {
       if (paused) return false;

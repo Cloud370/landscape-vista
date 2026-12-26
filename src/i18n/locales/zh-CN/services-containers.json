@@ -6,8 +6,8 @@
     "errorDesc": "请检查与 Landscape 路由器的连接后重试。",
     "tabs": {
       "label": "容器工作区视图",
-      "docker": "Docker 容器",
-      "native": "原生容器",
+      "docker": "Docker",
+      "native": "原生",
       "images": "镜像",
       "networks": "网络"
     },
@@ -43,7 +43,8 @@
       "stoppingDocker": "停止中...",
       "stopDockerTitle": "停止 Docker 服务？",
       "stopDockerDesc": "停止后会中止 Landscape 的 Docker 事件监听，已注册的 Docker netns 分流出口也将断开。",
-      "stopDockerConfirm": "确认停止"
+      "stopDockerConfirm": "确认停止",
+      "actions": "工作台操作"
     },
     "docker": {
       "filterLabel": "筛选 Docker 容器状态",
@@ -110,8 +111,9 @@
         "imagePlaceholder": "例如 registry.example/edge-proxy:2.4",
         "entrypoint": "入口命令（可选）",
         "entrypointPlaceholder": "例如 /usr/local/bin/entrypoint",
-        "params": "附加启动参数（可选）",
-        "paramsPlaceholder": "例如 --listen 0.0.0.0:8080",
+        "params": "附加启动参数（单个，可选）",
+        "paramsPlaceholder": "例如 --version",
+        "paramsHint": "将作为单个原始参数传给容器；如需传多个参数，请切换到 JSON Spec 模式并在 Cmd 数组中填写。",
         "restart": "重启策略",
         "restartOptions": {
           "none": "不自动重启",
@@ -144,8 +146,18 @@
         "validation": {
           "imageRequired": "请填写镜像引用。",
           "nameRequired": "规格模式需要填写容器名称。",
-          "invalidJson": "附加规格必须是合法的 JSON 对象。"
-        }
+          "invalidJson": "附加规格必须是合法的 JSON 对象。",
+          "retries": "请输入 0 到 100 之间的整数。",
+          "rowKey": "请输入这一行的键。"
+        },
+        "networkDefault": "默认网络",
+        "networkCustom": "自定义网络模式",
+        "networkModes": {
+          "bridge": "默认网桥",
+          "host": "共享宿主机网络",
+          "none": "禁用网络"
+        },
+        "networkTarget": "与 {{name}} 共享网络"
       }
     },
     "native": {
@@ -267,7 +279,8 @@
           "args": "请输入由字符串组成的 JSON 数组，或留空。",
           "env": "环境变量格式需为每行 KEY=VALUE。",
           "generic": "请检查并修正标红字段。"
-        }
+        },
+        "unavailableBridge": "已选网络不可用"
       },
       "logsModal": {
         "title": "容器尾部日志 · {{name}}",
@@ -345,7 +358,8 @@
         "remove": "删除",
         "removeTitle": "删除镜像「{{name}}」？",
         "removeDesc": "删除本地缓存的镜像层；若有正在运行的容器依赖此镜像，路由器可能会拒绝删除。",
-        "removeConfirm": "确认删除"
+        "removeConfirm": "确认删除",
+        "search": "搜索镜像"
       },
       "networks": {
         "dockerTitle": "Docker 网络",
@@ -399,8 +413,16 @@
             "prefix": "前缀长度需为 1 到 32 之间的整数。",
             "generic": "请修正标红字段后重试。"
           }
-        }
-      }
+        },
+        "search": "搜索网络"
+      },
+      "scope": {
+        "label": "运行环境",
+        "all": "全部环境",
+        "docker": "Docker",
+        "native": "原生"
+      },
+      "noMatches": "没有匹配的条目。"
     },
     "terminal": {
       "title": "路由器宿主机终端",
@@ -460,7 +482,7 @@
       "name": "名称",
       "id": "ID",
       "actions": "操作",
-      "routingExit": "分流出口",
+      "routingExit": "路由出口",
       "runtime": "运行状态",
       "reference": "镜像引用",
       "usedBy": "使用数",
@@ -478,7 +500,10 @@
       "autostartOn": "自启已开启",
       "autostartOff": "自启已关闭",
       "siblingHits": "{{runtime}}中另有 {{count}} 项",
-      "enableNetwork": "启用 {{name}}"
+      "enableNetwork": "启用 {{name}}",
+      "identity": "名称 / 镜像",
+      "runningStatus": "运行状态",
+      "networkAddress": "网络 / 地址"
     }
   }
 }

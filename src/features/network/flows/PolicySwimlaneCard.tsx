@@ -1,11 +1,13 @@
 import { useId, useState } from "react";
 import { ArrowRight, Ban, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChipOverflow } from "@/components/ui/chip-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
+import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -15,6 +17,8 @@ import {
   type FlowLane, type FlowRuleConfig, type FlowsContextIndex, type RedirectHighlightGraph,
 } from "./flows-workbench-model";
 
+export const flowLedgerColumns = "grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-2 @min-[43rem]/flow-ledger:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(3.75rem,0.5fr)_4.25rem] sm:px-3";
+
 interface PolicySwimlaneCardProps {
   lane: FlowLane;
   laneColor: string;
@@ -23,7 +27,11 @@ interface PolicySwimlaneCardProps {
   defaultExits: readonly CrossbarExitItem[];
   redirectGraph: RedirectHighlightGraph;
   flowNames: ReadonlyMap<number, string>;
-  initiallyCollapsed: boolean;
+  expanded: boolean;
+  dnsRuleCount?: number;
+  verdictDnsPriorities?: ReadonlySet<number>;
+  onExpand: () => void;
+  onEditShaper: (id: string) => void;
   isVerdictEntry: boolean;
   isVerdictFinal: boolean;
   verdictMatchedPriorities: ReadonlySet<number> | null;
@@ -55,14 +63,13 @@ function formatSource(source: DstIpRuleSource, any: string) {
 
 export function PolicySwimlaneCard({
   lane, laneColor, contextIndex, crossbarByKey, defaultExits, redirectGraph, flowNames,
-  initiallyCollapsed, isVerdictEntry, isVerdictFinal, verdictMatchedPriorities,
+  expanded, dnsRuleCount, verdictDnsPriorities, onExpand, onEditShaper, isVerdictEntry, isVerdictFinal, verdictMatchedPriorities,
   redirectHoverFromFlowId, selectedExitKey, busyFlowId, busyRuleId, onToggleFlow, onEditFlow,
   onDeleteFlow, onAdoptFlow, onAddDstRule, onToggleDstRule, onEditDstRule, onDeleteDstRule,
   onHoverRedirectTarget, onSelectExitKey,
 }: PolicySwimlaneCardProps) {
   const { t } = useTranslation();
   const panelId = useId();
-  const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const [ruleToDelete, setRuleToDelete] = useState<DstIpRuleConfig | null>(null);
   const { flow, flowId, state } = lane;
   const flowName = flowNames.get(flowId) ?? `#${flowId}`;
@@ -72,7 +79,18 @@ export function PolicySwimlaneCard({
   const allocations = computeExitAllocations(lane.targets, mode, crossbarByKey);
   const shares = allocations.filter((exit) => !exit.excluded);
   const highlighted = isVerdictEntry || isVerdictFinal;
-  const expanded = !collapsed;
+  const firstEntry = lane.matches[0];
+  const visibleExits = state === "default" ? defaultExits : shares;
+  const firstExit = visibleExits[0];
+  const stateLabel = t(`networkFlows.workbench.states.${state}`);
+  const labelMore = (name: string, extra: number) => extra > 0 ? `${name} +${extra}` : name;
+  const dnsLink = (
+    <Link to={`/network/dns?flow=${flowId}`} data-slot="flow-dns-link"
+      className={cn("block truncate rounded-sm text-left text-xs text-accent outline-accent hover:underline focus-visible:outline-2",
+        verdictDnsPriorities?.size && "bg-accent-soft font-semibold")}>
+      {dnsRuleCount === undefined ? t("networkFlows.workbench.dns") : t("networkFlows.workbench.dnsRules", { count: dnsRuleCount })}
+    </Link>
+  );
   const colorForShare = (index: number) => state === "disabled"
     ? (index % 2 === 0 ? "bg-muted" : "bg-hint")
     : (index % 2 === 0 ? "bg-accent" : "bg-upload");
@@ -117,51 +135,68 @@ export function PolicySwimlaneCard({
       data-lane-state={state}
       data-verdict-hit={highlighted || undefined}
       data-redirect-target={redirectHoverFromFlowId !== null || undefined}
-      className={cn("rounded-card border bg-surface", highlighted || redirectHoverFromFlowId !== null
-        ? "border-accent" : "border-hairline")}
+      className="border-b border-hairline last:border-b-0"
     >
-      <header className="flex min-h-12 items-center gap-2 px-2.5 sm:px-3">
-        <h3 className="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={panelId}
-            onClick={() => setCollapsed(expanded)}
-            className="flex min-h-10 w-full cursor-pointer items-center gap-2 text-left text-sm font-semibold text-ink outline-accent focus-visible:outline-2"
-          >
+      <header data-ledger-row=""
+        className={cn(flowLedgerColumns, "cursor-pointer py-1 outline-accent hover:bg-surface-subtle/45",
+          (highlighted || redirectHoverFromFlowId !== null) && "bg-accent-soft/65")}
+        onClick={(event) => {
+          if (event.target instanceof Element && !event.target.closest("button, a, [data-control-popover]")) onExpand();
+        }}>
+        <h3 className="min-w-0">
+          <button type="button" aria-expanded={expanded} aria-controls={panelId}
+            onClick={onExpand}
+            className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 text-left text-sm font-semibold text-ink outline-accent focus-visible:outline-2">
             <ChevronDown className={cn("size-3.5 shrink-0 text-muted", !expanded && "-rotate-90")} aria-hidden="true" />
             <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: laneColor }} aria-hidden="true" />
             <span className="shrink-0 font-mono text-xs text-muted">{`#${flowId}`}</span>
             <span className="truncate">{flowName}</span>
-            {state === "blocked" || state === "disabled" || state === "unknown" ? (
-              <span className={cn("hidden shrink-0 text-xs font-normal sm:inline", state === "blocked" ? "text-dns-block" : "text-muted")}>
-                {t(state === "blocked" ? "networkFlows.lanes.stateBlocked" : state === "disabled"
-                  ? "networkFlows.lanes.stateDisabled" : "networkFlows.lanes.stateUnknown")}
-              </span>
-            ) : null}
           </button>
         </h3>
-        {highlighted ? <Badge variant="accent" size="sm">{t(isVerdictFinal
-          ? "networkFlows.lanes.verdictHitBadge" : "networkFlows.lanes.verdictEntryBadge")}</Badge> : null}
-        {!expanded ? <span className="hidden text-xs text-muted sm:inline">
-          {t("networkFlows.lanes.summary", { matches: lane.matches.length, rules: lane.destinations.length, exits: shares.length })}
-        </span> : null}
-        {flow ? (
-          <>
-            <Switch size="sm" checked={flow.enable} disabled={busyFlowId === flowId}
-              aria-label={t(flow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable")}
-              onCheckedChange={() => onToggleFlow(flow)} />
-            <RowActionMenu label={t("networkFlows.lanes.flowActions")} items={[
-              { id: "edit", label: t("networkFlows.lanes.editFlow"), icon: Pencil, onSelect: () => onEditFlow(flow) },
-              { id: "delete", label: t("networkFlows.lanes.deleteFlow"), icon: Trash2, tone: "danger",
-                disabled: busyFlowId === flowId, onSelect: () => onDeleteFlow(flow) },
-            ]} />
-          </>
-        ) : state === "unknown" ? (
-          <Button type="button" size="xs" variant="secondary" onClick={() => onAdoptFlow(flowId)}>
-            {t("networkFlows.lanes.adoptOrphan", { id: flowId })}
-          </Button>
-        ) : null}
+        <div className="hidden min-w-0 truncate text-xs text-muted @min-[43rem]/flow-ledger:block">
+          {firstEntry ? labelMore(flowMatchLabel(firstEntry.mode, contextIndex), lane.matches.length - 1)
+            : t(state === "default" ? "networkFlows.workbench.defaultEntry" : "networkFlows.workbench.noEntry")}
+        </div>
+        <div className="col-start-1 row-start-2 flex min-w-0 items-baseline gap-2 pl-5 text-xs text-muted
+          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-start-auto @min-[43rem]/flow-ledger:block @min-[43rem]/flow-ledger:pl-0">
+          <span className="shrink-0">{t("networkFlows.workbench.ipRules", { count: lane.destinations.length })}</span>
+          {dnsLink}
+        </div>
+        <div className="hidden min-w-0 text-xs text-muted @min-[43rem]/flow-ledger:block">
+          {firstExit ? (
+            <>
+              <p className="truncate">{labelMore(firstExit.label, visibleExits.length - 1)}</p>
+              {firstExit.shaper?.enable && <p className="truncate font-mono">{`CAKE · ↑${formatKbpsRate(firstExit.shaper.egress_kbps)}`}</p>}
+            </>
+          ) : <span>{t("networkFlows.workbench.noExits")}</span>}
+        </div>
+        <div className="col-start-2 row-span-2 row-start-1 flex min-w-0 items-center gap-1 text-xs text-muted
+          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-span-1 @min-[43rem]/flow-ledger:row-start-auto">
+          <StatusDot tone={state === "blocked" ? "warn" : "hint"} size="sm" />
+          <span className="truncate">{stateLabel}</span>
+        </div>
+        <div data-ledger-actions="" className="col-start-3 row-span-2 row-start-1 flex items-center gap-1
+          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-span-1 @min-[43rem]/flow-ledger:row-start-auto">
+          {flow ? (
+            <>
+              <Switch size="sm" checked={flow.enable} disabled={busyFlowId === flowId}
+                aria-label={t(flow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable")}
+                onCheckedChange={() => onToggleFlow(flow)} />
+              <RowActionMenu label={t("networkFlows.lanes.flowActions")} items={[
+                { id: "edit", label: t("networkFlows.lanes.editFlow"), icon: Pencil, onSelect: () => onEditFlow(flow) },
+                { id: "delete", label: t("networkFlows.lanes.deleteFlow"), icon: Trash2, tone: "danger",
+                  disabled: busyFlowId === flowId, onSelect: () => onDeleteFlow(flow) },
+              ]} />
+            </>
+          ) : state === "unknown" ? (
+            <Tooltip content={t("networkFlows.lanes.adoptOrphan", { id: flowId })}>
+              <Button type="button" size="icon-sm" variant="ghost"
+                aria-label={t("networkFlows.lanes.adoptOrphan", { id: flowId })} onClick={() => onAdoptFlow(flowId)}>
+                <Plus className="size-3.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          ) : null}
+        </div>
       </header>
 
       <div id={panelId} hidden={!expanded}>
@@ -179,14 +214,26 @@ export function PolicySwimlaneCard({
                   : state === "unknown" ? "networkFlows.lanes.orphanDesc" : "networkFlows.lanes.inboundEmpty")}</p>}
               </section>
               <section className="min-w-0 px-3 pt-2">
-                <h4 className="text-xs font-medium text-muted">{t("networkFlows.lanes.colDestinations")}</h4>
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                  <h4 className="text-xs font-medium text-muted">{t("networkFlows.lanes.colDestinations")}</h4>
+                  {dnsLink}
+                </div>
+                {lane.destinations.length === 0 && (
+                  <p className="py-1 text-xs text-muted">{t("networkFlows.lanes.dstEmpty")}</p>
+                )}
+                {verdictDnsPriorities && [...verdictDnsPriorities].map((priority) => (
+                  <Link key={priority} to={`/network/dns?flow=${flowId}&priority=${priority}`}
+                    data-verdict-rule-hit="" className="block bg-accent-soft py-1.5 text-xs font-medium text-accent hover:underline">
+                    {t("networkFlows.workbench.matchedDnsRule", { priority })}
+                  </Link>
+                ))}
                 <ol className="divide-y divide-hairline">
                   {lane.destinations.map((rule) => {
                     const title = rule.remark.trim() || t("networkFlows.lanes.unnamedRule");
                     const hit = rule.enable && verdictMatchedPriorities?.has(rule.index);
                     const sources = rule.source.map((src) => formatSource(src, t("networkFlows.dstModal.portAny")));
                     return (
-                      <li key={dstRuleKey(rule)} data-slot="dst-ip-rule-row" data-rule-index={rule.index}
+                      <li key={dstRuleKey(rule)} data-slot="dst-ip-rule-row" data-rule-index={rule.index} data-verdict-rule-hit={hit || undefined}
                         className={cn("grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(5.2rem,29%)_auto] items-center gap-2 py-1.5", hit && "bg-accent-soft")}>
                         <div className="min-w-0">
                           <button type="button" onClick={() => onEditDstRule(rule)}
@@ -256,10 +303,10 @@ export function PolicySwimlaneCard({
                     {mode === "failover" ? <p className="mb-1 text-[0.6875rem] text-muted">{t("networkFlows.flowModal.priority")}</p> : null}
                     <ol>
                       {allocations.map((exit, idx) => (
-                        <li key={exit.exitKey}>
+                        <li key={exit.exitKey} className="flex min-w-0 items-center gap-1">
                           <button type="button" aria-pressed={selectedExitKey === exit.exitKey}
                             onClick={() => onSelectExitKey(exit.exitKey)}
-                            className="flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-badge px-1 text-left text-xs text-ink outline-accent hover:bg-surface-subtle focus-visible:outline-2">
+                            className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-badge px-1 text-left text-xs text-ink outline-accent hover:bg-surface-subtle focus-visible:outline-2">
                             {exit.failoverRank !== null ? <span className="font-mono text-muted">{exit.failoverRank}</span>
                               : mode !== "failover" && !exit.excluded ? <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", colorForShare(shares.indexOf(exit)))} /> : null}
                             <span className="min-w-0 flex-1 truncate">{exit.label}</span>
@@ -270,6 +317,12 @@ export function PolicySwimlaneCard({
                               {`↑${formatKbpsRate(exit.shaper.egress_kbps)}`}
                             </span> : null}
                           </button>
+                          {exit.kind === "interface" && (
+                            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.crossbar.shaperConfigure")}
+                              onClick={() => onEditShaper(exit.id)}>
+                              <Pencil className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          )}
                         </li>
                       ))}
                     </ol>

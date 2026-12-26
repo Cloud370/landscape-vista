@@ -58,7 +58,7 @@
     },
     "probe": {
       "checkedScope": "Flow {{id}} · {{time}}",
-      "label": "Try a domain",
+      "label": "Test domain",
       "placeholder": "Enter a domain, e.g. app.example.com",
       "flowLabel": "Probe flow",
       "run": "Probe",
@@ -262,7 +262,7 @@
       "editDesc": "Update rule matching or resolver; an existing rule cannot move to another flow.",
       "close": "Close rule dialog",
       "name": "Rule name",
-      "namePlaceholder": "e.g. Domestic Direct, Media Streaming",
+      "namePlaceholder": "e.g. Media Streaming",
       "flowId": "Flow ID",
       "flowLockedHint": "Landscape locks Flow ID on existing rules. Create a new rule to place it in another flow.",
       "index": "Order index",
@@ -291,7 +291,7 @@
       "remarkPlaceholder": "e.g. Cloudflare DoH",
       "mode": "Protocol",
       "ips": "Server IP addresses",
-      "ipsPlaceholder": "1.1.1.1, 1.0.0.1 (IPv4 or IPv6, comma or newline separated)",
+      "ipsPlaceholder": "e.g. 192.0.2.53, 2001:db8::53",
       "port": "Port (optional)",
       "portPlaceholder": "Default {{port}}",
       "domain": "TLS / Server hostname",
@@ -323,12 +323,12 @@
       "scopeGlobal": "Global (all flows)",
       "scopeCustom": "Specific flows",
       "applyFlows": "Target Flow IDs",
-      "applyFlowsPlaceholder": "Comma-separated flow IDs, e.g. 0, 102",
+      "applyFlowsPlaceholder": "e.g. 0, 102",
       "answerMode": "Answer mode",
       "answerStatic": "Static IPs / Block",
       "answerLocal": "All local router IPs",
       "resultIps": "Answer IP addresses",
-      "resultIpsPlaceholder": "Leave empty to block (NXDOMAIN), or enter e.g. 192.0.2.20, 2001:db8::20",
+      "resultIpsPlaceholder": "e.g. 192.0.2.20, 2001:db8::20",
       "resultIpsBlockHint": "With no static IPs, this rule blocks matching queries.",
       "blockMetadata": "Intercept metadata queries (NS/SOA/TXT/MX/CAA)",
       "blockMetadataHint": "Turn off to pass NS/TXT queries upstream for LAN ACME dns-01 validation.",
@@ -358,6 +358,28 @@
       "missingMatchRules": "Add at least one match source for an enabled redirect.",
       "invalidResultIps": "One or more answer IP addresses are invalid.",
       "invalidApplyFlows": "Enter valid Flow IDs between 0 and 255."
+    },
+    "workbench": {
+      "allFlows": "All flows",
+      "defaultFlow": "Default flow",
+      "unnamedFlow": "Unnamed flow",
+      "serviceStatus": "DNS {{status}}",
+      "more": "DNS service actions",
+      "probeParameters": "A record · Apply rules",
+      "references": "Rules using this upstream ({{count}})",
+      "inspectUpstream": "Inspect upstream references",
+      "redirectMark": "Redirect",
+      "create": {
+        "pipeline": "New rule",
+        "redirects": "New redirect",
+        "upstreams": "New upstream"
+      },
+      "addScopeFlow": "Choose flows",
+      "removeScopeFlow": "Remove {{name}}",
+      "closeInspector": "Close details"
+    },
+    "catalog": {
+      "custom": "Enter manually"
     }
   },
   "guide": {

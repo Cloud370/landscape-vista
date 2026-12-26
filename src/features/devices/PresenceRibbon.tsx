@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -18,7 +17,6 @@ export function PresenceRibbon({
   className,
 }: PresenceRibbonProps) {
   const { t } = useTranslation();
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (!presence.known || presence.totalCount === 0) {
     if (variant === "compact") {
@@ -27,7 +25,7 @@ export function PresenceRibbon({
           <span
             data-slot="presence-ribbon"
             data-state="unknown"
-            className={cn("inline-flex items-center gap-1.5 text-xs text-hint", className)}
+            className={cn("inline-flex w-30 justify-start text-xs text-hint", className)}
           >
             <svg
               viewBox="0 0 96 12"
@@ -61,8 +59,7 @@ export function PresenceRibbon({
           className,
         )}
       >
-        <span>{t("devices.presence.unknown")}</span>
-        <span className="text-[0.6875rem]">{t("devices.presence.unknownTooltip")}</span>
+        <span>{t("devices.presence.unknownTooltip")}</span>
       </div>
     );
   }
@@ -89,7 +86,7 @@ export function PresenceRibbon({
           data-state="known"
           role="img"
           aria-label={ariaLabel}
-          className={cn("inline-flex items-center gap-2", className)}
+          className={cn("inline-flex w-30 items-center gap-2", className)}
         >
           <svg
             viewBox="0 0 96 12"
@@ -117,48 +114,28 @@ export function PresenceRibbon({
     );
   }
 
-  const hoveredActive = hoveredIdx !== null ? slots[hoveredIdx] : undefined;
-  const readout =
-    hoveredIdx !== null && hoveredActive !== undefined
-      ? t(hoveredActive ? "devices.presence.slotActive" : "devices.presence.slotInactive", {
-          index: hoveredIdx + 1,
-          total: totalCount,
-        })
-      : t("devices.presence.activeRatio", {
-          active: activeCount,
-          total: totalCount,
-        });
-
   return (
-    <div
-      data-slot="presence-ribbon"
-      data-state="known"
-      className={cn("space-y-1.5", className)}
-    >
+    <div data-slot="presence-ribbon" data-state="known" className={cn("space-y-1.5", className)}>
       <div
         role="img"
         aria-label={ariaLabel}
-        onMouseLeave={() => setHoveredIdx(null)}
-        className="grid h-7 grid-flow-col items-end gap-1 rounded-control border border-hairline bg-surface-subtle/50 px-2 py-1.5"
+        className="grid h-7 grid-flow-col auto-cols-fr rounded-control border border-hairline bg-surface-subtle/50 px-1.5 py-1.5"
       >
-        {slots.map((active, idx) => {
-          const isHovered = hoveredIdx === idx;
-          return (
-            <span
-              key={idx}
-              onMouseEnter={() => setHoveredIdx(idx)}
-              className={cn(
-                "block w-full rounded-[2px] transition-opacity",
-                active ? "h-full bg-healthy/75" : "h-1 bg-hairline",
-                hoveredIdx !== null && !isHovered && "opacity-45",
-              )}
-            />
-          );
-        })}
+        {slots.map((active, index) => (
+          <Tooltip key={index} content={t(active ? "devices.presence.slotActive" : "devices.presence.slotInactive", {
+            index: index + 1, total: totalCount,
+          })}>
+            <span data-presence-slot={index + 1} className="group flex h-full min-w-0 items-end px-px">
+              <span className={cn("w-full rounded-t-sm group-hover:bg-accent", active ? "h-full bg-healthy/75" : "h-1 bg-hairline")} />
+            </span>
+          </Tooltip>
+        ))}
       </div>
-      <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-hint tabular-nums">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-[0.6875rem] text-hint tabular-nums">
         <span>{t("devices.presence.oldest")}</span>
-        <span className="font-medium text-muted">{readout}</span>
+        <span className="truncate text-center font-medium text-muted">
+          {t("devices.presence.activeRatio", { active: activeCount, total: totalCount })}
+        </span>
         <span>{t("devices.presence.latest")}</span>
       </div>
     </div>

@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { CheckCircle2, CircleAlert, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FormError, FormField, Input } from "@/components/ui/input";
+import { FormField, Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import type {
   DeviceTag,
@@ -74,6 +74,20 @@ export function DeviceModalFormFields({
   onReloadFresh,
 }: DeviceModalFormFieldsProps) {
   const { t } = useTranslation();
+  const networkOptions = [
+    { value: "", label: t("devices.modal.form.lanUnassigned") },
+    ...networks.flatMap((net) => {
+      if (!net.id) return [];
+      const iface = lanIfaceName(net);
+      const name = net.name?.trim();
+      return [{ value: net.id, label: name ? `${name} (${iface})` : iface }];
+    }),
+  ];
+  if (draft.lanNetworkId && !networkOptions.some((option) => option.value === draft.lanNetworkId)) {
+    networkOptions.push({ value: draft.lanNetworkId, label: draft.lanNetworkId });
+  }
+  const ipv4Error = fieldErrors.ipv4 || (ipCheck === "invalid" ? t("devices.modal.form.ipInvalid") : undefined);
+  const ipv4Hint = !ipv4Error && ipCheck !== "idle";
 
   return (
     <>
@@ -112,25 +126,27 @@ export function DeviceModalFormFields({
       ) : null}
 
       <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
-        <FormField
-          htmlFor="device-name"
-          label={t("devices.modal.form.name")}
-          error={fieldErrors.name}
-        >
-          <Input
-            ref={nameInputRef}
-            id="device-name"
-            value={draft.name}
-            onChange={(event) => {
-              onChangeDraft((prev) => ({ ...prev, name: event.target.value }));
-              if (fieldErrors.name) onClearFieldError("name");
-            }}
-            placeholder={t("devices.modal.form.namePlaceholder")}
-            disabled={disabled}
-            aria-invalid={Boolean(fieldErrors.name)}
-            aria-describedby={fieldErrors.name ? "device-name-error" : undefined}
-          />
-        </FormField>
+        <div className={cn(!needsPrimaryMacField && "sm:col-span-2")}>
+          <FormField
+            htmlFor="device-name"
+            label={t("devices.modal.form.name")}
+            error={fieldErrors.name}
+          >
+            <Input
+              ref={nameInputRef}
+              id="device-name"
+              value={draft.name}
+              onChange={(event) => {
+                onChangeDraft((prev) => ({ ...prev, name: event.target.value }));
+                if (fieldErrors.name) onClearFieldError("name");
+              }}
+              placeholder={t("devices.modal.form.namePlaceholder")}
+              disabled={disabled}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "device-name-error" : undefined}
+            />
+          </FormField>
+        </div>
 
         {needsPrimaryMacField ? (
           <FormField
@@ -170,18 +186,12 @@ export function DeviceModalFormFields({
             disabled={disabled}
             aria-invalid={Boolean(fieldErrors.lan_network_id)}
             aria-describedby={fieldErrors.lan_network_id ? "device-lan-network-error" : undefined}
-            options={[
-              { value: "", label: t("devices.modal.form.lanUnassigned") },
-              ...networks.flatMap((net) => {
-                if (!net.id) return [];
-                const iface = lanIfaceName(net);
-                const name = net.name?.trim();
-                return [{ value: net.id, label: name ? `${name} (${iface})` : iface }];
-              }),
-            ]}
+            options={networkOptions}
+            searchable={networkOptions.length > 8}
             onChange={(lanNetworkId) => {
               onChangeDraft((prev) => ({ ...prev, lanNetworkId }));
               if (fieldErrors.lan_network_id) onClearFieldError("lan_network_id");
+              if (fieldErrors.ipv4) onClearFieldError("ipv4");
             }}
           />
         </FormField>
@@ -190,7 +200,7 @@ export function DeviceModalFormFields({
           <FormField
             htmlFor="device-static-ipv4"
             label={t("devices.modal.form.staticIpv4")}
-            error={fieldErrors.ipv4}
+            error={ipv4Error}
           >
             <Input
               id="device-static-ipv4"
@@ -202,23 +212,19 @@ export function DeviceModalFormFields({
               }}
               placeholder={t("devices.modal.form.staticIpv4Placeholder")}
               disabled={disabled}
-              aria-invalid={Boolean(fieldErrors.ipv4 || ipCheck === "invalid")}
-              aria-describedby={fieldErrors.ipv4 ? "device-static-ipv4-error" : undefined}
+              aria-invalid={Boolean(ipv4Error)}
+              aria-describedby={ipv4Error ? "device-static-ipv4-error" : ipv4Hint ? "device-static-ipv4-hint" : undefined}
               className="font-mono"
             />
           </FormField>
-          {!fieldErrors.ipv4 && ipCheck === "checking" ? (
-            <p className="text-xs text-hint">{t("devices.modal.form.ipChecking")}</p>
-          ) : !fieldErrors.ipv4 && ipCheck === "valid" ? (
-            <p className="flex items-center gap-1 text-xs text-healthy">
-              <CheckCircle2 className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-              <span>{t("devices.modal.form.ipValid")}</span>
+          {ipv4Hint && (
+            <p id="device-static-ipv4-hint" aria-live="polite"
+              className={cn("flex items-start gap-1 text-xs text-muted", ipCheck === "valid" && "text-healthy")}>
+              {ipCheck === "valid" && <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />}
+              {t(ipCheck === "checking" ? "devices.modal.form.ipChecking"
+                : ipCheck === "valid" ? "devices.modal.form.ipValid" : "devices.modal.form.ipNeedsLan")}
             </p>
-          ) : !fieldErrors.ipv4 && ipCheck === "invalid" ? (
-            <FormError>{t("devices.modal.form.ipInvalid")}</FormError>
-          ) : !fieldErrors.ipv4 && ipCheck === "needs-lan" ? (
-            <p className="text-xs text-muted">{t("devices.modal.form.ipNeedsLan")}</p>
-          ) : null}
+          )}
         </div>
 
         <div className="sm:col-span-2">
@@ -258,10 +264,12 @@ export function DeviceModalFormFields({
       />
 
       <DeviceAdvancedDhcpSection
+        key={sessionId}
         draft={draft.advanced}
         showMacField={!needsPrimaryMacField}
         errors={{
           mac: fieldErrors.mac,
+          dnsHostname: fieldErrors.dnsHostname,
           ipv6: fieldErrors.ipv6,
           tftpServer: fieldErrors.tftpServer,
           bootfileName: fieldErrors.bootfileName,
@@ -275,6 +283,7 @@ export function DeviceModalFormFields({
             advanced: { ...prev.advanced, ...patch },
           }));
           if (patch.mac !== undefined && fieldErrors.mac) onClearFieldError("mac");
+          if (patch.dnsHostname !== undefined && fieldErrors.dnsHostname) onClearFieldError("dnsHostname");
           if (patch.ipv6 !== undefined && fieldErrors.ipv6) onClearFieldError("ipv6");
           if (patch.tftpServer !== undefined && fieldErrors.tftpServer) onClearFieldError("tftpServer");
           if (patch.bootfileName !== undefined && fieldErrors.bootfileName) onClearFieldError("bootfileName");

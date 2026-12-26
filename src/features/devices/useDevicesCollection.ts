@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import type { QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
-import type { ViewPresetItem } from "@/components/ui/data-view/view-presets";
 import {
   matchesCollectionQuery,
   parseQuery,
@@ -14,6 +13,7 @@ import {
 import type { DeviceTag } from "@/lib/domain/devices";
 import { useCollectionView, type CollectionPreset } from "@/lib/hooks/useCollectionView";
 import type { DeviceIpSourceKind, DeviceRowView } from "./devices-model";
+import type { SubnetSwimlane } from "./devices-stage-model";
 import {
   buildDeviceSuggestionGroups,
   createDeviceComparators,
@@ -36,19 +36,18 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
   lastActive: "desc",
 };
 
-export function useDevicesCollection(rows: readonly DeviceRowView[], tags: readonly DeviceTag[]) {
+export function useDevicesCollection(
+  rows: readonly DeviceRowView[],
+  tags: readonly DeviceTag[],
+  subnets: readonly SubnetSwimlane[],
+) {
   const { t } = useTranslation();
 
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
-  const ifaceLabelByKey = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const row of rows) {
-      if (!map.has(row.interfaceKey)) {
-        map.set(row.interfaceKey, row.interfaceLabel ?? t("devices.facets.unassignedIface"));
-      }
-    }
-    return map;
-  }, [rows, t]);
+  const ifaceLabelByKey = useMemo(
+    () => new Map(subnets.map((subnet) => [subnet.key, subnet.name])),
+    [subnets],
+  );
 
   const sourceLabels = useMemo<Record<DeviceIpSourceKind, string>>(
     () => ({
@@ -83,6 +82,7 @@ export function useDevicesCollection(rows: readonly DeviceRowView[], tags: reado
       { id: "online", label: t("devices.presets.online"), predicate: (row) => row.online },
       { id: "offline", label: t("devices.presets.offline"), predicate: (row) => !row.online },
       { id: "static", label: t("devices.presets.static"), predicate: (row) => row.hasStaticIp },
+      { id: "guest", label: t("devices.presets.guest"), predicate: (row) => !row.bound },
       {
         id: "unnamed",
         label: t("devices.presets.unnamed"),
@@ -251,22 +251,6 @@ export function useDevicesCollection(rows: readonly DeviceRowView[], tags: reado
     t,
   ]);
 
-  const presetItems = useMemo<ViewPresetItem[]>(
-    () =>
-      presets.map((preset) => {
-        const count = collection.presetCounts.get(preset.id) ?? 0;
-        const secondary = preset.id === "static" || preset.id === "unnamed" || preset.id === "mismatch";
-        return {
-          id: preset.id,
-          label: preset.label,
-          count,
-          disabled: secondary && count === 0,
-          dividerBefore: preset.id === "static",
-        };
-      }),
-    [presets, collection.presetCounts],
-  );
-
   const sortOptions = useMemo<ToolbarSortOption[]>(
     () => [
       { key: "rate", label: t("devices.columns.rate") },
@@ -279,5 +263,5 @@ export function useDevicesCollection(rows: readonly DeviceRowView[], tags: reado
     [t],
   );
 
-  return { collection, getRowId, presetItems, sortOptions, suggestionGroups };
+  return { collection, presets, sortOptions, suggestionGroups };
 }

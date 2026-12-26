@@ -8,19 +8,33 @@ const slot = (name) => `[data-slot="${name}"]`;
 const action = (name) => `[data-action="${name}"]`;
 const dockSelector = slot("router-terminal-dock");
 
+async function checkLedgerGeometry(page, viewport, locale, route) {
+  const bar = page.locator(slot("workbench-bar"));
+  const first = page.locator("[data-ledger-row]").first();
+  await first.waitFor();
+  if (viewport.width >= 1024) {
+    const header = page.locator("[data-ledger-header]").first();
+    const [barBox, headerBox, rowBox] = await Promise.all([bar.boundingBox(), header.boundingBox(), first.boundingBox()]);
+    const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.equal(barBox.height, rem * 3, `${route} workbench height`);
+    assert.equal(headerBox.height, rem * 2, `${route} ledger heading height`);
+    assert.equal(Math.round(rowBox.y), Math.round(headerBox.y + headerBox.height), `${route} first row follows the header`);
+    assert.ok(rowBox.height >= rem * 3.25 && rowBox.height <= rem * 3.75, `${route} row height ${rowBox.height}`);
+    if ([1440, 1920].includes(viewport.width)) assert.equal(Math.round(rowBox.y), 169);
+    console.log(`  Services ledger · ${route} · ${viewport.width}px · ${locale} · bar ${barBox.height}px · first row y=${rowBox.y}px`);
+  }
+}
+
 export async function checkContainersFlow(page, baseUrl, viewport, locale, copy) {
   const { containers } = copy;
   await page.goto(`${baseUrl}/#/services/containers`, { waitUntil: "networkidle" });
   const workbench = page.locator(slot("containers-workbench"));
   const row = page.locator(slot("docker-ledger-row")).filter({ hasText: "edge-proxy" });
   await row.waitFor();
-  if (viewport.width >= 768) {
-    assert.equal(Math.round((await row.boundingBox()).height), 52);
-    assert.equal(Math.round((await page.locator(slot("containers-stage")).boundingBox()).height), 52);
-  }
+  await checkLedgerGeometry(page, viewport, locale, "containers");
 
   const registered = row.locator(slot("netns-flows-link"));
-  assert.equal(await registered.getAttribute("href"), "#/network/flows");
+  assert.equal(await registered.getAttribute("href"), "#/network/flows?exit=edge-proxy");
   await row.locator(action("inspect-docker")).click();
   const drawer = page.locator(slot("drawer"));
   await drawer.waitFor();
@@ -29,8 +43,9 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
   await captureContainers(page, viewport, locale, "inspector");
   await drawer.getByRole("button", { name: containers.ledger.closeInspector }).click();
   await drawer.waitFor({ state: "hidden" });
+  await page.waitForFunction((selector) => document.activeElement?.matches(selector), action("inspect-docker"));
 
-  await page.locator(slot("containers-runtime-tabs")).getByRole("tab").first().focus();
+  await page.locator(slot("workbench-view-tabs")).getByRole("button").first().focus();
   await page.keyboard.press("/");
   const search = page.locator("#containers-search");
   assert.equal(await search.evaluate((input) => input === document.activeElement), true);
@@ -51,8 +66,17 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
 
   if (viewport.width === 1920) await checkNativeArguments(page, native, containers.native);
 
-  await workbench.getByRole("tab", { name: containers.tabs.images, exact: true }).click();
+  await workbench.getByRole("button", { name: containers.tabs.images, exact: true }).click();
   const pullBar = page.locator(slot("containers-pull-bar"));
+  assert.equal(await pullBar.count(), 0);
+  await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: containers.tabs.images, exact: true }).focus();
+  await page.keyboard.press("/");
+  assert.equal(await search.evaluate((input) => input === document.activeElement), true);
+  await search.fill("metrics-agent");
+  await page.locator('[data-ledger="docker-images"]').getByText("registry.example/metrics-agent:0.9", { exact: true }).waitFor();
+  assert.equal(await page.locator('[data-ledger="docker-images"] [data-ledger-row]').count(), 1);
+  await search.fill("");
+  await workbench.getByRole("button", { name: containers.ledger.pull, exact: true }).click();
   await pullBar.waitFor();
   const geometry = await pullBar.evaluate((bar) => {
     const rootFont = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -61,14 +85,25 @@ export async function checkContainersFlow(page, baseUrl, viewport, locale, copy)
       range.selectNodeContents(radio);
       return { lines: range.getClientRects().length, fits: radio.scrollWidth <= radio.clientWidth };
     });
-    return { height: bar.getBoundingClientRect().height, expectedHeight: rootFont * 2.5, radios };
+    const controls = [...bar.querySelectorAll('[data-slot="segmented-control"], [data-slot="input-group"]')];
+    return { height: bar.getBoundingClientRect().height, expectedHeight: rootFont * 2.5, radios,
+      fieldHeights: controls.map((control) => control.getBoundingClientRect().height) };
   });
-  assert.equal(geometry.height, geometry.expectedHeight, "Pull controls fit a single field-height row");
+  assert.deepEqual(geometry.fieldHeights, [geometry.expectedHeight, geometry.expectedHeight]);
+  if (viewport.width >= 1024) assert.equal(geometry.height, geometry.expectedHeight, "Pull controls fit a single field-height row");
   assert.deepEqual(geometry.radios, [{ lines: 1, fits: true }, { lines: 1, fits: true }]);
   await page.locator('[data-ledger="native-images"]').waitFor();
   assert.equal(await page.locator('[data-ledger="native-images"]').getByRole("columnheader").count(), 3);
-  await workbench.getByRole("tab", { name: containers.tabs.networks, exact: true }).click();
+  await workbench.getByRole("button", { name: containers.tabs.networks, exact: true }).click();
   await page.locator('[data-ledger="native-networks"]').getByRole("switch").first().waitFor();
+  await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: containers.tabs.networks, exact: true }).focus();
+  await page.keyboard.press("/");
+  assert.equal(await search.evaluate((input) => input === document.activeElement), true);
+  await search.fill("br-ldapps");
+  await page.locator('[data-ledger="native-networks"]').getByText("br-ldapps", { exact: true }).waitFor();
+  assert.equal(await page.locator('[data-ledger="native-networks"] [data-ledger-row]').count(), 1);
+  assert.equal(await page.locator('[data-ledger="docker-networks"] [data-ledger-row]').count(), 0);
+  await search.fill("");
 
   let ptyRequests = 0;
   const countPty = (socket) => { if (new URL(socket.url()).pathname === "/api/ws/pty/sessions") ptyRequests++; };
@@ -132,7 +167,7 @@ async function checkDesktopCanvas(page, dock, canvas, viewport, locale) {
       assert.ok(Math.abs(railBox.y - canvasBox.y - canvasBox.height) < 1);
     }
     const area = canvasBox.width * canvasBox.height / (dockBox.width * dockBox.height) * 100;
-    assert.ok(area >= 88, `Terminal canvas at ${width}px occupies only ${area.toFixed(2)}%`);
+    assert.ok(area >= 90, `Terminal canvas at ${width}px occupies only ${area.toFixed(2)}%`);
     console.log(`  Terminal canvas · ${width}px · ${locale} · ${area.toFixed(2)}%`);
   };
   await test(viewport.width);
@@ -236,7 +271,7 @@ export async function checkLiveRouterTerminal(browser) {
       const idle = dock.locator('[data-state="idle"]');
       await idle.waitFor();
       assert.equal(connections.length, 0, "Opening the dock alone opens no PTY");
-      assert.equal(await page.getByRole("tab", { name: "Native", exact: true }).count(), 0);
+      assert.equal(await page.locator(slot("workbench-view-tabs")).getByRole("button", { name: /^Native/ }).count(), 0);
       assert.deepEqual(nativeRequests, []);
       await idle.locator(action("connect-host-shell")).click();
       const open = dock.locator('[data-state="open"]');
@@ -292,7 +327,42 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   const drawer = page.locator(slot("drawer"));
   const dialog = page.locator(slot("dialog"));
   await nas.waitFor();
+  await checkLedgerGeometry(page, viewport, locale, "gateway");
   assert.equal(await rows.count(), 12);
+  await page.goto(`${gatewayUrl}?host=NAS.Example.Net.`);
+  await nas.waitFor();
+  assert.equal(await rows.count(), 1);
+  const host = nas.getByRole("link", { name: "nas.example.net", exact: true });
+  assert.equal(await host.getAttribute("href"), "#/services/domains?domain=nas.example.net");
+  await host.click();
+  const domainSearch = page.getByRole("searchbox", { name: domains.search });
+  await domainSearch.waitFor();
+  assert.equal(await domainSearch.inputValue(), "nas.example.net");
+  await page.goto(domainsUrl);
+  await checkLedgerGeometry(page, viewport, locale, "domains");
+  const initialCoverageCount = await page.locator("[data-ledger-row]").count();
+  const scope = page.locator(slot("scope-picker")).getByRole("button");
+  await scope.click();
+  await page.getByRole("option", { name: new RegExp(domains.scope.attention) }).click();
+  assert.ok(await page.locator("[data-ledger-row]").count() < initialCoverageCount);
+  await scope.click();
+  await page.getByRole("option", { name: new RegExp(`^${domains.scope.all}`) }).click();
+  assert.equal(await page.locator("[data-ledger-row]").count(), initialCoverageCount);
+  const timeline = page.getByRole("region", { name: domains.ruler });
+  const toggleTimeline = page.getByRole("button", { name: domains.ruler, exact: true });
+  assert.equal(await timeline.count(), 0);
+  await toggleTimeline.click();
+  await timeline.waitFor();
+  await timeline.getByRole("button", { name: /Edge wildcard/ }).click();
+  assert.ok(await page.locator("[data-ledger-row]").count() > 0);
+  await toggleTimeline.click();
+  await timeline.waitFor({ state: "hidden" });
+
+  await page.goto(`${gatewayUrl}?rule=proxy-archive`);
+  await legacy.waitFor();
+  assert.equal(await rows.count(), 1);
+  await page.goto(gatewayUrl);
+  await rows.nth(11).waitFor();
   assert.equal(await nas.getByText(gateway.cert.missing, { exact: true }).count(), 0);
   assert.ok(await legacy.getByRole("switch").isDisabled());
 
@@ -307,6 +377,14 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   await paths.first().waitFor();
   assert.equal(await paths.count(), 3);
 
+  const certificate = nas.locator('a[href*="?cert="]');
+  const certificateHref = await certificate.getAttribute("href");
+  await certificate.click();
+  await drawer.waitFor();
+  assert.equal(new URL(page.url()).hash, certificateHref);
+  await drawer.getByRole("button", { name: copy.command.close, exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: domains.views.certificates, exact: true }).getAttribute("aria-pressed"), "true");
+  await page.goto(gatewayUrl);
   await nas.getByRole("button", { name: /^nas\.example\.net/ }).click();
   await drawer.waitFor();
   assert.equal(Math.round((await drawer.boundingBox()).width), viewport.width === 390 ? 390 : 380);
@@ -317,7 +395,7 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
   const coverage = page.getByRole("button", { name: /^files\.example\.net/ });
   await coverage.click();
   await drawer.getByText("NAS", { exact: true }).waitFor();
-  assert.equal(await drawer.getByRole("link", { name: domains.openGateway }).getAttribute("href"), "#/services/gateway");
+  assert.equal(await drawer.getByRole("link", { name: domains.openGateway }).getAttribute("href"), "#/services/gateway?host=files.example.net");
   await captureService(page, viewport, locale, "domains-inspector");
   await drawer.getByRole("button", { name: copy.command.close, exact: true }).click();
   await drawer.waitFor({ state: "hidden" });
@@ -337,6 +415,15 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
     await page.getByRole("menuitem", { name: gateway.edit, exact: true }).click();
     const form = dialog.locator(slot("proxy-rule-form"));
     await form.getByRole("textbox", { name: gateway.editor.name, exact: true }).fill("NAS updated");
+    const port = form.getByRole("textbox", { name: gateway.editor.port, exact: true }).first();
+    const currentPort = await port.inputValue();
+    await port.fill("70000");
+    await dialog.getByRole("button", { name: gateway.editor.save, exact: true }).click();
+    await form.getByText(gateway.editor.validation.port, { exact: true }).waitFor();
+    assert.equal(await port.getAttribute("aria-invalid"), "true");
+    assert.equal(await port.inputValue(), "70000");
+    assert.equal(await form.getByRole("textbox", { name: gateway.editor.name, exact: true }).inputValue(), "NAS updated");
+    await port.fill(currentPort);
     await captureService(page, viewport, locale, "gateway-editor");
     const [saved] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/rules/proxy-nas")),
@@ -353,6 +440,8 @@ export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
     await coverage.click();
     await drawer.getByText("NAS updated", { exact: true }).waitFor();
     await drawer.getByRole("link", { name: domains.openGateway }).click();
+    await rows.filter({ hasText: "NAS updated" }).waitFor();
+    await page.goto(gatewayUrl);
 
     const scenarios = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
     const selectScenario = (id) => scenarios.getByRole("button", { name: copy.preview[id], exact: true }).click();

@@ -188,7 +188,7 @@
       "pickDevice": "选择设备",
       "noDevices": "暂无已登记设备",
       "macPlaceholder": "如 02:cc:30:00:00:20",
-      "ipPlaceholder": "如 192.0.2.192 或 2001:db8::30",
+      "ipPlaceholder": "如 192.0.2.15",
       "prefixPlaceholder": "掩码",
       "qosPlaceholder": "QoS",
       "targetsTitle": "出口目标与权重",
@@ -210,7 +210,7 @@
       "priority": "优先级",
       "flowIdLocked": "已有通道的 ID 固定，DNS 和目标 IP 规则按此 ID 引用。",
       "name": "通道名称",
-      "namePlaceholder": "例如：影音流媒体、办公专线、IoT 隔离"
+      "namePlaceholder": "例如 影音流媒体"
     },
     "dstModal": {
       "createTitle": "添加目标 IP 规则",
@@ -221,7 +221,7 @@
       "index": "优先级序号",
       "indexPortHint": "包含端口匹配来源时，序号必须小于 65535。",
       "remark": "规则备注",
-      "remarkPlaceholder": "例如：国内直连、RTC 语音转入",
+      "remarkPlaceholder": "例如 国内直连",
       "enable": "启用此规则",
       "qos": "CAKE 优先级分类 (QoS)",
       "qosNone": "继承",
@@ -267,9 +267,9 @@
       "diffservHint": "diffserv4 将规则中的 Bulk / BestEffort / Video / Voice 映射到四个 CAKE 队列。",
       "advancedTitle": "高级封装补偿",
       "overhead": "封装开销 Overhead (-64 ~ 256)",
-      "overheadPlaceholder": "留空按链路类型自动推导",
+      "overheadPlaceholder": "自动",
       "mpu": "最小包长 MPU (0 ~ 256)",
-      "mpuPlaceholder": "留空按链路类型自动推导",
+      "mpuPlaceholder": "自动",
       "ackFilter": "启用 ACK 过滤 (ack_filter)",
       "wash": "出口清除 DSCP 标记 (wash)",
       "save": "保存整形配置",
@@ -306,7 +306,8 @@
       "invalidGeoSource": "请填写 GeoIP 清单名称与键值。",
       "invalidEgressRate": "启用整形时上行带宽需大于 0 且不超过 10,000 Mbps。",
       "invalidOverhead": "Overhead 需为 -64 到 256 之间的整数。",
-      "invalidMpu": "MPU 需为 0 到 256 之间的整数。"
+      "invalidMpu": "MPU 需为 0 到 256 之间的整数。",
+      "flowIdTaken": "此通道编号已被使用，请选择空闲编号。"
     },
     "filters": {
       "title": "筛选",
@@ -319,7 +320,35 @@
       "action": "按动作筛选",
       "allDevices": "所有设备",
       "allExits": "所有出口",
-      "allActions": "所有动作"
+      "allActions": "所有动作",
+      "close": "关闭筛选"
+    },
+    "workbench": {
+      "verdictProbe": "测试分流",
+      "defaultEntry": "未匹配的设备",
+      "noEntry": "无入口匹配项",
+      "noExits": "无出口",
+      "dns": "DNS 规则",
+      "unnamedFlow": "未命名通道",
+      "ipRules": "IP 规则（{{count}}）",
+      "dnsRules": "DNS 规则（{{count}}）",
+      "matchedDnsRule": "命中 DNS 规则 #{{priority}}",
+      "exitScope": "出口 · {{name}}",
+      "columns": {
+        "flow": "通道",
+        "entry": "入口匹配",
+        "exceptions": "目标例外与 DNS",
+        "exits": "出口与整形",
+        "status": "状态",
+        "actions": "操作"
+      },
+      "states": {
+        "default": "默认",
+        "routed": "已配置",
+        "blocked": "阻断",
+        "disabled": "已停用",
+        "unknown": "配置缺失"
+      }
     }
   }
 }

@@ -92,9 +92,14 @@ export function coverageRows(chains: readonly DomainChain[], gateway: DomainBund
 }
 
 export function selectExpiry(bundle: DomainBundle, filter: ExpiryFilter, now: number) {
+  const selected = "certificates" in filter ? new Set(filter.certificates.map(certificateKey)) : null;
   const certificates = bundle.certificates.filter((item) => "bucket" in filter
     ? expiryBucket(certificateDays(item, now)) === filter.bucket
-    : filter.certificates.some((cert) => cert.id ? cert.id === item.id : cert.name === item.name));
+    : selected?.has(certificateKey(item)));
+  return certificateAssociations(bundle, certificates);
+}
+
+function certificateAssociations(bundle: DomainBundle, certificates: readonly Certificate[]) {
   const byCertificateKey = new Map(certificates.map((cert) => [certificateKey(cert), cert]));
   const chains = bundle.chains.flatMap((chain) => {
     const matches = chain.certificates.flatMap((cert) => {
@@ -111,6 +116,48 @@ export function selectExpiry(bundle: DomainBundle, filter: ExpiryFilter, now: nu
     providers: bundle.providers.filter(({ id }) => id && providerIds.has(id)),
     accounts: bundle.accounts.filter(({ id }) => id && certificates.some((cert) => cert.accountId === id)),
   };
+}
+
+export const domainScopes = ["all", "attention", "expiring", "healthy"] as const;
+export type DomainScope = (typeof domainScopes)[number];
+
+function hasSuccessfulDns(ipv4: ReturnType<typeof aggregateFamily>, ipv6: ReturnType<typeof aggregateFamily>) {
+  const families = [ipv4, ipv6];
+  return families.some(({ status }) => status === "success")
+    && families.every(({ status, reason }) => status === "success" || reason === "not_configured");
+}
+
+export function selectDomainScope(bundle: DomainBundle, coverage: ReturnType<typeof coverageRows>, scope: DomainScope, now: number) {
+  if (scope === "all") return { coverage, ddns: bundle.ddns, certificates: bundle.certificates, providers: bundle.providers, accounts: bundle.accounts };
+
+  const expiring = (cert: Certificate) => {
+    const days = certificateDays(cert, now);
+    return days !== null && days > 0 && days <= 30 && cert.status === "valid";
+  };
+  const healthy = (cert: Certificate) => cert.status === "valid" && (certificateDays(cert, now) ?? 0) > 30;
+  const certificates = bundle.certificates.filter((cert) => scope === "expiring" ? expiring(cert)
+    : scope === "healthy" ? healthy(cert)
+    : expiring(cert) || ["invalid", "expired", "revoked", "cancelled"].includes(cert.status)
+      || (cert.status === "valid" && (certificateDays(cert, now) ?? 1) <= 0));
+  const related = certificateAssociations(bundle, certificates);
+  const filteredCoverage = coverage.filter((row) => {
+    if (scope === "attention") return row.attention.length > 0;
+    if (scope === "expiring") return row.certificates.some(expiring);
+    if (row.attention.length || (row.certificate && !healthy(row.certificate))) return false;
+    return row.ddns.length ? hasSuccessfulDns(row.ipv4, row.ipv6) : Boolean(row.certificate && healthy(row.certificate));
+  });
+  if (scope === "expiring") return { ...related, coverage: filteredCoverage };
+  const ddns = bundle.ddns.filter((job) => {
+    if (!job.enabled) return false;
+    const ipv4 = aggregateFamily(job.records, "ipv4");
+    const ipv6 = aggregateFamily(job.records, "ipv6");
+    return scope === "healthy" ? hasSuccessfulDns(ipv4, ipv6)
+      : job.status === "error" || ipv4.status === "error" || ipv6.status === "error";
+  });
+  const providerIds = new Set([...related.providers.map(({ id }) => id), ...ddns.map(({ providerId }) => providerId)]);
+  const accounts = scope === "healthy" ? bundle.accounts.filter(({ status }) => status === "registered") : related.accounts;
+  return { coverage: filteredCoverage, ddns, certificates,
+    providers: bundle.providers.filter(({ id }) => providerIds.has(id)), accounts };
 }
 
 export function matchingWildcard(certificate: Certificate, domain: string) {

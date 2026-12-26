@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { CopyChip } from "@/components/ui/cells/copy-chip";
 import { RateStack } from "@/components/ui/cells/rate-stack";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { Tooltip } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/utils";
 import { IpSourceBadge } from "./DeviceCells";
 import { PresenceRibbon } from "./PresenceRibbon";
@@ -92,11 +91,7 @@ export function DeviceModalSummary({
               </Button>
             </>
           ) : (
-            <Tooltip content={t("devices.modal.noIpForInsights")}>
-              <span className="inline-flex items-center gap-1.5 text-xs text-hint">
-                {t("devices.modal.noIpForInsights")}
-              </span>
-            </Tooltip>
+            <span className="text-xs text-hint">{t("devices.modal.noIpForInsights")}</span>
           )}
         </div>
 
@@ -111,11 +106,11 @@ export function DeviceModalSummary({
         ) : null}
       </div>
 
-      <section className="space-y-2">
+      <section className="space-y-2 border-t border-hairline pt-3">
         <h3 className="text-xs font-semibold text-muted">
           {t("devices.modal.sectionFacts")}
         </h3>
-        <dl className="grid grid-cols-1 gap-2 rounded-control border border-hairline bg-surface-subtle/35 p-3 text-xs sm:grid-cols-2 sm:gap-3">
+        <dl className="grid grid-cols-2 items-start gap-x-3 gap-y-2 text-xs">
           <div className="min-w-0 space-y-1">
             <dt className="flex items-center gap-1 text-hint">
               <span>{t("devices.modal.facts.ipv4")}</span>
@@ -178,7 +173,7 @@ export function DeviceModalSummary({
             <dd className="flex flex-wrap items-center gap-1.5 font-medium text-ink">
               {row.lanName ? (
                 <>
-                  <span>{row.lanName}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{row.lanName}</span>
                   {row.ifaceName && row.ifaceName !== row.lanName ? (
                     <span className="font-mono text-[0.6875rem] text-muted">
                       ({row.ifaceName})
@@ -221,11 +216,11 @@ export function DeviceModalSummary({
         </dl>
       </section>
 
-      <section className="space-y-2.5">
+      <section className="space-y-2 border-y border-hairline py-3">
         <h3 className="text-xs font-semibold text-muted">
           {t("devices.modal.sectionLive")}
         </h3>
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/35 p-3">
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="space-y-0.5">
               <span className="block text-[0.6875rem] text-hint">
@@ -265,7 +260,7 @@ export function DeviceModalSummary({
             </div>
           </div>
 
-          <div className="space-y-1.5 border-t border-hairline pt-2.5">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-1 text-[0.6875rem] text-hint">
               <span>{t("devices.modal.live.presence")}</span>
               <GuideHoverCard

@@ -1,4 +1,9 @@
+main:has(> [data-slot="containers-workbench"]) {
+  background-color: var(--vista-surface);
+}
+
 .container-ledger {
+  position: relative;
   container-type: inline-size;
 }
 
@@ -7,60 +12,36 @@
   grid-template-columns: var(--container-columns);
   align-items: center;
   column-gap: 0.75rem;
-  min-height: 52px;
-  padding: 0.25rem 0.75rem;
-  border-bottom: 1px solid var(--vista-hairline);
 }
 
-.container-ledger-row:last-child {
-  border-bottom: 0;
+.container-ledger-row[data-ledger-header] {
+  white-space: nowrap;
 }
 
-.container-ledger-row[data-slot="container-ledger-header"] {
-  min-height: 28px;
+.container-ledger :is([data-ledger="docker"], [data-ledger="native"]) {
+  --container-columns: minmax(0, 1.5fr) 6rem minmax(0, 1fr) 8.5rem 3.5rem;
 }
 
-.container-ledger-row > :last-child {
-  justify-self: end;
-}
-
-.container-ledger[data-ledger="docker"] {
-  --container-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 0.85fr) 5rem;
-}
-
-.container-ledger[data-ledger="native"] {
-  --container-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.4fr) 7.5rem;
-}
-
-.container-ledger[data-ledger="docker-images"] {
+.container-ledger [data-ledger="docker-images"] {
   --container-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 0.6fr) minmax(0, 0.85fr) minmax(0, 0.55fr) 5rem;
 }
 
-.container-ledger[data-ledger="native-images"] {
+.container-ledger [data-ledger="native-images"] {
   --container-columns: minmax(0, 2fr) minmax(0, 1fr) 2rem;
 }
 
-.container-ledger[data-ledger="docker-networks"] {
+.container-ledger [data-ledger="docker-networks"] {
   --container-columns: minmax(0, 1.2fr) minmax(0, 0.55fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.5fr) 2rem;
 }
 
-.container-ledger[data-ledger="native-networks"] {
+.container-ledger [data-ledger="native-networks"] {
   --container-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.6fr) 5rem;
 }
 
 @container (width < 65rem) {
-  :is([data-ledger="docker"], [data-ledger="native"]) > .container-ledger-row > :nth-child(5),
   [data-ledger="docker-images"] > .container-ledger-row > :nth-child(4),
   [data-ledger="docker-networks"] > .container-ledger-row > :nth-child(2) {
     display: none;
-  }
-
-  [data-ledger="docker"] > .container-ledger-row {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr) 5rem;
-  }
-
-  [data-ledger="native"] > .container-ledger-row {
-    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 7.5rem;
   }
 
   [data-ledger="docker-images"] > .container-ledger-row {
@@ -73,42 +54,47 @@
 }
 
 @container (width < 44rem) {
-  [data-ledger] > .container-ledger-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.125rem 0.5rem;
-    min-height: 60px;
-    padding-block: 0.375rem;
-  }
-
-  [data-ledger] > .container-ledger-row[data-slot="container-ledger-header"] {
+  .container-ledger [data-ledger] > [data-ledger-header] {
     position: absolute;
     width: 1px;
     height: 1px;
-    min-height: 0;
     overflow: hidden;
-    padding: 0;
     clip-path: inset(50%);
   }
 
-  [data-ledger] > .container-ledger-row > :not(:first-child, :last-child) {
-    grid-column: 1;
+  [data-ledger] > [data-ledger-row] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+    gap: 0.125rem 0.5rem;
+    padding-block: 0.375rem;
   }
 
-  [data-ledger] > .container-ledger-row > :last-child {
-    grid-column: 2;
+  [data-ledger] > [data-ledger-row] > :first-child {
+    grid-column: span 2;
+  }
+
+  [data-ledger] > [data-ledger-row] > [data-ledger-actions] {
+    grid-column: 3;
     grid-row: 1;
   }
 
-  [data-ledger="docker"] > .container-ledger-row > :nth-child(3),
-  [data-ledger="docker-images"] > .container-ledger-row > :nth-child(5) {
-    display: none;
+  :is([data-ledger="docker"], [data-ledger="native"]) > [data-ledger-row] > :nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
   }
 
-  [data-ledger="docker"] > .container-ledger-row > :nth-child(4),
-  [data-ledger="native-networks"] > .container-ledger-row > :nth-child(4) {
+  :is([data-ledger="docker"], [data-ledger="native"]) > [data-ledger-row] > :nth-child(3) {
     grid-column: 2;
     grid-row: 2;
+  }
+
+  :is([data-ledger="docker"], [data-ledger="native"]) > [data-ledger-row] > :nth-child(4) {
+    grid-column: 3;
+    grid-row: 2;
     justify-self: end;
+  }
+
+  :is([data-ledger="docker-images"], [data-ledger="docker-networks"]) > [data-ledger-row] > :nth-child(5) {
+    display: none;
   }
 }
 

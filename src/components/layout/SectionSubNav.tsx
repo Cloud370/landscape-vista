@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 
+export const workspaceContentClass = "mx-auto w-full max-w-[110rem] px-3 sm:px-4 lg:px-6";
+
 export function SectionPage({ section, children }: { section: VistaSectionMeta; children: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -30,12 +32,12 @@ export function SectionSubNav({ section }: { section: VistaSectionMeta }) {
 
   return (
     <div className="border-b border-hairline bg-surface/80">
-      <div className="mx-auto w-full max-w-[1440px] px-3 md:px-4 xl:px-6">
+      <div className={workspaceContentClass}>
         <nav
           ref={navRef}
           data-slot="section-subnav"
           aria-label={t(section.labelKey)}
-          className="flex h-11 flex-nowrap items-center gap-1 overflow-x-auto sm:h-10 sm:gap-2"
+          className="flex h-11 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:h-10 sm:gap-2"
         >
           {subRoutes.map((sub) => {
             const Icon = sub.icon;

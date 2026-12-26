@@ -18,8 +18,10 @@ export const queryKeys = {
   overview: scope("overview"),
   trace: {
     ...trace,
-    domain: (domain: string, flowId: number, device?: TraceDevice | null) =>
-      [...trace.all, domain, flowId, device?.entryId, device?.ip, device?.ipv6, device?.mac] as const,
+    domain: (domain: string, flowId: number, recordType = "A") =>
+      [...trace.all, "domain", domain, flowId, recordType] as const,
+    device: (device?: TraceDevice | null) =>
+      [...trace.all, "device", device?.entryId, device?.ip, device?.ipv6, device?.mac] as const,
   },
   devices: scope("devices"),
   topology: scope("topology"),

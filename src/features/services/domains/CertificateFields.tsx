@@ -26,14 +26,16 @@ export function CertificateFields({ providers, accounts, ...props }: DraftFields
   const legacyHttp = type.t === "acme" && (!type.challenge_type || "http" in type.challenge_type);
   return (
     <>
-      <DraftInput name="name" value={draft.name} onChange={(name) => patch({ name })} invalid={invalid("name")} disabled={disabled} />
-      <DraftSegment name="type" value={type.t} options={certificateTypes.map((value) => ({ value, label: t(`domains.certType.${value}`) }))} onChange={changeType} disabled={disabled} />
+      <FieldGrid>
+        <DraftInput name="name" value={draft.name} onChange={(name) => patch({ name })} invalid={invalid("name")} disabled={disabled} />
+        <DraftSegment name="type" value={type.t} options={certificateTypes.map((value) => ({ value, label: t(`domains.certType.${value}`) }))} onChange={changeType} disabled={disabled} />
+      </FieldGrid>
       <DraftInput name="domains" value={draft.domains.join(",")} onChange={(value) => patch({ domains: value.split(",") })}
         invalid={invalid("domains")} disabled={disabled} />
       {type.t === "manual" && <>
         <FieldGrid>
-          <DraftInput name="certificate" value={draft.certificate} onChange={(certificate) => patch({ certificate })} multiline invalid={invalid("certificate")} disabled={disabled} />
-          <DraftInput name="privateKey" value={draft.private_key} onChange={(private_key) => patch({ private_key })} multiline invalid={invalid("certificate")} disabled={disabled} />
+          <DraftInput name="certificate" value={draft.certificate} onChange={(certificate) => patch({ certificate })} multiline invalid={invalid("certificate") && !draft.certificate?.trim()} disabled={disabled} />
+          <DraftInput name="privateKey" value={draft.private_key} onChange={(private_key) => patch({ private_key })} multiline invalid={invalid("privateKey") || (invalid("certificate") && !draft.private_key?.trim())} disabled={disabled} />
         </FieldGrid>
         <DraftInput name="chain" value={draft.certificate_chain} onChange={(certificate_chain) => patch({ certificate_chain })} multiline optional disabled={disabled} />
       </>}
@@ -42,7 +44,7 @@ export function CertificateFields({ providers, accounts, ...props }: DraftFields
         numeric optional invalid={invalid("validity_days")} disabled={disabled} />}
       {type.t === "acme" && <>
         <FieldGrid>
-          <DraftSelect name="account_id" value={type.account_id} options={accounts} onChange={(account_id) => setType({ ...type, account_id })} invalid={invalid("account_id")} disabled={disabled} />
+          <DraftSelect name="account_id" searchable value={type.account_id} options={accounts} onChange={(account_id) => setType({ ...type, account_id })} invalid={invalid("account_id")} disabled={disabled} />
           <DraftSelect name="keyType" value={type.key_type ?? "ecdsa_p256"} options={keyTypes.map((value) => ({ value, label: t(`domains.keyType.${value}`) }))}
             onChange={(key_type) => setType({ ...type, key_type })} disabled={disabled} />
         </FieldGrid>
@@ -53,12 +55,12 @@ export function CertificateFields({ providers, accounts, ...props }: DraftFields
             }} disabled={disabled} />
           <p className="text-xs text-muted">{t("domains.hint.legacyHttp")}</p>
         </>}
-        {!legacyHttp && <DraftSelect name="challenge" value={type.challenge_type && "dns" in type.challenge_type ? type.challenge_type.dns.provider_profile_id : ""}
+        {!legacyHttp && <DraftSelect name="challenge" searchable value={type.challenge_type && "dns" in type.challenge_type ? type.challenge_type.dns.provider_profile_id : ""}
           options={providers} invalid={invalid("challenge")} onChange={(provider_profile_id) => setType({ ...type, challenge_type: { dns: { provider_profile_id } } })} disabled={disabled} />}
         <SwitchRow label={t("domains.fields.autoRenew")} info={t("domains.hint.autoRenew")} checked={type.auto_renew ?? false}
           onChange={(auto_renew) => setType({ ...type, auto_renew })} disabled={disabled} />
         {type.auto_renew && <DraftInput name="renew_before_days" value={type.renew_before_days ?? 30}
-          onChange={(value) => setType({ ...type, renew_before_days: Number(value) })}
+          onChange={(value) => setType({ ...type, renew_before_days: value ? Number(value) : Number.NaN })}
           numeric invalid={invalid("renew_before_days")} disabled={disabled} />}
       </>}
       <FieldGrid>
@@ -87,9 +89,9 @@ export function AccountFields(props: DraftFieldsProps<CertAccountConfig>) {
           if (value === "lets_encrypt" && zero) patch({ provider_config: "lets_encrypt" });
         }} disabled={disabled} />
       {zero ? <FieldGrid>
-        <DraftInput name="eabKid" value={zero.eab_kid} disabled={disabled} invalid={invalid("provider_config")}
+        <DraftInput name="eabKid" value={zero.eab_kid} disabled={disabled} invalid={invalid("eabKid") || (invalid("provider_config") && !zero.eab_kid.trim())}
           onChange={(eab_kid) => patch({ provider_config: { zero_ssl: { ...zero, eab_kid } } })} />
-        <DraftInput name="eabKey" value={zero.eab_hmac_key} disabled={disabled} invalid={invalid("provider_config")} secret
+        <DraftInput name="eabKey" value={zero.eab_hmac_key} disabled={disabled} invalid={invalid("eabKey") || (invalid("provider_config") && !zero.eab_hmac_key.trim())} secret
           onChange={(eab_hmac_key) => patch({ provider_config: { zero_ssl: { ...zero, eab_hmac_key } } })} />
       </FieldGrid> : <SwitchRow label={t("domains.staging")} info={t("domains.hint.staging")} checked={draft.use_staging ?? false}
         onChange={(use_staging) => patch({ use_staging })} disabled={disabled} />}
