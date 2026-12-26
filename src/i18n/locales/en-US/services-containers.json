@@ -1,16 +1,4 @@
 {
-  "guide": {
-    "containerNetnsExit": {
-      "title": "Docker Container Exits (netns)",
-      "description": "Landscape reads registered Docker container network namespaces (netns) from the live routing status table. Matching uses the Docker container name alone and never applies to native containers.",
-      "tip": "Follow a registered badge straight to Smart Routes to inspect attached lanes; if a running Docker container is unregistered, verify its route assignment and Docker event service."
-    },
-    "routerWebPty": {
-      "title": "Router Host Terminal (Web PTY)",
-      "description": "Opens an on-demand, session-bound WebSocket shell directly on the Landscape router host itself rather than inside any container. Connections never auto-reconnect after closing.",
-      "tip": "Use it for host-level interface, routing table, or daemon inspection; closing the dock or signing out terminates the session immediately."
-    }
-  },
   "containers": {
     "title": "Containers",
     "loading": "Loading container runtimes and image catalog...",
@@ -20,16 +8,17 @@
       "label": "Container workspace sections",
       "docker": "Docker",
       "native": "Native",
-      "assets": "Images & Networks"
+      "images": "Images",
+      "networks": "Networks"
     },
     "stage": {
       "dockerRunning": "Docker running",
       "nativeRunning": "Native running",
       "ofTotal": "/ {{total}} total",
       "unavailable": "Unavailable",
-      "netnsExits": "Routing exits · netns",
+      "netnsExits": "Registered exits",
       "exitsHint": "Docker only",
-      "pullTasks": "Image pull tasks",
+      "pullTasks": "Active pulls",
       "pullTasksActive": "{{count}} active",
       "pullTasksIdle": "Idle",
       "refresh": "Refresh",
@@ -85,9 +74,9 @@
         "unknown": "Unknown"
       },
       "exitBadge": {
-        "registered": "Routing Exit · netns",
-        "unregistered": "No Exit Registered",
-        "unknown": "Exit Status Unknown",
+        "registered": "Registered",
+        "unregistered": "Not registered",
+        "unknown": "Unknown",
         "openFlows": "Smart Routes",
         "openFlowsTooltip": "Inspect this netns exit in Smart Routes"
       },
@@ -186,9 +175,9 @@
         "created": "Created"
       },
       "networkModes": {
-        "none": "None (none)",
-        "veth": "Peer (veth)",
-        "bridge": "Bridge (bridge)"
+        "none": "None",
+        "veth": "Point to point",
+        "bridge": "Bridge"
       },
       "fields": {
         "image": "OCI Image",
@@ -235,7 +224,7 @@
         },
         "bridgeNetwork": "Bridge network",
         "selectBridge": "Select a bridge network",
-        "noBridgeHint": "No native bridge networks exist yet. Create one under Images & Networks first.",
+        "noBridgeHint": "No native bridges exist yet. Create one under Networks.",
         "ipv4": "Container IPv4 (optional)",
         "ipv4Placeholder": "e.g. 192.0.2.42",
         "hostIpv4": "Host-side IPv4 (veth only, optional)",
@@ -412,32 +401,29 @@
       }
     },
     "terminal": {
-      "title": "Router Host Terminal (Web PTY)",
-      "hostWarning": "Router Host Shell · Runs directly on the Landscape router itself, not inside a container.",
+      "title": "Router host terminal",
+      "scopeLine": "# Router host shell · runs directly on the Landscape router, not inside a container",
+      "connectPrompt": "[ ⏎ Connect host shell ]",
+      "previewPrompt": "[ ⏎ Open read-only preview ]",
+      "reconnectPrompt": "[ ⏎ Reconnect ]",
+      "escapeClose": "Esc close",
+      "sessionClosed": "# session closed",
+      "connectionFailed": "# connection failed",
       "states": {
-        "idle": "Disconnected",
-        "connecting": "Connecting...",
-        "open": "Connected",
-        "closed": "Closed",
-        "error": "Error",
-        "demo": "Demo Read-Only"
+        "connecting": "# connecting…"
       },
-      "demoNotice": "Offline preview doesn't open a live WebSocket PTY socket. Showing a read-only sample host transcript.",
-      "demoInputPlaceholder": "Read-only offline preview · connect to a live router for interactive shell input",
-      "inputPlaceholder": "Type a router host shell command and press Enter...",
-      "send": "Send",
-      "ctrlC": "Ctrl+C",
-      "ctrlD": "Ctrl+D",
-      "clear": "Clear",
-      "disconnect": "Disconnect",
-      "reconnect": "Reconnect",
-      "expand": "Expand",
-      "compact": "Compact",
+      "hostSession": "Host {{count}}",
+      "hostScope": "Router host",
+      "readOnly": "Read-only",
+      "tools": "Terminal controls",
+      "split": "Split panes",
+      "splitCount": "Split {{count}}",
+      "expand": "Maximize",
+      "compact": "Restore height",
+      "newSession": "New session",
+      "endSession": "Clear and end session",
       "close": "Close terminal",
-      "connectingLine": "Opening Web PTY session to the Landscape router host...",
-      "connectedLine": "Connected to router host shell. Reconnection is manual only.",
-      "closedLine": "Terminal session closed (code {{code}}). Click Reconnect to open a fresh shell.",
-      "errorLine": "Could not connect to Web PTY. Check router permissions or network reachability."
+      "resize": "Resize terminal"
     },
     "toast": {
       "dockerServiceStarted": "Started Docker service.",
@@ -465,6 +451,32 @@
       "stale": "Configuration changed elsewhere. Reload the latest version before saving.",
       "notFound": "Container, image, or network resource was not found.",
       "unavailable": "Target container runtime is currently unavailable."
+    },
+    "ledger": {
+      "dockerUnavailable": "Docker container list unavailable.",
+      "missing": "–",
+      "name": "Name",
+      "id": "ID",
+      "actions": "Actions",
+      "routingExit": "Routing exit",
+      "runtime": "Runtime",
+      "reference": "Image reference",
+      "usedBy": "Used by",
+      "driver": "Driver",
+      "bridge": "Bridge",
+      "pull": "Pull",
+      "pullReference": "Image[:tag]",
+      "search": "Filter containers",
+      "inspect": "Inspect {{name}}",
+      "closeInspector": "Close details",
+      "rowActions": "Actions for {{name}}",
+      "copyId": "Copy ID",
+      "copiedId": "ID copied.",
+      "copyFailed": "Could not copy the ID.",
+      "autostartOn": "Autostart on",
+      "autostartOff": "Autostart off",
+      "siblingHits": "{{count}} more in {{runtime}}",
+      "enableNetwork": "Enable {{name}}"
     }
   }
 }

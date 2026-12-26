@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -27,16 +27,20 @@ function nextKvRow(): KeyValueDraftRow {
 
 interface DockerRunModalProps {
   open: boolean;
+  initialImage: string;
   onOpenChange: (open: boolean) => void;
 }
 
-export function DockerRunModal({ open, onOpenChange }: DockerRunModalProps) {
+export function DockerRunModal({ open, initialImage, onOpenChange }: DockerRunModalProps) {
   const { t } = useTranslation();
   const { notify } = useToast();
 
   const [mode, setMode] = useState<RunMode>("cmd");
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
+  useEffect(() => {
+    if (open) setImage(initialImage);
+  }, [open, initialImage]);
   const [entrypoint, setEntrypoint] = useState("");
   const [params, setParams] = useState("");
   const [restart, setRestart] = useState<DockerRestartValue>("none");
@@ -213,7 +217,7 @@ export function DockerRunModal({ open, onOpenChange }: DockerRunModalProps) {
               setFormError(null);
             }}
             ariaLabel={t("containers.docker.runModal.modeLabel")}
-            size="xs"
+            variant="field"
           />
         </div>
 
@@ -262,12 +266,13 @@ export function DockerRunModal({ open, onOpenChange }: DockerRunModalProps) {
               </FormField>
             </div>
 
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="grid items-start gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <span className="text-[13px] font-medium">
                   {t("containers.docker.runModal.restart")}
                 </span>
                 <SelectMenu
+                  variant="field"
                   label={t("containers.docker.runModal.restart")}
                   value={restart}
                   options={restartOptions}

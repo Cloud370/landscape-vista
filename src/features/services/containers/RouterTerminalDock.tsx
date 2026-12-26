@@ -1,365 +1,160 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  Maximize2,
-  Minimize2,
-  PlugZap,
-  RotateCw,
-  Send,
-  ShieldAlert,
-  Terminal,
-  Trash2,
-  Unplug,
-  X,
-} from "lucide-react";
+import { useRef, useState, type PointerEvent } from "react";
+import { Columns2, House, Maximize2, Minimize2, Plus, Trash2, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { StatusDot } from "@/components/ui/status-dot";
-import { connectWebPty } from "@/lib/api/containers";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { appendTerminalOutput } from "./containers-workbench-model";
+import { RouterTerminalPane } from "./RouterTerminalPane";
 
-type PtyState = "idle" | "connecting" | "open" | "closed" | "error" | "demo";
+type Split = readonly [number, number];
 
-const DEMO_SAMPLE_TRANSCRIPT = [
-  "root@router-host:~# uname -srm",
-  "Linux 6.12.48-amd64 x86_64",
-  "root@router-host:~# ip -br addr show br-ldapps",
-  "br-ldapps        UP             192.0.2.1/24",
-  "root@router-host:~# ip netns list",
-  "edge-proxy",
-  "relay-hk",
-  "root@router-host:~# ",
-].join("\n");
-
-interface RouterTerminalDockProps {
-  onClose: () => void;
-}
-
-export function RouterTerminalDock({ onClose }: RouterTerminalDockProps) {
+export function RouterTerminalDock({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  const dock = useRef<HTMLElement>(null);
+  const nextId = useRef(2);
+  const drag = useRef<{ y: number; height: number } | null>(null);
+  const [height, setHeight] = useState(300);
+  const [maximized, setMaximized] = useState(false);
+  const [sessions, setSessions] = useState([1]);
+  const [active, setActive] = useState(1);
+  const [split, setSplit] = useState<Split | null>(null);
 
-  const [expanded, setExpanded] = useState(false);
-  const [state, setState] = useState<PtyState>(() => (__VISTA_MOCK__ ? "demo" : "connecting"));
-  const [output, setOutput] = useState<string>(() =>
-    __VISTA_MOCK__ ? DEMO_SAMPLE_TRANSCRIPT : "",
-  );
-  const [command, setCommand] = useState("");
-  const [sessionNonce, setSessionNonce] = useState(0);
+  function select(id: number) {
+    if (split && !split.includes(id)) setSplit(split[0] === active ? [id, split[1]] : [split[0], id]);
+    setActive(id);
+  }
 
-  const socketRef = useRef<ReturnType<typeof connectWebPty> | null>(null);
-  const viewportRef = useRef<HTMLPreElement | null>(null);
-  const decoderRef = useRef<TextDecoder | null>(null);
+  function addSession() {
+    const id = nextId.current++;
+    setSessions((current) => [...current, id]);
+    return id;
+  }
 
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [output]);
-
-  useEffect(() => {
-    if (__VISTA_MOCK__) {
-      setState("demo");
+  function toggleSplit() {
+    if (split) {
+      setSplit(null);
       return;
     }
+    const other = sessions.filter((id) => id !== active).at(-1) ?? addSession();
+    setSplit([active, other]);
+    setActive(other);
+  }
 
-    let cancelled = false;
-    decoderRef.current = new TextDecoder();
-    setState("connecting");
-    setOutput((prev) =>
-      appendTerminalOutput(
-        prev,
-        `${prev ? "\n" : ""}[${t("containers.terminal.connectingLine")}]\n`,
-      ),
-    );
-
-    let socket: ReturnType<typeof connectWebPty> | null = null;
-    try {
-      socket = connectWebPty(
-        { cols: 100, rows: 24 },
-        {
-          reconnect: false,
-          onOpen: () => {
-            if (cancelled) return;
-            setState("open");
-            setOutput((prev) =>
-              appendTerminalOutput(prev, `[${t("containers.terminal.connectedLine")}]\n`),
-            );
-          },
-          onMessage: (event) => {
-            if (cancelled) return;
-            const raw = event.data;
-            if (typeof raw === "string") {
-              setOutput((prev) => appendTerminalOutput(prev, raw));
-            } else if (raw instanceof ArrayBuffer) {
-              const decoded = decoderRef.current?.decode(raw, { stream: true }) ?? "";
-              setOutput((prev) => appendTerminalOutput(prev, decoded));
-            } else if (raw instanceof Blob) {
-              void raw.text().then((text) => {
-                if (!cancelled) setOutput((prev) => appendTerminalOutput(prev, text));
-              });
-            }
-          },
-          onClose: (event) => {
-            if (cancelled) return;
-            socketRef.current = null;
-            setState("closed");
-            setOutput((prev) =>
-              appendTerminalOutput(
-                prev,
-                `\n[${t("containers.terminal.closedLine", { code: event.code })}]\n`,
-              ),
-            );
-          },
-          onError: () => {
-            if (cancelled) return;
-            setState("error");
-            setOutput((prev) =>
-              appendTerminalOutput(prev, `\n[${t("containers.terminal.errorLine")}]\n`),
-            );
-          },
-        },
-      );
-      socketRef.current = socket;
-    } catch {
-      setState("error");
-      setOutput((prev) =>
-        appendTerminalOutput(prev, `\n[${t("containers.terminal.errorLine")}]\n`),
-      );
+  function removeActive() {
+    const remaining = sessions.filter((id) => id !== active);
+    const replacement = split?.find((id) => id !== active) ?? remaining.at(-1);
+    if (replacement === undefined) {
+      const id = nextId.current++;
+      setSessions([id]);
+      setActive(id);
+    } else {
+      setSessions(remaining);
+      setActive(replacement);
     }
-
-    return () => {
-      cancelled = true;
-      socket?.close();
-      if (socketRef.current === socket) socketRef.current = null;
-    };
-  }, [sessionNonce, t]);
-
-  function handleDisconnect() {
-    if (__VISTA_MOCK__) return;
-    socketRef.current?.close();
-    socketRef.current = null;
-    setState("closed");
+    setSplit(null);
   }
 
-  function handleReconnect() {
-    if (__VISTA_MOCK__) return;
-    socketRef.current?.close();
-    socketRef.current = null;
-    setSessionNonce((n) => n + 1);
+  function changeHeight(pixels: number) {
+    setMaximized(false);
+    setHeight(Math.round(Math.min(Math.max(160, pixels), Math.max(160, window.innerHeight * 0.72))));
   }
 
-  function handleClear() {
-    setOutput("");
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!dock.current || event.button !== 0) return;
+    drag.current = { y: event.clientY, height: dock.current.getBoundingClientRect().height };
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function handleSendCommand(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (__VISTA_MOCK__ || state !== "open" || !socketRef.current) return;
-    const sent = socketRef.current.sendRaw(`${command}\n`);
-    if (sent) {
-      setCommand("");
-    }
-  }
-
-  function sendControlChar(sequence: string) {
-    if (__VISTA_MOCK__ || state !== "open" || !socketRef.current) return;
-    socketRef.current.sendRaw(sequence);
-  }
-
-  const stateTone =
-    state === "open"
-      ? "healthy"
-      : state === "connecting"
-        ? "download"
-        : state === "error"
-          ? "danger"
-          : state === "demo"
-            ? "warn"
-            : "hint";
-
-  const isConnected = state === "open";
-
+  const label = (id: number) => t("containers.terminal.hostSession", { count: id });
+  const order = split ?? [active];
   return (
-    <section
-      data-slot="router-terminal-dock"
-      data-state={state}
-      aria-label={t("containers.terminal.title")}
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-50 flex flex-col border-t border-hairline glass-surface text-ink shadow-overlay md:left-[14.25rem] xl:left-[14.75rem]",
-        expanded ? "h-[min(74dvh,42rem)]" : "h-[min(22rem,54dvh)]",
-      )}
-    >
-      {/* Header Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2 sm:px-5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Terminal className="size-4 shrink-0 text-accent" strokeWidth={1.8} aria-hidden="true" />
-          <h2 className="text-xs font-semibold tracking-tight text-ink sm:text-[13px]">
-            {t("containers.terminal.title")}
-          </h2>
-          <span className="inline-flex items-center gap-1.5 rounded-badge border border-hairline bg-surface-subtle px-2 py-0.5 text-[0.6875rem] font-medium">
-            <StatusDot
-              tone={stateTone}
-              size="sm"
-              hollow={state === "idle" || state === "closed"}
-              pulse={state === "error"}
-            />
-            <span>{t(`containers.terminal.states.${state}`)}</span>
-          </span>
+    <section ref={dock} data-slot="router-terminal-dock" aria-label={t("containers.terminal.title")}
+      className="fixed inset-x-0 bottom-0 z-40 flex min-h-[160px] max-h-[72dvh] shrink-0 flex-col border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] md:relative md:pb-0 min-[1400px]:flex-row"
+      style={{ height: maximized ? "72dvh" : height }}>
+      <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("containers.terminal.resize")}
+        className="absolute inset-x-0 -top-[3px] z-10 h-1.5 touch-none cursor-row-resize outline-accent focus-visible:outline-2"
+        onPointerDown={startDrag}
+        onPointerMove={(event) => { if (drag.current) changeHeight(drag.current.height + drag.current.y - event.clientY); }}
+        onLostPointerCapture={() => { drag.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          changeHeight((dock.current?.getBoundingClientRect().height ?? height) + (event.key === "ArrowUp" ? 24 : -24));
+        }} />
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        <div data-slot="terminal-canvas" className="flex min-h-0 min-w-0 flex-1">
+          {sessions.map((id) => (
+            <div key={id} className={cn("flex min-h-0 min-w-0 flex-1", !order.includes(id) && "hidden", order[1] === id && "border-l border-hairline")}
+              style={{ order: order.indexOf(id) }}>
+              <RouterTerminalPane label={label(id)} active={id === active} visible={order.includes(id)}
+                onFocus={() => select(id)} onCloseDock={onClose} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <aside data-slot="terminal-rail" aria-label={t("containers.terminal.tools")}
+        className="flex min-w-0 shrink-0 items-center gap-1 border-t border-hairline bg-surface min-[1400px]:w-[156px] min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:gap-0 min-[1400px]:border-t-0 min-[1400px]:border-l">
+        <div className="order-2 flex h-7 shrink-0 items-center justify-end min-[1400px]:order-0 min-[1400px]:border-b min-[1400px]:border-hairline">
+          <DockTool icon={Columns2} label={t("containers.terminal.split")} pressed={Boolean(split)} action="split-terminal" onClick={toggleSplit} />
+          <DockTool icon={maximized ? Minimize2 : Maximize2} label={t(maximized ? "containers.terminal.compact" : "containers.terminal.expand")}
+            pressed={maximized} action="maximize-terminal" onClick={() => setMaximized((current) => !current)} />
+          <DockTool icon={Plus} label={t("containers.terminal.newSession")} action="new-terminal-session" onClick={() => select(addSession())} />
+          <DockTool icon={Trash2} label={t("containers.terminal.endSession")} action="end-terminal-session" onClick={removeActive} />
+          <DockTool icon={X} label={t("containers.terminal.close")} action="close-terminal" onClick={onClose} />
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {!__VISTA_MOCK__ ? (
-            isConnected ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                data-action="terminal-disconnect"
-                onClick={handleDisconnect}
-              >
-                <Unplug className="size-3.5 text-warn" strokeWidth={1.7} aria-hidden="true" />
-                <span>{t("containers.terminal.disconnect")}</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                data-action="terminal-reconnect"
-                disabled={state === "connecting"}
-                onClick={handleReconnect}
-              >
-                {state === "connecting" ? (
-                  <RotateCw className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-                ) : (
-                  <PlugZap className="size-3.5 text-accent" strokeWidth={1.7} aria-hidden="true" />
-                )}
-                <span>{t("containers.terminal.reconnect")}</span>
-              </Button>
-            )
+        <div className="flex min-h-0 min-w-0 flex-1 items-center gap-0.5 overflow-auto ps-1 min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:px-1 min-[1400px]:py-1">
+          {split ? (
+            <button type="button" className="hidden h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs text-muted outline-accent hover:bg-surface-subtle min-[1400px]:flex"
+              onClick={toggleSplit}>
+              <Columns2 className="size-3 shrink-0" aria-hidden="true" />
+              {t("containers.terminal.splitCount", { count: split.length })}
+            </button>
           ) : null}
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-action="terminal-clear"
-            onClick={handleClear}
-          >
-            <Trash2 className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            <span>{t("containers.terminal.clear")}</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-label={t(
-              expanded ? "containers.terminal.compact" : "containers.terminal.expand",
-            )}
-            onClick={() => setExpanded((prev) => !prev)}
-          >
-            {expanded ? (
-              <Minimize2 className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            ) : (
-              <Maximize2 className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-action="terminal-close"
-            aria-label={t("containers.terminal.close")}
-            onClick={onClose}
-          >
-            <X className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-          </Button>
+          {sessions.map((id) => (
+            <button key={id} type="button" data-slot="terminal-session" aria-pressed={id === active}
+              className={cn("flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-badge px-1.5 text-left text-xs whitespace-nowrap outline-accent hover:bg-surface-subtle",
+                id === active ? "bg-surface-subtle font-medium text-ink" : "text-muted")}
+              onClick={() => {
+                select(id);
+                const pane = dock.current?.querySelectorAll('[data-slot="terminal-pane"]')[sessions.indexOf(id)];
+                requestAnimationFrame(() => {
+                  const target = pane?.querySelector<HTMLElement>("[data-action=connect-host-shell]") ?? pane?.querySelector("textarea");
+                  target?.focus({ preventScroll: true });
+                });
+              }}>
+              <House className="size-3 shrink-0" aria-hidden="true" />
+              <span className="flex-1">{label(id)}</span>
+              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full border border-current", id === active && "bg-current")} />
+            </button>
+          ))}
         </div>
-      </div>
 
-      {/* Explicit Honest Host Scope Banner */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline bg-warn-soft/45 px-4 py-1.5 text-xs sm:px-5">
-        <div className="flex min-w-0 items-center gap-1.5 text-ink">
-          <ShieldAlert className="size-3.5 shrink-0 text-warn" strokeWidth={1.8} aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {t("containers.terminal.hostWarning")}
-          </span>
+        <div className="flex h-7 shrink-0 items-center gap-0.5 text-xs whitespace-nowrap text-muted min-[1400px]:border-t min-[1400px]:border-hairline min-[1400px]:px-1.5">
+          <House className="hidden size-3 shrink-0 min-[1400px]:inline" aria-hidden="true" />
+          <span className="max-w-14 truncate sm:max-w-none">{t(__VISTA_MOCK__ ? "containers.terminal.readOnly" : "containers.terminal.hostScope")}</span>
+          <GuideHoverCard topic="routerHostPty" facts={[]} triggerSlot="field-hint" />
         </div>
-      </div>
-
-      {__VISTA_MOCK__ ? (
-        <div
-          data-slot="terminal-demo-notice"
-          className="shrink-0 border-b border-hairline bg-surface-subtle/50 px-4 py-1.5 text-[0.6875rem] text-muted sm:px-5"
-        >
-          {t("containers.terminal.demoNotice")}
-        </div>
-      ) : null}
-
-      {/* Scrollable Output Viewport */}
-      <pre
-        ref={viewportRef}
-        data-slot="terminal-viewport"
-        className="min-h-0 flex-1 overflow-auto bg-canvas/90 px-4 py-2.5 font-mono text-xs leading-5 whitespace-pre-wrap text-ink [overflow-wrap:anywhere] sm:px-5"
-      >
-        {output}
-      </pre>
-
-      {/* Command Input Bar */}
-      <form
-        onSubmit={handleSendCommand}
-        className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline bg-surface/80 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-5"
-      >
-        <Input
-          id="router-terminal-input"
-          aria-label={t("containers.terminal.inputPlaceholder")}
-          value={command}
-          disabled={__VISTA_MOCK__ || !isConnected}
-          placeholder={t(
-            __VISTA_MOCK__
-              ? "containers.terminal.demoInputPlaceholder"
-              : "containers.terminal.inputPlaceholder",
-          )}
-          onChange={(event) => setCommand(event.currentTarget.value)}
-          className="min-w-[12rem] flex-1"
-        />
-
-        {!__VISTA_MOCK__ ? (
-          <>
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={!isConnected}
-              onClick={() => sendControlChar("\x03")}
-            >
-              {t("containers.terminal.ctrlC")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={!isConnected}
-              onClick={() => sendControlChar("\x04")}
-            >
-              {t("containers.terminal.ctrlD")}
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={!isConnected}
-            >
-              <Send className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-              <span>{t("containers.terminal.send")}</span>
-            </Button>
-          </>
-        ) : null}
-      </form>
+      </aside>
     </section>
+  );
+}
+
+function DockTool({ icon: Icon, label, action, pressed, onClick }: {
+  icon: LucideIcon;
+  label: string;
+  action: string;
+  pressed?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip content={label}>
+      <button type="button" aria-label={label} aria-pressed={pressed} data-action={action}
+        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center border-l border-hairline text-muted outline-accent hover:bg-surface-subtle hover:text-ink focus-visible:-outline-offset-2 focus-visible:outline-2 aria-pressed:bg-surface-subtle aria-pressed:text-ink"
+        onClick={onClick}>
+        <Icon className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }

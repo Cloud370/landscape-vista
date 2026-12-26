@@ -24,6 +24,7 @@ import {
   parseNativeEnvLines,
   resolveAvailableTabs,
   stripAnsiSequences,
+  splitNativePullReference,
   summarizeLogTailPage,
   summarizeShipyardStage,
 } from "../src/features/services/containers/containers-workbench-model.ts";
@@ -206,8 +207,8 @@ test("summarizeShipyardStage computes runtime counts, honors capability gating, 
   const withoutNative = summarizeShipyardStage(bundle, merged, false);
   assert.equal(withoutNative.nativeRunning, null);
   assert.equal(withoutNative.nativeTotal, null);
-  assert.deepEqual(resolveAvailableTabs(false), ["docker", "assets"]);
-  assert.deepEqual(resolveAvailableTabs(true), ["docker", "native", "assets"]);
+  assert.deepEqual(resolveAvailableTabs(false), ["docker", "images", "networks"]);
+  assert.deepEqual(resolveAvailableTabs(true), ["docker", "native", "images", "networks"]);
   assert.equal(clampContainersTab("native", false), "docker");
   assert.equal(clampContainersTab("native", true), "native");
 
@@ -386,4 +387,17 @@ test("filtering, ANSI stripping, bounded terminal scrollback, and form parsers b
     buildDockerRawSpec({ image: "registry.example/app:1.0", networkMode: "", extraJson: "[1,2]" }),
     { ok: false, code: "json" },
   );
+});
+
+test("the inline native pull field keeps registry ports and digest references intact", () => {
+  assert.deepEqual(splitNativePullReference("registry.example:5443/project/image:2.4"), {
+    image: "registry.example:5443/project/image", tag: "2.4",
+  });
+  assert.deepEqual(splitNativePullReference("registry.example:5443/project/image"), {
+    image: "registry.example:5443/project/image", tag: null,
+  });
+  assert.deepEqual(splitNativePullReference("registry.example/project/image@sha256:aabb"), {
+    image: "registry.example/project/image@sha256:aabb", tag: null,
+  });
+  assert.deepEqual(splitNativePullReference("alpine"), { image: "alpine", tag: null });
 });

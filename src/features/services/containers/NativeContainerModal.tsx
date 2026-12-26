@@ -6,6 +6,7 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { SwitchRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { fetchNativeContainer, saveNativeContainer } from "@/lib/api/containers";
 import { cn } from "@/lib/utils";
@@ -441,18 +442,12 @@ export function NativeContainerModal({
             </FormField>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-hairline bg-surface-subtle/35 px-3 py-2.5">
-            <input
-              type="checkbox"
-              checked={draft.enable}
-              onChange={(event) => patchDraft("enable", event.currentTarget.checked)}
-              className="mt-0.5 size-3.5 accent-accent"
-            />
-            <span className="grid gap-0.5 text-xs">
-              <span className="font-medium text-ink">{t("containers.native.editor.enable")}</span>
-              <span className="text-muted">{t("containers.native.editor.enableHint")}</span>
-            </span>
-          </label>
+          <SwitchRow
+            label={t("containers.native.editor.enable")}
+            hint={t("containers.native.editor.enableHint")}
+            checked={draft.enable}
+            onChange={(checked) => patchDraft("enable", checked)}
+          />
 
           {/* Network Mode Rules Panel */}
           <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/30 p-3.5">
@@ -465,7 +460,7 @@ export function NativeContainerModal({
                 value={draft.networkMode}
                 onChange={handleNetworkModeChange}
                 ariaLabel={t("containers.native.editor.networkMode")}
-                size="xs"
+                variant="field"
               />
             </div>
 
@@ -481,6 +476,7 @@ export function NativeContainerModal({
                 </span>
                 {bridgeOptions.length > 0 ? (
                   <SelectMenu
+                    variant="field"
                     label={t("containers.native.editor.bridgeNetwork")}
                     value={draft.networkId}
                     options={bridgeOptions}
@@ -592,6 +588,7 @@ export function NativeContainerModal({
                       {t("containers.native.editor.restart")}
                     </span>
                     <SelectMenu
+                      variant="field"
                       label={t("containers.native.editor.restart")}
                       value={draft.restart}
                       options={restartOptions}
@@ -628,33 +625,21 @@ export function NativeContainerModal({
                   <span className="block text-xs font-medium text-ink">
                     {t("containers.native.editor.security")}
                   </span>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={draft.noNewPrivileges}
-                      onChange={(e) => patchDraft("noNewPrivileges", e.currentTarget.checked)}
-                      className="size-3.5 accent-accent"
-                    />
-                    <span>{t("containers.native.editor.noNewPrivileges")}</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={draft.readonlyRootfs}
-                      onChange={(e) => patchDraft("readonlyRootfs", e.currentTarget.checked)}
-                      className="size-3.5 accent-accent"
-                    />
-                    <span>{t("containers.native.editor.readonlyRootfs")}</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={draft.runAsRoot}
-                      onChange={(e) => patchDraft("runAsRoot", e.currentTarget.checked)}
-                      className="size-3.5 accent-accent"
-                    />
-                    <span>{t("containers.native.editor.runAsRoot")}</span>
-                  </label>
+                  <SwitchRow
+                    label={t("containers.native.editor.noNewPrivileges")}
+                    checked={draft.noNewPrivileges}
+                    onChange={(checked) => patchDraft("noNewPrivileges", checked)}
+                  />
+                  <SwitchRow
+                    label={t("containers.native.editor.readonlyRootfs")}
+                    checked={draft.readonlyRootfs}
+                    onChange={(checked) => patchDraft("readonlyRootfs", checked)}
+                  />
+                  <SwitchRow
+                    label={t("containers.native.editor.runAsRoot")}
+                    checked={draft.runAsRoot}
+                    onChange={(checked) => patchDraft("runAsRoot", checked)}
+                  />
                 </div>
               </div>
             ) : null}

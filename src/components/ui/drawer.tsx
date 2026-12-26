@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 interface ResponsiveDrawerProps {
   open: boolean;
@@ -8,6 +8,8 @@ interface ResponsiveDrawerProps {
   title: string;
   subtitle?: string;
   closeLabel: string;
+  size?: "default" | "compact";
+  onCloseAutoFocus?: ComponentProps<typeof DialogPrimitive.Content>["onCloseAutoFocus"];
   children: ReactNode;
   footer?: ReactNode;
 }
@@ -18,6 +20,8 @@ export function ResponsiveDrawer({
   title,
   subtitle,
   closeLabel,
+  size = "default",
+  onCloseAutoFocus,
   children,
   footer,
 }: ResponsiveDrawerProps) {
@@ -27,7 +31,9 @@ export function ResponsiveDrawer({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 glass-veil transition-opacity" />
         <DialogPrimitive.Content
           data-slot="drawer"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:rounded-[var(--radius-drawer)] md:border"
+          data-size={size}
+          onCloseAutoFocus={onCloseAutoFocus}
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:data-[size=compact]:w-[380px] md:rounded-[var(--radius-drawer)] md:border"
         >
           <div className="flex shrink-0 justify-center pt-2 pb-0.5 md:hidden">
             <span aria-hidden="true" className="h-1 w-8 rounded-full bg-hairline" />

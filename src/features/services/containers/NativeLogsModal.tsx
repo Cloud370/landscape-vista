@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, RefreshCw, WrapText } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { CopyChip } from "@/components/ui/cells/copy-chip";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { SwitchRow } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { fetchNativeLogs } from "@/lib/api/containers";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,9 @@ export function NativeLogsModal({ open, target, onOpenChange }: NativeLogsModalP
       closeLabel={t("containers.native.logsModal.close")}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
+            {t("containers.native.logsModal.close")}
+          </Button>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
@@ -162,18 +166,15 @@ export function NativeLogsModal({ open, target, onOpenChange }: NativeLogsModalP
               </Button>
             ) : null}
           </div>
-
-          <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
-            {t("containers.native.logsModal.close")}
-          </Button>
         </div>
       }
     >
       <div data-slot="native-logs-viewer" className="space-y-3">
         {/* Controls Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
             <SelectMenu
+              variant="field"
               label={t("containers.native.logsModal.tailSizeLabel")}
               value={tailBytesStr}
               options={tailOptions}
@@ -183,6 +184,7 @@ export function NativeLogsModal({ open, target, onOpenChange }: NativeLogsModalP
               }}
             />
             <SelectMenu
+              variant="field"
               label={t("containers.native.logsModal.pageSizeLabel")}
               value={pageSizeStr}
               options={pageSizeOptions}
@@ -194,22 +196,7 @@ export function NativeLogsModal({ open, target, onOpenChange }: NativeLogsModalP
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              type="button"
-              variant={wrapLines ? "subtle" : "ghost"}
-              size="xs"
-              aria-pressed={wrapLines}
-              onClick={() => setWrapLines((prev) => !prev)}
-            >
-              <WrapText className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-              <span>
-                {t(
-                  wrapLines
-                    ? "containers.native.logsModal.wrapOn"
-                    : "containers.native.logsModal.wrapOff",
-                )}
-              </span>
-            </Button>
+            <SwitchRow label={t("containers.native.logsModal.wrapOn")} checked={wrapLines} onChange={setWrapLines} />
 
             <Button
               type="button"

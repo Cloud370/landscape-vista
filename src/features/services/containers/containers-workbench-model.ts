@@ -21,7 +21,7 @@ export type NativeNetworkSpec = Awaited<ReturnType<typeof fetchNativeNetwork>>;
 export type DockerCmdSpec = Parameters<typeof runDockerCommand>[0];
 export type NativeLogsResult = Awaited<ReturnType<typeof fetchNativeLogs>>;
 
-export type ContainersTab = "docker" | "native" | "assets";
+export type ContainersTab = "docker" | "native" | "images" | "networks";
 export type DockerStatusFilter = "all" | "running" | "stopped" | "exits";
 export type NativeStatusFilter = "all" | "running" | "stopped";
 export type PullRuntimeKind = "docker" | "native";
@@ -79,11 +79,17 @@ export interface KeyValueDraftRow {
 }
 
 export function resolveAvailableTabs(hasNative: boolean): readonly ContainersTab[] {
-  return hasNative ? ["docker", "native", "assets"] : ["docker", "assets"];
+  return hasNative ? ["docker", "native", "images", "networks"] : ["docker", "images", "networks"];
 }
 
 export function clampContainersTab(current: ContainersTab, hasNative: boolean): ContainersTab {
   return !hasNative && current === "native" ? "docker" : current;
+}
+
+export function splitNativePullReference(reference: string): { image: string; tag: string | null } {
+  const separator = reference.lastIndexOf(":");
+  if (reference.includes("@") || separator <= reference.lastIndexOf("/")) return { image: reference, tag: null };
+  return { image: reference.slice(0, separator), tag: reference.slice(separator + 1) || null };
 }
 
 /**

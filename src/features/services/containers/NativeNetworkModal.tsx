@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { fetchNativeNetwork, saveNativeNetwork } from "@/lib/api/containers";
 import type { NativeNetworkSpec } from "./containers-workbench-model";
@@ -333,15 +334,11 @@ export function NativeNetworkModal({
             </FormField>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 rounded-control border border-hairline bg-surface-subtle/35 px-3 py-2 text-xs text-ink">
-            <input
-              type="checkbox"
-              checked={draft.enable}
-              onChange={(e) => patchDraft("enable", e.currentTarget.checked)}
-              className="size-3.5 accent-accent"
-            />
-            <span>{t("containers.assets.networks.modal.enable")}</span>
-          </label>
+          <SwitchRow
+            label={t("containers.assets.networks.modal.enable")}
+            checked={draft.enable}
+            onChange={(checked) => patchDraft("enable", checked)}
+          />
 
           <FormField
             htmlFor="native-net-remark"

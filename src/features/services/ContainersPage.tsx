@@ -15,17 +15,19 @@ export function ContainersPage({ section }: { section: VistaSectionMeta }) {
 
   return (
     <div className="min-w-0">
-      <SectionSubNav section={section} />
       <Suspense
         fallback={
-          <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-7">
-            <Card>
-              <p className="py-12 text-center text-xs text-muted">{t("containers.loading")}</p>
-            </Card>
-          </div>
+          <>
+            <SectionSubNav section={section} />
+            <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-7">
+              <Card>
+                <p className="py-12 text-center text-xs text-muted">{t("containers.loading")}</p>
+              </Card>
+            </div>
+          </>
         }
       >
-        <ContainersWorkbench />
+        <ContainersWorkbench section={section} />
       </Suspense>
     </div>
   );

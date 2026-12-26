@@ -128,11 +128,15 @@ const topics = {
     route: "/network/security", category: "concept", docsUrl: docs,
     keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
   },
-  containerNetnsExit: {
+  containerNetnsExits: {
     route: "/services/containers", category: "routing", docsUrl: docs,
     keywords: ["Docker", "容器", "容器出口", "netns", "分流出口", "命名空间", "container exit", "routing exit", "namespace"],
   },
-  routerWebPty: {
+  dockerRegistryPorts: {
+    route: "/services/containers", category: "concept",
+    keywords: ["Docker", "镜像", "仓库端口", "标签", "registry port", "pull image", "image tag"],
+  },
+  routerHostPty: {
     route: "/services/containers", category: "concept", docsUrl: docs,
     keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
   },

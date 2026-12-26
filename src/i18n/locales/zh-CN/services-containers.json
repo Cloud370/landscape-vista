@@ -1,16 +1,4 @@
 {
-  "guide": {
-    "containerNetnsExit": {
-      "title": "Docker 容器出口 (netns)",
-      "description": "Landscape 从路由状态表读取已向智能分流注册的 Docker 容器网络命名空间（netns），仅按 Docker 容器名称匹配，不适用于原生容器。",
-      "tip": "点击已注册标签可直接前往智能分流检查通道出口；若容器运行中却未显示为出口，请确认容器已接入分流配置并重启 Docker 事件服务。"
-    },
-    "routerWebPty": {
-      "title": "路由器宿主机终端 (Web PTY)",
-      "description": "此终端按需建立会话绑定的 WebSocket 连接，直接打开 Landscape 路由器宿主机的交互式 Shell，而非单个容器内部进程，且断线后不自动重连。",
-      "tip": "适合临时排查宿主机网卡、内核路由表或容器引擎状态；关闭面板或退出登录时会自动断开会话。"
-    }
-  },
   "containers": {
     "title": "容器与应用",
     "loading": "正在加载容器运行时与镜像状态...",
@@ -20,16 +8,17 @@
       "label": "容器工作区视图",
       "docker": "Docker 容器",
       "native": "原生容器",
-      "assets": "镜像与网络"
+      "images": "镜像",
+      "networks": "网络"
     },
     "stage": {
       "dockerRunning": "Docker 运行中",
       "nativeRunning": "原生运行中",
       "ofTotal": "/ {{total}} 个",
       "unavailable": "暂不可读",
-      "netnsExits": "分流出口 · netns",
+      "netnsExits": "已登记出口",
       "exitsHint": "仅限 Docker 容器",
-      "pullTasks": "镜像拉取任务",
+      "pullTasks": "正在拉取",
       "pullTasksActive": "{{count}} 项进行中",
       "pullTasksIdle": "当前空闲",
       "refresh": "刷新",
@@ -85,9 +74,9 @@
         "unknown": "状态未知"
       },
       "exitBadge": {
-        "registered": "分流出口 · netns",
-        "unregistered": "未注册出口",
-        "unknown": "出口状态未知",
+        "registered": "已登记出口",
+        "unregistered": "未登记",
+        "unknown": "未知",
         "openFlows": "查看分流",
         "openFlowsTooltip": "前往智能分流查看此 netns 出口"
       },
@@ -186,9 +175,9 @@
         "created": "已创建"
       },
       "networkModes": {
-        "none": "无网络 (none)",
-        "veth": "点对点 (veth)",
-        "bridge": "桥接 (bridge)"
+        "none": "无网络",
+        "veth": "点对点",
+        "bridge": "网桥"
       },
       "fields": {
         "image": "OCI 镜像",
@@ -235,7 +224,7 @@
         },
         "bridgeNetwork": "所属桥接网络",
         "selectBridge": "请选择桥接网络",
-        "noBridgeHint": "当前没有原生桥接网络，请先在「镜像与网络」中创建。",
+        "noBridgeHint": "暂无原生网桥，可在「网络」中创建。",
         "ipv4": "容器 IPv4（可选）",
         "ipv4Placeholder": "例如 192.0.2.42",
         "hostIpv4": "宿主侧 IPv4（仅 veth，可选）",
@@ -412,32 +401,29 @@
       }
     },
     "terminal": {
-      "title": "路由器系统终端 (Web PTY)",
-      "hostWarning": "宿主机 Shell · 连接 Landscape 路由器本体，并非进入单个容器内部。",
+      "title": "路由器宿主机终端",
+      "scopeLine": "# 路由器宿主机终端 · 直接在 Landscape 路由器上运行，不在容器内",
+      "connectPrompt": "[ ⏎ 连接宿主机终端 ]",
+      "previewPrompt": "[ ⏎ 打开只读预览 ]",
+      "reconnectPrompt": "[ ⏎ 重新连接 ]",
+      "escapeClose": "Esc 关闭",
+      "sessionClosed": "# 会话已结束",
+      "connectionFailed": "# 连接失败",
       "states": {
-        "idle": "未连接",
-        "connecting": "连接中...",
-        "open": "已连接",
-        "closed": "已断开",
-        "error": "连接异常",
-        "demo": "演示只读"
+        "connecting": "# 正在连接…"
       },
-      "demoNotice": "离线演示不会建立真实 WebSocket PTY 连接，以下展示只读宿主机终端示例。",
-      "demoInputPlaceholder": "离线演示模式仅供只读预览，连接真实路由器后可交互输入",
-      "inputPlaceholder": "输入宿主机 Shell 命令后按 Enter 发送...",
-      "send": "发送",
-      "ctrlC": "Ctrl+C",
-      "ctrlD": "Ctrl+D",
-      "clear": "清屏",
-      "disconnect": "断开",
-      "reconnect": "重新连接",
-      "expand": "展开高度",
-      "compact": "收起高度",
+      "hostSession": "终端 {{count}}",
+      "hostScope": "路由器宿主机",
+      "readOnly": "只读",
+      "tools": "终端工具",
+      "split": "分屏",
+      "splitCount": "并排 {{count}}",
+      "expand": "最大化",
+      "compact": "恢复高度",
+      "newSession": "新建会话",
+      "endSession": "清除并结束会话",
       "close": "关闭终端",
-      "connectingLine": "正在建立到 Landscape 路由器宿主机的 Web PTY 会话...",
-      "connectedLine": "已连接到路由器宿主机终端。此连接不会自动重连。",
-      "closedLine": "终端会话已断开（代码 {{code}}）。如需新会话请点击「重新连接」。",
-      "errorLine": "无法建立 Web PTY 连接，请检查路由器权限或网络状态。"
+      "resize": "调整终端高度"
     },
     "toast": {
       "dockerServiceStarted": "已请求启动 Docker 服务。",
@@ -465,6 +451,32 @@
       "stale": "配置已在别处更新，请重新加载后再保存。",
       "notFound": "未找到目标容器、镜像或网络资源。",
       "unavailable": "目标运行时服务当前不可用。"
+    },
+    "ledger": {
+      "dockerUnavailable": "暂时无法读取 Docker 容器清单。",
+      "missing": "–",
+      "name": "名称",
+      "id": "ID",
+      "actions": "操作",
+      "routingExit": "分流出口",
+      "runtime": "运行状态",
+      "reference": "镜像引用",
+      "usedBy": "使用数",
+      "driver": "驱动",
+      "bridge": "网桥",
+      "pull": "拉取",
+      "pullReference": "镜像[:标签]",
+      "search": "搜索容器",
+      "inspect": "查看 {{name}}",
+      "closeInspector": "关闭详情",
+      "rowActions": "{{name}} 的操作",
+      "copyId": "复制 ID",
+      "copiedId": "已复制 ID。",
+      "copyFailed": "无法复制 ID。",
+      "autostartOn": "自启已开启",
+      "autostartOff": "自启已关闭",
+      "siblingHits": "{{runtime}}中另有 {{count}} 项",
+      "enableNetwork": "启用 {{name}}"
     }
   }
 }

@@ -15,7 +15,7 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **Network** | `/network/dns` | `DNS Upstream` (`/dns/upstream`) + `DNS Redirect` (`/dns/redirect`) + per-Flow DNS rules | — |
 | **Network** | `/network/geo` | `Geo Domain / GeoSite` (`/geo/domain`) + `Geo IP` (`/geo/ip`) | — |
 | **Network** | `/network/security` | `Firewall` (`/firewall-nat/firewall`) + `Static NAT v4` (`/firewall-nat/nat/v4`) + `Static NAT v6` (`/firewall-nat/nat/v6`) | — |
-| **Services** | `/services/containers` | `Docker` (`/docker`) + `Native Container` (`/container`) + Web PTY console (`/api/ws/pty`) | `container` (native tab) |
+| **Services** | `/services/containers` | `Docker` (`/docker`) + `Native Container` (`/container`) + explicit opt-in Web PTY dock (`/api/ws/pty/sessions`) | `container` (native tab) |
 | **Services** | `/services/domains` | `DNS Provider Profiles` (`/domains/dns-providers`) + `DDNS` (`/domains/ddns`) + `Cert Accounts` (`/domains/cert-accounts`) + `Cert Orders` (`/domains/certs`) | — |
 | **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
 | **Observe & Diagnostics** | `/insights/traffic` | Real-time & historical Traffic Attribution (Watershed flow diagram + grouped device/flow/exit table) | `metric_persistent` (history windows) |
