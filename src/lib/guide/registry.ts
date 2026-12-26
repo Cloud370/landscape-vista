@@ -108,6 +108,14 @@ const topics = {
     route: "/insights/dns", category: "metrics",
     keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
   },
+  dnsRouting: {
+    route: "/network/dns", category: "routing", docsUrl: docs,
+    keywords: ["DNS规则", "上游", "DoH", "DoT", "DoQ", "遮蔽", "优先级", "通道", "dns rule", "upstream", "shadowed", "pipeline", "flow"],
+  },
+  dnsRedirects: {
+    route: "/network/dns", category: "routing", docsUrl: docs,
+    keywords: ["DNS重定向", "静态解析", "动态重定向", "拦截", "ACME", "NXDOMAIN", "dns redirect", "split dns", "block", "metadata"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;
