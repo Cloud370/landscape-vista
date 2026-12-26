@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface ResponsiveDrawerProps {
@@ -9,6 +9,8 @@ interface ResponsiveDrawerProps {
   title: string;
   subtitle?: string;
   closeLabel: string;
+  size?: "default" | "compact";
+  onCloseAutoFocus?: ComponentProps<typeof DialogPrimitive.Content>["onCloseAutoFocus"];
   children: ReactNode;
   footer?: ReactNode;
   variant?: "responsive" | "sheet";
@@ -20,6 +22,8 @@ export function ResponsiveDrawer({
   title,
   subtitle,
   closeLabel,
+  size = "default",
+  onCloseAutoFocus,
   children,
   footer,
   variant = "responsive",
@@ -30,9 +34,12 @@ export function ResponsiveDrawer({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 glass-veil transition-opacity" />
         <DialogPrimitive.Content
           data-slot="drawer"
+          data-size={size}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none",
-            variant === "responsive" && "md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:rounded-[var(--radius-drawer)] md:border",
+            variant === "responsive" && "md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:rounded-[var(--radius-drawer)] md:border",
+            variant === "responsive" && (size === "compact" ? "md:w-[380px]" : "md:w-[400px]"),
           )}
         >
           <div className={cn("flex shrink-0 justify-center pt-2 pb-0.5", variant === "responsive" && "md:hidden")}>

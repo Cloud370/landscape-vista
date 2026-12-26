@@ -144,6 +144,18 @@ const topics = {
     route: "/network/flows", category: "routing", docsUrl: docs,
     keywords: ["CAKE", "队列整形", "上行整形", "出口限速", "diffserv4", "缓冲膨胀", "overhead", "mpu", "ack_filter", "egress shaper", "bufferbloat", "qos"],
   },
+  containerNetnsExits: {
+    route: "/services/containers", category: "routing", docsUrl: docs,
+    keywords: ["Docker", "容器", "容器出口", "netns", "分流出口", "命名空间", "container exit", "routing exit", "namespace"],
+  },
+  dockerRegistryPorts: {
+    route: "/services/containers", category: "concept",
+    keywords: ["Docker", "镜像", "仓库端口", "标签", "registry port", "pull image", "image tag"],
+  },
+  routerHostPty: {
+    route: "/services/containers", category: "concept", docsUrl: docs,
+    keywords: ["终端", "宿主机", "路由器终端", "Shell", "Web PTY", "PTY", "terminal", "host shell", "console"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

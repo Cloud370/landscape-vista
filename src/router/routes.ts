@@ -245,7 +245,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.servicesContainers",
         descriptionKey: "placeholder.sub.servicesContainersDesc",
         icon: Box,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "docker",
           "container",

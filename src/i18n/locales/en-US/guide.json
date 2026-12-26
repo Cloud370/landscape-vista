@@ -134,6 +134,23 @@
       "description": "Maps delegated IPv6 prefix space into /64 subnet slots so you can verify what each LAN actually received.",
       "detail": "Reading the grid: Each cell represents a /64 slot inside the delegated prefix; highlighted cells mark routes currently observed.\nPrefix mismatch: When an ISP delegates a narrower prefix (such as /60) than requested (/56), the mismatch is flagged directly on the WAN node.",
       "tip": "If LAN clients lack public IPv6, check here first to confirm an observed /64 route exists for that subnet."
+    },
+    "containerNetnsExits": {
+      "title": "Containers and routing exits",
+      "description": "Manage Docker and native containers on the router host and verify netns routing exit registration.",
+      "detail": "Exit registration: Only Docker containers registered as netns exits in Landscape's routing service can serve as policy flow exits.\nNative isolation: Native OCI containers track runtime state and autostart independently and never inherit a Docker namesake's exit status.",
+      "tip": "Click a registered exit link in the ledger to jump straight to Smart Routes for that container."
+    },
+    "routerHostPty": {
+      "title": "Router host shell",
+      "description": "Opens an interactive shell directly on the Landscape router host rather than inside a container.",
+      "detail": "Explicit opt-in: Opening the dock creates no live WebSocket until you click Connect host shell inside the terminal canvas.\nNo auto-reconnect: Closed sessions stay disconnected until you explicitly reconnect, preventing stray input across restarts.",
+      "tip": "Drag the top 1px hairline to resize the dock, or split panes from the slim right rail to watch logs side-by-side."
+    },
+    "dockerRegistryPorts": {
+      "title": "Docker registry ports",
+      "description": "This router's Docker pull endpoint splits the image tag at the first colon.",
+      "tip": "Use a registry reference without a custom port for Docker pulls."
     }
   }
 }
