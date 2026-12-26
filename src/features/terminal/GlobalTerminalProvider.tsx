@@ -1,5 +1,5 @@
 import {
-  createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -109,6 +109,15 @@ export function GlobalTerminalProvider({ children, sidebarWidth }: { children: R
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggle]);
 
+  // Portalled workspaces and the dock must reserve the same space.
+  const size = preference[edge];
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const root = document.documentElement;
+    root.style.setProperty("--terminal-size", `${size}px`);
+    return () => { root.style.removeProperty("--terminal-size"); };
+  }, [visible, size]);
+
   const terminal = useMemo(() => ({ visible, mounted, liveCount, unread, show, hide, toggle }),
     [visible, mounted, liveCount, unread, show, hide, toggle]);
 
@@ -116,7 +125,7 @@ export function GlobalTerminalProvider({ children, sidebarWidth }: { children: R
     <TerminalContext.Provider value={terminal}>
       <div data-slot="terminal-workspace" data-terminal-edge={visible ? edge : undefined}
         data-terminal-maximized={maximized}
-        style={{ "--terminal-size": `${preference[edge]}px`, "--terminal-sidebar": `${sidebarWidth}px` } as CSSProperties}>
+        style={{ "--terminal-sidebar": `${sidebarWidth}px` } as CSSProperties}>
         {children}
         {mounted && <Suspense fallback={null}>
           <RouterTerminalDock edge={edge} desktop={desktop} maximized={maximized} shell={preference.shell}

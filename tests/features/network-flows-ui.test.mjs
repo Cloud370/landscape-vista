@@ -23,7 +23,7 @@ import {
   suggestNextFlowId,
   summarizeFlowsWorkbench,
 } from "../../src/features/network/flows/flows-workbench-model.ts";
-import { flowLaneKey, laneIncoming, laneOutgoing, matchingRules, routeOptions, routeReferences } from "../../src/features/network/flows/flow-directory-model.ts";
+import { dnsRuleMatch, ipRuleMatch, routeExit, flowLaneKey, laneIncoming, laneOutgoing, matchingRules, routeOptions, routeReferences } from "../../src/features/network/flows/flow-directory-model.ts";
 import { compareTrace, priorityScale, traceCandidates, traceFacts } from "../../src/features/network/flows/verdict-model.ts";
 import { parsePrefixLength } from "../../src/lib/domain/policy.ts";
 import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../../src/lib/domain/flows.ts";
@@ -620,6 +620,9 @@ test("cards and exit details separate DNS availability, route presence and probe
     assert.match(render(FlowDirectory, 0), /IPv6 probe failed/);
     assert.match(render(FlowExitRoutes, 0), /Probe failed/);
     assert.match(render(FlowExitRoutes, 0), /Probe passed/);
+    assert.doesNotMatch(render(FlowDirectory, 104), /inspect-exit-redirects|data-action="incoming"/);
+    assert.match(render(FlowExitRoutes, 104), /inspect-exit-redirects/);
+    assert.match(render(FlowExitRoutes, 104, "error"), /inspect-exit-redirects/);
     const unavailable = render(FlowDirectory, 102, "error");
     assert.match(unavailable, /inspect-dns[^>]*>.*?DNS<\/span><strong[^>]*>\?<\/strong>/);
     assert.match(unavailable, /inspect-destination[^>]*>.*?Dest. IP<\/span><strong[^>]*>2<\/strong>/);
@@ -636,6 +639,30 @@ test("cards and exit details separate DNS availability, route presence and probe
   } finally {
     await server.close();
   }
+});
+
+test("GeoSite matches keep the complete text searchable and summarize extra entries", () => {
+  const source = [{ t: "config", value: "example.org" },
+    ...["DOCKER", "GITHUB", "GOOGLE"].map(key => ({ t: "geo_key", name: "L", key }))];
+  assert.deepEqual(dnsRuleMatch({ source }, () => "、"), {
+    text: "example.org、L/DOCKER、L/GITHUB、L/GOOGLE", preview: "example.org、L/DOCKER", remaining: 2,
+  });
+  assert.equal(ipRuleMatch({ source: source.slice(1) }, () => ", ").text, "L/DOCKER, L/GITHUB, L/GOOGLE");
+});
+
+test("single-family summaries name the observed route and retain failures", () => {
+  const observed = { state: "observed" };
+  const absent = { state: "not_observed" };
+  const describe = (ipv4Route, ipv6Route) => {
+    const exit = { exitKey: "sample", ipv4Route, ipv6Route };
+    return routeExit({ state: "default", flow: null, targets: [] },
+      { routingRead: true, defaultExits: [exit], exits: new Map([[exit.exitKey, exit]]) },
+      (key, params) => [key, params?.family]);
+  };
+  assert.deepEqual(describe(observed, absent).status, ["networkFlows.ui.onlyRoute", "IPv4"]);
+  assert.deepEqual(describe(absent, observed).status, ["networkFlows.ui.onlyRoute", "IPv6"]);
+  assert.equal(describe(observed, { ...observed, health: "unhealthy" }).fault, true);
+  assert.equal(describe(absent, absent).routed, false);
 });
 
 test("route names disambiguate duplicates and unconfigured IDs without requiring a number for unique names", () => {

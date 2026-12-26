@@ -382,7 +382,11 @@ export function FlowsWorkbench() {
   }
 
   return (
-    <div data-flows-open={!!root}>
+    <div data-flows-open={!!root} onTransitionEnd={(event) => {
+      if (root && event.target === event.currentTarget && event.propertyName === "padding-right") {
+        event.currentTarget.querySelector('[data-flow-selected="true"]')?.scrollIntoView({ block: "nearest" });
+      }
+    }}>
     <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
       {(guide === "flowSwimlanes" || guide === "cakeEgressShaper" || guide === "flowRedirect") &&
         <div className="px-4 pt-2 text-xs text-muted"><GuideHoverCard topic={guide} facts={[]}>{t(`guide.${guide}.title`)}</GuideHoverCard></div>}

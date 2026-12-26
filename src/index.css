@@ -44,6 +44,7 @@
   --vista-card-shadow: 0 1px 2px rgb(16 24 40 / 4%);
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 6%);
   --vista-graticule-alpha: 42%;
+  --vista-glass-edge: color-mix(in srgb, var(--palette-paper) 70%, transparent);
   --vista-glass-filter: blur(12px) saturate(1.15);
 }
 
@@ -86,6 +87,7 @@
   --vista-card-shadow: none;
   --vista-control-shadow: 0 1px 2px rgb(0 0 0 / 24%);
   --vista-graticule-alpha: 32%;
+  --vista-glass-edge: color-mix(in srgb, var(--palette-contrast) 6%, transparent);
   --vista-glass-filter: blur(16px) saturate(1.1);
 }
 
@@ -198,22 +200,40 @@
   --vista-term-bright-white: #f0f4fa;
 }
 
-[data-slot="terminal-workspace"] {
+:root {
+  --notice-height: 0px;
+  --workspace-top: calc(3rem + var(--notice-height));
+  --workspace-subnav-height: 0px;
+  --workspace-content-top: calc(var(--workspace-top) + var(--workspace-subnav-height));
+  --workspace-height: calc(100dvh - var(--workspace-content-top) - var(--terminal-bottom));
   --terminal-bottom: 0px;
   --terminal-right: 0px;
 }
 
-[data-terminal-edge="bottom"] {
+:root:has([data-slot="section-subnav-sticky"]) {
+  --workspace-subnav-height: calc(2.75rem + 1px);
+  @media (min-width: 40rem) {
+    --workspace-subnav-height: calc(2.5rem + 1px);
+  }
+}
+
+:root:has([data-terminal-edge="bottom"]) {
   --terminal-bottom: clamp(176px, var(--terminal-size), 72dvh);
+}
+
+[data-terminal-edge="bottom"] {
   padding-bottom: var(--terminal-bottom);
 }
 
-[data-terminal-edge="bottom"][data-terminal-maximized="true"] {
+:root:has([data-terminal-edge="bottom"][data-terminal-maximized="true"]) {
   --terminal-bottom: max(176px, calc(100dvh - 3rem));
 }
 
-[data-terminal-edge="right"] {
+:root:has([data-terminal-edge="right"]) {
   --terminal-right: clamp(320px, var(--terminal-size), 52vw);
+}
+
+[data-terminal-edge="right"] {
   padding-right: var(--terminal-right);
 }
 
@@ -232,7 +252,7 @@
 }
 
 @media (width < 48rem) {
-  [data-terminal-edge="bottom"][data-terminal-maximized="true"] {
+  :root:has([data-terminal-edge="bottom"][data-terminal-maximized="true"]) {
     --terminal-bottom: max(176px, calc(100dvh - 6.5rem - env(safe-area-inset-bottom)));
   }
 
@@ -282,6 +302,7 @@
   --color-ink: var(--vista-text-primary);
   --color-muted: var(--vista-text-secondary);
   --color-hint: var(--vista-text-tertiary);
+  --color-glass-edge: var(--vista-glass-edge);
   --color-hairline: var(--vista-hairline);
   --color-accent: var(--vista-accent);
   --color-switch-off: var(--vista-switch-off);

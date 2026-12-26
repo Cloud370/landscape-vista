@@ -86,21 +86,31 @@ export function flowBalanceLabel(mode: ReturnType<typeof resolveBalanceMode>, t:
 }
 
 function formatIpSource(source: DstIpRuleSource, anyProtocol: string) {
-  if (source.t === "geo_key") return source.name ? `${source.name} / ${source.key}` : source.key;
+  if (source.t === "geo_key") return source.name ? `${source.name}/${source.key}` : source.key;
   if (source.t === "config") return `${source.ip}/${source.prefix}`;
   const protocol = source.protocol && source.protocol !== "any" ? source.protocol.toUpperCase() : anyProtocol;
   const ports = source.start_port === source.end_port ? source.start_port : `${source.start_port}–${source.end_port}`;
   return `${protocol} ${ports}`;
 }
 
+function matchSummary(items: string[], empty: string, t: TFunction) {
+  const separator = t("networkFlows.ui.separator");
+  return {
+    text: items.join(separator) || empty,
+    preview: items.slice(0, 2).join(separator) || empty,
+    remaining: Math.max(0, items.length - 2),
+  };
+}
+
 export function ipRuleMatch(rule: DstIpRuleConfig, t: TFunction) {
-  return rule.source.map((source) => formatIpSource(source, t("networkFlows.dstModal.portAny")))
-    .join(` ${t("networkFlows.lanes.or")} `) || t("networkFlows.lanes.emptySource");
+  return matchSummary(rule.source.map((source) => formatIpSource(source, t("networkFlows.dstModal.portAny"))),
+    t("networkFlows.lanes.emptySource"), t);
 }
 
 export function dnsRuleMatch(rule: FlowDnsRule, t: TFunction) {
-  return rule.source.map((source) => source.t === "geo_key" ? source.name ? `${source.name} / ${source.key}` : source.key : source.value)
-    .join(` ${t("networkFlows.lanes.or")} `) || t("networkFlows.detail.allDomains");
+  const items = rule.source.map((source) => source.t === "geo_key"
+    ? source.name ? `${source.name}/${source.key}` : source.key : source.value);
+  return matchSummary(items, t("networkFlows.detail.allDomains"), t);
 }
 
 export type RuleTab = "dns" | "destination" | "priority";
@@ -164,22 +174,28 @@ export function routeExit(lane: FlowLane, context: FlowDirectoryContext, t: TFun
     : !first ? t(lane.state === "default" ? "networkFlows.ui.noDefault" : "networkFlows.ui.noRoute")
     : exits.some((exit) => families.some((key) => exit[key].state === "missing")) ? t("networkFlows.ui.unread")
     : exits.every((exit) => families.every((key) => exit[key].state === "not_observed")) ? t("networkFlows.ui.noRoute")
-    : absent ? t("networkFlows.ui.absent", { family: absent === "ipv4Route" ? "IPv4" : "IPv6" })
+    : absent ? t("networkFlows.ui.onlyRoute", { family: absent === "ipv4Route" ? "IPv6" : "IPv4" })
     : exits.every((exit) => families.every((key) => exit[key].state === "observed"))
-      ? t(first.kind === "netns" && exits.length === 1 ? "networkFlows.ui.container" : "networkFlows.ui.dual")
+      ? t("networkFlows.detail.route.observed")
       : t("networkFlows.ui.partial");
-  const kind = lane.state === "blocked" ? "blocked" as const : exits.length > 1 ? "multiple" as const : first?.kind;
-  return { label, status, kind, single: exits.length === 1 ? first : undefined, fault: Boolean(family) };
+  const routed = context.routingRead && exits.some((exit) => families.some((key) => exit[key].state === "observed"));
+  return { label, status, exits, routed, partial: !!absent, fault: Boolean(family) };
+}
+
+export function redirectTarget(id: number, context: FlowDirectoryContext, t: TFunction) {
+  const lane = context.lanes.find((item) => item.flowId === id);
+  const route = context.references.get(id) ?? `#${id}`;
+  if (!lane || (id && !lane.flow)) return { route, name: "", multiple: false };
+  if (lane.state === "disabled") return { route, name: t("networkFlows.detail.disabled"), multiple: false, disabled: true };
+  const { effective, mode } = laneExits(lane, context.exits, context.defaultExits);
+  const multiple = effective.length > 1 && !!lane.flow;
+  const name = multiple ? flowBalanceLabel(mode, t) : routeExit(lane, context, t).label;
+  return { route, name, multiple };
 }
 
 export function redirectLabel(id: number, context: FlowDirectoryContext, t: TFunction, compact = false) {
-  const lane = context.lanes.find((item) => item.flowId === id);
-  const route = context.references.get(id) ?? `#${id}`;
-  if (!lane || (id && !lane.flow)) return route;
-  if (lane.state === "disabled") return `${route} · ${t("networkFlows.detail.disabled")}`;
-  const { effective, mode } = laneExits(lane, context.exits, context.defaultExits);
-  const multiple = effective.length > 1 && lane.flow;
-  const name = multiple ? flowBalanceLabel(mode, t) : routeExit(lane, context, t).label;
-  if (compact) return `${route} · ${name}`;
+  const { route, name, multiple, disabled } = redirectTarget(id, context, t);
+  if (!name) return route;
+  if (compact || disabled) return `${route} · ${name}`;
   return t(multiple ? "networkFlows.ui.targets" : "networkFlows.ui.target", { route, name });
 }

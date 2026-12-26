@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { cn } from "@/lib/utils";
 import { computeExitAllocations, formatKbpsRate, resolveBalanceMode, type CrossbarExitItem } from "./flows-workbench-model";
-import { exitName, flowBalanceLabel, type FlowDirectoryContext } from "./flow-directory-model";
+import { exitName, flowBalanceLabel, laneIncoming, type FlowDirectoryContext } from "./flow-directory-model";
 import { FlowPage, type OpenView } from "./FlowStack";
 
 function Reading({ route, family }: { route: CrossbarExitItem["ipv4Route"]; family: "ipv4" | "ipv6" }) {
@@ -27,6 +27,9 @@ export function FlowExitRoutes({ id, context, push, filter }: {
   const { t } = useTranslation();
   const lanes = context.lanes.filter((lane) => lane.flowId === id);
   const lane = lanes.length === 1 ? lanes[0] : undefined;
+  const unread = context.dnsRead !== "ready";
+  const incoming = lane ? laneIncoming(lane, context.graph, !unread) : [];
+  const origins = [...new Set(incoming.map(({ sourceFlowId }) => sourceFlowId))];
   const mode = resolveBalanceMode(lane?.flow ?? null);
   const allocations = computeExitAllocations(lane?.targets ?? null, mode, context.exits);
   const total = allocations.reduce((sum, a) => sum + a.weight, 0);
@@ -73,6 +76,20 @@ export function FlowExitRoutes({ id, context, push, filter }: {
             </div>;
           })}
         </div>}
+      {lane && (unread || incoming.length > 0) && <section className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-sm font-medium">{t("networkFlows.ui.exitRedirects")}</h3>
+          {origins.length > 0 && <p className="text-xs text-muted">
+            {origins.slice(0, 3).map((source) => context.references.get(source) ?? `#${source}`).join(t("networkFlows.ui.separator"))}
+            {origins.length > 3 && ` +${origins.length - 3}`}
+          </p>}
+          {unread && <p className="text-xs text-warn">{t("networkFlows.ui.incomplete")}</p>}
+        </div>
+        <Button size="sm" data-action="inspect-exit-redirects"
+          onClick={() => push({ view: "rules", scope: { id: lane.flowId, tab: "priority", incoming: true } })}>
+          {t("networkFlows.ui.related")}
+        </Button>
+      </section>}
     </div>
   </FlowPage>;
 }

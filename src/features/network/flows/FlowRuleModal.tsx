@@ -440,14 +440,18 @@ export function FlowRuleModal({
     });
   };
 
+  const rowGrid = "grid grid-cols-[minmax(0,1fr)_5rem] items-start gap-2 sm:grid-cols-[8.5rem_minmax(0,1fr)_5rem_2rem]";
+  const weightLabel = t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priority" : "networkFlows.flowModal.weightLabel");
+  const columns = (target: boolean) => <div className={`${rowGrid} max-sm:hidden text-[11px] text-hint`}>
+    <span>{t("networkFlows.ui.type")}</span>
+    <span>{t(target ? "networkFlows.ui.exit" : "networkFlows.inspector.ruleMatch")}</span>
+    <span>{target ? weightLabel : t("networkFlows.flowModal.qosPlaceholder")}</span>
+  </div>;
   return (
     <FlowPage tools={tools}
-      title={
-        isEdit && snapshot
-          ? t("networkFlows.flowModal.editTitle", { id: snapshot.flow_id })
-          : t("networkFlows.flowModal.createTitle")
-      }
-      description={t("networkFlows.flowModal.desc")}
+      eyebrow={isEdit ? t("networkFlows.flowModal.editTitle") : undefined}
+      title={isEdit && snapshot ? snapshot.name?.trim() || snapshot.remark || t("networkFlows.workbench.unnamedFlow") : t("networkFlows.flowModal.createTitle")}
+      flowId={isEdit ? snapshot?.flow_id : undefined}
       footer={
         <>
           <Button type="button" variant="secondary" className="mr-auto" size="sm" onClick={() => onOpenChange(false)}>
@@ -465,7 +469,7 @@ export function FlowRuleModal({
         </>
       }
     >
-      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-6">
         {submitError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft/60 px-3 py-2 text-xs text-danger">
             <span>{submitError.message}</span>
@@ -484,48 +488,136 @@ export function FlowRuleModal({
           </div>
         ) : null}
 
-        {/* Flow identity and optional remark */}
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-          <FormField
-            htmlFor={`${formId}-flow-id`}
-            label={t("networkFlows.flowModal.flowId")}
-            error={fieldErrors.flowId}
-          >
-            {isEdit ? (
-              <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-flow-id`} type="number" value={draft.flowId} readOnly
-                aria-describedby={`${formId}-locked-flow`} aria-invalid={Boolean(fieldErrors.flowId)} />
-            ) : (
+        <div className="space-y-3">
+          <SwitchRow
+            label={t("networkFlows.flowModal.enable")}
+            checked={draft.enable}
+            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+          />
+          <div className={`grid items-start gap-3 ${isEdit ? "sm:grid-cols-2" : "sm:grid-cols-[8rem_minmax(0,1fr)]"}`}>
+            {!isEdit && <FormField
+              htmlFor={`${formId}-flow-id`}
+              label={t("networkFlows.flowModal.flowId")}
+              error={fieldErrors.flowId}
+            >
               <SelectMenu id={`${formId}-flow-id`} variant="field" searchable label={t("networkFlows.flowModal.flowId")}
                 value={draft.flowId} options={availableIds} disabled={saving || availableIds.length === 0}
                 aria-invalid={Boolean(fieldErrors.flowId)} aria-describedby={fieldErrors.flowId ? `${formId}-flow-id-error` : undefined}
                 onChange={(flowId) => setDraft((prev) => ({ ...prev, flowId }))} />
-            )}
-            {!isEdit && initialFlowId != null && draft.flowId === String(initialFlowId) && <p className="text-xs text-warn">
-              {t("networkFlows.detail.adoptWarning", { id: initialFlowId })}
-            </p>}
-            {!isEdit && directoryIncomplete && <p className="text-xs text-warn">{t("networkFlows.detail.directoryIncomplete")}</p>}
-            {isEdit ? <p id={`${formId}-locked-flow`} className="text-xs text-muted">{t("networkFlows.flowModal.flowIdLocked")}</p> : null}
-          </FormField>
-
-          <FormField htmlFor={`${formId}-name`} label={t("networkFlows.flowModal.name")}>
-            <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-name`} value={draft.name}
-              placeholder={t("networkFlows.flowModal.namePlaceholder")}
-              onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} />
-          </FormField>
-          <div className="sm:col-span-2">
-            <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.flowModal.remark")}>
-              <Input autoCapitalize="none" autoCorrect="off"
-                id={`${formId}-remark`}
-                type="text"
-                value={draft.remark}
-                onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
-              />
+            </FormField>}
+            <FormField htmlFor={`${formId}-name`} label={t("networkFlows.flowModal.name")}>
+              <Input autoCapitalize="none" autoCorrect="off" id={`${formId}-name`} value={draft.name}
+                placeholder={t("networkFlows.flowModal.namePlaceholder")}
+                onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} />
             </FormField>
+            <div className={isEdit ? undefined : "sm:col-span-2"}>
+              <FormField htmlFor={`${formId}-remark`} label={t("networkFlows.flowModal.remark")}>
+                <Input autoCapitalize="none" autoCorrect="off"
+                  id={`${formId}-remark`}
+                  type="text"
+                  value={draft.remark}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
+                />
+              </FormField>
+            </div>
           </div>
+          {!isEdit && initialFlowId != null && draft.flowId === String(initialFlowId) && <p className="text-xs text-warn">
+            {t("networkFlows.detail.adoptWarning", { id: initialFlowId })}
+          </p>}
+          {!isEdit && directoryIncomplete && <p className="text-xs text-warn">{t("networkFlows.detail.directoryIncomplete")}</p>}
         </div>
 
-        {/* Row 2: Balance Mode + Enable Toggle */}
-        <div className="space-y-2 border-t border-hairline pt-3">
+        {/* Inbound matches */}
+        <div className="space-y-3 border-t border-hairline pt-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink">
+              {t("networkFlows.flowModal.inboundTitle")}
+            </span>
+            <Button type="button" variant="ghost" size="xs" onClick={addMatchRow}>
+              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+              <span className="text-accent">{t("networkFlows.flowModal.inboundAdd")}</span>
+            </Button>
+          </div>
+
+          {draft.matches.length === 0 ? (
+            <p className="text-xs text-hint">{t("networkFlows.flowModal.inboundEmpty")}</p>
+          ) : (
+            <div className="space-y-2">
+              {columns(false)}
+              {draft.matches.map((row) => {
+                const id = `${formId}-${row.uid}`;
+                const invalid = Boolean(fieldErrors[row.uid]);
+                const describedBy = invalid ? `${id}-error` : undefined;
+                const update = (patch: Partial<MatchRowDraft>) => setDraft((prev) => ({
+                  ...prev, matches: prev.matches.map((item) => item.uid === row.uid ? { ...item, ...patch } : item),
+                }));
+                return (
+                  <div key={row.uid} className={rowGrid}>
+                    <SelectMenu variant="field" label={t("networkFlows.flowModal.inboundTitle")}
+                      options={matchKindOptions} value={row.kind} disabled={saving}
+                      onChange={(kind) => update({ kind })} />
+                    {row.kind === "device" ? (
+                      <div className="grid min-w-0 gap-1.5"><PolicyCatalogField id={id} label={t("networkFlows.flowModal.pickDevice")} value={row.deviceId}
+                        options={deviceMenuOptions} onChange={(deviceId) => update({ deviceId })}
+                        disabled={saving} invalid={invalid} describedBy={describedBy} /></div>
+                    ) : row.kind === "mac" ? (
+                      <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
+                        placeholder={t("networkFlows.flowModal.macPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                        disabled={saving} onChange={(event) => update({ mac: event.target.value })} />
+                    ) : (
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
+                        <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.ip} aria-label={t("networkFlows.flowModal.modeIp")}
+                          placeholder={t("networkFlows.flowModal.ipPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                          disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
+                        <Input type="number" min={0} max={128} leading="/" value={row.prefixLen}
+                          aria-label={t("networkFlows.flowModal.prefixPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                          disabled={saving} onChange={(event) => update({ prefixLen: event.target.value })} />
+                      </div>
+                    )}
+                    <Input type="number" min={0} value={row.qos} placeholder={t("networkFlows.flowModal.qosPlaceholder")}
+                      aria-label={t("networkFlows.flowModal.qosPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
+                      disabled={saving} onChange={(event) => update({ qos: event.target.value })} />
+                    <div className="justify-self-end self-center max-sm:col-start-2 max-sm:row-start-1">
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.flowModal.removeRow")}
+                        disabled={saving} onClick={() => setDraft((prev) => ({
+                          ...prev, matches: prev.matches.filter((item) => item.uid !== row.uid),
+                        }))}>
+                        <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    {invalid && <div className="col-span-full"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {fieldErrors.matches ? <FormError>{fieldErrors.matches}</FormError> : null}
+        </div>
+
+        {/* Exit targets and weights */}
+        <div className="space-y-3 border-t border-hairline pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-ink">
+                {t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priorityTargetsTitle" : "networkFlows.flowModal.targetsTitle")}
+              </span>
+              <span className="text-[0.6875rem] text-hint">
+                {t("networkFlows.flowModal.targetsLimitHint")}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={draft.targets.length >= 16}
+              onClick={addTargetRow}
+            >
+              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+              <span className="text-accent">{t("networkFlows.flowModal.targetsAdd")}</span>
+            </Button>
+          </div>
+
           <div className="space-y-1">
             <span className="block text-xs font-medium text-ink">
               {t("networkFlows.flowModal.balanceMode")}
@@ -540,110 +632,14 @@ export function FlowRuleModal({
           </div>
 
           {draft.balanceMode === "failover" ? <p className="text-xs text-muted">{t("networkFlows.lanes.failoverHint")}</p> : null}
-          <SwitchRow
-            label={t("networkFlows.flowModal.enable")}
-            checked={draft.enable}
-            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
-          />
-        </div>
-
-        {/* Section 3: Inbound Match Rule Builder */}
-        <div className="space-y-2 border-t border-hairline pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink">
-              {t("networkFlows.flowModal.inboundTitle")}
-            </span>
-            <Button type="button" variant="secondary" size="xs" onClick={addMatchRow}>
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("networkFlows.flowModal.inboundAdd")}</span>
-            </Button>
-          </div>
-
-          {draft.matches.length === 0 ? (
-            <p className="text-xs text-hint">{t("networkFlows.flowModal.inboundEmpty")}</p>
-          ) : (
-            <div className="divide-y divide-hairline">
-              {draft.matches.map((row) => {
-                const id = `${formId}-${row.uid}`;
-                const invalid = Boolean(fieldErrors[row.uid]);
-                const describedBy = invalid ? `${id}-error` : undefined;
-                const update = (patch: Partial<MatchRowDraft>) => setDraft((prev) => ({
-                  ...prev, matches: prev.matches.map((item) => item.uid === row.uid ? { ...item, ...patch } : item),
-                }));
-                return (
-                  <div key={row.uid} className="grid items-start gap-2 py-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_5.5rem_auto]">
-                    <SegmentedControl variant="field" ariaLabel={t("networkFlows.flowModal.inboundTitle")}
-                      options={matchKindOptions} value={row.kind} disabled={saving}
-                      onChange={(kind) => update({ kind })} />
-                    {row.kind === "device" ? (
-                      <div className="grid min-w-0 gap-1.5"><PolicyCatalogField id={id} label={t("networkFlows.flowModal.pickDevice")} value={row.deviceId}
-                        options={deviceMenuOptions} onChange={(deviceId) => update({ deviceId })}
-                        disabled={saving} invalid={invalid} describedBy={describedBy} /></div>
-                    ) : row.kind === "mac" ? (
-                      <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.mac} aria-label={t("networkFlows.flowModal.modeMac")}
-                        placeholder={t("networkFlows.flowModal.macPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
-                        disabled={saving} onChange={(event) => update({ mac: event.target.value })} />
-                    ) : (
-                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.75rem] gap-1.5">
-                        <Input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={row.ip} aria-label={t("networkFlows.flowModal.modeIp")}
-                          placeholder={t("networkFlows.flowModal.ipPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
-                          disabled={saving} onChange={(event) => update({ ip: event.target.value })} />
-                        <Input type="number" min={0} max={128} value={row.prefixLen}
-                          aria-label={t("networkFlows.flowModal.prefixPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
-                          disabled={saving} onChange={(event) => update({ prefixLen: event.target.value })} />
-                      </div>
-                    )}
-                    <Input type="number" min={0} value={row.qos} placeholder={t("networkFlows.flowModal.qosPlaceholder")}
-                      aria-label={t("networkFlows.flowModal.qosPlaceholder")} aria-invalid={invalid} aria-describedby={describedBy}
-                      disabled={saving} onChange={(event) => update({ qos: event.target.value })} />
-                    <div className="justify-self-end self-center">
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.flowModal.removeRow")}
-                        disabled={saving} onClick={() => setDraft((prev) => ({
-                          ...prev, matches: prev.matches.filter((item) => item.uid !== row.uid),
-                        }))}>
-                        <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
-                      </Button>
-                    </div>
-                    {invalid && <div className="sm:col-span-4"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {fieldErrors.matches ? <FormError>{fieldErrors.matches}</FormError> : null}
-        </div>
-
-        {/* Section 4: Exit Targets & Weights Builder */}
-        <div className="space-y-2 border-t border-hairline pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-ink">
-                {t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priorityTargetsTitle" : "networkFlows.flowModal.targetsTitle")}
-              </span>
-              <span className="text-[0.6875rem] text-hint">
-                {t("networkFlows.flowModal.targetsLimitHint")}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              disabled={draft.targets.length >= 16}
-              onClick={addTargetRow}
-            >
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("networkFlows.flowModal.targetsAdd")}</span>
-            </Button>
-          </div>
-
           {draft.targets.length === 0 ? (
-            <div className="flex items-start gap-2 text-xs text-dns-block">
+            <div className="flex items-start gap-2 text-xs text-warn">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
               <span>{t("networkFlows.flowModal.targetsEmptyBlockHint")}</span>
             </div>
           ) : (
-            <div className="divide-y divide-hairline">
+            <div className="space-y-2">
+              {columns(true)}
               {draft.targets.map((row) => {
                 const id = `${formId}-${row.uid}`;
                 const invalid = Boolean(fieldErrors[row.uid]);
@@ -653,25 +649,20 @@ export function FlowRuleModal({
                 }));
                 const isWan = row.kind === "interface";
                 const targetLabel = t(isWan ? "networkFlows.flowModal.pickWan" : "networkFlows.flowModal.pickNetns");
-                const weightLabel = t(draft.balanceMode === "failover" ? "networkFlows.flowModal.priority" : "networkFlows.flowModal.weightLabel");
                 return (
-                  <div key={row.uid} className="grid items-start gap-2 py-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_5.5rem_auto]">
-                    <div className="sm:pt-6">
-                      <SegmentedControl variant="field" ariaLabel={t("networkFlows.flowModal.targetsTitle")}
-                        options={targetKindOptions} value={row.kind} disabled={saving} onChange={(kind) => update({ kind })} />
-                    </div>
-                    <FormField htmlFor={id} label={targetLabel}>
+                  <div key={row.uid} className={rowGrid}>
+                    <SelectMenu variant="field" label={t("networkFlows.flowModal.targetsTitle")}
+                      options={targetKindOptions} value={row.kind} disabled={saving} onChange={(kind) => update({ kind })} />
+                    <div className="min-w-0">
                       <PolicyCatalogField id={id} label={targetLabel} value={isWan ? row.linkId : row.containerName}
                         options={isWan ? wanMenuOptions : netnsExits.map((exit) => ({ value: exit.id, label: exit.label }))}
                         onChange={(value) => update(isWan ? { linkId: value } : { containerName: value })}
                         disabled={saving} invalid={invalid} describedBy={describedBy} />
-                    </FormField>
-                    <FormField htmlFor={`${id}-weight`} label={weightLabel}>
-                      <Input autoCapitalize="none" autoCorrect="off" id={`${id}-weight`} type="number" min={0} value={row.weight}
-                        disabled={saving} aria-invalid={invalid} aria-describedby={describedBy}
-                        onChange={(event) => update({ weight: event.target.value })} />
-                    </FormField>
-                    <div className="justify-self-end sm:pt-7">
+                    </div>
+                    <Input autoCapitalize="none" autoCorrect="off" id={`${id}-weight`} type="number" min={0} value={row.weight} aria-label={weightLabel}
+                      disabled={saving} aria-invalid={invalid} aria-describedby={describedBy}
+                      onChange={(event) => update({ weight: event.target.value })} />
+                    <div className="justify-self-end self-center max-sm:col-start-2 max-sm:row-start-1">
                       <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.flowModal.removeRow")}
                         disabled={saving} onClick={() => setDraft((prev) => ({
                           ...prev, targets: prev.targets.filter((item) => item.uid !== row.uid),
@@ -679,7 +670,7 @@ export function FlowRuleModal({
                         <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
                       </Button>
                     </div>
-                    {invalid && <div className="sm:col-span-4"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
+                    {invalid && <div className="col-span-full"><FormError id={describedBy}>{fieldErrors[row.uid]}</FormError></div>}
                   </div>
                 );
               })}

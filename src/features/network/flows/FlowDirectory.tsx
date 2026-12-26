@@ -1,5 +1,5 @@
-import { ArrowDownLeft, ArrowUpRight, Crosshair, Globe, Laptop, Network, Pencil, Plus, Route, type LucideIcon } from "lucide-react";
-import { ExitIcon, FamilyDots, FlowNumber } from "./FlowVisuals";
+import { ArrowUpRight, Crosshair, Pencil, Plus } from "lucide-react";
+import { FlowNumber } from "./FlowVisuals";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import {
-  flowLaneKey, flowStateLabel, laneIncoming, redirectLabel, routeExit, routeRules,
+  exitName, flowLaneKey, flowStateLabel, redirectLabel, routeExit, routeRules,
   type FlowDirectoryContext, type RuleTab,
 } from "./flow-directory-model";
 import { flowMatchLabel, type FlowLane, type FlowsContextIndex } from "./flows-workbench-model";
@@ -25,12 +25,36 @@ export interface DirectoryProps {
   selectedId?: number;
 }
 
-const light = "bg-accent-soft text-accent ring-1 ring-accent/30";
-const interactive = "cursor-pointer rounded-control outline-accent transition-colors duration-150 hover:bg-accent-soft hover:text-accent focus-visible:outline-2 motion-reduce:transition-none";
+const interactive = "cursor-pointer rounded-control outline-accent transition-colors duration-150 hover:text-accent focus-visible:outline-2 motion-reduce:transition-none";
+const tracks = "grid gap-x-3 md:@min-[36rem]/routes:grid-cols-2 md:@min-[61rem]/routes:grid-cols-3";
+
+function FlowActions({ lane, dnsReady, inspect, push }: {
+  lane: FlowLane; dnsReady: boolean; inspect: (tab: RuleTab) => void; push: OpenView;
+}) {
+  const { t } = useTranslation();
+  const { flow, flowId: id } = lane;
+  const button = cn(interactive, "flex min-h-11 shrink-0 items-center justify-center gap-1 text-xs whitespace-nowrap text-muted hover:bg-surface-subtle hover:text-ink md:min-h-8");
+  return <div data-slot="flow-actions" className="flex min-w-0 items-center max-md:justify-between md:h-10">
+    <button type="button" data-action="inspect-dns" className={cn(button, "w-16")} onClick={() => inspect("dns")}>
+      <span>{t("networkFlows.detail.dns")}</span><strong className="font-mono font-semibold tabular-nums text-ink">{dnsReady ? lane.dnsRules.length : "?"}</strong>
+    </button>
+    <button type="button" data-action="inspect-destination" className={cn(button, "w-20")} onClick={() => inspect("destination")}>
+      <span>{t("networkFlows.detail.destination")}</span><strong className="font-mono font-semibold tabular-nums text-ink">{lane.destinations.length}</strong>
+    </button>
+    <button type="button" data-action="probe-flow" className={cn(button, "w-14 md:ml-auto")} onClick={() => push({ view: "probe", id })}>
+      <Crosshair className="size-3" aria-hidden="true" />{t("networkFlows.ui.test")}
+    </button>
+    {id !== 0 && <button type="button" data-action={flow ? "edit-flow" : "adopt-flow"} className={cn(button, "w-14", !flow && "text-accent")}
+      onClick={() => push({ view: "config", flow, id })}>
+      {flow ? <Pencil className="size-3" aria-hidden="true" /> : <Plus className="size-3" aria-hidden="true" />}
+      {t(flow ? "networkFlows.ui.edit" : "networkFlows.ui.adopt")}
+    </button>}
+  </div>;
+}
 
 export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
   const { lanes, context, contextIndex, push, verdictIds, disabled } = props;
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const mobile = useMediaQuery("(max-width: 767px)", false);
   const [link, setLink] = useState<{ from: number; to: number } | null>(null);
   if (props.redirects) return <RedirectTable {...props} />;
@@ -45,10 +69,7 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
       : !primary ? flowStateLabel(lane, context.dnsRead, t)
       : entry ? t("networkFlows.ui.entry", { value: entry }) + (matches.length > 1 ? ` +${matches.length - 1}` : "")
       : t("networkFlows.workbench.noEntry");
-    const EntryIcon = fallback ? Globe : matches[0]?.mode.t === "ip" ? Network : Laptop;
-    const { label, status, fault, kind, single } = routeExit(lane, context, t);
-    const incoming = laneIncoming(lane, context.graph, context.dnsRead === "ready").filter((ref) => ref.enabled === !disabled);
-    const sources = [...new Set(incoming.map((ref) => ref.sourceFlowId))];
+    const { label, status, fault, exits, routed, partial } = routeExit(lane, context, t);
     const outbound = routeRules(lane).filter(({ kind, rule }) =>
       (kind !== "dns" || context.dnsRead === "ready") && rule.enable === !disabled
       && rule.mark.action.t === "redirect" && rule.mark.flow_id !== id);
@@ -56,45 +77,35 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
     const target = targets[0];
     const highlighted = link?.to === id;
     const reference = (n: number) => context.references.get(n) ?? `#${n}`;
-    const listedSources = sources.slice(0, 2).map(reference).join(i18n.language === "zh-CN" ? "、" : ", ");
-    const from = t(mobile ? "networkFlows.ui.fromShort" : "networkFlows.ui.from", { routes: listedSources + (sources.length > 2 ? ` +${sources.length - 2}` : "") });
-    const to = target !== undefined ? redirectLabel(target, context, t, mobile) : "";
-    const inspect = (tab: RuleTab, target?: number, incoming = false) =>
-      push({ view: "rules", scope: { id, tab, target, incoming, enabled: target !== undefined || incoming ? !disabled : disabled ? false : undefined } });
-    const config = () => push({ view: "config", flow, id });
-    const action = (key: string, Icon: LucideIcon, text: string, run: () => void, count?: number | string) =>
-      <button type="button" data-action={key} className="flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-control px-0.5 text-xs font-medium whitespace-nowrap text-muted outline-accent transition-colors hover:bg-surface hover:text-ink hover:shadow-control focus-visible:outline-2 md:min-h-8" onClick={run}>
-        <Icon aria-hidden="true" strokeWidth={1.75} className="size-[13px] shrink-0" />
-        <span className="truncate">{text}</span>{count !== undefined && <strong className="font-mono font-semibold text-ink">{count}</strong>}
-      </button>;
-    const actions = <div className={cn("grid grid-flow-col auto-cols-fr gap-0.5 rounded-control bg-surface-subtle md:p-0.5",
-      !fallback && "grid-cols-[.85fr_1fr_1.35fr_.85fr]",
-      !primary && "@min-[56rem]/routes:w-[19rem]")}>
-      {!fallback && action(flow ? "edit-flow" : "adopt-flow", flow ? Pencil : Plus, t(flow ? "networkFlows.ui.edit" : "networkFlows.ui.adopt"), config)}
-      {action("inspect-dns", Globe, t("networkFlows.detail.dns"), () => inspect("dns"), context.dnsRead === "ready" ? lane.dnsRules.length : "?")}
-      {action("inspect-destination", Route, t("networkFlows.detail.destination"), () => inspect("destination"), lane.destinations.length)}
-      {action("probe-flow", Crosshair, t("networkFlows.ui.test"), () => push({ view: "probe", id }))}
-    </div>;
-    const heading = <div className="flex min-w-0 items-center gap-2">
+    const to = target !== undefined ? redirectLabel(target, context, t, mobile || fallback) : "";
+    const inspect = (tab: RuleTab, target?: number) =>
+      push({ view: "rules", scope: { id, tab, target, enabled: target !== undefined ? !disabled : disabled ? false : undefined } });
+    const actions = <FlowActions lane={lane} dnsReady={context.dnsRead === "ready"} inspect={inspect} push={push} />;
+    const heading = <div className="flex min-w-0 items-center">
       <FlowNumber lane={lane} />
-      <Tooltip content={name}><span tabIndex={0} className="truncate text-[15px] font-semibold tracking-tight text-ink 2xl:text-base">{name}</span></Tooltip>
+      <Tooltip content={name}><span tabIndex={0} className={cn("truncate leading-[22px]", primary || fallback ? "text-[15px] font-semibold tracking-tight" : "text-sm font-medium text-muted")}>{name}</span></Tooltip>
     </div>;
-    const exit = (flow || fallback) && <button type="button" data-action="inspect-exit" data-highlighted={highlighted}
-      className={cn(interactive, "relative flex min-h-6 min-w-0 items-center justify-end gap-1.5 bg-surface-subtle px-2 ring-1 ring-hairline/80 ring-inset after:absolute after:inset-x-0 after:top-0 after:h-11 md:min-h-8 md:after:hidden", !primary && !fallback && "max-md:min-h-11", highlighted && light)}
-      onClick={() => push({ view: "exit", id })}>
-      <ExitIcon kind={kind} />
-      <span className="shrink-0 text-xs text-muted @max-[19rem]/card:sr-only">{t(fallback ? "networkFlows.crossbar.defaultRoute" : "networkFlows.ui.exit")}</span>
-      <span className="truncate font-mono text-[15px] font-semibold tracking-tight 2xl:text-base">{label}</span>
-    </button>;
-    const relations = <div className={cn("flex min-w-0 items-center justify-between gap-1 text-xs text-muted max-md:has-[button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_[data-guide]]:min-h-11 max-md:[&_[data-slot=button]]:min-h-11",
-      "md:@max-[28rem]/card:flex-col md:@max-[28rem]/card:items-start md:@max-[28rem]/card:gap-0",
-      i18n.language !== "zh-CN" && "max-md:flex-col max-md:items-start max-md:gap-0")}>
-      {target !== undefined && <div className="flex min-w-0 max-w-full items-center gap-0.5 whitespace-nowrap">
-        <ArrowUpRight className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+    const blocked = state === "blocked";
+    const exit = (flow || fallback) && <Tooltip content={blocked ? status : label}>
+      <button type="button" data-action="inspect-exit" data-highlighted={highlighted}
+        className={cn(interactive, "relative flex h-7 min-w-0 items-center gap-1.5 px-1.5 hover:bg-surface-subtle max-md:after:absolute max-md:after:inset-x-0 max-md:after:top-0 max-md:after:h-11",
+          primary || mobile ? "-mr-1.5 justify-self-end" : "-ml-1.5 justify-self-start", highlighted && "text-accent")}
+        aria-label={blocked ? status : undefined} onClick={() => push({ view: "exit", id })}>
+        {!blocked && <span className={cn("shrink-0 text-xs", !highlighted && "text-hint")}>{t(fallback ? "networkFlows.crossbar.defaultRoute" : "networkFlows.ui.exit")}</span>}
+        <span className={cn("truncate font-mono text-sm font-medium", (blocked || (!primary && !fallback)) && "text-[13px] text-muted", blocked && "font-sans")}>{label}</span>
+      </button>
+    </Tooltip>;
+    const relationButton = cn(interactive, "min-h-11 min-w-0 truncate text-left font-medium text-ink underline-offset-4 hover:underline hover:decoration-accent/40 md:min-h-6");
+    const relations = target !== undefined && <div className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 text-xs text-hint max-md:[&_[data-guide]]:min-h-11 max-md:[&_button]:min-w-11",
+      primary ? "content-center md:py-2.5" : "md:mr-2 md:flex-1 md:@max-[32rem]/routes:basis-full")}>
+      <div className="flex items-center gap-1 whitespace-nowrap">
+        <ArrowUpRight className="size-3" strokeWidth={1.75} aria-hidden="true" />
         <GuideHoverCard topic="flowRedirect" facts={[{ label: t("networkFlows.ui.configured"), value: <span className="inline-block max-w-52 text-wrap">{t("networkFlows.ui.example", {
           from: reference(id), target: redirectLabel(target, context, t), count: outbound.filter(({ rule }) => rule.mark.flow_id === target).length,
         })}</span> }]}>{t("networkFlows.ui.to")}</GuideHoverCard>
-        <button type="button" data-target-flow-id={target} className={cn(interactive, "relative min-h-7 min-w-0 bg-surface-subtle px-1 font-medium text-ink after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 md:after:hidden", link?.from === id && link.to === target && light)}
+      </div>
+      <div className="flex min-w-0 items-center gap-1">
+        <button type="button" data-target-flow-id={target} className={cn(relationButton, link?.from === id && link.to === target && "text-accent")}
           onMouseEnter={() => setLink({ from: id, to: target })} onMouseLeave={() => setLink(null)}
           onFocus={() => setLink({ from: id, to: target })} onBlur={() => setLink(null)}
           onClick={() => inspect("priority", target)}>
@@ -108,57 +119,66 @@ export function FlowDirectory(props: DirectoryProps & { redirects: boolean }) {
             onFocus={() => setLink({ from: id, to })} onBlur={() => setLink(null)}
             onClick={() => { close(); inspect("priority", to); }}>{redirectLabel(to, context, t)}</button>)}
         </WorkbenchPopover>}
-      </div>}
-      {sources.length > 0 && <button type="button" data-action="incoming" data-highlighted={highlighted}
-        className={cn(interactive, "ml-auto flex min-h-11 max-w-[48%] shrink-0 items-center gap-0.5 px-0.5 md:min-h-7",
-          "md:@max-[28rem]/card:ml-0 md:@max-[28rem]/card:max-w-full",
-          i18n.language !== "zh-CN" && "max-md:ml-0 max-md:max-w-full", highlighted && light)}
-        onClick={() => inspect("priority", undefined, true)}>
-        <ArrowDownLeft className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{from}</span>
-      </button>}
+      </div>
     </div>;
-    const dual = single?.ipv4Route.state === "observed" && single.ipv6Route.state === "observed";
-    const reading = <span className={cn("flex min-w-0 items-center gap-2 text-right text-xs", fault ? "text-danger" : "text-muted")}>
-      {single && dual && !fault && <FamilyDots exit={single} />}
-      <span className="truncate">{dual && !fault ? t("networkFlows.detail.route.observed") : status}</span>
-    </span>;
+    const reading = !blocked && <Tooltip content={exits.length ? exits.map((item) => <div key={item.exitKey}>
+      <strong>{exitName(item)} · {t(item.kind === "netns" ? "networkFlows.crossbar.netnsKind" : "networkFlows.crossbar.wanKind")}</strong>
+      {[item.ipv4Route, item.ipv6Route].map((route, index) => <div key={index}>
+        {index ? "IPv6" : "IPv4"} · {t(`networkFlows.detail.route.${route.state === "observed" && route.isDefault ? "defaultObserved" : route.state}`)}
+        {route.state === "observed" && ` · ${t(route.health === "unhealthy" ? "networkFlows.detail.route.unhealthy" : route.health === "healthy" ? "networkFlows.ui.healthy" : "networkFlows.ui.unprobed")}`}
+      </div>)}
+    </div>) : status}>
+      <span tabIndex={0} className={cn("flex min-w-0 items-center gap-1.5 text-xs leading-[18px]", fault ? "text-danger" : "text-muted", (primary || mobile) && "justify-self-end")}>
+        <span className={cn("size-1.5 shrink-0 rounded-full", fault ? "bg-danger" : !routed || partial ? "border border-hint" : "bg-healthy")} />
+        <span className="truncate">{status}</span>
+      </span>
+    </Tooltip>;
+    const selected = props.selectedId === id;
+    const hit = verdictIds?.has(id);
+    const entryText = <Tooltip content={entryLabel}>
+      <span className={cn("truncate pl-[2.75rem] text-xs leading-[18px] text-muted", blocked && "col-span-full")}>{entryLabel}</span>
+    </Tooltip>;
+    const count = !exit && <span className="text-xs text-muted">{lane.dnsStatus && !lane.dnsRules.length && !lane.destinations.length ? entryLabel :
+      context.dnsRead === "ready" ? t("networkFlows.detail.ruleCount", { count: lane.dnsRules.length + lane.destinations.length }) : t("networkFlows.ui.incomplete")}</span>;
     return <article key={flowLaneKey(lane)} data-slot="flow-ledger-row" data-ledger-row="" data-flow-id={id} data-flow-key={flowLaneKey(lane)}
-      data-lane-state={state} data-verdict-hit={verdictIds?.has(id)} className={cn(
-        "@container/card min-w-0 bg-surface px-3 py-1 @min-[65rem]/routes:px-4",
-        props.selectedId === id && "ring-1 ring-accent/55 ring-inset",
-        primary ? "flex flex-col justify-between md:h-[172px] md:rounded-card md:border md:border-hairline md:py-3 md:shadow-card" :
-          "grid items-center gap-x-3 md:gap-y-1.5 md:py-1.5 @min-[56rem]/routes:grid-cols-[minmax(11rem,1fr)_minmax(8rem,.85fr)_minmax(11rem,1.1fr)_auto]",
-        fallback && "md:rounded-card md:border md:border-hairline md:shadow-card",
-        verdictIds?.has(id) && "bg-accent-soft/40 outline-1 -outline-offset-1 outline-accent/70",
+      data-lane-state={state} data-verdict-hit={hit} data-flow-selected={selected} className={cn(
+        "min-w-0 scroll-mt-[var(--workspace-content-top)] bg-surface max-md:px-4 max-md:py-3.5",
+        primary ? "md:row-span-3 md:grid md:grid-rows-subgrid md:gap-0 md:rounded-card md:border md:border-hairline md:shadow-card md:hover:border-muted/25"
+          : cn(tracks, "items-center md:@max-[36rem]/routes:grid-cols-2", fallback ? "md:min-h-14 md:bg-transparent md:rounded-card md:border md:border-hairline" : "md:min-h-12 md:[@media(max-height:58rem)]:min-h-11"),
+        selected && !hit && (primary || fallback ? "md:border-accent/60 md:ring-3 md:ring-accent-soft" : "bg-accent/5"),
+        hit && "border-accent/40 bg-accent-soft/35",
       )}>
-      {primary || fallback ? <>
-        <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-1 md:gap-y-1",
-          fallback && "@min-[56rem]/routes:col-span-2 @min-[56rem]/routes:grid-cols-2 @min-[56rem]/routes:gap-x-3 @min-[56rem]/routes:gap-y-0 @min-[56rem]/routes:[&>div]:justify-start")}>
-          {heading}
-          <div className="flex min-w-0 justify-end">{exit}</div>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-            <EntryIcon className="size-[13px] shrink-0" aria-hidden="true" /><span className="truncate">{entryLabel}</span>
-          </span>
-          <div className="flex min-w-0 justify-end pr-1.5">{reading}</div>
+      {primary || mobile ? <>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_fit-content(48%)] items-center gap-x-3 gap-y-1 md:px-4 md:pt-3.5 md:[@media(max-height:58rem)]:pt-2.5">
+          {heading}{exit || count}
+          {(primary || fallback) && <>{entryText}{reading}</>}
         </div>
-        {relations}{actions}
+        <div className="grid min-w-0 md:min-h-11 md:px-4">{relations}</div>
+        <div className="md:border-t md:border-hairline/70 md:px-1 @min-[40rem]/routes:md:px-2">{actions}</div>
       </> : <>
-        <div className="flex min-w-0 items-center gap-3">{heading}<span className="shrink-0 rounded-badge bg-surface-subtle px-1.5 py-1 text-xs text-muted">{entryLabel}</span></div>
-        <div className="flex min-w-0 items-center">
-          {exit || <span className="text-xs text-muted">{context.dnsRead === "ready" ? t("networkFlows.detail.ruleCount", { count: lane.dnsRules.length + lane.destinations.length }) : t("networkFlows.ui.incomplete")}</span>}
+        <div className="grid min-w-0 pl-4">{heading}{fallback && entryText}</div>
+        <div className="contents @min-[61rem]/routes:col-span-2 @min-[61rem]/routes:grid @min-[61rem]/routes:grid-cols-[minmax(0,1fr)_minmax(min(64%,27rem),1fr)] @min-[61rem]/routes:items-center @min-[61rem]/routes:gap-3">
+          <div className="grid min-w-0 pl-4">{exit || count}{fallback && reading}</div>
+          <div className="flex min-w-0 items-center justify-between pl-4 pr-2 @max-[61rem]/routes:col-span-full @max-[32rem]/routes:flex-wrap">
+            {relations}<div className="ml-auto shrink-0">{actions}</div>
+          </div>
         </div>
-        {relations}{actions}
       </>}
     </article>;
   }
 
-  const compact = lanes.filter(({ state }) => state !== "default" && state !== "configured" && state !== "blocked");
-  return <div className="@container/routes divide-y divide-hairline md:space-y-2.5 md:divide-y-0 md:bg-canvas md:p-2.5">
+  return <div className="@container/routes"><div className="divide-y divide-hairline md:space-y-3 md:divide-y-0 md:bg-canvas md:p-4">
     {lanes.filter(({ state }) => state === "default").map(card)}
-    <div data-slot="flow-card-grid" className="grid divide-y divide-hairline @min-[36rem]/routes:grid-cols-2 md:gap-2.5 md:divide-y-0 @min-[61rem]/routes:grid-cols-3 @min-[67rem]/routes:gap-3">
-      {lanes.filter(({ state }) => state === "configured" || state === "blocked").map(card)}
-    </div>
-    {!!compact.length && <div className="divide-y divide-hairline overflow-hidden md:rounded-card md:border md:border-hairline">{compact.map(card)}</div>}
-  </div>;
+    {lanes.some(({ state }) => state === "configured" || state === "blocked") &&
+      <div data-slot="flow-card-grid" className={cn(tracks, "divide-y divide-hairline md:gap-y-3 md:divide-y-0")}>
+        {lanes.filter(({ state }) => state === "configured" || state === "blocked").map(card)}
+      </div>}
+    {(["rules_only", "disabled", "referenced_only"] as const).map((state) => {
+      const group = lanes.filter((lane) => lane.state === state);
+      return group.length > 0 && <section key={state} className="divide-y divide-hairline overflow-hidden bg-surface md:rounded-card md:border md:border-hairline">
+        <h3 className="flex h-8 items-center md:[@media(max-height:58rem)]:h-7 bg-surface-subtle/40 px-4 text-[11px] font-medium text-hint">{t(`networkFlows.workbench.states.${state}`)} · {group.length}</h3>
+        {group.map(card)}
+      </section>;
+    })}
+  </div></div>;
 }

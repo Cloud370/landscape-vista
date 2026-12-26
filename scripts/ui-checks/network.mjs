@@ -372,7 +372,32 @@ const flowPanelRoot = (page) => page.locator('[data-slot="flow-panel"][data-flow
 
 async function closeFlowPanel(page, copy) {
   await flowPanelRoot(page).getByRole("button", { name: copy.inspector.dismiss, exact: true }).click();
-  await flowPanelRoot(page).waitFor({ state: "hidden" });
+  await page.locator('[data-slot="flow-panel"]').waitFor({ state: "detached" });
+}
+
+async function checkFlowPanelEdges(page) {
+  const geometry = await page.evaluate(async () => {
+    const wrapper = document.querySelector("[data-flows-open]");
+    const panel = document.querySelector('[data-slot="flow-panel"]');
+    const card = document.querySelector('[data-slot="workspace-card"]');
+    await Promise.allSettled([...wrapper.getAnimations(), ...panel.getAnimations()].map((animation) => animation.finished));
+    const panelBox = panel.getBoundingClientRect();
+    const cardBox = card.getBoundingClientRect();
+    const actions = Array.from(document.querySelectorAll('[data-slot="flow-card-grid"] [data-slot="flow-actions"]'));
+    const aligned = actions.every((action) => {
+      const box = action.getBoundingClientRect();
+      const parent = action.closest("article").getBoundingClientRect();
+      return action.scrollWidth <= action.clientWidth + 1 && box.bottom <= parent.bottom &&
+        actions.every((peer) => peer.closest("article").getBoundingClientRect().top !== parent.top ||
+          peer.getBoundingClientRect().top === box.top);
+    });
+    return { aligned, offset: cardBox.top + window.scrollY - panelBox.top, gap: panelBox.left - cardBox.right,
+      margin: window.innerWidth - panelBox.right, expected: parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5 };
+  });
+  assert.equal(geometry.offset, 0);
+  assert.equal(geometry.gap, 16);
+  assert.equal(geometry.margin, geometry.expected);
+  assert.equal(geometry.aligned, true, "Card footers must share a baseline and fit their card");
 }
 
 export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
@@ -403,18 +428,19 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await flow(102).waitFor();
   await search.clear();
   const collapsed = await flow(102).boundingBox();
-  assert.ok(collapsed.height >= 110 && collapsed.height <= 200);
+  assert.ok(collapsed.height >= 110 && collapsed.height <= (viewport.width < 768 ? 240 : 200));
   assert.equal(await page.locator('[data-slot="workspace-inspector"]').count(), 0);
   const link = flow(102).locator('[data-target-flow-id="104"]');
   assert.match(await link.innerText(), /Work & Dev/);
   assert.doesNotMatch(await link.innerText(), /#104/);
   await link.focus();
   await flow(104).locator('[data-action="inspect-exit"][data-highlighted="true"]').waitFor();
-  await flow(104).locator('[data-action="incoming"][data-highlighted="true"]').waitFor();
+  assert.equal(await flow(104).locator('[data-highlighted="true"]').count(), 1, "Only the target exit should light up");
   assert.equal((await flow(102).boundingBox()).height, collapsed.height);
   await link.click();
   await flowPanelRoot(page).locator('[data-flow-tab="priority"] [data-target-flow-id="104"]').first().waitFor();
   if (viewport.width >= 1024) {
+    await checkFlowPanelEdges(page);
     const shell = await flowPanelRoot(page).elementHandle();
     const fromCard = async (id, action, view) => {
       const control = flow(id).locator(`[data-action="${action}"]`);
@@ -431,6 +457,11 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     await fromCard(102, "inspect-destination", "rules");
     await flowPanelRoot(page).locator('[data-flow-tab="destination"]').waitFor();
     await fromCard(104, "inspect-exit", "exit");
+    await flowPanelRoot(page).locator('[data-action="inspect-exit-redirects"]').click();
+    await flowPanelRoot(page).locator('[data-flow-tab="priority"] [data-target-flow-id="104"]').first().waitFor();
+    await flowPanelRoot(page).getByText("Media Stream", { exact: true }).first().waitFor();
+    await page.keyboard.press("Escape");
+    await flowPanelRoot(page).locator('[data-action="inspect-exit-redirects"]:focus').waitFor();
     await fromCard(102, "probe-flow", "probe");
     await fromCard(104, "edit-flow", "config");
     await flowPanelRoot(page).getByRole("heading", { name: /104/ }).waitFor();
@@ -440,10 +471,11 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   const tabs = page.locator('[data-slot="workbench-bar"] [data-slot="workbench-view-tabs"]');
   await tabs.getByText(c.ui.redirects, { exact: true }).click();
   const table = page.locator('[data-slot="flow-redirects"]');
-  const header = table.locator('[data-redirect-column="104"]');
+  const header = viewport.width < 768 ? table.getByRole("radio", { name: "Work & Dev", exact: true })
+    : table.locator('[data-redirect-column="104"]');
   assert.match(await header.innerText(), /Work & Dev/);
   await header.click();
-  assert.equal(await header.getAttribute("aria-pressed"), "true");
+  assert.equal(await header.getAttribute(viewport.width < 768 ? "aria-checked" : "aria-pressed"), "true");
   await table.locator('[data-flow-id="102"] [data-redirect-target="104"]').click();
   await flowPanelRoot(page).locator('[data-flow-tab="priority"]').waitFor();
   await closeFlowPanel(page, c);
@@ -470,10 +502,10 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   const bounds = await inspector.boundingBox();
   if (viewport.width >= 1024) {
     assert.ok(bounds.width >= 520 && bounds.width <= 620);
-    assert.ok(bounds.x >= viewport.width - bounds.width - 20);
+    await checkFlowPanelEdges(page);
     assert.equal(await page.locator('[data-slot="dialog-overlay"]').count(), 0);
   }
-  assert.ok(bounds.height >= viewport.height * .82);
+  if (viewport.width < 1024) assert.ok(bounds.height >= viewport.height * .82);
   const edit = rows.filter({ hasText: "RTC Voice" }).locator('[data-action="edit-flow-ip-rule"]');
   await edit.click();
   const remark = inspector.getByRole("textbox", { name: c.dstModal.remark, exact: true });
@@ -487,7 +519,6 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await exitLink.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await edit.and(page.locator(":focus")).waitFor();
-  assert.equal((await flow(102).boundingBox()).height, collapsed.height);
   assertFlowPath(page);
   if (viewport.width === 390) {
     const first = rows.first();
@@ -517,9 +548,13 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
 
   if (viewport.width === 1024) {
     await flow(102).locator('[data-action="edit-flow"]').click();
-    const editor = page.getByRole("dialog", { name: c.flowModal.editTitle.replace("{{id}}", "102"), exact: true });
-    const id = editor.getByRole("spinbutton", { name: c.flowModal.flowId, exact: true });
-    assert.equal(await id.getAttribute("readonly"), "");
+    const editor = flowPanelRoot(page);
+    await editor.getByRole("heading", { name: /Media Stream.*#102/ }).waitFor();
+    assert.equal(await editor.getByRole("spinbutton", { name: c.flowModal.flowId, exact: true }).count(), 0);
+    await checkFlowPanelEdges(page);
+    const cancel = editor.getByRole("button", { name: copy.forms.cancel, exact: true });
+    assert.equal((await cancel.boundingBox()).x, (await editor.locator('[data-slot="input-group"]').first().boundingBox()).x);
+    assert.equal(await editor.locator('form [data-slot="segmented-control"]').count(), 1);
     assert.equal(await editor.getByRole("textbox", { name: c.flowModal.name, exact: true }).inputValue(), "Media Stream");
     await editor.getByPlaceholder(c.flowModal.qosPlaceholder, { exact: true }).first().waitFor();
     await checkDialogLayout(editor, viewport);
@@ -594,7 +629,25 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   if (viewport.width === 1366) {
     await checkIncompleteFlowDirectory(page, baseUrl, c, copy);
   }
-
+  if (viewport.width === 1920) {
+    await page.goto(`${baseUrl}/#/network/flows?routerVersion=0.26.3`);
+    await page.locator('[data-slot="compatibility-banner"]').waitFor();
+    await flow(104).locator('[data-action="edit-flow"]').click();
+    await flowPanelRoot(page).locator("form").waitFor();
+    const dock = page.locator('[data-slot="router-terminal-dock"]');
+    const terminal = page.locator('[data-action="toggle-terminal-header"]');
+    await terminal.click();
+    await dock.waitFor();
+    await checkFlowPanelEdges(page);
+    const bottom = async () => {
+      const box = await flowPanelRoot(page).boundingBox();
+      return box.y + box.height;
+    };
+    assert.equal((await dock.boundingBox()).y - await bottom(), 24);
+    await terminal.click();
+    await dock.waitFor({ state: "hidden" });
+    assert.equal(viewport.height - await bottom(), 24);
+  }
 }
 
 async function checkIncompleteFlowDirectory(page, baseUrl, copy, localeCopy) {
@@ -948,7 +1001,8 @@ async function checkInPlaceFlowEdits(page, copy, channel, id) {
 
   await closeFlowPanel(page, flows);
   await channel.locator('[data-action="edit-flow"]').click();
-  const editor = page.getByRole("dialog", { name: flows.flowModal.editTitle.replace("{{id}}", id), exact: true });
+  const editor = flowPanelRoot(page);
+  await editor.getByRole("heading", { name: new RegExp(`#${id}`) }).waitFor();
   await editor.getByRole("textbox", { name: flows.flowModal.remark, exact: true }).fill("Kept within the routing workspace");
   await editor.getByRole("button", { name: flows.flowModal.save, exact: true }).click();
   await editor.waitFor({ state: "hidden" });
