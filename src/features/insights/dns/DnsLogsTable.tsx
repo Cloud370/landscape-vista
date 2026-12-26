@@ -6,21 +6,19 @@ import { CopyChip } from "@/components/ui/cells/copy-chip";
 import { FlowChip } from "@/components/ui/cells/flow-chip";
 import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
-import { DataView } from "@/components/ui/data-view/data-view";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-view/table";
-import { ViewPresets, type ViewPresetItem } from "@/components/ui/data-view/view-presets";
 import { Input } from "@/components/ui/input";
 import type { DnsLogItem, DnsOutcome, DnsSortKey, SortOrder } from "@/lib/api/insights-meta";
 import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { cn, formatLatency, formatNumber } from "@/lib/utils";
+import { InsightsLedger } from "../InsightsLedger";
 import { computeServerPageBounds } from "../connections/guards";
 import type { FlowDisplayMeta } from "../connections/model";
-import { SLOW_QUERY_THRESHOLD_MS, type DnsPresetId } from "./model";
+import { SLOW_QUERY_THRESHOLD_MS } from "./model";
 
 function formatLogTime(ms: number, locale: string): string {
   if (!Number.isFinite(ms) || ms <= 0) return "--";
@@ -66,19 +64,14 @@ interface DnsLogsTableProps {
   total: number;
   offset: number;
   pageSize: number;
-  preset: DnsPresetId;
-  presetItems: readonly ViewPresetItem[];
-  rawQuery: string;
-  suggestionGroups: readonly QuerySuggestionGroup[];
   activeConditions: readonly ActiveCondition[];
   sort: { key: DnsSortKey; order: SortOrder };
   flows: ReadonlyMap<number, FlowDisplayMeta>;
   deviceByIp: ReadonlyMap<string, string>;
   isLoading: boolean;
   isFetching: boolean;
+  isPlaceholder: boolean;
   isError: boolean;
-  onPresetChange: (id: string) => void;
-  onQueryChange: (next: string) => void;
   onSelectToken: (key: string, value: string) => void;
   onRemoveCondition: (id: string) => void;
   onClearAll: () => void;
@@ -86,7 +79,7 @@ interface DnsLogsTableProps {
   onChangeOffset: (next: number) => void;
   onRetry: () => void;
   onSelectRow: (item: DnsLogItem) => void;
-  onRowFocusLockChange: (locked: boolean) => void;
+  setAutoLock: (reason: "focus" | "hover", locked: boolean) => void;
 }
 
 export function DnsLogsTable({
@@ -94,19 +87,14 @@ export function DnsLogsTable({
   total,
   offset,
   pageSize,
-  preset,
-  presetItems,
-  rawQuery,
-  suggestionGroups,
   activeConditions,
   sort,
   flows,
   deviceByIp,
   isLoading,
   isFetching,
+  isPlaceholder,
   isError,
-  onPresetChange,
-  onQueryChange,
   onSelectToken,
   onRemoveCondition,
   onClearAll,
@@ -114,7 +102,7 @@ export function DnsLogsTable({
   onChangeOffset,
   onRetry,
   onSelectRow,
-  onRowFocusLockChange,
+  setAutoLock,
 }: DnsLogsTableProps) {
   const { t, i18n } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -133,12 +121,16 @@ export function DnsLogsTable({
     });
   }, [items]);
 
-  const mobileRowsVisible = !isDesktop && !isLoading && !isError && indexedRows.length > 0;
-  const onRowFocusLockChangeRef = useRef(onRowFocusLockChange);
-  onRowFocusLockChangeRef.current = onRowFocusLockChange;
+  const rowsVisible = !isLoading && !isError && indexedRows.length > 0;
+  const autoLockRef = useRef(setAutoLock);
+  autoLockRef.current = setAutoLock;
   useEffect(() => {
-    if (mobileRowsVisible) return () => onRowFocusLockChangeRef.current(false);
-  }, [mobileRowsVisible]);
+    if (!rowsVisible) return;
+    return () => {
+      autoLockRef.current("focus", false);
+      autoLockRef.current("hover", false);
+    };
+  }, [isDesktop, rowsVisible]);
 
   const columns = useMemo<DataTableColumn<IndexedDnsLogRow>[]>(
     () => [
@@ -284,51 +276,112 @@ export function DnsLogsTable({
   const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
 
   return (
-    <DataView
-      variant="embedded"
-      dataSlot="dns-logs-table"
-      header={
-        <ViewPresets
-          items={presetItems}
-          value={preset}
-          onChange={onPresetChange}
-          ariaLabel={t("dnsLogs.presetsLabel")}
-        />
-      }
-      toolbar={
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <QuerySearch
-            value={rawQuery}
-            onChange={onQueryChange}
-            placeholder={t("dnsLogs.searchPlaceholder")}
-            clearLabel={t("collection.searchClear")}
-            suggestionsLabel={t("collection.suggestionsLabel")}
-            suggestions={suggestionGroups}
-            onSelectToken={onSelectToken}
-          />
-          <span className="text-xs text-hint tabular-nums">
-            {t("collection.resultCount", { count: formatNumber(total) })}
-          </span>
-        </div>
-      }
-      activeFilters={
+    <div data-slot="dns-logs-table">
+      {activeConditions.length > 0 && (
+        <div className="py-1.5">
         <ActiveFilterBar
           conditions={activeConditions}
-          resultSummary={t("collection.resultCount", { count: formatNumber(total) })}
+          resultSummary={isPlaceholder ? t("common.loading") : t("dnsLogs.table.filteredResults", { count: formatNumber(total) })}
           clearAllLabel={t("collection.clearAll")}
           removeLabel={(label) => t("collection.removeCondition", { label })}
           onRemove={onRemoveCondition}
           onClearAll={onClearAll}
         />
-      }
-      footer={
+        </div>
+      )}
+      <InsightsLedger label={t("dnsLogs.title")}>
+      <div
+        onMouseEnter={!isDesktop && rowsVisible ? () => setAutoLock("hover", true) : undefined}
+        onMouseLeave={!isDesktop && rowsVisible ? () => setAutoLock("hover", false) : undefined}
+        onFocusCapture={(event) => {
+          if (!isDesktop && event.target.matches("button[data-row-id]")) {
+            setAutoLock("focus", event.target.matches(":focus-visible"));
+          }
+        }}
+        onBlurCapture={(event) => {
+          if (!isDesktop && event.target.matches("button[data-row-id]")) {
+            setAutoLock("focus", false);
+          }
+        }}
+      >
+        {isLoading ? (
+          <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
+            <p className="font-medium text-ink">{t("dnsLogs.loadErrorTitle")}</p>
+            <p>{t("dnsLogs.loadErrorDesc")}</p>
+            <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : indexedRows.length === 0 ? (
+          <EmptyResult
+            kind={activeConditions.length > 0 ? "filtered" : "empty"}
+            title={t(activeConditions.length > 0 ? "dnsLogs.table.emptyFiltered" : "dnsLogs.table.empty")}
+            clearAllLabel={t("collection.clearAllFilters")}
+            onClearAll={activeConditions.length > 0 ? onClearAll : undefined}
+          />
+        ) : isDesktop ? (
+          <DataTable
+            columns={columns}
+            rows={indexedRows}
+            getRowId={(r) => r.rowId}
+            sort={sortSpec}
+            onToggleSort={onToggleSort}
+            onFocusLockChange={(locked) => setAutoLock("focus", locked)}
+            onTableHoverChange={(locked) => setAutoLock("hover", locked)}
+            onRowActivate={(r) => onSelectRow(r.item)}
+            onRowClick={(r) => onSelectRow(r.item)}
+          />
+        ) : (
+          <DataList
+            rows={indexedRows}
+            getRowId={(r) => r.rowId}
+            renderItem={({ item, rowId }) => {
+              const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
+              return (
+                <button
+                  type="button"
+                  data-row-id={rowId}
+                  onClick={() => onSelectRow(item)}
+                  className="flex w-full cursor-pointer flex-col gap-1.5 text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1 text-xs font-medium">
+                      <TruncateMiddle value={item.domain} maxLen={28} mono tone="ink" />
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 font-mono text-xs tabular-nums",
+                        slow ? "font-semibold text-warn" : "text-muted",
+                      )}
+                    >
+                      {formatLatency(item.durationMs)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5">
+                      <DnsTableOutcome outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+                      <span className="font-mono text-[0.6875rem] text-muted">{item.queryType}</span>
+                    </span>
+                    <span className="truncate font-mono text-[0.6875rem] text-hint">
+                      {`${item.client} · ${formatLogTime(item.timestampMs, i18n.language)}`}
+                    </span>
+                  </div>
+                </button>
+              );
+            }}
+          />
+        )}
+      </div>
+      </InsightsLedger>
         <div
           data-slot="dns-server-pager"
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 pt-2.5 pb-1 text-xs sm:px-5 lg:px-6"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
         >
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-hint tabular-nums">
             <span>
-              {total > 0
+              {isPlaceholder ? t("common.loading") : total > 0
                 ? t("dnsLogs.table.pageSummary", { from: page.from, to: page.to, total: formatNumber(total) })
                 : t("dnsLogs.table.pageEmpty")}
             </span>
@@ -390,89 +443,6 @@ export function DnsLogsTable({
             </Button>
           </div>
         </div>
-      }
-    >
-      <div
-        onFocusCapture={(event) => {
-          if (!isDesktop && event.target.matches("button[data-row-id]")) {
-            onRowFocusLockChange(event.target.matches(":focus-visible"));
-          }
-        }}
-        onBlurCapture={(event) => {
-          if (!isDesktop && event.target.matches("button[data-row-id]")) {
-            onRowFocusLockChange(false);
-          }
-        }}
-      >
-        {isLoading ? (
-          <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
-        ) : isError ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted">
-            <p className="font-medium text-ink">{t("dnsLogs.loadErrorTitle")}</p>
-            <p>{t("dnsLogs.loadErrorDesc")}</p>
-            <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        ) : indexedRows.length === 0 ? (
-          <EmptyResult
-            kind={activeConditions.length > 0 ? "filtered" : "empty"}
-            title={t(activeConditions.length > 0 ? "dnsLogs.table.emptyFiltered" : "dnsLogs.table.empty")}
-            clearAllLabel={t("collection.clearAllFilters")}
-            onClearAll={activeConditions.length > 0 ? onClearAll : undefined}
-          />
-        ) : isDesktop ? (
-          <DataTable
-            columns={columns}
-            rows={indexedRows}
-            getRowId={(r) => r.rowId}
-            sort={sortSpec}
-            onToggleSort={onToggleSort}
-            onFocusLockChange={onRowFocusLockChange}
-            onRowActivate={(r) => onSelectRow(r.item)}
-            onRowClick={(r) => onSelectRow(r.item)}
-          />
-        ) : (
-          <DataList
-            rows={indexedRows}
-            getRowId={(r) => r.rowId}
-            renderItem={({ item, rowId }) => {
-              const slow = item.durationMs >= SLOW_QUERY_THRESHOLD_MS;
-              return (
-                <button
-                  type="button"
-                  data-row-id={rowId}
-                  onClick={() => onSelectRow(item)}
-                  className="flex w-full cursor-pointer flex-col gap-1.5 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 flex-1 text-xs font-medium">
-                      <TruncateMiddle value={item.domain} maxLen={28} mono tone="ink" />
-                    </span>
-                    <span
-                      className={cn(
-                        "shrink-0 font-mono text-xs tabular-nums",
-                        slow ? "font-semibold text-warn" : "text-muted",
-                      )}
-                    >
-                      {formatLatency(item.durationMs)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5">
-                      <DnsTableOutcome outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
-                      <span className="font-mono text-[0.6875rem] text-muted">{item.queryType}</span>
-                    </span>
-                    <span className="truncate font-mono text-[0.6875rem] text-hint">
-                      {`${item.client} · ${formatLogTime(item.timestampMs, i18n.language)}`}
-                    </span>
-                  </div>
-                </button>
-              );
-            }}
-          />
-        )}
-      </div>
-    </DataView>
+    </div>
   );
 }

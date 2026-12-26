@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { projectTrafficDiagram } from "../src/features/insights/traffic-diagram-model.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
 import {
   buildHistoricalTrafficFlow,
@@ -131,6 +132,24 @@ function baseSnapshot(overrides = {}) {
     ...overrides,
   };
 }
+
+test("filtered traffic diagram uses the same device and flow rows as attribution", () => {
+  const { view } = stepLiveTrafficSmoothing(createLiveTrafficSmootherState(), baseSnapshot(), {
+    direction: "total", resetKey: "test", maxDevices: 10, maxRoutes: 10, maxIdleExits: 6, noiseFloorBps: 128,
+  });
+  const rows = view.attributionRows.filter((row) => row.flowId === 104 && row.metricValue > 0);
+  assert.ok(rows.length > 0);
+  const diagram = projectTrafficDiagram(view.model, rows, view.collapsedDeviceIds, view.collapsedRouteIds);
+  assert.equal(diagram.mode, "active");
+  assert.deepEqual(diagram.routes.map((route) => route.flowId), [104]);
+  assert.deepEqual(diagram.devices.map((device) => device.id).sort(), [...new Set(rows.map((row) => row.deviceId))].sort());
+  assert.equal(diagram.totalFlowValue, rows.reduce((sum, row) => sum + row.metricValue, 0));
+  assert.equal(diagram.ribbons.reduce((sum, edge) => sum + edge.metricValue, 0), diagram.totalFlowValue);
+  assert.deepEqual(new Set(diagram.exitEdges.map((edge) => edge.exitId)), new Set(rows.flatMap((row) => row.exits.map((exit) => exit.id))));
+  const empty = projectTrafficDiagram(view.model, [], view.collapsedDeviceIds, view.collapsedRouteIds);
+  assert.equal(empty.mode, "zero");
+  assert.equal(empty.ribbons.length, 0);
+});
 
 test("historical stats merge IPv4 + IPv6 per device, respect enrolled naming priority, and localize flow_id 0 as default", () => {
   const snapshot = baseSnapshot();

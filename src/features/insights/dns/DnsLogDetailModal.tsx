@@ -89,10 +89,10 @@ export function DnsLogDetailModal({
       title={
         <span className="flex flex-wrap items-center gap-2">
           <span>{t("dnsLogs.detail.title")}</span>
-          <DnsOutcomePill outcome={item.outcome} label={t(`dnsLogs.outcomes.${item.outcome}`)} />
+          <span className="font-mono text-xs font-medium text-muted">{item.queryType}</span>
         </span>
       }
-      description={<span className="font-mono text-xs text-muted">{item.domain}</span>}
+      description={<span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{item.domain}</span>}
       footer={
         <>
           <Button
@@ -123,14 +123,10 @@ export function DnsLogDetailModal({
         </>
       }
     >
-      <dl className="divide-y divide-hairline text-xs">
+      <dl className="divide-y divide-hairline text-sm">
         <KeyValueRow label={t("dnsLogs.detail.domain")} variant="status">
-          <CopyChip
-            value={item.domain}
-            size="sm"
-            copyLabel={t("collection.copyValue", { value: item.domain })}
-            copiedLabel={t("collection.copied")}
-          />
+          <CopyChip value={item.domain} size="sm"
+            copyLabel={t("collection.copyValue", { value: item.domain })} copiedLabel={t("collection.copied")} />
         </KeyValueRow>
 
         <KeyValueRow label={t("dnsLogs.detail.client")} variant="status">
@@ -141,10 +137,6 @@ export function DnsLogDetailModal({
             copyLabel={t("collection.copyValue", { value: item.client })}
             copiedLabel={t("collection.copied")}
           />
-        </KeyValueRow>
-
-        <KeyValueRow label={t("dnsLogs.detail.recordType")} mono>
-          {item.queryType}
         </KeyValueRow>
 
         <KeyValueRow label={t("dnsLogs.detail.outcome")} variant="status">

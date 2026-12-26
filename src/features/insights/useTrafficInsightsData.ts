@@ -209,10 +209,6 @@ export function useTrafficInsightsData(options: {
   const handleWindowChange = (next: TrafficWindowKey) => {
     setSelectedWindow(next);
     options.onResetFilter();
-    if (next !== "live") {
-      setLivePaused(false);
-      setFrozenLiveSnapshot(null);
-    }
   };
 
   const handleDirectionChange = (next: TrafficDirection) => {
