@@ -99,17 +99,21 @@ export function QuerySearch({
       const group = suggestions.find((g) => g.key.toLowerCase() === activeDraft.key);
       if (!group) return [];
       const needle = activeDraft.partial.toLowerCase();
-      return group.options
+      const matched = group.options
         .filter((opt) => !needle || opt.label.toLowerCase().includes(needle) || opt.value.toLowerCase().includes(needle))
-        .slice(0, 8)
-        .map((opt) => ({
-          kind: "value",
-          key: group.key,
-          value: opt.value,
-          label: opt.label,
-          count: opt.count,
-          color: opt.color,
-        }));
+        .slice(0, 8);
+      // Dismiss the suggestion popover once the user has already typed the sole exact value.
+      if (needle && matched.length === 1 && matched[0]!.value.toLowerCase() === needle) {
+        return [];
+      }
+      return matched.map((opt) => ({
+        kind: "value",
+        key: group.key,
+        value: opt.value,
+        label: opt.label,
+        count: opt.count,
+        color: opt.color,
+      }));
     }
 
     const trimmed = value.trim().toLowerCase();

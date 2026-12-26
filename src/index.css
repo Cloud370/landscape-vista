@@ -239,6 +239,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+@media (max-width: 767.98px) {
+  html {
+    scroll-padding-bottom: 5rem;
+  }
+}
+
 @keyframes vista-flow-dash {
   from {
     stroke-dashoffset: 20;
