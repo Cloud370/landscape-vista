@@ -105,7 +105,7 @@ export function DomainInspector({ coverage, certificate, now, onClose }: {
                 </li>
               ))}
             </ul>
-            <Link to="/services/gateway" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-accent hover:underline">
+            <Link to={`/services/gateway?${new URLSearchParams({ host: coverage.domain })}`} className="inline-flex w-fit items-center gap-1 text-xs font-medium text-accent hover:underline">
               {t("domains.openGateway")}<ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
           </> : <p className="text-xs text-muted">{t(coverage.rules === null ? "domains.value.unavailable" : "domains.value.unconfigured")}</p>}

@@ -1,9 +1,9 @@
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GatewayUpstreamConfig } from "@/lib/domain/domains";
 import { Button } from "@/components/ui/button";
-import { FormField, Input } from "@/components/ui/input";
+import { FormError, FormField, Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { SwitchRow } from "@/components/ui/switch";
 import { defaultHealthCheck, newGatewayTarget } from "./gateway-model";
@@ -38,23 +38,42 @@ export function GatewayInput({ label, value, onValue, placeholder, error, numeri
   );
 }
 
-function displayNumber(value: number) {
-  return Number.isFinite(value) ? String(value) : "";
+function GatewayNumber({ value, onValue, ...props }: Omit<GatewayInputProps, "value" | "onValue" | "numeric"> & {
+  value: number; onValue: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(() => Number.isFinite(value) ? String(value) : "");
+  return <GatewayInput {...props} value={draft} numeric onValue={(next) => {
+    setDraft(next);
+    onValue(/^\d+$/.test(next) ? Number(next) : Number.NaN);
+  }} />;
 }
 
-function inputNumber(value: string) {
-  return /^\d+$/.test(value) ? Number(value) : Number.NaN;
+export function useGatewayRowKeys(length: number) {
+  const nextKey = useRef(length);
+  const [keys, setKeys] = useState(() => Array.from({ length }, (_, index) => index));
+  return {
+    keys,
+    add() {
+      const key = nextKey.current++;
+      setKeys((current) => [...current, key]);
+    },
+    remove(index: number) { setKeys((current) => current.filter((_, at) => at !== index)); },
+  };
 }
 
 const strategies = ["round_robin", "random", "consistent"] as const;
 
-export function GatewayUpstreamFields({ upstream, http, onChange }: {
+export function GatewayUpstreamFields({ upstream, http, issues, onChange }: {
   upstream: GatewayUpstreamConfig;
   http: boolean;
+  issues: readonly string[];
   onChange: (upstream: GatewayUpstreamConfig) => void;
 }) {
   const { t } = useTranslation();
   const balanceId = useId();
+  const targets = useGatewayRowKeys(upstream.targets.length);
+  const headers = useGatewayRowKeys(upstream.request_headers?.length ?? 0);
+  const validation = (field: string, key: string) => issues.includes(field) ? t(`servicesGateway.editor.validation.${key}`) : undefined;
 
   function updateTarget(index: number, patch: Partial<GatewayUpstreamConfig["targets"][number]>) {
     onChange({ ...upstream, targets: upstream.targets.map((target, i) => i === index ? { ...target, ...patch } : target) });
@@ -80,36 +99,43 @@ export function GatewayUpstreamFields({ upstream, http, onChange }: {
             onChange={(load_balance) => onChange({ ...upstream, load_balance })}
           />
         </FormField>
-        <SwitchRow
+        <div className="sm:pt-6"><SwitchRow
           label={t("servicesGateway.editor.healthCheck")}
           info={t("servicesGateway.editor.healthCheckHint")}
           checked={upstream.health_check != null}
           onChange={(enabled) => onChange({ ...upstream, health_check: enabled ? defaultHealthCheck : null })}
-        />
+        /></div>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-semibold">{t("servicesGateway.editor.servers")}</h4>
           <Button type="button" variant="secondary" size="xs"
-            onClick={() => onChange({ ...upstream, targets: [...upstream.targets, newGatewayTarget()] })}>
+            onClick={() => {
+              targets.add();
+              onChange({ ...upstream, targets: [...upstream.targets, newGatewayTarget()] });
+            }}>
             <Plus className="size-3.5" aria-hidden="true" />
             {t("servicesGateway.editor.addServer")}
           </Button>
         </div>
+        {issues.includes("targets") && <FormError>{t("servicesGateway.editor.validation.upstream")}</FormError>}
         {upstream.targets.map((target, index) => (
-          <div key={index} data-slot="proxy-server-fields" className="space-y-1 border-t border-hairline pt-2">
+          <div key={targets.keys[index]} data-slot="proxy-server-fields" className="space-y-1 border-t border-hairline pt-2">
             <div className="grid items-start gap-2 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div className="col-span-3 sm:col-span-1">
                 <GatewayInput label={t("servicesGateway.editor.address")} value={target.address} placeholder="192.0.2.10"
-                  onValue={(address) => updateTarget(index, { address })} />
+                  error={validation(`targets.${index}.address`, "address")} onValue={(address) => updateTarget(index, { address })} />
               </div>
-              <GatewayInput label={t("servicesGateway.editor.port")} value={displayNumber(target.port)} numeric
-                onValue={(value) => updateTarget(index, { port: inputNumber(value) })} />
-              <GatewayInput label={t("servicesGateway.editor.weight")} value={displayNumber(target.weight ?? 1)} numeric
-                onValue={(value) => updateTarget(index, { weight: inputNumber(value) })} />
-              <Button type="button" variant="ghost" size="icon-sm" className="mt-5"
+              <GatewayNumber label={t("servicesGateway.editor.port")} value={target.port}
+                error={validation(`targets.${index}.port`, "port")} onValue={(port) => updateTarget(index, { port })} />
+              <GatewayNumber label={t("servicesGateway.editor.weight")} value={target.weight ?? 1}
+                error={validation(`targets.${index}.weight`, "weight")} onValue={(weight) => updateTarget(index, { weight })} />
+              <Button type="button" variant="ghost" size="icon-sm" className="mt-7"
                 aria-label={t("servicesGateway.editor.removeServer", { number: index + 1 })}
-                onClick={() => onChange({ ...upstream, targets: upstream.targets.filter((_, i) => i !== index) })}>
+                onClick={() => {
+                  targets.remove(index);
+                  onChange({ ...upstream, targets: upstream.targets.filter((_, i) => i !== index) });
+                }}>
                 <X className="size-3.5" aria-hidden="true" />
               </Button>
             </div>
@@ -133,21 +159,25 @@ export function GatewayUpstreamFields({ upstream, http, onChange }: {
         ))}
       </div>
       {http && (
-        <details className="border-t border-hairline pt-2">
+        <details open={issues.some((issue) => issue.startsWith("request_headers")) || undefined}
+          className="border-t border-hairline pt-2">
           <summary className="cursor-pointer rounded-control text-xs font-medium text-muted focus-visible:outline-accent">
             {t("servicesGateway.editor.headers", { count: upstream.request_headers?.length ?? 0 })}
           </summary>
           <p className="my-2 text-xs text-muted">{t("servicesGateway.editor.headersHint")}</p>
           <div className="mb-2 space-y-2">
             {upstream.request_headers?.map((header, index) => (
-              <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2">
-                <GatewayInput label={t("servicesGateway.editor.headerName")} value={header.name}
+              <div key={headers.keys[index]} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2">
+                <GatewayInput label={t("servicesGateway.editor.headerName")} value={header.name} error={validation(`request_headers.${index}.name`, "headerName")}
                   onValue={(name) => updateHeader(index, { name })} />
                 <GatewayInput label={t("servicesGateway.editor.headerValue")} value={header.value} sensitive
                   onValue={(value) => updateHeader(index, { value })} />
-                <Button type="button" variant="ghost" size="icon-sm" className="mt-5"
+                <Button type="button" variant="ghost" size="icon-sm" className="mt-7"
                   aria-label={t("servicesGateway.editor.removeHeader", { number: index + 1 })}
-                  onClick={() => onChange({ ...upstream, request_headers: upstream.request_headers?.filter((_, i) => i !== index) })}>
+                  onClick={() => {
+                    headers.remove(index);
+                    onChange({ ...upstream, request_headers: upstream.request_headers?.filter((_, i) => i !== index) });
+                  }}>
                   <X className="size-3.5" aria-hidden="true" />
                 </Button>
               </div>

@@ -47,8 +47,9 @@ export function validateProviderDraft(draft: DnsProviderProfile) {
 }
 
 export function validateJobDraft(draft: ApiDdnsJob) {
+  const prepared = prepareDdns(null, draft);
   return [...new Set([
-    ...preparedIssues(prepareDdns(null, draft)),
+    ...(prepared.kind === "validation" ? prepared.error.issues : []),
     ...(!draft.name.trim() ? ["name"] : []),
   ])];
 }

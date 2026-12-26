@@ -231,12 +231,6 @@ function GatewayWorkbench({ section, summary, chains, onReload }: {
         scope={scope} onScope={setScope} busy={busy}
         onNew={() => setEditor({ kind: "new" })} onRestart={() => setConfirmation({ kind: "restart" })} />
     }>
-      {hasLinkScope && (
-        <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline py-1 text-xs text-muted">
-          <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
-          <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
-        </div>
-      )}
       {visibleRules.length ? (
         <GatewayLedger rules={visibleRules} certificates={certificates} busy={busy}
           onInspect={(rule) => setSelected(rule.id ?? `row-${summary.rules.indexOf(rule)}`)}
@@ -256,6 +250,12 @@ function GatewayWorkbench({ section, summary, chains, onReload }: {
         }} />
       )}
       <GatewayInspector rule={inspected} certificates={certificates} onClose={() => setSelected(null)} />
+      {hasLinkScope && (
+        <div data-slot="proxy-link-scope" className="flex items-center gap-2 border-b border-hairline py-1 text-xs text-muted">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{[linkScope.host, linkScope.ruleId].filter(Boolean).join(" · ")}</span>
+          <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button>
+        </div>
+      )}
       <GatewayRuleEditor request={editor} onClose={() => setEditor(null)} />
       <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}
         title={t(confirmation?.kind === "delete" ? "servicesGateway.confirmDelete" : "servicesGateway.confirmRestart")}

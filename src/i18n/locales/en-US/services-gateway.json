@@ -148,7 +148,12 @@
       "validation": {
         "domains": "Enter at least one public host.",
         "upstream": "Check server addresses, ports (1–65535), and weights.",
-        "paths": "Start each prefix with / and check its server addresses, ports, and weights."
+        "paths": "Start each prefix with / and check its server addresses, ports, and weights.",
+        "address": "Enter a server address.",
+        "port": "Enter a port from 1 to 65535.",
+        "weight": "Enter a whole number from 0 to 4294967295.",
+        "prefix": "Start the path prefix with /.",
+        "headerName": "Enter a request header name."
       },
       "result": {
         "validation": "The configuration could not be saved. Check the hosts, paths, servers, and headers.",

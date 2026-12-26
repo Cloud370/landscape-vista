@@ -5,11 +5,13 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { KeyValueRow } from "@/components/ui/key-value-row";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerMessage, LedgerState } from "./ContainerLedger";
+import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerState } from "./ContainerLedger";
 import { formatCreatedTimestamp, isDockerContainerRunning, lookupDockerExit, type DockerContainerItem, type DockerExitLookup, type DockerStateBundle } from "./containers-workbench-model";
 
 function dockerState(raw: string | null) {
@@ -17,12 +19,12 @@ function dockerState(raw: string | null) {
   return state && ["running", "exited", "paused", "created", "restarting", "dead"].includes(state) ? state : "unknown";
 }
 
-function RoutingExit({ exit }: { exit: DockerExitLookup }) {
+function RoutingExit({ exit, name }: { exit: DockerExitLookup; name: string | null }) {
   const { t } = useTranslation();
-  if (exit.registered) {
+  if (exit.registered && name) {
     return (
       <Tooltip content={t("containers.docker.exitBadge.openFlowsTooltip")}>
-        <Link to="/network/flows" data-slot="netns-flows-link" className="inline-flex max-w-full items-center gap-1 font-medium text-accent hover:underline">
+        <Link to={`/network/flows?${new URLSearchParams({ exit: name })}`} data-slot="netns-flows-link" className="inline-flex max-w-full items-center gap-1 font-medium text-accent hover:underline">
           <ArrowRightLeft className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">{t("containers.docker.exitBadge.registered")}</span>
         </Link>
@@ -60,8 +62,8 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
   return (
     <>
       {rows.length ? <ContainerLedger kind="docker" label={t("containers.tabs.docker")} columns={[
-        t("containers.ledger.name"), t("containers.docker.fields.status"), t("containers.docker.fields.network"),
-        t("containers.ledger.routingExit"), t("containers.docker.fields.created"), t("containers.ledger.actions"),
+        t("containers.ledger.identity"), t("containers.ledger.runningStatus"), t("containers.ledger.networkAddress"),
+        t("containers.ledger.routingExit"), t("containers.ledger.actions"),
       ]}>
         {rows.map((item, index) => {
           const name = item.name;
@@ -78,7 +80,7 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
           const actionLabel = t(canStop ? "containers.docker.actions.stop" : "containers.docker.actions.start");
           const Icon = canStop ? Square : Play;
           return (
-            <div key={item.id ?? name ?? index} role="row" data-slot="docker-ledger-row"
+            <div key={item.id ?? name ?? index} role="row" data-ledger-row="" data-slot="docker-ledger-row"
               data-registered-exit={exit.registered ?? "unknown"}
               className="container-ledger-row cursor-pointer text-[13px] hover:bg-surface-subtle"
               onClick={(event) => {
@@ -92,9 +94,8 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
               } detail={item.image} />
               <LedgerState label={t(`containers.docker.states.${state}`)} running={running} detail={item.status} />
               <LedgerCell className="truncate font-mono text-xs text-muted">{item.networkMode ?? missing}</LedgerCell>
-              <LedgerCell><RoutingExit exit={exit} /></LedgerCell>
-              <LedgerCell className="truncate font-mono text-xs text-muted">{createdOf(item)}</LedgerCell>
-              <LedgerCell className="flex items-center gap-1">
+              <LedgerCell><RoutingExit exit={exit} name={name} /></LedgerCell>
+              <LedgerCell actions className="flex items-center">
                 <Tooltip content={actionLabel}>
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={actionLabel} disabled={busy}
                     onClick={() => { if (name) (canStop ? onStopContainer : onStartContainer)(name); }}>
@@ -114,7 +115,9 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
             </div>
           );
         })}
-      </ContainerLedger> : <LedgerMessage>{emptyMessage}</LedgerMessage>}
+      </ContainerLedger> : <LedgerFrame label={t("containers.tabs.docker")} state={{
+        kind: !available ? "unavailable" : filtered ? "filteredEmpty" : "unconfigured", message: emptyMessage,
+      }} />}
       <ResponsiveDrawer open={Boolean(inspected)} onOpenChange={(open) => { if (!open) setInspection(null); }}
         size="compact" title={inspected ? nameOf(inspected) : ""} subtitle={t("containers.tabs.docker")}
         closeLabel={t("containers.ledger.closeInspector")}
@@ -131,7 +134,10 @@ export function DockerBerthsPanel({ rows, dockerState: serviceState, available, 
             <KeyValueRow label={t("containers.docker.fields.network")} mono>{inspected.networkMode ?? missing}</KeyValueRow>
             <KeyValueRow label={t("containers.docker.fields.created")} mono>{createdOf(inspected)}</KeyValueRow>
             <KeyValueRow label={t("containers.ledger.routingExit")} variant="status">
-              <RoutingExit exit={lookupDockerExit(exitMap, inspected.name)} />
+              <div className="flex items-center justify-end gap-1">
+                <RoutingExit exit={lookupDockerExit(exitMap, inspected.name)} name={inspected.name} />
+                <GuideHoverCard topic="containerNetnsExits" facts={[]} />
+              </div>
             </KeyValueRow>
           </dl>
         ) : null}

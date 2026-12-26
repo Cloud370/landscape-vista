@@ -186,6 +186,7 @@ export function NativeContainerModal({
         })),
     [networks],
   );
+  const unavailableBridge = draft.networkId && !bridgeOptions.some(({ value }) => value === draft.networkId);
 
   function patchDraft<K extends keyof NativeContainerDraft>(
     key: K,
@@ -232,7 +233,9 @@ export function NativeContainerModal({
         errors.host_ipv4 =
           draft.networkMode === "bridge"
             ? t("containers.native.editor.validation.hostIpv4Forbidden")
-            : t("containers.native.editor.validation.hostIpv4Same");
+            : t(draft.hostIpv4.trim() === draft.ipv4.trim() ? "containers.native.editor.validation.hostIpv4Same" : "containers.native.editor.validation.ipv4");
+      } else if (issue.startsWith("config.entrypoint")) {
+        errors.entrypoint = t("containers.native.editor.validation.entrypoint");
       } else if (issue === "network_mode") {
         errors.network_mode = t("containers.native.editor.validation.networkNone");
       } else if (issue === "ipv4") {
@@ -246,7 +249,7 @@ export function NativeContainerModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || loading || (containerId && !original)) return;
+    if (saving || loading || staleConflict || (containerId && !original)) return;
 
     setFieldErrors({});
     setFormError(null);
@@ -320,6 +323,7 @@ export function NativeContainerModal({
           : [];
       const mapped = mapValidationIssues(issues);
       if (Object.keys(mapped).length > 0) {
+        if (mapped.entrypoint) setAdvancedOpen(true);
         setFieldErrors(mapped);
         if (mapped._form) setFormError(mapped._form);
       } else {
@@ -340,7 +344,7 @@ export function NativeContainerModal({
   return (
     <ModalDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => { if (!saving) onOpenChange(next); }}
       size="wide"
       title={t(
         containerId
@@ -350,7 +354,7 @@ export function NativeContainerModal({
       description={t("containers.native.editor.description")}
       closeLabel={t("containers.native.editor.close")}
       footer={
-        <>
+        <div className="flex w-full items-center justify-between gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -376,7 +380,7 @@ export function NativeContainerModal({
                     : "containers.native.editor.create",
                 )}
           </Button>
-        </>
+        </div>
       }
     >
       {loading ? (
@@ -415,7 +419,7 @@ export function NativeContainerModal({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
             <FormField
               htmlFor="native-name"
               label={t("containers.native.editor.name")}
@@ -452,13 +456,12 @@ export function NativeContainerModal({
 
           <SwitchRow
             label={t("containers.native.editor.enable")}
-            hint={t("containers.native.editor.enableHint")}
+            info={t("containers.native.editor.enableHint")}
             checked={draft.enable}
             onChange={(checked) => patchDraft("enable", checked)}
           />
 
-          {/* Network Mode Rules Panel */}
-          <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/30 p-3.5">
+          <div className="space-y-3 border-t border-hairline pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[13px] font-medium text-ink">
                 {t("containers.native.editor.networkMode")}
@@ -478,31 +481,22 @@ export function NativeContainerModal({
             {fieldErrors.network_mode ? <FormError>{fieldErrors.network_mode}</FormError> : null}
 
             {draft.networkMode === "bridge" ? (
-              <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium">
-                  {t("containers.native.editor.bridgeNetwork")}
-                </span>
-                {bridgeOptions.length > 0 ? (
-                  <SelectMenu
-                    variant="field"
-                    label={t("containers.native.editor.bridgeNetwork")}
-                    value={draft.networkId}
-                    options={bridgeOptions}
-                    triggerLabel={
-                      bridgeOptions.find((opt) => opt.value === draft.networkId)?.label ??
-                      t("containers.native.editor.selectBridge")
-                    }
-                    onChange={(nextId) => setDraft((p) => ({ ...p, networkId: nextId }))}
-                  />
-                ) : (
-                  <p className="text-xs text-warn">{t("containers.native.editor.noBridgeHint")}</p>
-                )}
-                {fieldErrors.network_id ? <FormError>{fieldErrors.network_id}</FormError> : null}
-              </div>
+              <FormField htmlFor="native-bridge" label={t("containers.native.editor.bridgeNetwork")} error={fieldErrors.network_id}>
+                <SelectMenu id="native-bridge" variant="field" label={t("containers.native.editor.bridgeNetwork")}
+                  value={draft.networkId} searchable
+                  options={unavailableBridge ? [...bridgeOptions, {
+                    value: draft.networkId, label: t("containers.native.editor.unavailableBridge"), meta: draft.networkId, description: "",
+                  }] : bridgeOptions}
+                  disabled={!bridgeOptions.length} aria-invalid={Boolean(fieldErrors.network_id)}
+                  aria-describedby={fieldErrors.network_id ? "native-bridge-error" : undefined}
+                  triggerLabel={draft.networkId ? undefined : t("containers.native.editor.selectBridge")}
+                  onChange={(networkId) => patchDraft("networkId", networkId)} />
+                {!bridgeOptions.length && <p className="text-xs text-warn">{t("containers.native.editor.noBridgeHint")}</p>}
+              </FormField>
             ) : null}
 
             {draft.networkMode !== "none" ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                 <FormField
                   htmlFor="native-ipv4"
                   label={t("containers.native.editor.ipv4")}
@@ -547,13 +541,12 @@ export function NativeContainerModal({
             ) : null}
           </div>
 
-          {/* Collapsible Advanced Runtime Options */}
-          <div className="rounded-control border border-hairline">
+          <div className="border-t border-hairline">
             <button
               type="button"
               aria-expanded={advancedOpen}
               onClick={() => setAdvancedOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-medium text-ink hover:bg-surface-subtle/40"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 py-2.5 text-left text-xs font-medium text-ink hover:bg-surface-subtle/40"
             >
               <span>{t("containers.native.editor.advancedToggle")}</span>
               <ChevronDown
@@ -566,8 +559,8 @@ export function NativeContainerModal({
             </button>
 
             {advancedOpen ? (
-              <div className="space-y-3 border-t border-hairline px-3.5 py-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-3 pb-2">
+                <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                   <FormField
                     htmlFor="native-entrypoint"
                     label={t("containers.native.editor.entrypoint")}
@@ -597,20 +590,11 @@ export function NativeContainerModal({
                   </FormField>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="grid gap-1.5">
-                    <span className="text-[13px] font-medium">
-                      {t("containers.native.editor.restart")}
-                    </span>
-                    <SelectMenu
-                      variant="field"
-                      label={t("containers.native.editor.restart")}
-                      value={draft.restart}
-                      options={restartOptions}
-                      onChange={(next) => patchDraft("restart", next)}
-                    />
-                  </div>
-
+                <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
+                  <FormField htmlFor="native-restart" label={t("containers.native.editor.restart")}>
+                    <SelectMenu id="native-restart" variant="field" label={t("containers.native.editor.restart")}
+                      value={draft.restart} options={restartOptions} onChange={(next) => patchDraft("restart", next)} />
+                  </FormField>
                   <FormField htmlFor="native-remark" label={t("containers.native.editor.remark")}>
                     <Input
                       id="native-remark"
@@ -631,11 +615,11 @@ export function NativeContainerModal({
                     value={draft.envText}
                     placeholder={t("containers.native.editor.envPlaceholder")}
                     onChange={(event) => patchDraft("envText", event.currentTarget.value)}
-                    className="w-full rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink outline-none placeholder:text-hint focus:border-accent focus:ring-3 focus:ring-accent/10"
+                    className="w-full rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink outline-none placeholder:text-hint aria-invalid:border-danger focus:border-accent focus:ring-3 focus:ring-accent/10"
                   />
                 </FormField>
 
-                <div className="space-y-2 rounded-control bg-surface-subtle/35 p-3">
+                <div className="space-y-1 border-t border-hairline pt-2">
                   <span className="block text-xs font-medium text-ink">
                     {t("containers.native.editor.security")}
                   </span>

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
-import { Card } from "@/components/ui/card";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import type { VistaSectionMeta } from "@/router/routes";
 
 const ContainersWorkbench = lazy(() =>
@@ -14,21 +14,12 @@ export function ContainersPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0">
-      <Suspense
-        fallback={
-          <>
-            <SectionSubNav section={section} />
-            <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-7">
-              <Card>
-                <p className="py-12 text-center text-xs text-muted">{t("containers.loading")}</p>
-              </Card>
-            </div>
-          </>
-        }
-      >
-        <ContainersWorkbench section={section} />
-      </Suspense>
-    </div>
+    <Suspense fallback={
+      <WorkspaceFrame section={section}>
+        <LedgerFrame label={t("containers.tabs.label")} state={{ kind: "loading", message: t("containers.loading") }} />
+      </WorkspaceFrame>
+    }>
+      <ContainersWorkbench section={section} />
+    </Suspense>
   );
 }

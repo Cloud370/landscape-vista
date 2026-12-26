@@ -16,8 +16,9 @@ import { isGatewayRuleEditable, targetAddress, toggleGatewayExpansion, type Gate
 const desktopGrid = "@min-[44rem]/proxy:grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1fr)_8.5rem_3.5rem]";
 const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3";
 
-function domainsHref(domain: string) {
-  return `/services/domains?${new URLSearchParams({ domain })}`;
+function domainsHref(domain: string, certificate?: GatewayCertificate | null) {
+  const params = new URLSearchParams(certificate?.id ? { cert: certificate.id } : { domain });
+  return `/services/domains?${params}`;
 }
 
 type Policy = Pick<GatewayRule, "loadBalance" | "healthCheck" | "targets">;
@@ -105,7 +106,7 @@ function RuleCertificate({ rule, certificates }: { rule: GatewayRule; certificat
   return (
     <div className="grid min-w-0 justify-items-start gap-0.5 leading-tight">
       {domain ? (
-        <Link to={domainsHref(domain)} className="inline-flex max-w-full min-w-0 hover:underline">{cell}</Link>
+        <Link to={domainsHref(domain, cert)} className="inline-flex max-w-full min-w-0 hover:underline">{cell}</Link>
       ) : cell}
       {cert && missingHost && (
         <Link to={domainsHref(missingHost)} className="max-w-full truncate text-xs text-warn hover:underline">
@@ -328,7 +329,7 @@ export function GatewayInspector({ rule, certificates, onClose }: {
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
                         <Link to={domainsHref(domain)} className="font-mono text-xs text-accent [overflow-wrap:anywhere] hover:underline">{domain}</Link>
                         {rule.type === "host" && (
-                          <Link to={domainsHref(domain)} className="hover:underline"><CertificateCell cert={cert} /></Link>
+                          <Link to={domainsHref(domain, cert)} className="hover:underline"><CertificateCell cert={cert} /></Link>
                         )}
                       </div>
                       {rule.type === "host" && cert && <p className="text-xs text-muted [overflow-wrap:anywhere]">{cert.name}</p>}

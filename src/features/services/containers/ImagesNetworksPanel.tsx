@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Copy, Download, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Copy, Download, Pencil, Play, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
@@ -7,6 +7,7 @@ import { ChipOverflow } from "@/components/ui/chip-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -14,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatCompactBytes } from "@/lib/utils";
-import { ContainerLedger, LedgerCell, LedgerIdentity, LedgerMessage } from "./ContainerLedger";
+import { ContainerLedger, LedgerCell, LedgerIdentity } from "./ContainerLedger";
 import {
   formatCreatedTimestamp,
   splitNativePullReference,
@@ -24,8 +25,13 @@ import {
   type PullRuntimeKind,
 } from "./containers-workbench-model";
 
+export type AssetScope = "all" | PullRuntimeKind;
+
 interface ImagesNetworksPanelProps {
   view: "images" | "networks";
+  search: string;
+  scope: AssetScope;
+  pullOpen: boolean;
   docker: DockerStateBundle;
   native: NativeStateBundle | null;
   hasNative: boolean;
@@ -38,7 +44,6 @@ interface ImagesNetworksPanelProps {
   onRunDockerImage: (reference: string) => void;
   onRemoveDockerImage: (id: string) => void;
   onRemoveNativeImage: (id: string) => void;
-  onCreateNativeNetwork: () => void;
   onEditNativeNetwork: (id: string) => void;
   onToggleNativeNetwork: (id: string, enabled: boolean) => void;
   onDeleteNativeNetwork: (id: string, name: string) => void;
@@ -51,8 +56,8 @@ interface AssetConfirmation {
 }
 
 export function ImagesNetworksPanel({
-  view, docker, native, hasNative, tasks, streaming, pullSubmitting, busyAssets, onPullDocker, onPullNative,
-  onRunDockerImage, onRemoveDockerImage, onRemoveNativeImage, onCreateNativeNetwork, onEditNativeNetwork,
+  view, search, scope, pullOpen, docker, native, hasNative, tasks, streaming, pullSubmitting, busyAssets, onPullDocker, onPullNative,
+  onRunDockerImage, onRemoveDockerImage, onRemoveNativeImage, onEditNativeNetwork,
   onToggleNativeNetwork, onDeleteNativeNetwork,
 }: ImagesNetworksPanelProps) {
   const { t, i18n } = useTranslation();
@@ -62,14 +67,33 @@ export function ImagesNetworksPanel({
   const [nativeRef, setNativeRef] = useState("");
   const [confirmation, setConfirmation] = useState<AssetConfirmation | null>(null);
   const missing = t("containers.ledger.missing");
-  const effectiveRuntime = hasNative ? runtime : "docker";
+  const bothRuntimes = hasNative && Boolean(native) && docker.state === "running";
+  const effectiveRuntime = bothRuntimes ? runtime : native ? "native" : "docker";
   const pullingDocker = effectiveRuntime === "docker";
   const value = pullingDocker ? dockerRef : nativeRef;
   const canPull = value.trim() && !pullSubmitting && (pullingDocker ? docker.state === "running" : Boolean(native));
   const actions = t("containers.ledger.actions");
-  const nameLabel = t("containers.ledger.name");
   const networkConfirmation = confirmation?.kind === "network";
   const confirmationLabel = networkConfirmation ? "containers.assets.networks.delete" : "containers.assets.images.remove";
+
+  const query = search.trim().toLowerCase();
+  const matches = (...values: (string | null)[]) => values.some((value) => value?.toLowerCase().includes(query));
+  const dockerImages = docker.images?.filter((image) => matches(image.id, ...image.tags, ...image.digests));
+  const nativeImages = native?.images?.filter((image) => matches(image.id, ...image.references));
+  const dockerNetworks = docker.networks?.filter((network) => matches(network.name, network.id, network.driver,
+    network.iface, network.subnet, network.gateway, ...network.members));
+  const nativeNetworks = native?.networks?.filter((network) => matches(network.name, network.id ?? null, network.bridge,
+    network.gateway, `${network.gateway}/${network.prefix}`));
+  const showDocker = scope !== "native";
+  const showNative = hasNative && scope !== "docker";
+
+  function emptyLedger(label: string, available: boolean, count: number, empty: string, unavailable: string) {
+    const filtered = available && count > 0 && Boolean(query);
+    return <LedgerFrame label={label} state={{
+      kind: !available ? "unavailable" : filtered ? "filteredEmpty" : "unconfigured",
+      message: t(!available ? unavailable : filtered ? "containers.assets.noMatches" : empty),
+    }} />;
+  }
 
   async function pull(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,18 +133,18 @@ export function ImagesNetworksPanel({
     <>
       {view === "images" ? (
         <>
-          <form onSubmit={(event) => void pull(event)} data-slot="containers-pull-bar"
-            className="flex min-h-10 min-w-0 flex-wrap items-center gap-2 px-3 sm:flex-nowrap sm:px-4">
-            {hasNative ? (
+          {pullOpen && <form id="containers-pull-form" onSubmit={(event) => void pull(event)} data-slot="containers-pull-bar"
+            className="flex min-h-10 min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+            {bothRuntimes ? (
               <div className="w-32 shrink-0">
-                <SegmentedControl variant="field" className="[&>button]:whitespace-nowrap" value={effectiveRuntime} onChange={setRuntime}
+                <SegmentedControl variant="field" value={effectiveRuntime} onChange={setRuntime}
                   ariaLabel={t("containers.assets.pull.runtimeLabel")} options={[
                     { value: "docker", label: t("containers.assets.pull.runtimeDocker") },
                     { value: "native", label: t("containers.assets.pull.runtimeNative") },
                   ]} />
               </div>
             ) : null}
-            <Input id="container-image-reference" aria-label={t("containers.ledger.reference")} placeholder={t("containers.ledger.pullReference")}
+            <Input autoFocus id="container-image-reference" aria-label={t("containers.ledger.reference")} placeholder={t("containers.ledger.pullReference")}
               className="min-w-32 flex-1 [&_input]:font-mono" value={value} spellCheck={false}
               onChange={(event) => (pullingDocker ? setDockerRef : setNativeRef)(event.currentTarget.value)}
               trailing={pullingDocker ? <GuideHoverCard topic="dockerRegistryPorts" facts={[]} triggerSlot="field-hint" /> : undefined} />
@@ -128,144 +152,129 @@ export function ImagesNetworksPanel({
               <Download className="size-3.5" aria-hidden="true" />
               {t(pullSubmitting ? "containers.assets.pull.submitting" : "containers.ledger.pull")}
             </Button>
-          </form>
+          </form>}
+          {showDocker && (!dockerImages?.length
+            ? emptyLedger(t("containers.assets.images.dockerTitle"), Boolean(docker.images), docker.images?.length ?? 0,
+              "containers.assets.images.empty", "containers.assets.images.dockerUnavailable")
+            : (
+              <ContainerLedger kind="docker-images" label={t("containers.assets.images.dockerTitle")} columns={[
+                t("containers.assets.images.dockerTitle"), t("containers.assets.images.digest"), t("containers.assets.images.size"),
+                t("containers.assets.images.created"), t("containers.ledger.usedBy"), actions,
+              ]}>
+                {dockerImages.map((image) => {
+                  const reference = image.tags[0] ?? t("containers.assets.images.untagged");
+                  const size = formatCompactBytes(image.bytes);
+                  return <div key={image.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                    <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.tags.slice(1).join(", ")} />
+                    <LedgerCell className="text-xs"><TruncateMiddle value={image.digests[0] ?? image.id} maxLen={24} mono tone="muted" className="block" /></LedgerCell>
+                    <LedgerCell className="truncate font-mono text-xs">{image.bytes === null ? missing : `${size.value} ${size.unit}`}</LedgerCell>
+                    <LedgerCell className="truncate font-mono text-xs text-muted">{formatCreatedTimestamp(image.createdSeconds, i18n.language) ?? missing}</LedgerCell>
+                    <LedgerCell className="font-mono text-xs text-muted">{image.containers ?? missing}</LedgerCell>
+                    <LedgerCell actions className="flex items-center">
+                      <Tooltip content={t("containers.docker.runContainer")}>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("containers.docker.runContainer")}
+                          disabled={docker.state !== "running"} onClick={() => onRunDockerImage(image.tags[0] ?? image.id)}>
+                          <Play className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </Tooltip>
+                      {imageMenu(image.id, reference)}
+                    </LedgerCell>
+                  </div>;
+                })}
+              </ContainerLedger>
+            ))}
+          {showNative && (!nativeImages?.length
+            ? emptyLedger(t("containers.assets.images.nativeTitle"), Boolean(native?.images), native?.images?.length ?? 0,
+              "containers.assets.images.empty", "containers.assets.images.nativeUnavailable")
+            : (
+              <ContainerLedger kind="native-images" label={t("containers.assets.images.nativeTitle")} columns={[
+                t("containers.assets.images.nativeTitle"), t("containers.ledger.id"), actions,
+              ]}>
+                {nativeImages.map((image) => {
+                  const reference = image.references[0] ?? t("containers.assets.images.untagged");
+                  return <div key={image.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                    <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.references.slice(1).join(", ")} />
+                    <LedgerCell className="text-xs"><TruncateMiddle value={image.id} maxLen={25} mono tone="muted" className="block" /></LedgerCell>
+                    <LedgerCell actions>{imageMenu(image.id, reference, true)}</LedgerCell>
+                  </div>;
+                })}
+              </ContainerLedger>
+              ))}
           <PullTasks tasks={tasks} streaming={streaming} />
-          <AssetHeading title={t("containers.assets.images.dockerTitle")} />
-          {!docker.images?.length ? (
-            <LedgerMessage>{t(docker.images ? "containers.assets.images.empty" : "containers.assets.images.dockerUnavailable")}</LedgerMessage>
-          ) : (
-            <ContainerLedger kind="docker-images" label={t("containers.assets.images.dockerTitle")} columns={[
-              t("containers.ledger.reference"), t("containers.assets.images.digest"), t("containers.assets.images.size"),
-              t("containers.assets.images.created"), t("containers.ledger.usedBy"), actions,
-            ]}>
-              {docker.images.map((image) => {
-                const reference = image.tags[0] ?? t("containers.assets.images.untagged");
-                const size = formatCompactBytes(image.bytes);
-                return <div key={image.id} role="row" className="container-ledger-row text-[13px]">
-                  <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.tags.slice(1).join(", ")} />
-                  <LedgerCell className="text-xs"><TruncateMiddle value={image.digests[0] ?? image.id} maxLen={24} mono tone="muted" className="block" /></LedgerCell>
-                  <LedgerCell className="truncate font-mono text-xs">{image.bytes === null ? missing : `${size.value} ${size.unit}`}</LedgerCell>
-                  <LedgerCell className="truncate font-mono text-xs text-muted">{formatCreatedTimestamp(image.createdSeconds, i18n.language) ?? missing}</LedgerCell>
-                  <LedgerCell className="font-mono text-xs text-muted">{image.containers ?? missing}</LedgerCell>
-                  <LedgerCell className="flex items-center gap-1">
-                    <Tooltip content={t("containers.docker.runContainer")}>
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("containers.docker.runContainer")}
-                        disabled={docker.state !== "running"} onClick={() => onRunDockerImage(image.tags[0] ?? image.id)}>
-                        <Play className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
-                    {imageMenu(image.id, reference)}
-                  </LedgerCell>
-                </div>;
-              })}
-            </ContainerLedger>
-          )}
-
-          {hasNative ? (
-            <>
-              <AssetHeading title={t("containers.assets.images.nativeTitle")} />
-              {!native?.images?.length ? (
-                <LedgerMessage>{t(native?.images ? "containers.assets.images.empty" : "containers.assets.images.nativeUnavailable")}</LedgerMessage>
-              ) : (
-                <ContainerLedger kind="native-images" label={t("containers.assets.images.nativeTitle")} columns={[
-                  t("containers.ledger.reference"), t("containers.ledger.id"), actions,
-                ]}>
-                  {native.images.map((image) => {
-                    const reference = image.references[0] ?? t("containers.assets.images.untagged");
-                    return <div key={image.id} role="row" className="container-ledger-row text-[13px]">
-                      <LedgerIdentity name={<TruncateMiddle value={reference} maxLen={46} />} detail={image.references.slice(1).join(", ")} />
-                      <LedgerCell className="text-xs"><TruncateMiddle value={image.id} maxLen={25} mono tone="muted" className="block" /></LedgerCell>
-                      <LedgerCell>{imageMenu(image.id, reference, true)}</LedgerCell>
-                    </div>;
-                  })}
-                </ContainerLedger>
-              )}
-            </>
-          ) : null}
         </>
       ) : (
         <>
-          <AssetHeading title={t("containers.assets.networks.dockerTitle")} />
-          {!docker.networks?.length ? (
-            <LedgerMessage>{t(docker.networks ? "containers.assets.networks.emptyDocker" : "containers.assets.networks.dockerUnavailable")}</LedgerMessage>
-          ) : (
-            <ContainerLedger kind="docker-networks" label={t("containers.assets.networks.dockerTitle")} columns={[
-              nameLabel, t("containers.ledger.driver"), t("containers.assets.networks.iface"),
-              t("containers.assets.networks.subnet"), t("containers.assets.networks.members"), actions,
-            ]}>
-              {docker.networks.map((network) => (
-                <div key={network.id} role="row" className="container-ledger-row text-[13px]">
-                  <LedgerIdentity name={network.name} />
-                  <LedgerCell className="truncate text-muted">{network.driver ?? missing}</LedgerCell>
-                  <LedgerCell className="truncate font-mono text-xs text-muted">{network.iface ?? missing}</LedgerCell>
-                  <LedgerCell className="font-mono text-xs text-muted">
-                    <div className="truncate">{network.subnet ?? missing}</div>
-                    {network.gateway ? <div className="truncate">{network.gateway}</div> : null}
-                  </LedgerCell>
-                  <LedgerCell>
-                    {network.members.length ? (
-                      <ChipOverflow maxVisible={3} items={network.members.map((member, index) => ({
-                        key: `${member}:${index}`,
-                        content: <span className="block rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs"><TruncateMiddle value={member} maxLen={15} tone="muted" /></span>,
-                      }))} />
-                    ) : <span className="text-muted">{missing}</span>}
-                  </LedgerCell>
-                  <LedgerCell><RowActionMenu label={t("containers.ledger.rowActions", { name: network.name })} items={[copyItem(network.id)]} /></LedgerCell>
-                </div>
+          {showDocker && (!dockerNetworks?.length
+            ? emptyLedger(t("containers.assets.networks.dockerTitle"), Boolean(docker.networks), docker.networks?.length ?? 0,
+              "containers.assets.networks.emptyDocker", "containers.assets.networks.dockerUnavailable")
+            : (
+              <ContainerLedger kind="docker-networks" label={t("containers.assets.networks.dockerTitle")} columns={[
+                t("containers.assets.networks.dockerTitle"), t("containers.ledger.driver"), t("containers.assets.networks.iface"),
+                t("containers.assets.networks.subnet"), t("containers.assets.networks.members"), actions,
+              ]}>
+                {dockerNetworks.map((network) => (
+                  <div key={network.id} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                    <LedgerIdentity name={network.name} />
+                    <LedgerCell className="truncate text-muted">{network.driver ?? missing}</LedgerCell>
+                    <LedgerCell className="truncate font-mono text-xs text-muted">{network.iface ?? missing}</LedgerCell>
+                    <LedgerCell className="font-mono text-xs text-muted">
+                      <div className="truncate">{network.subnet ?? missing}</div>
+                      {network.gateway ? <div className="truncate">{network.gateway}</div> : null}
+                    </LedgerCell>
+                    <LedgerCell>
+                      {network.members.length ? (
+                        <ChipOverflow maxVisible={3} items={network.members.map((member, index) => ({
+                          key: `${member}:${index}`,
+                          content: <span className="block rounded-badge bg-surface-subtle px-1.5 py-0.5 text-xs"><TruncateMiddle value={member} maxLen={15} tone="muted" /></span>,
+                        }))} />
+                      ) : <span className="text-muted">{missing}</span>}
+                    </LedgerCell>
+                    <LedgerCell actions><RowActionMenu label={t("containers.ledger.rowActions", { name: network.name })} items={[copyItem(network.id)]} /></LedgerCell>
+                  </div>
+                ))}
+              </ContainerLedger>
+            ))}
+          {showNative && (!nativeNetworks?.length
+            ? emptyLedger(t("containers.assets.networks.nativeTitle"), Boolean(native?.networks), native?.networks?.length ?? 0,
+              "containers.assets.networks.emptyNative", "containers.assets.networks.nativeUnavailable")
+            : (
+              <ContainerLedger kind="native-networks" label={t("containers.assets.networks.nativeTitle")} columns={[
+                t("containers.assets.networks.nativeTitle"), t("containers.ledger.bridge"), t("containers.assets.networks.gateway"),
+                t("containers.assets.networks.enabled"), actions,
+              ]}>
+                {nativeNetworks.map((network) => {
+                  const { id, name } = network;
+                  const busy = !id || busyAssets[`native-net:${id}`];
+                  return (
+                    <div key={id ?? name} role="row" data-ledger-row="" className="container-ledger-row text-[13px]">
+                      <LedgerIdentity name={network.name} />
+                      <LedgerCell className="truncate font-mono text-xs text-muted">{network.bridge}</LedgerCell>
+                      <LedgerCell className="truncate font-mono text-xs text-muted">{`${network.gateway}/${network.prefix}`}</LedgerCell>
+                      <LedgerCell>
+                        <Switch size="sm" checked={network.enabled} disabled={busy}
+                          aria-label={t("containers.ledger.enableNetwork", { name: network.name })}
+                          onCheckedChange={(enabled) => { if (id) onToggleNativeNetwork(id, enabled); }} />
+                      </LedgerCell>
+                      <LedgerCell actions className="flex items-center">
+                        <Tooltip content={t("containers.assets.networks.edit")}>
+                          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("containers.assets.networks.edit")}
+                            disabled={busy} onClick={() => { if (id) onEditNativeNetwork(id); }}>
+                            <Pencil className="size-3.5" aria-hidden="true" />
+                          </Button>
+                        </Tooltip>
+                        <RowActionMenu label={t("containers.ledger.rowActions", { name: network.name })} items={id ? [
+                          copyItem(id),
+                          { id: "delete", label: t("containers.assets.networks.delete"), icon: Trash2, tone: "danger",
+                            disabled: busy, onSelect: () => setConfirmation({
+                              kind: "network", name: network.name, confirm: () => onDeleteNativeNetwork(id, name),
+                            }) },
+                        ] : []} />
+                      </LedgerCell>
+                    </div>
+                  );
+                })}
+              </ContainerLedger>
               ))}
-            </ContainerLedger>
-          )}
-
-          {hasNative ? (
-            <>
-              <AssetHeading title={t("containers.assets.networks.nativeTitle")} action={
-                <Button type="button" variant="secondary" size="xs" disabled={!native} onClick={onCreateNativeNetwork}>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  {t("containers.assets.networks.createNative")}
-                </Button>
-              } />
-              {!native?.networks?.length ? (
-                <LedgerMessage>{t(native?.networks ? "containers.assets.networks.emptyNative" : "containers.assets.networks.nativeUnavailable")}</LedgerMessage>
-              ) : (
-                <ContainerLedger kind="native-networks" label={t("containers.assets.networks.nativeTitle")} columns={[
-                  nameLabel, t("containers.ledger.bridge"), t("containers.assets.networks.gateway"),
-                  t("containers.assets.networks.enabled"), actions,
-                ]}>
-                  {native.networks.map((network) => {
-                    const { id, name } = network;
-                    const busy = !id || busyAssets[`native-net:${id}`];
-                    return (
-                      <div key={id ?? name} role="row" className="container-ledger-row text-[13px]">
-                        <LedgerIdentity name={network.name} />
-                        <LedgerCell className="truncate font-mono text-xs text-muted">{network.bridge}</LedgerCell>
-                        <LedgerCell className="truncate font-mono text-xs text-muted">{`${network.gateway}/${network.prefix}`}</LedgerCell>
-                        <LedgerCell>
-                          <Switch size="sm" checked={network.enabled} disabled={busy}
-                            aria-label={t("containers.ledger.enableNetwork", { name: network.name })}
-                            onCheckedChange={(enabled) => { if (id) onToggleNativeNetwork(id, enabled); }} />
-                        </LedgerCell>
-                        <LedgerCell className="flex items-center gap-1">
-                          <Tooltip content={t("containers.assets.networks.edit")}>
-                            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("containers.assets.networks.edit")}
-                              disabled={busy} onClick={() => { if (id) onEditNativeNetwork(id); }}>
-                              <Pencil className="size-3.5" aria-hidden="true" />
-                            </Button>
-                          </Tooltip>
-                          <RowActionMenu label={t("containers.ledger.rowActions", { name: network.name })} items={id ? [
-                            copyItem(id),
-                            { id: "delete", label: t("containers.assets.networks.delete"), icon: Trash2, tone: "danger",
-                              disabled: busy, onSelect: () => setConfirmation({
-                                kind: "network", name: network.name, confirm: () => onDeleteNativeNetwork(id, name),
-                              }) },
-                          ] : []} />
-                        </LedgerCell>
-                      </div>
-                    );
-                  })}
-                </ContainerLedger>
-              )}
-            </>
-          ) : null}
         </>
       )}
       <ConfirmDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(null); }}
@@ -273,15 +282,6 @@ export function ImagesNetworksPanel({
         description={t(`${confirmationLabel}Desc`)} confirmLabel={t(`${confirmationLabel}Confirm`)}
         onConfirm={() => confirmation?.confirm()} />
     </>
-  );
-}
-
-function AssetHeading({ title, action }: { title: string; action?: ReactNode }) {
-  return (
-    <div className="flex min-h-9 flex-wrap items-center justify-between gap-1.5 border-y border-hairline px-3 py-0.5 sm:px-4">
-      <h2 className="text-[13px] font-semibold">{title}</h2>
-      {action}
-    </div>
   );
 }
 

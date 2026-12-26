@@ -43,7 +43,8 @@
       "stoppingDocker": "Stopping...",
       "stopDockerTitle": "Stop Docker service?",
       "stopDockerDesc": "Stopping halts Landscape's Docker event listener and disconnects registered Docker netns routing exits.",
-      "stopDockerConfirm": "Stop service"
+      "stopDockerConfirm": "Stop service",
+      "actions": "Workbench actions"
     },
     "docker": {
       "filterLabel": "Filter Docker containers by state",
@@ -144,8 +145,18 @@
         "validation": {
           "imageRequired": "Enter an image reference.",
           "nameRequired": "Spec mode requires a container name.",
-          "invalidJson": "Additional spec must be a valid JSON object."
-        }
+          "invalidJson": "Additional spec must be a valid JSON object.",
+          "retries": "Enter a whole number from 0 to 100.",
+          "rowKey": "Enter a key for this row."
+        },
+        "networkDefault": "Default network",
+        "networkCustom": "Custom network mode",
+        "networkModes": {
+          "bridge": "Default bridge",
+          "host": "Share host network",
+          "none": "Disable networking"
+        },
+        "networkTarget": "Share network with {{name}}"
       }
     },
     "native": {
@@ -267,7 +278,8 @@
           "args": "Enter a JSON array of strings, or leave it blank.",
           "env": "Each environment line must use KEY=VALUE format.",
           "generic": "Fix the highlighted fields and try again."
-        }
+        },
+        "unavailableBridge": "Selected network unavailable"
       },
       "logsModal": {
         "title": "Tail Logs · {{name}}",
@@ -345,7 +357,8 @@
         "remove": "Remove",
         "removeTitle": "Remove image \"{{name}}\"?",
         "removeDesc": "Deletes this cached local image. The router may reject removal if a container still references it.",
-        "removeConfirm": "Remove"
+        "removeConfirm": "Remove",
+        "search": "Filter images"
       },
       "networks": {
         "dockerTitle": "Docker Networks",
@@ -399,8 +412,16 @@
             "prefix": "Prefix length must be an integer between 1 and 32.",
             "generic": "Fix the highlighted fields and try again."
           }
-        }
-      }
+        },
+        "search": "Filter networks"
+      },
+      "scope": {
+        "label": "Runtime scope",
+        "all": "All runtimes",
+        "docker": "Docker",
+        "native": "Native"
+      },
+      "noMatches": "No matching entries."
     },
     "terminal": {
       "title": "Router host terminal",
@@ -478,7 +499,10 @@
       "autostartOn": "Autostart on",
       "autostartOff": "Autostart off",
       "siblingHits": "{{count}} more in {{runtime}}",
-      "enableNetwork": "Enable {{name}}"
+      "enableNetwork": "Enable {{name}}",
+      "identity": "Name / Image",
+      "runningStatus": "Runtime",
+      "networkAddress": "Network / Address"
     }
   }
 }

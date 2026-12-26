@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { StatusDot } from "@/components/ui/status-dot";
 import "./container-ledgers.css";
 
@@ -13,19 +14,24 @@ export function ContainerLedger({ kind, label, columns, children }: {
   children: ReactNode;
 }) {
   return (
-    <div role="table" aria-label={label} data-slot="container-ledger" data-ledger={kind} className="container-ledger min-w-0">
-      <div role="row" data-slot="container-ledger-header" className="container-ledger-row bg-surface-subtle text-xs font-medium text-muted">
-        {columns.map((column, index) => (
-          <div key={index} role="columnheader" className="min-w-0 truncate">{column}</div>
-        ))}
-      </div>
-      {children}
+    <div className="container-ledger">
+      <LedgerFrame label={label}>
+        <div role="table" aria-label={label} data-slot="container-ledger" data-ledger={kind} className="min-w-0">
+          <div role="row" data-ledger-header="" className="container-ledger-row">
+            {columns.map((column, index) => (
+              <div key={index} role="columnheader" data-ledger-actions={index === columns.length - 1 ? "" : undefined}
+                className="min-w-0 truncate">{column}</div>
+            ))}
+          </div>
+          {children}
+        </div>
+      </LedgerFrame>
     </div>
   );
 }
 
-export function LedgerCell({ children, className }: { children: ReactNode; className?: string }) {
-  return <div role="cell" className={cn("min-w-0", className)}>{children}</div>;
+export function LedgerCell({ children, className, actions }: { children: ReactNode; className?: string; actions?: boolean }) {
+  return <div role="cell" data-ledger-actions={actions ? "" : undefined} className={cn("min-w-0", className)}>{children}</div>;
 }
 
 export function LedgerIdentity({ name, detail }: { name: ReactNode; detail?: string | null }) {
@@ -47,8 +53,4 @@ export function LedgerState({ label, running, detail }: { label: string; running
       {detail ? <div className="truncate pl-3 text-xs text-muted">{detail}</div> : null}
     </LedgerCell>
   );
-}
-
-export function LedgerMessage({ children }: { children: ReactNode }) {
-  return <p className="px-3 py-5 text-sm text-muted">{children}</p>;
 }

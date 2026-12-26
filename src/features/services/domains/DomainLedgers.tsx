@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ChipOverflow } from "@/components/ui/chip-overflow";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
@@ -24,7 +24,7 @@ interface LedgerActions {
   busy: ReadonlySet<string>;
 }
 
-const coverageColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.4fr_1fr_1fr_1.1fr_1fr_1rem] @min-[66rem]:grid-cols-[1.4fr_1fr_1fr_1.1fr_1fr_1fr_1rem]";
+const coverageColumns = "grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] @min-[44rem]:grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1fr)_8.5rem_3.5rem]";
 const ddnsColumns = [
   "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]",
   "@min-[38rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_7rem]",
@@ -35,16 +35,16 @@ const ddnsIpv6 = "col-start-2 row-start-2 min-w-0 @min-[38rem]:col-start-4 @min-
 const certColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[2fr_0.65fr_0.8fr_0.7fr_1fr_5rem]";
 const settingsColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_1fr_6.5rem]";
 const providerColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_6.5rem]";
-const grid = "grid w-full min-w-0 items-center gap-x-3 px-2 @min-[38rem]:gap-x-2 @min-[66rem]:gap-x-4";
-const row = "min-h-14 gap-y-1 border-b border-hairline py-1.5 text-sm @min-[38rem]:min-h-13 @min-[38rem]:[&>*]:min-w-0";
+const grid = "grid w-full min-w-0 items-center gap-x-3";
+const row = "gap-y-1 py-1.5 text-[13px] @min-[44rem]:py-0";
 const wider = "hidden @min-[66rem]:block";
 const desktop = "hidden @min-[38rem]:block";
 
 function Heading({ columns, cells }: { columns: string; cells: readonly (ReactNode | [ReactNode, string])[] }) {
   return (
-    <div className={cn(grid, columns, "hidden min-h-8 border-b border-hairline text-xs font-medium text-muted @min-[38rem]:grid")}>
+    <div data-ledger-header="" className={cn(grid, columns, "hidden @min-[38rem]:grid")}>
       {cells.map((cell, index) => Array.isArray(cell)
-        ? <span key={index} className={cell[1]}>{cell[0]}</span>
+        ? <span key={index} data-ledger-actions={cell[1] === "text-right" ? "" : undefined} className={cell[1]}>{cell[0]}</span>
         : <span key={index} className="min-w-0">{cell}</span>)}
     </div>
   );
@@ -59,6 +59,14 @@ function TextCell({ title, subtitle, mono = false }: { title: string; subtitle?:
   );
 }
 
+function familyState(reading: Pick<NonNullable<FamilyReading>, "status" | "reason"> | null, paused = false, configured = true) {
+  return paused ? "disabled" : !configured || reading?.reason === "not_configured" ? "unconfigured" : reading?.status ?? "unknown";
+}
+
+function familyTone(state: ReturnType<typeof familyState>) {
+  return state === "error" ? "danger" : state === "syncing" ? "warn" : state === "success" ? "healthy" : "hint";
+}
+
 function FamilyCell({ reading, family, paused, configured = true }: {
   reading: Pick<NonNullable<FamilyReading>, "status" | "reason" | "ips"> | null;
   family: "IPv4" | "IPv6";
@@ -66,11 +74,11 @@ function FamilyCell({ reading, family, paused, configured = true }: {
   configured?: boolean;
 }) {
   const { t } = useTranslation();
-  const state = paused ? "disabled" : !configured || reading?.reason === "not_configured" ? "unconfigured" : reading?.status ?? "unknown";
+  const state = familyState(reading, paused, configured);
   return (
     <span className="block min-w-0 text-xs">
       <span className="flex min-w-0 items-center gap-1.5">
-        <StatusDot size="sm" tone={state === "error" ? "danger" : state === "syncing" ? "warn" : state === "success" ? "healthy" : "hint"} />
+        <StatusDot size="sm" tone={familyTone(state)} />
         <span className={cn("truncate", state === "error" ? "text-danger" : "text-muted")}>
           <span className="@min-[38rem]:sr-only">{family} · </span>{t(`domains.value.${state}`)}
         </span>
@@ -97,41 +105,54 @@ export function CoverageLedger({ rows, onInspect }: {
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      <Heading columns={coverageColumns} cells={[
-        t("domains.fields.domain"), "IPv4", "IPv6", t("domains.certificate"),
-        [<GuideHoverCard key="guide" topic="domainCoverageChain" facts={[]}>{t("domains.webGateway")}</GuideHoverCard>, wider],
-        t("domains.attention"), null,
-      ]} />
+    <LedgerFrame label={t("domains.views.coverage")} headerClassName={cn(grid, coverageColumns, "hidden @min-[44rem]:grid")}
+      header={<>
+        <span>{t("domains.columns.identity")}</span>
+        <span>{t("domains.columns.resolution")}</span>
+        <span>{t("domains.columns.addresses")}</span>
+        <span>{t("domains.columns.expiry")}</span>
+        <span data-ledger-actions="">{t("domains.actions")}</span>
+      </>}>
       {rows.map(({ domain, ddns, certificate, days, ipv4, ipv6, rules, attention }) => {
         const via = certificate && matchingWildcard(certificate, domain);
-        const enabledRules = rules?.filter((rule) => rule.enabled) ?? [];
+        const paused = ddns.length > 0 && ddns.every((record) => !record.enabled || !record.job.enabled);
+        const families = [["IPv4", ipv4], ["IPv6", ipv6]] as const;
+        const sources = [ddns.length && t("domains.views.ddns"), certificate && t("domains.certificate"),
+          rules?.length && t("domains.webGateway")].filter(Boolean).join(" · ");
         return (
-          <button key={domain} type="button" onClick={() => onInspect(domain)}
-            className={cn(grid, row, coverageColumns, "cursor-pointer text-left outline-accent hover:bg-surface-subtle focus-visible:-outline-offset-2 focus-visible:outline-2")}>
-            <span className="col-span-2 min-w-0 @min-[38rem]:col-span-1"><TextCell title={domain} mono /></span>
-            <span className="col-start-1 row-start-2 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto"><FamilyCell reading={ipv4} family="IPv4" configured={ddns.length > 0} paused={ddns.length > 0 && ddns.every((record) => !record.enabled || !record.job.enabled)} /></span>
-            <span className="col-start-2 row-start-2 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto"><FamilyCell reading={ipv6} family="IPv6" configured={ddns.length > 0} paused={ddns.length > 0 && ddns.every((record) => !record.enabled || !record.job.enabled)} /></span>
-            <span className="col-start-1 row-start-3 min-w-0 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
-              {certificate ? <><ExpiryValue days={days} /><span className="block truncate text-xs text-muted">{via ? t("domains.via", { name: via }) : certificate.name}</span></>
-                : <span className="text-xs text-muted">{t("domains.value.unconfigured")}</span>}
+          <button key={domain} type="button" data-ledger-row="" aria-label={domain} aria-haspopup="dialog" onClick={() => onInspect(domain)}
+            className={cn(grid, coverageColumns, "gap-y-0.5 py-1 text-[13px] @min-[44rem]:py-0", "cursor-pointer text-left outline-accent hover:bg-surface-subtle/50 focus-visible:-outline-offset-2 focus-visible:outline-2")}>
+            <span className="col-span-2 min-w-0 @min-[44rem]:col-span-1"><TextCell title={domain} subtitle={sources} mono /></span>
+            <span className="col-start-1 row-start-2 min-w-0 @min-[44rem]:col-start-2 @min-[44rem]:row-start-1">
+              {families.map(([family, reading]) => {
+                const state = familyState(reading, paused, ddns.length > 0);
+                return <span key={family} className="flex min-w-0 items-center gap-1 text-xs text-muted"
+                  aria-label={`${family} · ${t(`domains.value.${state}`)}`}>
+                  <StatusDot size="sm" tone={familyTone(state)} />
+                  <span className="truncate">{t(`domains.value.${state}`)}</span>
+                </span>;
+              })}
             </span>
-            <span className={wider}>
-              <TextCell title={enabledRules[0]?.name ?? (rules === null ? t("domains.value.unavailable") : rules.length ? t("domains.value.disabled") : t("domains.value.unconfigured"))}
-                subtitle={enabledRules.length > 1 ? t("domains.more", { count: enabledRules.length - 1 }) : undefined} />
-            </span>
-            <span className="col-span-2 col-start-2 row-start-3 min-w-0 space-y-0.5 @min-[38rem]:col-span-1 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
-              {attention.slice(0, 2).map((item, index) => (
-                <span key={item} className="block truncate text-xs font-medium text-warn">
-                  {t(`domains.finding.${item}`)}{index === 1 && attention.length > 2 ? " +1" : null}
+            <span className="col-start-2 row-start-2 min-w-0 @min-[44rem]:col-start-3 @min-[44rem]:row-start-1">
+              {families.map(([family, { ips }]) => (
+                <span key={family} className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <span className="shrink-0 text-muted">{family}</span>
+                  <span className="truncate font-mono">{ips[0] ?? t("domains.value.unknown")}{ips.length > 1 && ` +${ips.length - 1}`}</span>
                 </span>
               ))}
             </span>
-            <ChevronRight aria-hidden="true" className="col-start-3 row-start-1 size-4 text-muted @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto" />
+            <span className="col-start-3 row-start-2 min-w-0 text-right @min-[44rem]:col-start-4 @min-[44rem]:row-start-1 @min-[44rem]:text-left">
+              {certificate ? <><ExpiryValue days={days} /><span className="hidden truncate text-xs text-muted @min-[44rem]:block">{via ? t("domains.via", { name: via }) : certificate.name}</span></>
+                : <span className="text-xs text-muted">{t("domains.value.unconfigured")}</span>}
+            </span>
+            <span data-ledger-actions="" className="col-start-3 row-start-1 inline-flex items-center gap-1 @min-[44rem]:col-start-5">
+              {attention.length > 0 && <StatusDot size="sm" tone="warn" />}
+              <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+            </span>
           </button>
         );
       })}
-    </>
+    </LedgerFrame>
   );
 }
 
@@ -145,11 +166,12 @@ export function DdnsLedger({ jobs, providers, actions }: {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   return (
-    <>
+    <LedgerFrame label={t("domains.views.ddns")}>
       <Heading columns={ddnsColumns} cells={[
         t("domains.fields.jobZone"), t("domains.fields.provider"), "IPv4", "IPv6",
         [t("domains.fields.updateRetry"), wider], t("domains.fields.state"), [t("domains.actions"), "text-right"],
       ]} />
+      <div className="divide-y divide-hairline">
       {jobs.map((job) => {
         const { id, name } = job;
         const key = id ?? name;
@@ -160,7 +182,7 @@ export function DdnsLedger({ jobs, providers, actions }: {
         const state = job.enabled ? (job.phase ?? job.status ?? "unknown") : "disabled";
         return (
           <div key={key}>
-            <div className={cn(grid, row, ddnsColumns)}>
+            <div data-ledger-row="" className={cn(grid, row, ddnsColumns)}>
               <button type="button" aria-expanded={open} onClick={() => {
                 const next = new Set(expanded);
                 if (open) next.delete(key);
@@ -183,7 +205,7 @@ export function DdnsLedger({ jobs, providers, actions }: {
                   onCheckedChange={(enabled) => id && actions.run("toggle", id, name, enabled)} />
                 <span className="truncate text-xs text-muted">{t(`domains.value.${state}`)}</span>
               </div>
-              {id && <div className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
+              {id && <div data-ledger-actions="" className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
                 <Button type="button" size="xs" variant="ghost" disabled={busy || (!job.enabled && !running)} onClick={() => actions.run(action, id, name)}>
                   {t(`domains.action.${action}`)}
                 </Button>
@@ -210,7 +232,8 @@ export function DdnsLedger({ jobs, providers, actions }: {
           </div>
         );
       })}
-    </>
+      </div>
+    </LedgerFrame>
   );
 }
 
@@ -227,7 +250,7 @@ export function CertificateLedger({ certificates, now, actions, onInfo }: {
     </button>
   );
   return (
-    <>
+    <LedgerFrame label={t("domains.views.certificates")}>
       <div className="flex justify-end border-b border-hairline px-2 py-1 text-xs text-muted @min-[38rem]:hidden">{sort}</div>
       <Heading columns={certColumns} cells={[t("domains.fields.nameSans"), t("domains.fields.type"), t("domains.fields.assignment"), sort, t("domains.fields.orderState"), [t("domains.actions"), "text-right"]]} />
       {[...certificates].sort((a, b) => compareExpiry(a, b, now, descending)).map((cert) => {
@@ -240,7 +263,7 @@ export function CertificateLedger({ certificates, now, actions, onInfo }: {
         const canRenew = acmeReady && (status === "valid" || status === "expired");
         const assignment = [cert.forGateway && t("domains.webGateway"), cert.forApi && t("domains.api")].filter(Boolean).join(" · ");
         return (
-          <div key={id ?? name} className={cn(grid, row, certColumns, "py-0.5")}>
+          <div key={id ?? name} data-ledger-row="" className={cn(grid, row, certColumns, "py-0.5")}>
             <div className="col-span-2 min-w-0 @min-[38rem]:col-span-1">
               <TextCell title={name} />
               <ChipOverflow maxVisible={2} items={cert.domains.map((domain) => ({
@@ -253,7 +276,7 @@ export function CertificateLedger({ certificates, now, actions, onInfo }: {
             <span className="col-start-1 row-start-3 truncate text-xs text-muted @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
               {t(`domains.value.${cert.phase ?? status}`)}
             </span>
-            <div className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
+            <div data-ledger-actions="" className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
               <Button type="button" variant="ghost" size="xs" onClick={() => onInfo(cert)}>{t("domains.action.info")}</Button>
               {id && <RowActionMenu icon={Ellipsis} label={t("domains.rowActions", { name })} disabled={actions.busy.has(id)} items={[
                 ...(active ? [{ id: "cancel", label: t("domains.action.cancelOrder"), onSelect: () => actions.run("cancelOrder", id, name) }] : [
@@ -268,21 +291,21 @@ export function CertificateLedger({ certificates, now, actions, onInfo }: {
           </div>
         );
       })}
-    </>
+    </LedgerFrame>
   );
 }
 
 export function ProviderLedger({ providers, actions }: { providers: DomainBundle["providers"]; actions: LedgerActions }) {
   const { t } = useTranslation();
   return (
-    <>
+    <LedgerFrame label={t("domains.views.providers")}>
       <Heading columns={providerColumns} cells={[t("domains.fields.name"), t("domains.fields.type"), t("domains.fields.ttl"), [t("domains.actions"), "text-right"]]} />
       {providers.map(({ id, name, type, ttl }) => (
-        <div key={id ?? name} className={cn(grid, row, providerColumns)}>
+        <div key={id ?? name} data-ledger-row="" className={cn(grid, row, providerColumns)}>
           <TextCell title={name} />
           <span className="truncate text-xs text-muted">{t(`domains.providerType.${type}`, { defaultValue: t("domains.value.unknown") })}</span>
           <span className="col-span-2 text-xs text-muted @min-[38rem]:col-span-1">{ttl == null ? t("domains.value.default") : t("domains.seconds", { count: ttl })}</span>
-          {id && <div className="col-start-3 row-start-1 flex items-center justify-end @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
+          {id && <div data-ledger-actions="" className="col-start-3 row-start-1 flex items-center justify-end @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
             <Button type="button" variant="ghost" size="xs" onClick={() => actions.edit("providers", id, true)}>{t("domains.action.validate")}</Button>
             <RowActionMenu label={t("domains.rowActions", { name })} disabled={actions.busy.has(id)} items={[
               { id: "edit", label: t("domains.action.edit"), onSelect: () => actions.edit("providers", id) },
@@ -291,14 +314,14 @@ export function ProviderLedger({ providers, actions }: { providers: DomainBundle
           </div>}
         </div>
       ))}
-    </>
+    </LedgerFrame>
   );
 }
 
 export function AccountLedger({ accounts, actions }: { accounts: DomainBundle["accounts"]; actions: LedgerActions }) {
   const { t } = useTranslation();
   return (
-    <>
+    <LedgerFrame label={t("domains.views.accounts")}>
       <Heading columns={settingsColumns} cells={[t("domains.fields.name"), t("domains.fields.type"), t("domains.fields.environment"), t("domains.fields.state"), [t("domains.actions"), "text-right"]]} />
       {accounts.map(({ id, name, email, type, staging, status }) => {
         const pending = status === "registering" || status === "deactivating";
@@ -306,12 +329,12 @@ export function AccountLedger({ accounts, actions }: { accounts: DomainBundle["a
         const busy = id ? actions.busy.has(id) : false;
         const mainAction = registered ? "verify" : "register";
         return (
-          <div key={id ?? name} className={cn(grid, row, settingsColumns)}>
+          <div key={id ?? name} data-ledger-row="" className={cn(grid, row, settingsColumns)}>
             <TextCell title={name} subtitle={email} />
             <span className="truncate text-xs text-muted">{t(`domains.accountType.${type}`)}</span>
             <span className="col-start-1 row-start-2 text-xs text-muted @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">{t(staging ? "domains.staging" : "domains.production")}</span>
             <span className="col-start-2 row-start-2 text-xs text-muted @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">{t(`domains.value.${status}`)}</span>
-            {id && <div className="col-start-3 row-start-1 flex items-center justify-end @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
+            {id && <div data-ledger-actions="" className="col-start-3 row-start-1 flex items-center justify-end @min-[38rem]:col-start-auto @min-[38rem]:row-start-auto">
               <Button type="button" variant="ghost" size="xs" disabled={busy || pending} onClick={() => actions.run(mainAction, id, name)}>{t(`domains.action.${mainAction}`)}</Button>
               <RowActionMenu label={t("domains.rowActions", { name })} disabled={busy || pending} items={[
                 { id: "edit", label: t("domains.action.edit"), onSelect: () => actions.edit("accounts", id) },
@@ -322,22 +345,22 @@ export function AccountLedger({ accounts, actions }: { accounts: DomainBundle["a
           </div>
         );
       })}
-    </>
+    </LedgerFrame>
   );
 }
 
-export function LedgerCreate({ view, onCreate }: { view: EditorKind | "coverage"; onCreate: (kind: EditorKind) => void }) {
+export function LedgerCreate({ view, disabled, onCreate }: { view: EditorKind | "coverage"; disabled: boolean; onCreate: (kind: EditorKind) => void }) {
   const { t } = useTranslation();
   const add = t("domains.new");
   if (view === "coverage") {
-    return <RowActionMenu label={add} caption={add} icon={ChevronDown} items={
+    return <RowActionMenu label={add} icon={Plus} disabled={disabled} items={
       (["ddns", "certificates", "providers", "accounts"] as const).map((kind) => ({
         id: kind, label: t(`domains.create.${kind}`), onSelect: () => onCreate(kind),
       }))
     } />;
   }
-  return <Tooltip content={t(`domains.create.${view}`)}><Button type="button" size="sm" variant="primary" onClick={() => onCreate(view)}>
-    <span className="sr-only @min-[43rem]:not-sr-only">{t(`domains.create.${view}`)}</span>
-    <span aria-hidden="true" className="@min-[43rem]:hidden">{add}</span>
+  return <Tooltip content={t(`domains.create.${view}`)}><Button type="button" size="sm" variant="primary" disabled={disabled} aria-label={t(`domains.create.${view}`)} onClick={() => onCreate(view)}>
+    <Plus className="size-3.5" aria-hidden="true" />
+    <span className="hidden @min-[62rem]/workbench-bar:inline">{t(`domains.create.${view}`)}</span>
   </Button></Tooltip>;
 }

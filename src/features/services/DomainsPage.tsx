@@ -1,14 +1,16 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { CalendarDays, RotateCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { SectionSubNav } from "@/components/layout/SectionSubNav";
+import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
-import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { Input } from "@/components/ui/input";
-import { MetricValue } from "@/components/ui/metric-value";
+import { LedgerFrame } from "@/components/ui/ledger-frame";
+import { ScopePicker } from "@/components/ui/scope-picker";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useToast } from "@/components/ui/toast";
 import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import {
@@ -19,7 +21,6 @@ import {
 import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { queryKeys } from "@/lib/query-keys";
-import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 import { DomainEditor, type EditorRequest } from "./domains/DomainEditor";
 import { DomainInspector } from "./domains/DomainInspector";
@@ -28,7 +29,8 @@ import {
 } from "./domains/DomainLedgers";
 import { ExpiryRuler } from "./domains/ExpiryRuler";
 import {
-  certificateDays, coverageRows, expiryBucket, selectCoverageCertificate, selectExpiry, type ExpiryFilter,
+  certificateDays, certificateKey, coverageRows, domainScopes, selectCoverageCertificate, selectDomainScope, selectExpiry,
+  type DomainScope, type ExpiryFilter,
 } from "./domains/workbench-model";
 
 const views = ["coverage", "ddns", "certificates", "providers", "accounts"] as const;
@@ -51,6 +53,7 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   const includeGateway = capabilities?.includes("gateway") ?? false;
   const query = useQuery({
     queryKey: [...queryKeys.domains.all, "workbench", includeGateway],
+    enabled: capabilities !== undefined,
     queryFn: ({ signal }) => fetchDomainsAndGatewayBundle(signal, { includeGateway }),
     refetchInterval: (state) => state.state.data?.certificates.some(({ phase, status }) => phase || status === "processing")
       || state.state.data?.ddns.some(({ phase, status }) => phase || status === "syncing")
@@ -61,7 +64,11 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
   const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
   const linkedDomain = params.get("domain")?.trim().toLowerCase().replace(/\.+$/, "") || null;
-  const currentView = linkedDomain ? "coverage" : view;
+  const linkedCertificate = params.get("cert")?.trim() || null;
+  const currentView = linkedCertificate ? "certificates" : linkedDomain ? "coverage" : view;
+  const [scope, setScope] = useState<DomainScope>("all");
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const timelineId = useId();
   const [expiry, setExpiry] = useState<ExpiryFilter | null>(null);
   const [editor, setEditor] = useState<EditorRequest | null>(null);
   const [inspector, setInspector] = useState<{ domain: string } | { certificate: string } | null>(null);
@@ -107,100 +114,116 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
     },
   };
 
-  function clearDomainLink() {
-    if (!linkedDomain) return;
+  function clearLink() {
+    if (!linkedDomain && !linkedCertificate) return;
     const next = new URLSearchParams(params);
     next.delete("domain");
+    next.delete("cert");
+    setView(currentView);
     setParams(next, { replace: true });
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setScope("all");
+    setExpiry(null);
+    clearLink();
   }
 
   const now = Date.now();
   const bundle = query.data;
-  const scoped = bundle && expiry ? selectExpiry(bundle, expiry, now) : bundle;
-  const text = linkedDomain ? "" : search.trim().toLocaleLowerCase(i18n.language);
-  const matches = (...values: (string | number | null | undefined)[]) => values.some((value) =>
-    String(value ?? "").toLocaleLowerCase(i18n.language).includes(text));
   const allCoverage = bundle ? coverageRows(bundle.chains, bundle.gateway, now) : [];
-  const scopedCertificates = expiry && new Map(scoped?.chains.map(({ domain, certificates }) => [domain, certificates]));
-  const filteredCoverage = allCoverage.filter((item) =>
-    (!linkedDomain || item.domain.toLowerCase() === linkedDomain)
-    && (!scopedCertificates || scopedCertificates.has(item.domain)) && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
-      ...item.certificates.map(({ name }) => name), ...(item.rules?.map(({ name }) => name) ?? [])))
+  const scopeOptions = domainScopes.map((value) => ({
+    value,
+    label: t(`domains.scope.${value}`),
+    readings: bundle ? selectDomainScope(bundle, allCoverage, value, now) : undefined,
+  }));
+  const scoped = scopeOptions.find(({ value }) => value === scope)?.readings;
+  const timeline = bundle && expiry ? selectExpiry(bundle, expiry, now) : null;
+  const byDomain = timeline && new Map(timeline.chains.map(({ domain, certificates }) => [domain, certificates]));
+  const timelineCertificateKeys = timeline && new Set(timeline.certificates.map(certificateKey));
+  const scopedCertificateKeys = scope === "expiring" && new Set(scoped?.certificates.map(certificateKey));
+  const text = linkedDomain || linkedCertificate ? "" : search.trim().toLocaleLowerCase(i18n.language);
+  const matches = (...values: (string | null | undefined)[]) => values.some((value) =>
+    (value ?? "").toLocaleLowerCase(i18n.language).includes(text));
+  const filteredCoverage = (linkedDomain ? allCoverage : scoped?.coverage ?? []).filter((item) =>
+    linkedDomain ? item.domain === linkedDomain : (!byDomain || byDomain.has(item.domain))
+      && matches(item.domain, ...item.ddns.map(({ job }) => job.name),
+        ...item.certificates.map(({ name }) => name), ...(item.rules?.map(({ name }) => name) ?? [])))
     .map((item) => {
-      const matching = scopedCertificates?.get(item.domain);
+      const matching = linkedDomain ? undefined : byDomain?.get(item.domain)
+        ?? (scopedCertificateKeys ? item.certificates.filter((cert) => scopedCertificateKeys.has(certificateKey(cert))) : undefined);
       if (!matching) return item;
       const certificate = selectCoverageCertificate(item, matching, now);
       return { ...item, certificate, days: certificate ? certificateDays(certificate, now) : null };
     });
-  const jobs = scoped?.ddns.filter((job) => matches(job.name, job.zone, ...job.records.map(({ domain }) => domain),
-    bundle?.providers.find(({ id }) => id === job.providerId)?.name)) ?? [];
-  const certificates = scoped?.certificates.filter((cert) => matches(cert.name, ...cert.domains, cert.account?.name, cert.provider?.name)) ?? [];
-  const providers = scoped?.providers.filter((provider) => matches(provider.name, t(`domains.providerType.${provider.type}`, { defaultValue: "" }))) ?? [];
-  const accounts = scoped?.accounts.filter((account) => matches(account.name, account.email, t(`domains.accountType.${account.type}`))) ?? [];
+  const jobs = scoped?.ddns.filter((job) => (!timeline || timeline.ddns.some(({ id }) => id === job.id))
+    && matches(job.name, job.zone, ...job.records.map(({ domain }) => domain),
+      bundle?.providers.find(({ id }) => id === job.providerId)?.name)) ?? [];
+  const certificates = linkedCertificate ? bundle?.certificates.filter(({ id }) => id === linkedCertificate) ?? []
+    : scoped?.certificates.filter((cert) => (!timelineCertificateKeys || timelineCertificateKeys.has(certificateKey(cert)))
+      && matches(cert.name, ...cert.domains, cert.account?.name, cert.provider?.name)) ?? [];
+  const providers = scoped?.providers.filter((provider) => (!timeline || timeline.providers.includes(provider))
+    && matches(provider.name, t(`domains.providerType.${provider.type}`, { defaultValue: "" }))) ?? [];
+  const accounts = scoped?.accounts.filter((account) => (!timeline || timeline.accounts.includes(account))
+    && matches(account.name, account.email, t(`domains.accountType.${account.type}`))) ?? [];
   const total = { coverage: filteredCoverage.length, ddns: jobs.length, certificates: certificates.length, providers: providers.length, accounts: accounts.length }[currentView];
-  const inspectedCoverage = inspector && "domain" in inspector
+  const inspectedCoverage = !linkedCertificate && inspector && "domain" in inspector
     ? filteredCoverage.find(({ domain }) => domain === inspector.domain) ?? allCoverage.find(({ domain }) => domain === inspector.domain)
     : undefined;
-  const inspectedCertificate = inspector && "certificate" in inspector
+  const inspectedCertificate = linkedCertificate ? certificates[0] : inspector && "certificate" in inspector
     ? bundle?.certificates.find((cert) => (cert.id ?? cert.name) === inspector.certificate)
     : undefined;
-
-  const kpis = [
-    ["domains", bundle?.chains.length],
-    ["certificates", bundle?.certificates.length],
-    ["ddns", bundle?.ddns.length],
-    ["expiring", bundle?.certificates.filter((cert) => {
-      const bucket = expiryBucket(certificateDays(cert, now));
-      return bucket === "urgent" || bucket === "soon";
-    }).length],
-  ] as const;
+  const linked = Boolean(linkedDomain || linkedCertificate);
+  const filtered = Boolean(search.trim() || expiry || scope !== "all" || linked);
+  const label = t("nav.sub.servicesDomains");
 
   return (
-    <div className="min-w-0">
-      <SectionSubNav section={section} />
-      <section data-slot="domains-workbench" aria-label={t("nav.sub.servicesDomains")} className="@container mx-auto w-full min-w-0 max-w-[110rem] px-3 pb-6 sm:px-4 xl:px-6">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-hairline py-1.5 @min-[43rem]:min-h-13 @min-[43rem]:flex-nowrap">
-          <dl className="grid min-w-0 flex-1 grid-cols-4 gap-x-2 @min-[43rem]:flex @min-[43rem]:gap-x-4 @min-[66rem]:gap-x-7">
-            {kpis.map(([label, value]) => (
-              <div key={label} className="grid min-w-0 content-start gap-0.5">
-                <dt className="text-[11px] leading-none text-muted @min-[43rem]:whitespace-nowrap">{t(`domains.kpi.${label}`)}</dt>
-                <dd>{value === undefined ? <span className="text-muted">{t("domains.value.unknown")}</span>
-                  : <MetricValue value={value.toLocaleString(i18n.language)} size="2xl" weight="semibold" />}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="flex w-full min-w-0 items-center gap-2 @min-[43rem]:w-auto">
-            <Input className="flex-1 @min-[43rem]:w-56" ref={searchControl} type="search" value={linkedDomain ?? search} onChange={(event) => { clearDomainLink(); setSearch(event.target.value); }}
-              aria-label={t("domains.search")} placeholder={t("domains.search")}
-              leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
-              trailing={<kbd aria-hidden="true" className="shrink-0 font-mono text-xs text-muted">/</kbd>} />
-            <LedgerCreate view={currentView} onCreate={(kind) => setEditor({ kind })} />
-          </div>
-        </div>
-        {bundle && <ExpiryRuler certificates={bundle.certificates} now={now} filter={expiry} onChange={setExpiry} />}
-        <div className="flex min-w-0 items-center gap-1 border-b border-hairline">
-          <nav aria-label={t("domains.views.label")} className="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto @min-[38rem]:gap-2">
-            {views.map((item) => (
-              <button type="button" key={item} aria-pressed={currentView === item} onClick={() => { clearDomainLink(); setView(item); }}
-                className={cn("min-h-9 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-1.5 text-xs font-medium outline-accent focus-visible:-outline-offset-2 focus-visible:outline-2 @min-[38rem]:px-2.5",
-                  currentView === item ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink")}>
-                {t(`domains.views.${item}`)}
-              </button>
-            ))}
-          </nav>
-          <GuideHoverCard topic="domainCoverageChain" facts={[]} />
-        </div>
-        {query.isError && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-2 py-2 text-sm text-danger">
-            {t("domains.loadError")}<Button type="button" size="sm" onClick={() => void query.refetch()}>{t("domains.action.retry")}</Button>
-          </div>
-        )}
-        {query.isPending && <p role="status" className="px-2 py-6 text-sm text-muted">{t("domains.loading")}</p>}
+    <WorkspaceFrame section={section} bar={
+      <WorkbenchBar
+        views={<div className="max-w-[calc(100cqw-8rem)] overflow-x-auto [scrollbar-width:none] @min-[44rem]/workbench-bar:max-w-none">
+          <WorkbenchViewTabs<View> label={t("domains.views.label")} items={views.map((value) => ({ value, label: t(`domains.views.${value}`) }))}
+            value={currentView} onChange={(next) => { clearLink(); setView(next); }} />
+        </div>}
+        scope={<ScopePicker<DomainScope> label={t("domains.scope.label")} value={linked ? "all" : scope}
+          onChange={(value) => { clearLink(); setExpiry(null); setScope(value); }}
+          options={scopeOptions.map(({ readings, ...option }) => ({ ...option, count: readings?.[currentView].length }))} />}
+        search={<Input ref={searchControl} type="search" value={linkedDomain ?? linkedCertificate ?? search}
+          onChange={(event) => { clearLink(); setSearch(event.target.value); }}
+          aria-label={t("domains.search")} placeholder={t("domains.search")}
+          leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
+          trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
+        actions={<>
+          <Tooltip content={t("domains.ruler")}>
+            <Button type="button" variant={timelineOpen ? "subtle" : "ghost"} size="icon-sm"
+              aria-label={t("domains.ruler")} aria-expanded={timelineOpen} aria-controls={timelineOpen ? timelineId : undefined}
+              disabled={!bundle} onClick={() => { if (timelineOpen) setExpiry(null); setTimelineOpen(!timelineOpen); }}>
+              <CalendarDays className="size-3.5" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("domains.action.refresh")}>
+            <Button type="button" size="icon-sm" variant="ghost" aria-label={t("domains.action.refresh")}
+              disabled={query.isFetching} onClick={() => void query.refetch()}>
+              <RotateCw className="size-3.5" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <LedgerCreate view={currentView} disabled={!bundle} onCreate={(kind) => setEditor({ kind })} />
+        </>}
+      />
+    }>
+      <section data-slot="domains-workbench" aria-label={label} className="@container min-w-0">
+        {bundle && timelineOpen && <div id={timelineId}>
+          <ExpiryRuler certificates={bundle.certificates} now={now} filter={expiry} onChange={(next) => { clearLink(); setScope("all"); setExpiry(next); }} />
+        </div>}
+        {query.isError && <LedgerFrame label={label} state={{ kind: "error", message: t("domains.loadError"),
+          action: <Button type="button" size="xs" onClick={() => void query.refetch()}>{t("domains.action.retry")}</Button>,
+        }} />}
+        {query.isPending && <LedgerFrame label={label} state={{ kind: "loading", message: t("domains.loading") }} />}
         {bundle && <>
-          {total === 0 && <div className="flex flex-wrap items-center gap-2 px-2 py-6 text-sm text-muted">
-            {t(search.trim() || expiry || linkedDomain ? "domains.noMatches" : `domains.empty.${currentView}`)}
-            {(search.trim() || expiry || linkedDomain) && <Button type="button" size="xs" onClick={() => { setSearch(""); setExpiry(null); clearDomainLink(); }}>{t("domains.clearFilters")}</Button>}
-          </div>}
+          {total === 0 && <LedgerFrame label={label} state={{ kind: filtered ? "filteredEmpty" : "unconfigured",
+            message: t(filtered ? "domains.noMatches" : `domains.empty.${currentView}`),
+            action: filtered ? <Button type="button" size="xs" onClick={clearFilters}>{t("domains.clearFilters")}</Button> : undefined,
+          }} />}
           {total > 0 && currentView === "coverage" && <CoverageLedger rows={filteredCoverage} onInspect={(domain) => setInspector({ domain })} />}
           {total > 0 && currentView === "ddns" && <DdnsLedger jobs={jobs} providers={bundle.providers} actions={actions} />}
           {total > 0 && currentView === "certificates" && <CertificateLedger certificates={certificates} now={now} actions={actions} onInfo={(cert) => setInspector({ certificate: cert.id ?? cert.name })} />}
@@ -208,13 +231,13 @@ export function DomainsPage({ section }: { section: VistaSectionMeta }) {
           {total > 0 && currentView === "accounts" && <AccountLedger accounts={accounts} actions={actions} />}
           {editor && <DomainEditor key={`${editor.kind}:${editor.id ?? "new"}`} request={editor} bundle={bundle} onClose={() => setEditor(null)} />}
           {(inspectedCertificate || inspectedCoverage) && <DomainInspector coverage={inspectedCoverage} certificate={inspectedCertificate}
-            now={now} onClose={() => setInspector(null)} />}
+            now={now} onClose={() => { setInspector(null); if (linkedCertificate) clearLink(); }} />}
         </>}
         {confirmation && <ConfirmDialog open onOpenChange={(open) => { if (!open) setConfirmation(null); }}
           title={t(`domains.action.${confirmation.action}`)}
           description={t(`domains.confirm.${confirmation.action}`, { name: confirmation.name })}
           confirmLabel={t(`domains.action.${confirmation.action}`)} onConfirm={() => { void execute(confirmation); setConfirmation(null); }} />}
       </section>
-    </div>
+    </WorkspaceFrame>
   );
 }

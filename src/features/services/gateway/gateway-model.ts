@@ -44,8 +44,12 @@ export function readGatewayScope(params: URLSearchParams) {
 }
 
 export function matchesGatewayScope(rule: Pick<GatewayRule, "id" | "domains">, scope: ReturnType<typeof readGatewayScope>) {
-  return (!scope.ruleId || rule.id === scope.ruleId)
-    && (!scope.host || rule.domains.some((domain) => domain.toLowerCase().replace(/\.+$/, "") === scope.host));
+  const { host, ruleId } = scope;
+  return (!ruleId || rule.id === ruleId) && (!host || rule.domains.some((domain) => {
+    const pattern = domain.toLowerCase().replace(/\.+$/, "");
+    return pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))
+      && host.length > pattern.length - 1);
+  }));
 }
 
 export function gatewayCertificateIndex(chains: GatewayBundle["chains"]) {
