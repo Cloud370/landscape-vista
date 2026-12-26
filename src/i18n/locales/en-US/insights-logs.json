@@ -107,7 +107,7 @@
       "hide": "Hide connection plot"
     },
     "live": {
-      "searchPlaceholder": "Search IP, device, or proto: / flow:",
+      "searchPlaceholder": "IP, device, proto: or flow:",
       "orderLocked": "Order locked",
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
@@ -350,7 +350,7 @@
       "error": "Errors",
       "hit": "Cache hit"
     },
-    "searchPlaceholder": "Search domain, or domain: / src: / type: / flow:",
+    "searchPlaceholder": "Domain, src:, type:, flow:",
     "tokenDomain": "Domain",
     "tokenSrc": "Client",
     "tokenType": "Type",

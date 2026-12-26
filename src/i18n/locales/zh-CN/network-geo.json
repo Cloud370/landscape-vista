@@ -228,7 +228,7 @@
       "addGroup": "添加分组",
       "removeGroup": "删除分组",
       "groupKey": "键名",
-      "groupKeyPlaceholder": "例如 INTERNAL 或 OFFICE",
+      "groupKeyPlaceholder": "例如 OFFICE",
       "addRule": "添加规则",
       "removeRule": "移除规则",
       "ruleType": "匹配方式",

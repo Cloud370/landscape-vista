@@ -107,7 +107,7 @@
       "hide": "收起连接分布图"
     },
     "live": {
-      "searchPlaceholder": "搜索 IP、设备，或 proto: / flow:",
+      "searchPlaceholder": "IP、设备、proto: 或 flow:",
       "orderLocked": "顺序已锁定",
       "unavailableTitle": "实时连接接口不可用",
       "unavailableDesc": "路由器未提供实时连接指标接口，无法读取当前活跃会话。",
@@ -350,7 +350,7 @@
       "error": "失败",
       "hit": "缓存命中"
     },
-    "searchPlaceholder": "搜索域名，或 domain: / src: / type: / flow:",
+    "searchPlaceholder": "域名、src:、type:、flow:",
     "tokenDomain": "域名",
     "tokenSrc": "客户端",
     "tokenType": "类型",

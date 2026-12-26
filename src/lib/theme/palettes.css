@@ -97,7 +97,6 @@
   --palette-line: color-mix(in srgb, var(--palette-hue) 15%, #1f2b40);
   --palette-ink: #e7ecf4;
   --palette-muted: #a2aec2;
-  --palette-hint: #7b88a0;
   --palette-on-accent: #081224;
 }
 

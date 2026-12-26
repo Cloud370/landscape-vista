@@ -228,7 +228,7 @@
       "addGroup": "Add group",
       "removeGroup": "Remove group",
       "groupKey": "Key name",
-      "groupKeyPlaceholder": "e.g. INTERNAL or OFFICE",
+      "groupKeyPlaceholder": "e.g. OFFICE",
       "addRule": "Add rule",
       "removeRule": "Remove rule",
       "ruleType": "Match type",

@@ -141,9 +141,11 @@ async function checkSheetPopover(page) {
 }
 
 async function checkContrast(page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const violations = await page.evaluate(() => {
     const root = document.documentElement;
     const originalPalette = root.dataset.vistaPalette;
+    const originallyDark = root.classList.contains("dark");
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const probe = document.createElement("span");
@@ -169,33 +171,41 @@ async function checkContrast(page) {
     }
 
     const failures = [];
-    for (const palette of ["vista", "sea", "pine", "rose", "sand", "iris"]) {
-      root.dataset.vistaPalette = palette;
-      function check(foreground, background, minimum, label) {
-        const a = luminance(foreground);
-        const b = luminance(background);
-        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-        if (ratio < minimum) failures.push(`${palette} ${label} ${ratio.toFixed(2)} < ${minimum}`);
-      }
-
-      const surfaces = ["surface", "surface-subtle", "canvas", "sidebar"];
-      for (const background of surfaces) {
-        for (const tone of ["healthy", "warn", "danger", "upload", "download", "latency", "cache", "udp", "dns-filter", "dns-block", "hint"]) {
-          probe.className = `text-${tone}`;
-          const foreground = getComputedStyle(probe).color;
-          check(foreground, cssVariable(background), 4.5, `text-${tone} on ${background}`);
+    const offSwitch = document.querySelector('[role="switch"][aria-checked="false"]');
+    const surfaces = ["surface", "surface-subtle", "canvas", "sidebar"];
+    const tones = ["healthy", "warn", "danger", "upload", "download", "latency", "cache", "udp", "dns-filter", "dns-block", "hint"];
+    for (const isDark of [false, true]) {
+      root.classList.toggle("dark", isDark);
+      for (const palette of ["vista", "sea", "pine", "rose", "sand", "iris"]) {
+        root.dataset.vistaPalette = palette;
+        function check(foreground, background, minimum, label) {
+          const a = luminance(foreground);
+          const b = luminance(background);
+          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (ratio < minimum) {
+            failures.push(`${isDark ? "Dark" : "Light"} ${palette} ${label} ${ratio.toFixed(2)} < ${minimum}`);
+          }
         }
-        const track = getComputedStyle(document.querySelector('[role="switch"]')).backgroundColor;
-        check(track, cssVariable(background), 3, `off switch on ${background}`);
+
+        const track = getComputedStyle(offSwitch).backgroundColor;
+        for (const background of surfaces) {
+          const color = cssVariable(background);
+          for (const tone of tones) {
+            probe.className = `text-${tone}`;
+            check(getComputedStyle(probe).color, color, 4.5, `text-${tone} on ${background}`);
+          }
+          check(track, color, 3, `off switch on ${background}`);
+        }
+        for (const [foreground, background] of [["healthy", "healthy-soft"], ["warn", "warn-soft"], ["danger", "danger-soft"]]) {
+          check(cssVariable(foreground), cssVariable(background), 4.5, `${foreground} on ${background}`);
+        }
+        check(cssVariable("on-accent"), cssVariable("accent"), 4.5, "accent button");
+        probe.style.color = "color-mix(in srgb, var(--vista-accent) 90%, var(--vista-surface))";
+        const hoverColor = getComputedStyle(probe).color;
+        check(cssVariable("on-accent"), hoverColor, 4.5, "hovered accent button");
       }
-      for (const [foreground, background] of [["healthy", "healthy-soft"], ["warn", "warn-soft"], ["danger", "danger-soft"]]) {
-        check(cssVariable(foreground), cssVariable(background), 4.5, `${foreground} on ${background}`);
-      }
-      check(cssVariable("on-accent"), cssVariable("accent"), 4.5, "accent button");
-      probe.style.color = "color-mix(in srgb, var(--vista-accent) 90%, var(--vista-surface))";
-      const hoverColor = getComputedStyle(probe).color;
-      check(cssVariable("on-accent"), hoverColor, 4.5, "hovered accent button");
     }
+    root.classList.toggle("dark", originallyDark);
     if (originalPalette) root.dataset.vistaPalette = originalPalette;
     else delete root.dataset.vistaPalette;
     probe.remove();

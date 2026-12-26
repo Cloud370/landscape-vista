@@ -56,7 +56,7 @@
         "presetAll": "All",
         "presetUnattributed": "Unattributed",
         "presetRouter": "This router",
-        "searchPlaceholder": "Search device, IP, or flow: / source:",
+        "searchPlaceholder": "Device, IP, flow: or source:",
         "facetFlow": "Flow",
         "facetExit": "Exit",
         "facetSource": "Source",

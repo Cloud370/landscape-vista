@@ -55,7 +55,7 @@
   --palette-well: #162033;
   --palette-ink: #e7ecf4;
   --palette-muted: #a2aec2;
-  --palette-hint: #7b88a0;
+  --palette-hint: #929eb4;
   --palette-line: #1f2b40;
   --palette-contrast: white;
   --palette-accent: #6a93ff;
@@ -77,7 +77,7 @@
   --palette-flow-slate: #8c9bb0;
   --palette-green: #3bbf78;
   --palette-amber: #e3a23a;
-  --palette-red: #f06468;
+  --palette-red: #fa7c80;
   --palette-cache-text: var(--palette-cache);
   --palette-dns-filter-text: var(--palette-dns-filter);
   --palette-dns-block-text: var(--palette-dns-block);

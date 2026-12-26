@@ -47,6 +47,8 @@ To replay a sanitized `OverviewSnapshot` locally, set `VISTA_CAPTURE_FILE` in th
 
 After `pnpm build:demo`, set `VISTA_UI_SCREENSHOTS` to an output directory when running `pnpm check:ui` to save the Chinese desktop views of Security, Backup and Memory and the mobile Backup view. Backup screenshots use the sample downloaded during that run. The demo checks the version marker only. Leave TOML parsing and configuration validation to the router.
 
+`pnpm check:ui` checks both locales at five viewport sizes. The layout checks flag clipped input placeholders and ledger headers or controls clipped by a non-scrollable container. Shared controls are checked in Light and Dark across all six palettes. The DNS, Geo and Security interactions run at 390px, 1024px and 1366px. Browser setup and checks live in [`scripts/ui-checks/`](../scripts/ui-checks/).
+
 ### Shape and type
 - **Restrained small-radius geometry**: `8px` cards (`--radius-card`), `6px` controls (`--radius-control`), `4px` compact rectangular badges (`--radius-badge`), `10px` drawers (`--radius-drawer`), and flat hairline shadows (`0 1px 2px rgb(0 0 0 / 2.5%)`).
 - **2K-readable high-density typography**: Use tabular figures for live values and monospace for addresses, timestamps and interfaces. Use 14px section headings, 13px list items, 12px metadata and 20px KPI numbers. Give current throughput the strongest weight and align smaller units on the value baseline.
