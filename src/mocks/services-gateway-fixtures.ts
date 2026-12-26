@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { CertConfig, GatewayStatus, HttpUpstreamRuleConfig } from "@landscape-router/types/api/schemas/index.ts";
+import type { GatewayStatus, HttpUpstreamRuleConfig } from "@landscape-router/types/api/schemas/index.ts";
 import { prepareGatewayRule } from "@/lib/domain/domains";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
@@ -66,7 +66,6 @@ function seed(scenario: MockScenarioId): HttpUpstreamRuleConfig[] {
 interface ScenarioStore {
   rules: HttpUpstreamRuleConfig[];
   status: GatewayStatus;
-  certificates: CertConfig[];
 }
 
 const stores = new Map<MockScenarioId, ScenarioStore>();
@@ -76,7 +75,6 @@ function currentStore() {
   const existing = stores.get(scenario);
   if (existing) return existing;
   const rules = seed(scenario);
-  const expires_at = Math.floor(Date.now() / 1000) + 62.5 * 86400;
   const store: ScenarioStore = {
     rules,
     status: {
@@ -85,10 +83,6 @@ function currentStore() {
       rule_count: rules.length,
       last_error: scenario === "incident" ? "The HTTPS listener could not bind to port 443. The port is already in use." : null,
     },
-    certificates: scenario === "onboarding" ? [] : [
-      { id: "cert-demo-edge", name: "Example edge certificate", domains: ["*.example.net", "*.apps.example.net"], for_gateway: true, status: "valid", expires_at },
-      { id: "cert-demo-admin", name: "Example API certificate", domains: ["media.example.org"], for_api: true, status: "valid", expires_at },
-    ],
   };
   stores.set(scenario, store);
   return store;
@@ -139,17 +133,6 @@ async function writeRule(request: Request, id?: string) {
   return data(saved);
 }
 
-// TODO(wave4-merge): replace with stateful services-domains-fixtures.ts
-const domainFallbackHandlers = [
-  http.get("/api/v1/dns/provider_profiles", () => data([])),
-  http.get("/api/v1/dns/ddns", () => data([])),
-  http.get("/api/v1/dns/ddns/status", () => data([])),
-  http.get("/api/v1/dns/ddns/tasks", () => data([])),
-  http.get("/api/v1/cert/accounts", () => data([])),
-  http.get("/api/v1/cert/certs", () => data(currentStore().certificates)),
-  http.get("/api/v1/cert/certs/tasks", () => data([])),
-];
-
 export const servicesGatewayMockHandlers = [
   http.get(`${root}/status`, () => {
     const { status, rules } = currentStore();
@@ -180,5 +163,4 @@ export const servicesGatewayMockHandlers = [
     store.status = { ...store.status, status: { t: "running" }, https_ready: true, last_error: null };
     return data(null);
   }),
-  ...domainFallbackHandlers,
 ];

@@ -332,49 +332,27 @@ function advanceNativeTasks(): ContainerImageTask[] {
   return list;
 }
 
-function buildRoutingStatus(): RouteStatusView {
-  const dockerRegistered = new Set(["edge-proxy", "relay-hk"]);
-  const ipv4Wan: RouteStatusView["ipv4_wan"] = [
-    {
-      owner: { Link: "wan-primary-uuid" },
+const registeredDockerExits = new Map([["edge-proxy", 21], ["relay-hk", 22]]);
+
+export function getMockDockerExits(): RouteStatusView["ipv4_wan"] {
+  if (dockerServiceStatus.t !== "running") return [];
+  return dockerContainers.flatMap((container) => {
+    const name = container.Names[0]?.replace(/^\//, "") ?? "";
+    const ifindex = registeredDockerExits.get(name);
+    if (!ifindex || container.State !== "running") return [];
+    return [{
+      owner: { Netns: name },
       info: {
-        default_route: true,
-        gateway_ip: "203.0.113.1",
-        iface_ip: "203.0.113.24",
-        iface_name: "pppoe-wan0",
-        ifindex: 5,
-        is_docker: false,
-        weight: 100,
+        default_route: false,
+        gateway_ip: "198.51.100.1",
+        iface_ip: `198.51.100.${ifindex - 11}`,
+        iface_name: `veth-${name}`,
+        ifindex,
+        is_docker: true,
+        weight: 10,
       },
-    },
-  ];
-
-  if (dockerServiceStatus.t === "running") {
-    for (const container of dockerContainers) {
-      const name = container.Names[0]?.replace(/^\//, "");
-      if (name && dockerRegistered.has(name) && container.State === "running") {
-        ipv4Wan.push({
-          owner: { Netns: name },
-          info: {
-            default_route: false,
-            gateway_ip: "198.51.100.1",
-            iface_ip: "198.51.100.10",
-            iface_name: `veth-${name}`,
-            ifindex: 21,
-            is_docker: true,
-            weight: 10,
-          },
-        });
-      }
-    }
-  }
-
-  return {
-    ipv4_lan: [],
-    ipv4_wan: ipv4Wan,
-    ipv6_lan: [],
-    ipv6_wan: [],
-  };
+    }];
+  });
 }
 
 function dockerUnavailableResponse() {
@@ -385,12 +363,6 @@ function dockerUnavailableResponse() {
 }
 
 export const servicesContainersMockHandlers = [
-  // ---- Routing Status (supplies registered Docker Netns exits) ----
-  http.get("/api/v1/services/routing/status", async () => {
-    await delay(50);
-    return HttpResponse.json({ data: buildRoutingStatus() });
-  }),
-
   // ---- Docker Service & Containers ----
   http.get("/api/v1/docker/service", async () => {
     await delay(50);

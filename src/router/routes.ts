@@ -235,7 +235,7 @@ export const TOP_ROUTES = [
     labelKey: "nav.services",
     descriptionKey: "placeholder.servicesDesc",
     icon: Layers,
-    status: "planned",
+    status: "shipped",
     searchKeywords: ["services", "docker", "container", "ddns", "cert", "gateway", "服务", "容器", "反代"],
     subRoutes: [
       {

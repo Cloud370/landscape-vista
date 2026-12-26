@@ -1,9 +1,11 @@
 import { http, HttpResponse } from "msw";
 import type {
   ApiDdnsJob, CertAccountConfig, CertConfig, CertTaskProgress, DdnsFamilyRuntime, DdnsJobRuntime,
-  DdnsTaskProgress, DnsProviderProfile, GatewayStatus, HttpUpstreamRuleConfig,
+  DdnsTaskProgress, DnsProviderProfile,
 } from "@landscape-router/types/api/schemas/index.ts";
-import { getMockScenario, getOverviewForCurrentScenario, type MockScenarioId } from "./scenarios";
+import { queryClient } from "@/lib/query-client";
+import { queryKeys } from "@/lib/query-keys";
+import { getMockScenario, subscribeMockScenario, type MockScenarioId } from "./scenarios";
 
 type Stored<T> = T & { id: string; update_at: number };
 type DdnsTask = DdnsTaskProgress & { until: number };
@@ -44,7 +46,7 @@ function makeStore(scenario: MockScenarioId) {
     };
   }
   const certs = [
-    cert("cert-edge", "Edge wildcard", ["*.example.net", "example.net", "files.example.net"], incident ? 4 : 53, true),
+    cert("cert-edge", "Edge wildcard", ["*.example.net", "*.apps.example.net", "example.net", "files.example.net"], incident ? 4 : 53, true),
     cert("cert-local", "Local services", ["*.home.arpa", "router.home.arpa"], 140),
   ];
   if (full) {
@@ -63,19 +65,11 @@ function makeStore(scenario: MockScenarioId) {
   const ddnsTasks = new Map<string, DdnsTask>();
   const certTasks = new Map<string, CertTask>();
   const accountTasks = new Map<string, { until: number; status: "registered" | "unregistered" }>();
-  const rules: HttpUpstreamRuleConfig[] = [
-    { id: "proxy-vpn", name: "Remote access", enable: true, domains: ["vpn.example.net"], match_rule: { t: "host" }, upstream: { targets: [{ address: "192.0.2.31", port: 8443 }] } },
-    { id: "proxy-media", name: "Media library", enable: true, domains: ["media.example.net"], match_rule: { t: "host" }, upstream: { targets: [{ address: "192.0.2.32", port: 8096 }] } },
-  ];
-  if (incident) rules.push({
-    id: "proxy-uncovered", name: "Archive preview", enable: true, domains: ["preview.archive.example.net"],
-    match_rule: { t: "host" }, upstream: { targets: [{ address: "192.0.2.33", port: 8080 }] },
-  });
   if (scenario === "onboarding") {
-    providers.length = accounts.length = jobs.length = certs.length = rules.length = 0;
+    providers.length = accounts.length = jobs.length = certs.length = 0;
   }
   for (const job of jobs) runtimes.set(job.id, publish(job, incident && job.id === "ddns-edge"));
-  return { providers, accounts, jobs, certs, incident, runtimes, ddnsTasks, certTasks, accountTasks, rules };
+  return { providers, accounts, jobs, certs, incident, runtimes, ddnsTasks, certTasks, accountTasks };
 }
 
 type Store = ReturnType<typeof makeStore>;
@@ -88,6 +82,10 @@ function currentStore() {
   scenarios.set(scenario, store);
   return store;
 }
+
+subscribeMockScenario(() => {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.domains.all });
+});
 
 function publish(job: Stored<ApiDdnsJob>, failing: boolean): DdnsJobRuntime {
   const now = seconds();
@@ -193,9 +191,6 @@ function collection<T extends object>(path: string, rows: (store: Store) => Stor
 }
 
 export const servicesDomainsMockHandlers = [
-  http.get("/api/v1/services/wan-links", () => response(getOverviewForCurrentScenario().wanLinks.map((link) => ({
-    id: link.id, name: link.name, attach_iface_name: link.ifaceName,
-  })))),
   http.get("/api/v1/dns/ddns/status", () => {
     const store = settle(currentStore());
     return response(store.jobs.map((job) => {
@@ -288,11 +283,4 @@ export const servicesDomainsMockHandlers = [
       };
     },
   }),
-
-  // TODO(wave4-merge): replace with stateful services-gateway-fixtures.ts
-  http.get("/api/v1/gateway/status", () => {
-    const { rules } = currentStore();
-    return response({ supported: true, status: { t: "running" }, http_port: 80, https_port: 443, https_ready: true, rule_count: rules.length } satisfies GatewayStatus);
-  }),
-  http.get("/api/v1/gateway/rules", () => response(currentStore().rules)),
 ];

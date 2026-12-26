@@ -110,15 +110,15 @@
     },
     "gatewayReverseProxy": {
       "title": "Reverse proxy routes",
-      "description": "Landscape sends public hostnames to the upstream services you configure.",
-      "detail": "Host rules terminate TLS on the router. SNI passthrough forwards the encrypted connection to the selected upstream.\nHost rules can send individual path prefixes to different upstreams and preserve or strip the prefix.\nCertificate coverage shows assignments in Domains. A live TLS handshake requires a separate check.",
-      "tip": "For a missing match, open Domains and assign a certificate that covers the public host."
+      "description": "Forwards public hostnames to internal upstreams with TLS termination, SNI passthrough, or path forks.",
+      "detail": "Routing modes: Host rules terminate TLS on the router; SNI passthrough forwards the encrypted stream straight to the matched upstream.\nPath forks: Host rules can split individual path prefixes to separate upstreams with preserve or strip rewrite modes.\nCertificate scope: The Cert column reflects configured assignments in Domains and does not verify a live TLS handshake.",
+      "tip": "When a rule shows Missing cert, open Services · Domains & Certs and assign a certificate covering that host."
     },
     "gatewayLegacyPrefix": {
       "title": "Legacy path-prefix rules",
-      "description": "Legacy path-prefix rules are read-only.",
-      "detail": "Inspect the prefix and upstreams before migrating a rule. The existing rule stays active while enabled.",
-      "tip": "Recreate the prefix under a Host rule, verify the route, then delete the legacy rule."
+      "description": "Legacy path-only prefix rules are kept read-only to support smooth migration.",
+      "detail": "Live behavior: Enabled legacy rules continue serving traffic and can be inspected, while toggling and editing are disabled.\nMigration path: Recreate the route under a Host rule, verify traffic, then delete the legacy rule from the overflow menu.",
+      "tip": "Verify the replacement Host rule works before deleting the legacy entry."
     },
     "copyLink": "Copy guide link",
     "copied": "Copied",

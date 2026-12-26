@@ -29,7 +29,7 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **System** | `/system/backup` | Export a TOML backup, validate a same-version file and confirm staging for the next router start | — |
 | **System** | `/system/about` | `About` (`/about` — router version, capabilities, OpenAPI `/scalar` docs link) | — |
 
-All five Network routes are shipped.
+All 19 application routes in the table are shipped. Sign-in is at `/login`. The Web Gateway and memory diagnostics depend on the router build.
 
 > Parent paths (`/network`, `/services`, `/insights`, `/system`) redirect immediately to their default sub-route so deep links and breadcrumbs remain canonical. Every multi-page section caps its secondary navigation (`SectionSubNav`) at **3–5 items (hard max 5)** using a unified top hairline-underline bar (desktop `40px` with `14px` icons; mobile `44px` single-line horizontal scroll with short labels). Raw backend capability flags (`gateway`, `mem_track`, `metric_persistent`, `container`) stay strictly in route metadata and `⌘K` search keywords, never rendered on tabs or badges.
 

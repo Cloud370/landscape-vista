@@ -278,3 +278,119 @@ export async function checkLiveRouterTerminal(browser) {
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
+  await checkContainersFlow(page, baseUrl, viewport, locale, copy);
+
+  const { domains, servicesGateway: gateway } = copy;
+  const gatewayUrl = `${baseUrl}/#/services/gateway`;
+  const domainsUrl = `${baseUrl}/#/services/domains`;
+  await page.goto(gatewayUrl);
+  const rows = page.locator(slot("proxy-rule-row"));
+  const nas = rows.filter({ hasText: "nas.example.net" });
+  const legacy = rows.filter({ hasText: gateway.mode.legacy_path_prefix });
+  const drawer = page.locator(slot("drawer"));
+  const dialog = page.locator(slot("dialog"));
+  await nas.waitFor();
+  assert.equal(await rows.count(), 12);
+  assert.equal(await nas.getByText(gateway.cert.missing, { exact: true }).count(), 0);
+  assert.ok(await legacy.getByRole("switch").isDisabled());
+
+  const search = page.getByRole("searchbox", { name: gateway.search });
+  await page.keyboard.press("/");
+  assert.ok(await search.evaluate((input) => input === document.activeElement));
+  await search.fill("/api");
+  assert.equal(await rows.count(), 1);
+  await search.fill("");
+  await nas.getByRole("button", { name: gateway.showPaths.replace("{{name}}", "NAS").replace("{{count}}", "3") }).click();
+  const paths = page.locator(slot("proxy-path-row"));
+  await paths.first().waitFor();
+  assert.equal(await paths.count(), 3);
+
+  await nas.getByRole("button", { name: /^nas\.example\.net/ }).click();
+  await drawer.waitFor();
+  assert.equal(Math.round((await drawer.boundingBox()).width), viewport.width === 390 ? 390 : 380);
+  await captureService(page, viewport, locale, "gateway-inspector");
+  await drawer.getByRole("link", { name: gateway.cert.openDomains }).click();
+  await drawer.waitFor({ state: "hidden" });
+
+  const coverage = page.getByRole("button", { name: /^files\.example\.net/ });
+  await coverage.click();
+  await drawer.getByText("NAS", { exact: true }).waitFor();
+  assert.equal(await drawer.getByRole("link", { name: domains.openGateway }).getAttribute("href"), "#/services/gateway");
+  await captureService(page, viewport, locale, "domains-inspector");
+  await drawer.getByRole("button", { name: copy.command.close, exact: true }).click();
+  await drawer.waitFor({ state: "hidden" });
+
+  if (viewport.width === 1366 && locale === "en-US") {
+    await page.getByRole("button", { name: domains.views.certificates, exact: true }).click();
+    await page.getByRole("button", { name: domains.rowActions.replace("{{name}}", "Edge wildcard") }).click();
+    await page.getByRole("menuitem", { name: domains.action.edit, exact: true }).click();
+    await dialog.getByRole("switch", { name: domains.webGateway, exact: true }).click();
+    await captureService(page, viewport, locale, "domains-certificate-editor");
+    await dialog.getByRole("button", { name: domains.action.save, exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+
+    await page.goto(gatewayUrl);
+    await nas.getByText(gateway.cert.missing, { exact: true }).waitFor();
+    await nas.getByRole("button", { name: gateway.actions.replace("{{name}}", "NAS") }).click();
+    await page.getByRole("menuitem", { name: gateway.edit, exact: true }).click();
+    const form = dialog.locator(slot("proxy-rule-form"));
+    await form.getByRole("textbox", { name: gateway.editor.name, exact: true }).fill("NAS updated");
+    await captureService(page, viewport, locale, "gateway-editor");
+    const [saved] = await Promise.all([
+      page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/rules/proxy-nas")),
+      dialog.getByRole("button", { name: gateway.editor.save, exact: true }).click(),
+    ]);
+    assert.ok(saved.ok());
+    const body = saved.request().postDataJSON();
+    assert.equal(body.update_at, 1);
+    assert.deepEqual(body.match_rule.path_groups.map(({ prefix }) => prefix), ["/api", "/ws", "/static"]);
+    assert.equal(body.match_rule.path_groups[0].upstream.request_headers[0].value, "demo-nas-api");
+    await dialog.waitFor({ state: "hidden" });
+
+    await page.goto(domainsUrl);
+    await coverage.click();
+    await drawer.getByText("NAS updated", { exact: true }).waitFor();
+    await drawer.getByRole("link", { name: domains.openGateway }).click();
+
+    const scenarios = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
+    const selectScenario = (id) => scenarios.getByRole("button", { name: copy.preview[id], exact: true }).click();
+    await selectScenario("home");
+    await rows.nth(4).waitFor({ state: "hidden" });
+    assert.equal(await rows.count(), 4);
+    await selectScenario("incident");
+    const status = page.locator(slot("proxy-status"));
+    const lastError = status.getByRole("button", { name: gateway.lastError });
+    await lastError.waitFor();
+    await status.getByRole("button", { name: gateway.restartLabel }).click();
+    await dialog.getByRole("button", { name: gateway.restart, exact: true }).click();
+    await lastError.waitFor({ state: "hidden" });
+    await selectScenario("onboarding");
+    await page.locator(slot("proxy-unavailable")).waitFor();
+    await selectScenario("power");
+    await rows.nth(11).waitFor();
+  } else {
+    await page.goto(gatewayUrl);
+  }
+
+  await legacy.getByRole("button", { name: gateway.actions.replace("{{name}}", "Archive") }).click();
+  assert.equal(await page.getByRole("menuitem", { name: gateway.edit, exact: true }).count(), 0);
+  await page.getByRole("menuitem", { name: gateway.delete, exact: true }).click();
+  await dialog.waitFor();
+  if (viewport.width === 1366 && locale === "en-US") {
+    await dialog.getByRole("button", { name: gateway.delete, exact: true }).click();
+    await legacy.waitFor({ state: "hidden" });
+  } else {
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await legacy.count(), 1);
+  }
+}
+
+async function captureService(page, viewport, locale, name) {
+  const screenshotDir = process.env.VISTA_UI_SCREENSHOTS;
+  if (!screenshotDir) return;
+  fs.mkdirSync(screenshotDir, { recursive: true });
+  await page.screenshot({ path: path.join(screenshotDir, `${viewport.width}-${locale}-${name}.png`), animations: "disabled" });
+}

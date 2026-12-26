@@ -15,6 +15,7 @@ import { ipMatchesPrefix } from "@/lib/domain/policy";
 import { countFlowPorts, FLOW_PORT_LIMIT } from "@/lib/domain/flows";
 import { deleteMockFlowDnsRules } from "./network-dns-fixtures";
 import { getMockLanRoutes } from "./network-topology-fixtures";
+import { getMockDockerExits } from "./services-containers-fixtures";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -627,14 +628,19 @@ function dstRuleMatchesQuery(
   return false;
 }
 
+function getMockWanRoutes({ routing }: ScenarioFlowsStore) {
+  return { ...routing, ipv4_wan: [...routing.ipv4_wan, ...getMockDockerExits()] };
+}
+
 function evaluateMockVerdict(current: ScenarioFlowsStore, req: FlowVerdictRequest): FlowVerdictResult {
   const flowRules = current.destinations
     .filter((rule) => rule.enable && rule.flow_id === req.flow_id)
     .sort((a, b) => a.index - b.index);
 
+  const wanRoutes = getMockWanRoutes(current);
   const verdicts: SingleVerdictResult[] = req.dst_ips.map((dstIp) => {
     const ipv6 = dstIp.includes(":");
-    const routes = ipv6 ? current.routing.ipv6_wan : current.routing.ipv4_wan;
+    const routes = ipv6 ? wanRoutes.ipv6_wan : wanRoutes.ipv4_wan;
     const routeByOwner = new Map(routes.map((entry) => [
       "Link" in entry.owner ? `interface:${entry.owner.Link}` : `netns:${entry.owner.Netns}`, entry,
     ]));
@@ -922,7 +928,7 @@ export const networkFlowsMockHandlers = [
   // Routing status, end-to-end read-only trace probes, and explicit cache reset write
   http.get("/api/v1/services/routing/status", async () => {
     await delay(40);
-    return HttpResponse.json({ data: structuredClone({ ...ensureStore().routing, ...getMockLanRoutes() }) });
+    return HttpResponse.json({ data: structuredClone({ ...getMockWanRoutes(ensureStore()), ...getMockLanRoutes() }) });
   }),
 
   http.post("/api/v1/services/routing/trace/flow_match", async ({ request }) => {
