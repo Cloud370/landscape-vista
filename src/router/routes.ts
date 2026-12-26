@@ -213,7 +213,7 @@ export const TOP_ROUTES = [
         mobileLabelKey: "nav.subMobile.networkSecurity",
         descriptionKey: "placeholder.sub.networkSecurityDesc",
         icon: Shield,
-        status: "planned",
+        status: "shipped",
         searchKeywords: [
           "firewall",
           "nat",

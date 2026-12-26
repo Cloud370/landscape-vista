@@ -1,0 +1,510 @@
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Plus, RefreshCw, ShieldBan, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { ModalDialog } from "@/components/ui/dialog";
+import { FormError, FormField, Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { buildBlacklistDraft } from "@/lib/domain/security";
+import { cn } from "@/lib/utils";
+import type {
+  FirewallBlacklistConfig,
+  FirewallBlacklistSource,
+} from "./security-types";
+import { parseCidrInput, parseGeoKeyInput } from "./security-workbench-model";
+import { saveBlacklistRule } from "./useSecurityData";
+
+interface BlacklistEditorModalProps {
+  open: boolean;
+  original: FirewallBlacklistConfig | null;
+  onOpenChange: (open: boolean) => void;
+  onReload: () => Promise<void>;
+}
+
+interface BlacklistFormState {
+  enable: boolean;
+  remark: string;
+  source: FirewallBlacklistSource[];
+}
+
+function buildFormState(original: FirewallBlacklistConfig | null): BlacklistFormState {
+  const base = buildBlacklistDraft(original ?? undefined);
+  return {
+    enable: original ? base.enable : true,
+    remark: base.remark ?? "",
+    source: [...base.source],
+  };
+}
+
+export function BlacklistEditorModal({
+  open,
+  original,
+  onOpenChange,
+  onReload,
+}: BlacklistEditorModalProps) {
+  const { t } = useTranslation();
+  const { notify } = useToast();
+  const formId = useId();
+  const remarkId = `${formId}-remark`;
+  const cidrId = `${formId}-cidr`;
+  const geoNameId = `${formId}-geo-name`;
+  const geoKeyId = `${formId}-geo-key`;
+
+  const isCreate = !original;
+  const [snapshot, setSnapshot] = useState<FirewallBlacklistConfig | null>(original);
+  const [form, setForm] = useState<BlacklistFormState>(() => buildFormState(original));
+  const [cidrInput, setCidrInput] = useState("");
+  const [cidrError, setCidrError] = useState<string | null>(null);
+  const [geoName, setGeoName] = useState("");
+  const [geoKey, setGeoKey] = useState("");
+  const [geoInverse, setGeoInverse] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const [submitError, setSubmitError] = useState<{ kind: "stale" | "conflict" | "error"; message: string } | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
+
+  const prevOpenKeyRef = useRef<string | null>(null);
+  const openKey = open ? (original?.id ? `${original.id}:${original.update_at ?? 0}` : "create") : null;
+
+  useEffect(() => {
+    if (!openKey) {
+      prevOpenKeyRef.current = null;
+      return;
+    }
+    if (prevOpenKeyRef.current !== openKey) {
+      prevOpenKeyRef.current = openKey;
+      setSnapshot(original);
+      setForm(buildFormState(original));
+      setCidrInput("");
+      setCidrError(null);
+      setGeoName("");
+      setGeoKey("");
+      setGeoInverse(false);
+      setGeoError(null);
+      setSubmitError(null);
+      setValidationError(null);
+      setSaving(false);
+    }
+  }, [openKey, original]);
+
+  const cidrEntries = useMemo(
+    () => form.source.filter((item): item is Extract<FirewallBlacklistSource, { t: "config" }> => item.t === "config"),
+    [form.source],
+  );
+
+  const geoEntries = useMemo(
+    () => form.source.filter((item): item is Extract<FirewallBlacklistSource, { t: "geo_key" }> => item.t === "geo_key"),
+    [form.source],
+  );
+
+  const handleAddCidr = () => {
+    setCidrError(null);
+    const parsed = parseCidrInput(cidrInput);
+    if (!parsed) {
+      setCidrError(t("networkSecurity.editor.validation.cidrInvalid"));
+      return;
+    }
+    const exists = cidrEntries.some(
+      (item) => item.ip.toLowerCase() === parsed.ip.toLowerCase() && item.prefix === parsed.prefix,
+    );
+    if (exists) {
+      setCidrError(t("networkSecurity.editor.validation.cidrDuplicate"));
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      source: [...prev.source, { t: "config", ip: parsed.ip, prefix: parsed.prefix }],
+    }));
+    setCidrInput("");
+    setValidationError(null);
+  };
+
+  const handleRemoveCidr = (ip: string, prefix: number) => {
+    setForm((prev) => ({
+      ...prev,
+      source: prev.source.filter(
+        (item) => !(item.t === "config" && item.ip === ip && item.prefix === prefix),
+      ),
+    }));
+  };
+
+  const handleAddGeo = () => {
+    setGeoError(null);
+    let name = geoName.trim();
+    let key = geoKey.trim();
+
+    if (name.includes(":") && !key) {
+      const parsed = parseGeoKeyInput(name);
+      if (parsed) {
+        name = parsed.name;
+        key = parsed.key;
+      }
+    }
+
+    if (!name || !key) {
+      setGeoError(t("networkSecurity.editor.validation.geoInvalid"));
+      return;
+    }
+
+    const exists = geoEntries.some(
+      (item) =>
+        item.name.toLowerCase() === name.toLowerCase() &&
+        item.key.toLowerCase() === key.toLowerCase() &&
+        item.inverse === geoInverse,
+    );
+    if (exists) {
+      setGeoError(t("networkSecurity.editor.validation.geoDuplicate"));
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      source: [
+        ...prev.source,
+        {
+          t: "geo_key",
+          name,
+          key,
+          inverse: geoInverse,
+          attribute_key: null,
+        },
+      ],
+    }));
+    setGeoName("");
+    setGeoKey("");
+    setGeoInverse(false);
+    setValidationError(null);
+  };
+
+  const handleRemoveGeo = (targetIdx: number) => {
+    setForm((prev) => {
+      let seen = 0;
+      const next = prev.source.filter((item) => {
+        if (item.t !== "geo_key") return true;
+        const match = seen === targetIdx;
+        seen += 1;
+        return !match;
+      });
+      return { ...prev, source: next };
+    });
+  };
+
+  const handleReloadFresh = async () => {
+    setReloading(true);
+    try {
+      await onReload();
+      setSubmitError(null);
+      onOpenChange(false);
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitError(null);
+    setValidationError(null);
+
+    const draft: FirewallBlacklistConfig = {
+      enable: form.enable,
+      remark: form.remark.trim(),
+      source: form.source,
+    };
+
+    setSaving(true);
+    try {
+      const result = await saveBlacklistRule(snapshot, draft);
+      if (result.kind === "success") {
+        notify(t("networkSecurity.toast.saved"), "success");
+        onOpenChange(false);
+        return;
+      }
+      if (result.kind === "validation") {
+        setValidationError(t("networkSecurity.editor.validation.generic"));
+        return;
+      }
+      if (result.kind === "stale") {
+        setSubmitError({ kind: "stale", message: t("networkSecurity.toast.stale") });
+      } else if (result.kind === "conflict") {
+        setSubmitError({ kind: "conflict", message: t("networkSecurity.toast.conflict") });
+      } else {
+        setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const footer = (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted tabular-nums">
+        <ShieldBan className="size-3.5 text-dns-block" aria-hidden="true" />
+        <span>
+          {t("networkSecurity.editor.sourcesSummary", {
+            cidr: cidrEntries.length,
+            geo: geoEntries.length,
+          })}
+        </span>
+      </span>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={saving}
+          onClick={() => onOpenChange(false)}
+        >
+          {t("forms.cancel")}
+        </Button>
+        <Button
+          type="submit"
+          form={formId}
+          variant="primary"
+          size="sm"
+          data-action="save-blacklist"
+          disabled={saving}
+        >
+          {saving ? t("networkSecurity.editor.saving") : t("networkSecurity.editor.save")}
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <ModalDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={t(
+        isCreate
+          ? "networkSecurity.editor.createBlacklistTitle"
+          : "networkSecurity.editor.editBlacklistTitle",
+      )}
+      description={t("networkSecurity.editor.blacklistDesc")}
+      closeLabel={t("networkSecurity.common.close")}
+      footer={footer}
+    >
+      <form id={formId} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {submitError ? (
+          <div
+            data-slot="form-notice"
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger"
+          >
+            <span>{submitError.message}</span>
+            {submitError.kind === "stale" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                disabled={reloading}
+                onClick={() => void handleReloadFresh()}
+              >
+                <RefreshCw className={cn("size-3", reloading && "motion-safe:animate-spin")} aria-hidden="true" />
+                <span>{t("networkSecurity.editor.reload")}</span>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {validationError ? <FormError>{validationError}</FormError> : null}
+
+        {/* Enable Switch */}
+        <div className="flex items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/50 px-3 py-2.5">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-ink">
+              {t("networkSecurity.editor.enableLabel")}
+            </div>
+            <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.enable}
+            aria-label={t("networkSecurity.editor.enableLabel")}
+            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
+            className={cn(
+              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              form.enable ? "bg-accent" : "bg-hairline",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
+                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
+              )}
+            />
+          </button>
+        </div>
+
+        {/* Remark */}
+        <FormField htmlFor={remarkId} label={t("networkSecurity.editor.remarkLabel")}>
+          <Input
+            id={remarkId}
+            value={form.remark}
+            placeholder={t("networkSecurity.editor.remarkPlaceholderBlacklist")}
+            onChange={(e) => setForm((prev) => ({ ...prev, remark: e.target.value }))}
+          />
+        </FormField>
+
+        {/* CIDR Network Builder */}
+        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+            <FormField
+              htmlFor={cidrId}
+              label={t("networkSecurity.editor.cidrSectionLabel")}
+              error={cidrError ?? undefined}
+            >
+              <Input
+                id={cidrId}
+                value={cidrInput}
+                placeholder={t("networkSecurity.editor.cidrPlaceholder")}
+                onChange={(e) => {
+                  setCidrInput(e.target.value);
+                  setCidrError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddCidr();
+                  }
+                }}
+              />
+            </FormField>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              data-action="add-blacklist-cidr"
+              onClick={handleAddCidr}
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>{t("networkSecurity.editor.addCidr")}</span>
+            </Button>
+          </div>
+
+          {cidrEntries.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {cidrEntries.map((item) => {
+                const label = `${item.ip}/${item.prefix}`;
+                return (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1 rounded-badge border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-ink tabular-nums"
+                  >
+                    <span>{label}</span>
+                    <button
+                      type="button"
+                      aria-label={t("networkSecurity.editor.removeSpan", { label })}
+                      onClick={() => handleRemoveCidr(item.ip, item.prefix)}
+                      className="grid size-4 cursor-pointer place-items-center rounded-sm text-muted hover:bg-surface-subtle hover:text-ink"
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        {/* GeoIP Reference Builder */}
+        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+          <span className="block text-[13px] font-medium text-ink">
+            {t("networkSecurity.editor.geoSectionLabel")}
+          </span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <Input
+              id={geoNameId}
+              aria-label={t("networkSecurity.editor.geoSourcePlaceholder")}
+              value={geoName}
+              placeholder={t("networkSecurity.editor.geoSourcePlaceholder")}
+              onChange={(e) => {
+                setGeoName(e.target.value);
+                setGeoError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddGeo();
+                }
+              }}
+            />
+            <Input
+              id={geoKeyId}
+              aria-label={t("networkSecurity.editor.geoKeyPlaceholder")}
+              value={geoKey}
+              placeholder={t("networkSecurity.editor.geoKeyPlaceholder")}
+              onChange={(e) => {
+                setGeoKey(e.target.value);
+                setGeoError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddGeo();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              data-action="add-blacklist-geo"
+              onClick={handleAddGeo}
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>{t("networkSecurity.editor.addGeo")}</span>
+            </Button>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted select-none">
+            <input
+              type="checkbox"
+              checked={geoInverse}
+              onChange={(e) => setGeoInverse(e.target.checked)}
+              className="size-3.5 rounded border-hairline accent-accent"
+            />
+            <span>{t("networkSecurity.editor.geoInverseLabel")}</span>
+          </label>
+
+          {geoError ? <FormError>{geoError}</FormError> : null}
+
+          {geoEntries.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {geoEntries.map((item, idx) => {
+                const code = item.attribute_key
+                  ? `${item.name}:${item.key}@${item.attribute_key}`
+                  : `${item.name}:${item.key}`;
+                return (
+                  <span
+                    key={`${code}-${item.inverse ? "inv" : "std"}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-badge border border-dns-block/25 bg-dns-block/10 px-2 py-0.5 font-mono text-xs font-medium text-dns-block"
+                  >
+                    {item.inverse ? (
+                      <span className="text-[0.6875rem] uppercase">
+                        {t("networkSecurity.conduit.inversePrefix")}
+                      </span>
+                    ) : null}
+                    <span>{code}</span>
+                    <button
+                      type="button"
+                      aria-label={t("networkSecurity.editor.removeSpan", { label: code })}
+                      onClick={() => handleRemoveGeo(idx)}
+                      className="grid size-4 cursor-pointer place-items-center rounded-sm text-dns-block/70 hover:bg-dns-block/15 hover:text-dns-block"
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      </form>
+    </ModalDialog>
+  );
+}

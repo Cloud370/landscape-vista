@@ -108,6 +108,14 @@ const topics = {
     route: "/insights/dns", category: "metrics",
     keywords: ["DNS日志", "查询记录", "缓存命中", "慢查询", "过滤", "拦截", "失败", "NXDOMAIN", "dns logs", "slow query", "cache hit"],
   },
+  staticNatExposure: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["端口映射", "静态映射", "公网暴露", "防火墙", "黑名单", "动态 NAT", "冲突预检", "static nat", "port forwarding", "exposure", "firewall", "blacklist"],
+  },
+  ipv6InboundAllow: {
+    route: "/network/security", category: "concept", docsUrl: docs,
+    keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;
