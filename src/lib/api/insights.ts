@@ -52,13 +52,12 @@ export function createInsightsApi(...settings: Parameters<typeof insightAvailabi
         const matchesExact = (item: (typeof data.items)[number]) =>
           (!targetSrc || item.src_ip.toLowerCase() === targetSrc)
           && (!targetDst || item.dst_ip.toLowerCase() === targetDst);
-        const hasBleed = data.items.some((item) => !matchesExact(item));
         const offset = query.offset ?? 0;
         if (offset === 0 && data.items.length >= data.total) {
           const exactItems = data.items.filter(matchesExact);
           return { ...data, items: exactItems, total: exactItems.length, substringBleed: false };
         }
-        return { ...data, substringBleed: hasBleed };
+        return { ...data, substringBleed: true };
       });
     },
     connectionChart: (request: MetricChartRequest, signal?: AbortSignal) =>

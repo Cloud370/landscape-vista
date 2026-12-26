@@ -168,3 +168,51 @@ test("capability reads only degrade on missing endpoints, 401s, server failures 
   await assert.rejects(insights.memorySeries({}, controller.signal));
   await assert.rejects(insights.memorySnapshot(controller.signal), { name: "AbortError" });
 });
+
+test("exact history IP drill-down filters single-page responses cleanly and flags substringBleed on every page of multi-page results", async (t) => {
+  const row = (srcIp, port) => ({
+    src_ip: srcIp,
+    dst_ip: "198.51.100.10",
+    src_port: port,
+    dst_port: 443,
+    l3_proto: 4,
+    l4_proto: 6,
+    flow_id: 0,
+    ifindex: 2,
+    status: 1,
+    create_time: 1000,
+    last_report_time: 2000,
+    total_ingress_bytes: 100,
+    total_egress_bytes: 50,
+    total_ingress_pkts: 1,
+    total_egress_pkts: 1,
+  });
+  let mode = "single";
+  interceptRouter(t, apiHttp, ({ params }) => {
+    if (mode === "single") {
+      return {
+        items: [row("192.0.2.2", 1001), row("192.0.2.24", 1002), row("192.0.2.2", 1003)],
+        total: 3,
+      };
+    }
+    const offset = Number(params?.offset ?? 0);
+    if (offset === 0) {
+      return { items: Array.from({ length: 50 }, (_, i) => row("192.0.2.2", 2000 + i)), total: 51 };
+    }
+    return { items: [row("192.0.2.24", 3000)], total: 51 };
+  });
+
+  const single = await insights.connectionHistory({ src_ip: "192.0.2.2", exactSrcIp: true, limit: 50, offset: 0 });
+  assert.equal(single.total, 2);
+  assert.equal(single.items.length, 2);
+  assert.equal(single.substringBleed, false);
+
+  mode = "multi";
+  const page1 = await insights.connectionHistory({ src_ip: "192.0.2.2", exactSrcIp: true, limit: 50, offset: 0 });
+  const page2 = await insights.connectionHistory({ src_ip: "192.0.2.2", exactSrcIp: true, limit: 50, offset: 50 });
+  assert.equal(page1.total, 51);
+  assert.equal(page1.items.length, 50);
+  assert.equal(page1.substringBleed, true);
+  assert.equal(page2.total, 51);
+  assert.equal(page2.substringBleed, true);
+});

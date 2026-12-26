@@ -93,7 +93,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 1,
       matchedRulesCount: 2,
     },
-    lan: lanSample(1, ["eth2", 3, 3, 14_600_000, 2_800_000]),
+    lan: lanSample(1, ["eth1", 3, 3, 14_600_000, 2_800_000]),
     tracePolicies: traceSamples("onboarding"),
     wanLinks: [
       {
@@ -191,7 +191,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.12",
         ipv6: "2001:db8:100::12",
         mac: "02:83:e7:29:11:04",
-        ifaceName: "eth2",
+        ifaceName: "eth1",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 9_800_000, uploadBps: 1_700_000 },
@@ -209,7 +209,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.18",
         ipv6: null,
         mac: "02:4d:73:88:20:9a",
-        ifaceName: "eth2",
+        ifaceName: "eth1",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 3_600_000, uploadBps: 800_000 },
@@ -227,7 +227,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.24",
         ipv6: null,
         mac: "02:8d:6c:12:41:0f",
-        ifaceName: "eth2",
+        ifaceName: "eth1",
         routeLabel: "Default",
         routeShares: [
           { flowId: 0, routeLabel: "Default", downloadBps: 1_200_000, uploadBps: 300_000 },
@@ -292,8 +292,8 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       activeFlowsCount: 2,
       matchedRulesCount: 14,
     },
-    lan: lanSample(6, ["eth2", 13, 20, 90_100_000, 12_200_000],
-      ["eth3", 1, 2, 2_300_000, 600_000]),
+    lan: lanSample(6, ["eth1", 13, 20, 90_100_000, 12_200_000],
+      ["eth2", 1, 2, 2_300_000, 600_000]),
     tracePolicies: traceSamples("home"),
     wanLinks: [
       {
@@ -550,8 +550,8 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       matchedRulesCount: 38,
     },
     lan: lanSample(14, ["eth2", 54, 68, 125_000_000, 17_400_000],
-      ["eth3", 1, 1, 2_900_000, 900_000],
-      ["eth4", 1, 1, 500_000, 300_000, "disabled"]),
+      ["eth4", 1, 1, 2_900_000, 900_000],
+      ["eth3", 0, 1, 0, 0, "disabled"]),
     tracePolicies: traceSamples("power"),
     wanLinks: [
       {
@@ -899,7 +899,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
         ip: "192.0.2.82",
         ipv6: null,
         mac: "02:7b:12:4c:90:82",
-        ifaceName: "eth3",
+        ifaceName: "eth4",
         routeLabel: "Direct",
         routeShares: [{ flowId: 0, isDefault: true, routeLabel: "", downloadBps: 0, uploadBps: 0 }],
         downloadBps: 0,
@@ -975,7 +975,7 @@ const SCENARIOS: Record<Exclude<MockScenarioId, "sample">, OverviewSnapshot> = {
       matchedRulesCount: 38,
     },
     lan: lanSample(12, ["eth2", 26, 36, 39_400_000, 93_000_000],
-      ["eth3", 2, 3, 2_700_000, 1_800_000]),
+      ["eth4", 2, 3, 2_700_000, 1_800_000]),
     tracePolicies: traceSamples("incident"),
     wanLinks: [
       {
