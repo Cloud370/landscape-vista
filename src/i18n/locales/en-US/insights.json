@@ -56,7 +56,7 @@
         "presetAll": "All",
         "presetUnattributed": "Unattributed",
         "presetRouter": "This router",
-        "searchPlaceholder": "Search device, IP, or flow: / source:",
+        "searchPlaceholder": "Device, IP, flow: or source:",
         "facetFlow": "Flow",
         "facetExit": "Exit",
         "facetSource": "Source",
@@ -90,7 +90,9 @@
         "emptyFiltered": "No matching entries for the current selection.",
         "showMoreBatch": "Show {{next}} more ({{total}} total)",
         "showLess": "Show less"
-      }
+      },
+      "showDiagram": "Show traffic diagram",
+      "hideDiagram": "Hide traffic diagram"
     }
   },
   "memory": {
@@ -135,6 +137,7 @@
       "sys": "System",
       "pppd": "PPP service",
       "unattributed": "Unattributed"
-    }
+    },
+    "shareDenominator": "Share of {{total}} tracked live memory"
   }
 }

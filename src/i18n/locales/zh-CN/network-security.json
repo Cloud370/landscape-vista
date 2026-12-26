@@ -1,17 +1,31 @@
 {
   "guide": {
     "staticNatExposure": {
-      "title": "公网暴露面与静态端口映射",
-      "description": "汇总路由器当前启用的 IPv4 静态端口映射、IPv6 入站放行与防火墙黑名单。IPv4 通过 WAN 到 LAN 的端口转换暴露内网服务；IPv6 不做地址转换，而是直接放行到达指定主机与端口的入站流量。",
-      "tip": "端口预检仅对照已启用宽带线路的动态 NAT 端口范围，保存时以路由器最终校验为准；若外网仍无法访问，请核对线路状态与对应宽带上的防火墙开关。"
+      "title": "公网暴露面与静态映射",
+      "description": "从外网视角盘点当前开放的入站端口与黑名单拦截防线。",
+      "detail": "IPv4 端口映射：把宽带外网端口转换并转发给内网设备（类似传统路由器的端口转发 / DNAT）。\nIPv6 入站放行：终端直持公网地址，不做端口转换，只控制防火墙是否放行入站。\n冲突预检：编辑时预检仅对照已启用宽带的动态 NAT 范围，保存时以路由器校验为准。",
+      "tip": "点顶部「暴露的内网目标」芯片，可一键反查某台设备对外开了哪些 IPv4 与 IPv6 端口。"
     },
     "ipv6InboundAllow": {
       "title": "IPv6 入站放行",
-      "description": "IPv6 终端直接持有公网前缀地址，规则控制是否允许外网连接到达指定终端的端口，不做端口转换。选择「全端口放行」会开放所选协议下的全部端口，需谨慎仅对受控主机启用。",
-      "tip": "Landscape 禁止对路由器本机启用全端口放行；若终端 IPv6 后缀变化，建议按固定设备而非裸 IPv6 绑定。"
+      "description": "控制外网能否直连内网设备的指定 IPv6 端口，不涉及 NAT 转换。",
+      "detail": "对照传统路由：相当于 OpenWrt / 防火墙里的入站转发放行规则，端口号保持不变。\n风险提示：开启「全端口放行」会暴露 1-65535 全部端口；Landscape 禁止对路由器本机开启全端口。",
+      "tip": "宽带 IPv6 前缀会变化时，优先按「已登记设备」绑定而非写死裸 IPv6 地址。"
     }
   },
   "networkSecurity": {
+    "columns": {
+      "wan": "WAN",
+      "protocol": "协议",
+      "ports": "端口",
+      "allPorts": "全部端口",
+      "enabled": "启用",
+      "rule": "规则",
+      "nat4": "WAN 入口 · 端口映射",
+      "nat6": "WAN 入口 · 放行端口",
+      "blacklist": "CIDR · GeoIP",
+      "actions": "操作"
+    },
     "title": "安全与端口",
     "subtitle": "查看公网开放端口，管理映射与黑名单。",
     "loading": "正在加载安全与端口配置...",
@@ -23,6 +37,9 @@
     "addNatV6": "新增 IPv6 放行",
     "addBlacklist": "新增黑名单",
     "stage": {
+      "targetsCompact": "目标",
+      "targetEnabled": "{{target}} · 暴露规则已启用",
+      "targetConfigured": "{{target}} · 已配置，未启用",
       "eyebrow": "公网暴露态势",
       "headline": "当前从外网可见的开放入口与拦截防线",
       "natV4Label": "IPv4 端口映射",
@@ -37,6 +54,8 @@
       "targetsHint": "点击目标主机可联动筛选所有暴露它的 IPv4 与 IPv6 规则",
       "targetsEmpty": "当前未向外网暴露任何内网主机或路由器端口。",
       "clearTargetFilter": "显示全部目标",
+      "moreTargets": "+{{count}} 更多目标",
+      "collapseTargets": "收起目标",
       "targetAllPortsTip": "该主机包含已启用的 IPv6 全端口放行规则"
     },
     "tabs": {
@@ -90,6 +109,8 @@
       "close": "关闭"
     },
     "conduit": {
+      "moreSources": "展开其余 {{count}} 个来源",
+      "hideSources": "收起其余来源",
       "wanEntry": "外网入口",
       "lanTarget": "内网目标",
       "v6Target": "IPv6 目标",
@@ -127,6 +148,9 @@
       "error": "操作失败，请检查路由器连接后重试"
     },
     "editor": {
+      "updatePair": "更新",
+      "matchingSpans": "匹配端口段：{{count}}",
+      "searchDevices": "名称、IP 或 MAC",
       "createNat4Title": "新增 IPv4 端口映射",
       "editNat4Title": "编辑 IPv4 端口映射",
       "nat4Desc": "配置外网 WAN 端口到内网目标的静态映射与端口转换。",
@@ -176,6 +200,7 @@
       "rangePreview": "将生成 {{count}} 组映射：{{preview}}",
       "rangeAdd": "批量添加",
       "configuredPairsCount": "已配置 {{count}} 组端口映射",
+      "filterPortsPlaceholder": "筛选端口...",
       "clearAllPairs": "清空全部",
       "removeSpan": "移除 {{label}}",
       "preflight": {
@@ -212,6 +237,8 @@
       "saving": "正在保存...",
       "reload": "重新加载",
       "validation": {
+        "pendingPair": "请先更新、添加或取消该端口映射，再保存。",
+        "pendingRange": "请先添加或清空该端口范围，再保存。",
         "protocols": "请至少选择 TCP 或 UDP 协议。",
         "target": "请填写有效的目标设备、IP 地址或路由器本机。",
         "targetDevices": "请至少选择一台有效设备，且不能包含重复项。",

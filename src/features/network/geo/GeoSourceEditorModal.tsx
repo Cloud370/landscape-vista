@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SelectMenu } from "@/components/ui/select-menu";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -496,27 +498,20 @@ export function GeoSourceEditorModal({
           />
         </FormField>
 
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-hairline bg-surface-subtle/35 px-3 py-2.5">
-          <input
-            type="checkbox"
-            checked={draft.enable}
-            disabled={saving}
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, enable: event.currentTarget.checked }))
-            }
-            className="mt-0.5 size-4 shrink-0 accent-accent"
-          />
-          <span className="min-w-0 space-y-0.5">
-            <span className="block text-[13px] font-medium text-ink">{t("geo.editor.enable")}</span>
-            <span className="block text-xs text-muted">{t("geo.editor.enableHint")}</span>
-          </span>
-        </label>
+        <SwitchRow
+          label={t("geo.editor.enable")}
+          info={t("geo.editor.enableHint")}
+          checked={draft.enable}
+          disabled={saving}
+          onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+        />
 
         {/* Origin Selector */}
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium text-ink">{t("geo.editor.originType")}</span>
           {kind === "site" ? (
             <SegmentedControl
+              variant="field"
               options={siteOriginOptions}
               value={draft.siteOrigin}
               onChange={(next) => {
@@ -529,6 +524,7 @@ export function GeoSourceEditorModal({
             />
           ) : (
             <SegmentedControl
+              variant="field"
               options={ipOriginOptions}
               value={draft.ipOrigin}
               onChange={(next) => {
@@ -610,6 +606,7 @@ export function GeoSourceEditorModal({
                     {t("geo.editor.ipFormat")}
                   </span>
                   <SegmentedControl
+                    variant="field"
                     options={ipFormatOptions}
                     value={draft.ipFormat}
                     onChange={(next) => setDraft((prev) => ({ ...prev, ipFormat: next }))}
@@ -713,107 +710,110 @@ export function GeoSourceEditorModal({
                     {group.rules.map((rule) => (
                       <div
                         key={rule.uid}
-                        className="grid grid-cols-1 gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)_8.5rem_auto]"
+                        className="space-y-2"
                       >
-                        <select
-                          aria-label={t("geo.editor.ruleType")}
-                          value={rule.matchType}
-                          disabled={saving}
-                          onChange={(event) => {
-                            const matchType = event.currentTarget.value as DomainMatchKind;
-                            setDraft((prev) => ({
-                              ...prev,
-                              siteGroups: prev.siteGroups.map((item) =>
-                                item.uid === group.uid
-                                  ? {
-                                      ...item,
-                                      rules: item.rules.map((r) =>
-                                        r.uid === rule.uid ? { ...r, matchType } : r,
-                                      ),
-                                    }
-                                  : item,
-                              ),
-                            }));
-                          }}
-                          className="h-10 rounded-control border border-hairline bg-surface px-2.5 text-xs font-medium text-ink outline-none focus:border-accent"
-                        >
-                          <option value="domain">{t("geo.matchTypes.domain")}</option>
-                          <option value="full">{t("geo.matchTypes.full")}</option>
-                          <option value="plain">{t("geo.matchTypes.plain")}</option>
-                          <option value="regex">{t("geo.matchTypes.regex")}</option>
-                        </select>
+                        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                          <SelectMenu<DomainMatchKind>
+                            variant="field"
+                            label={t("geo.editor.ruleType")}
+                            value={rule.matchType}
+                            disabled={saving}
+                            onChange={(matchType) => {
+                              setDraft((prev) => ({
+                                ...prev,
+                                siteGroups: prev.siteGroups.map((item) =>
+                                  item.uid === group.uid
+                                    ? {
+                                        ...item,
+                                        rules: item.rules.map((r) =>
+                                          r.uid === rule.uid ? { ...r, matchType } : r,
+                                        ),
+                                      }
+                                    : item,
+                                ),
+                              }));
+                            }}
+                            options={[
+                              { value: "domain", label: t("geo.matchTypes.domain") },
+                              { value: "full", label: t("geo.matchTypes.full") },
+                              { value: "plain", label: t("geo.matchTypes.plain") },
+                              { value: "regex", label: t("geo.matchTypes.regex") },
+                            ]}
+                          />
 
-                        <Input
-                          id={`site-rule-val-${rule.uid}`}
-                          aria-label={t("geo.editor.ruleValue")}
-                          value={rule.value}
-                          placeholder={t("geo.editor.ruleValuePlaceholder")}
-                          disabled={saving}
-                          onChange={(event) => {
-                            const value = event.currentTarget.value;
-                            setDraft((prev) => ({
-                              ...prev,
-                              siteGroups: prev.siteGroups.map((item) =>
-                                item.uid === group.uid
-                                  ? {
-                                      ...item,
-                                      rules: item.rules.map((r) =>
-                                        r.uid === rule.uid ? { ...r, value } : r,
-                                      ),
-                                    }
-                                  : item,
-                              ),
-                            }));
-                            setFieldErrors((prev) => ({ ...prev, groups: undefined }));
-                          }}
-                        />
+                          <Input
+                            id={`site-rule-val-${rule.uid}`}
+                            aria-label={t("geo.editor.ruleValue")}
+                            value={rule.value}
+                            placeholder={t(rule.matchType === "regex" ? "geo.editor.ruleRegexPlaceholder" : "geo.editor.ruleValuePlaceholder")}
+                            disabled={saving}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              setDraft((prev) => ({
+                                ...prev,
+                                siteGroups: prev.siteGroups.map((item) =>
+                                  item.uid === group.uid
+                                    ? {
+                                        ...item,
+                                        rules: item.rules.map((r) =>
+                                          r.uid === rule.uid ? { ...r, value } : r,
+                                        ),
+                                      }
+                                    : item,
+                                ),
+                              }));
+                              setFieldErrors((prev) => ({ ...prev, groups: undefined }));
+                            }}
+                          />
+                        </div>
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                          <Input
+                            id={`site-rule-attr-${rule.uid}`}
+                            aria-label={t("geo.editor.ruleAttrs")}
+                            value={rule.attrsText}
+                            placeholder={t("geo.editor.ruleAttrsPlaceholder")}
+                            disabled={saving}
+                            onChange={(event) => {
+                              const attrsText = event.currentTarget.value;
+                              setDraft((prev) => ({
+                                ...prev,
+                                siteGroups: prev.siteGroups.map((item) =>
+                                  item.uid === group.uid
+                                    ? {
+                                        ...item,
+                                        rules: item.rules.map((r) =>
+                                          r.uid === rule.uid ? { ...r, attrsText } : r,
+                                        ),
+                                      }
+                                    : item,
+                                ),
+                              }));
+                            }}
+                          />
 
-                        <Input
-                          id={`site-rule-attr-${rule.uid}`}
-                          aria-label={t("geo.editor.ruleAttrs")}
-                          value={rule.attrsText}
-                          placeholder={t("geo.editor.ruleAttrsPlaceholder")}
-                          disabled={saving}
-                          onChange={(event) => {
-                            const attrsText = event.currentTarget.value;
-                            setDraft((prev) => ({
-                              ...prev,
-                              siteGroups: prev.siteGroups.map((item) =>
-                                item.uid === group.uid
-                                  ? {
-                                      ...item,
-                                      rules: item.rules.map((r) =>
-                                        r.uid === rule.uid ? { ...r, attrsText } : r,
-                                      ),
-                                    }
-                                  : item,
-                              ),
-                            }));
-                          }}
-                        />
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t("geo.editor.removeRule")}
-                          disabled={saving || group.rules.length <= 1}
-                          onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              siteGroups: prev.siteGroups.map((item) =>
-                                item.uid === group.uid
-                                  ? {
-                                      ...item,
-                                      rules: item.rules.filter((r) => r.uid !== rule.uid),
-                                    }
-                                  : item,
-                              ),
-                            }))
-                          }
-                        >
-                          <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
-                        </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t("geo.editor.removeRule")}
+                            disabled={saving || group.rules.length <= 1}
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                siteGroups: prev.siteGroups.map((item) =>
+                                  item.uid === group.uid
+                                    ? {
+                                        ...item,
+                                        rules: item.rules.filter((r) => r.uid !== rule.uid),
+                                      }
+                                    : item,
+                                ),
+                              }))
+                            }
+                          >
+                            <Trash2 className="size-3.5 text-muted" aria-hidden="true" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>

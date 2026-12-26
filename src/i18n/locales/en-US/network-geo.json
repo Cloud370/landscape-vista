@@ -2,8 +2,9 @@
   "guide": {
     "geoRulesets": {
       "title": "GeoSite & GeoIP caches",
-      "description": "Landscape builds GeoSite and GeoIP cache keys from remote files, AdGuard Home lists, or inline rule groups for DNS rules, Smart Routes, and firewall policies.",
-      "tip": "Use the live probe bar above to see which source and key match a domain or IP; if a rule misses, check active sync tasks or cache availability."
+      "description": "Compiles domain (GeoSite) and CIDR (GeoIP) feeds into shared keys for all rules.",
+      "detail": "How it works: Imports remote DAT/TXT feeds, AdGuard Home lists, or inline groups into cached keys.\nComing from other routers: Works like Clash or V2Ray geosite/geoip files, shared across DNS, Smart Routes, and Firewall.",
+      "tip": "Run the live probe bar first to see which source and key match a domain or IP."
     }
   },
   "geo": {
@@ -17,6 +18,9 @@
       "all": "All"
     },
     "stage": {
+      "sourcesCompact": "Sources",
+      "syncsCompact": "Syncs",
+      "refreshAll": "Refresh sources",
       "activeSources": "Active sources",
       "ofTotal": "/ {{total}} total",
       "siteKeys": "GeoSite keys",
@@ -38,16 +42,16 @@
         "domain": "Domain",
         "ip": "IP"
       },
-      "placeholder": "Enter a domain or IPv4/IPv6, e.g. video.example.com or 198.51.100.42",
-      "placeholderDomain": "Enter a domain to test, e.g. video.example.com",
-      "placeholderIp": "Enter an IPv4 or IPv6 address, e.g. 198.51.100.42",
+      "placeholder": "Domain or IP address",
+      "placeholderDomain": "Domain name",
+      "placeholderIp": "IPv4 or IPv6 address",
       "submit": "Test match",
       "testing": "Checking...",
       "clear": "Clear input",
       "clearHighlight": "Clear highlight",
       "detectedDomain": "Domain",
       "detectedIp": "IP",
-      "samplesLabel": "Try",
+      "samplesLabel": "Examples",
       "invalidAuto": "Enter a valid domain name or IPv4/IPv6 address.",
       "invalidDomain": "Enter a valid domain name without protocol or path.",
       "invalidIp": "Enter a valid IPv4 or IPv6 address without CIDR prefix.",
@@ -65,12 +69,20 @@
     },
     "toolbar": {
       "filterKindLabel": "Filter by ruleset kind",
-      "searchPlaceholder": "Filter sources by name, URL, or cached key...",
+      "searchPlaceholder": "Search sources or keys",
       "browseKeys": "Browse keys",
       "addSite": "GeoSite Source",
       "addIp": "GeoIP Source"
     },
     "catalog": {
+      "columns": {
+        "source": "Source",
+        "status": "Sync status",
+        "nextSync": "Next sync",
+        "actions": "Actions"
+      },
+      "keyTotal": "{{count}} total",
+      "noSchedule": "No scheduled sync",
       "emptyTitle": "No Geo lists configured yet",
       "emptyDesc": "Add a remote GeoSite or GeoIP list, an AdGuard Home feed, or an inline rule group.",
       "emptyFilteredTitle": "No matching sources",
@@ -186,6 +198,7 @@
       "showMore": "Show more ({{remaining}} left)"
     },
     "editor": {
+      "ruleRegexPlaceholder": "^cdn[0-9]+\\.org$",
       "createSiteTitle": "Add GeoSite Source",
       "editSiteTitle": "Edit GeoSite Source",
       "createIpTitle": "Add GeoIP Source",
@@ -215,12 +228,12 @@
       "addGroup": "Add group",
       "removeGroup": "Remove group",
       "groupKey": "Key name",
-      "groupKeyPlaceholder": "e.g. INTERNAL or OFFICE",
+      "groupKeyPlaceholder": "e.g. OFFICE",
       "addRule": "Add rule",
       "removeRule": "Remove rule",
       "ruleType": "Match type",
       "ruleValue": "Pattern",
-      "ruleValuePlaceholder": "example.org or ^cdn[0-9]+\\.example\\.org$",
+      "ruleValuePlaceholder": "example.org",
       "ruleAttrs": "Attributes (comma-separated)",
       "ruleAttrsPlaceholder": "Optional, e.g. cn, media",
       "cidrList": "CIDR entries (one IPv4/IPv6 network per line)",

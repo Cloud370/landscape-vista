@@ -1,5 +1,15 @@
 {
   "networkDns": {
+    "columns": {
+      "enabled": "On",
+      "priority": "#",
+      "rule": "Rule & sources",
+      "action": "Action & filter",
+      "upstream": "Upstream",
+      "actions": "Actions",
+      "answer": "Answer",
+      "scope": "Scope"
+    },
     "title": "DNS",
     "loading": "Loading DNS rules and upstreams...",
     "loadErrorTitle": "Unable to load DNS configuration",
@@ -41,11 +51,13 @@
       "missingUpstreamPill": "{{count}} missing upstream"
     },
     "tabs": {
+      "upstreams": "Upstreams",
       "ariaLabel": "DNS workbench view",
-      "pipeline": "Rules & Upstreams",
+      "pipeline": "Rules",
       "redirects": "Redirects"
     },
     "probe": {
+      "checkedScope": "Flow {{id}} · {{time}}",
       "label": "Try a domain",
       "placeholder": "Enter a domain, e.g. app.example.com",
       "flowLabel": "Probe flow",
@@ -87,6 +99,9 @@
       "ruleCount": "{{enabled}}/{{total}} active"
     },
     "pipeline": {
+      "search": "Search rules",
+      "clearSearch": "Clear rule search",
+      "noResults": "No matching rules",
       "title": "Ordered Rule Pipeline",
       "orderHint": "Evaluated in ascending index order; first match wins",
       "addRule": "Add rule",
@@ -217,7 +232,7 @@
     },
     "sourceBuilder": {
       "title": "Match sources",
-      "emptyRuleHint": "Leaving sources empty makes this a catch-all rule matching every domain.",
+      "emptyRuleHint": "Matches all domains in this Flow.",
       "emptyRedirectHint": "An enabled redirect requires at least one match source.",
       "kindDomain": "Domain pattern",
       "kindGeo": "GeoSite list",
@@ -240,6 +255,7 @@
       "incompleteGeo": "Enter both list file name and group key."
     },
     "ruleModal": {
+      "shadowWarning": "Rule #{{index}} takes priority over this rule.",
       "createTitle": "New DNS Rule",
       "editTitle": "Edit DNS Rule",
       "createDesc": "Match domains in order within a flow, pick an upstream resolver, and optionally assign a routing mark.",
@@ -313,7 +329,7 @@
       "answerLocal": "All local router IPs",
       "resultIps": "Answer IP addresses",
       "resultIpsPlaceholder": "Leave empty to block (NXDOMAIN), or enter e.g. 192.0.2.20, 2001:db8::20",
-      "resultIpsBlockHint": "Empty IP list blocks matching domains with NXDOMAIN.",
+      "resultIpsBlockHint": "With no static IPs, this rule blocks matching queries.",
       "blockMetadata": "Intercept metadata queries (NS/SOA/TXT/MX/CAA)",
       "blockMetadataHint": "Turn off to pass NS/TXT queries upstream for LAN ACME dns-01 validation.",
       "save": "Save redirect",
@@ -323,6 +339,7 @@
       "createdToast": "Created redirect \"{{name}}\"."
     },
     "errors": {
+      "pendingSource": "Add or clear the unfinished source before saving.",
       "stale": "This item changed elsewhere. Reload the latest data before saving.",
       "reload": "Reload",
       "conflict": "Save conflict. Check for duplicate entries or router constraints.",
@@ -346,13 +363,15 @@
   "guide": {
     "dnsRouting": {
       "title": "Flow rule order & shared upstreams",
-      "description": "Landscape evaluates enabled DNS rules per flow in ascending index order; the first match selects the upstream, IPv4/IPv6 filter, and routing mark. An empty source list acts as a catch-all, and multiple rules share one upstream.",
-      "tip": "Use the read-only domain probe to verify which rule matches; if a shadowed badge appears, inspect earlier catch-all or duplicate rules."
+      "description": "Matches domains in index order per flow to pick an upstream and optional routing mark.",
+      "detail": "Evaluation: Runs ascending by index within each flow; first match wins, and an empty source list is a catch-all.\nComing from other routers: Like per-policy MosDNS or SmartDNS rules scoped to each Landscape Flow, sharing reusable upstreams.",
+      "tip": "Run the read-only domain probe to verify hits; check earlier catch-all rules if a Shadowed badge appears."
     },
     "dnsRedirects": {
       "title": "Static & dynamic redirects",
-      "description": "Redirects run before upstream DNS rules and can return static IPs, all local router IPs, or block with NXDOMAIN. Dynamic redirects are registered by modules like Gateway independently of static entries.",
-      "tip": "Disable metadata interception on a redirect if LAN hosts need upstream NS/TXT lookups for ACME dns-01 certificates."
+      "description": "Answers or blocks specific domains locally before upstream DNS rules run.",
+      "detail": "Priority: Runs ahead of DNS routing rules, returning static IPs, all router IPs, or NXDOMAIN when empty.\nDynamic entries: Modules like Gateway register dynamic redirects separately from your static entries.",
+      "tip": "Turn off metadata blocking on a redirect if LAN hosts need upstream NS/TXT checks for ACME dns-01."
     }
   }
 }

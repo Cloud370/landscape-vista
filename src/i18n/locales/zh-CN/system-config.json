@@ -65,7 +65,8 @@
       "ttlSummary": "TTL {{ttl}}",
       "dohAutoEndpoint": "自动端口 {{endpoint}}",
       "metricsStore": "指标存储",
-      "backendMixed": "混合模式"
+      "backendMixed": "混合模式",
+      "enabled": "已启用"
     },
     "ruler": {
       "title": "指标保留时间尺",
@@ -153,7 +154,8 @@
         "ntp_set_failed": "写入时钟失败",
         "fallback_system": "沿用本地时钟"
       },
-      "statusUnavailable": "暂未获取到时间同步状态。"
+      "statusUnavailable": "暂未获取到时间同步状态。",
+      "syncUsesSaved": "立即同步使用路由器已保存的配置。"
     },
     "ui": {
       "title": "控制台默认项",
@@ -248,7 +250,7 @@
     "customToggle": "启用自定义色值",
     "overrideCount": "已改 {{count}} 项",
     "previewTitle": "实时效果预览",
-    "previewSubtitle": "所有界面组件与毛玻璃浮层都会同步响应左侧调整。",
+    "previewSubtitle": "调整外观后，标签、控件与浮层会立即更新。",
     "previewBadges": "状态标签",
     "previewThroughput": "实时吞吐示例",
     "previewGlass": "毛玻璃浮层材质",
@@ -262,18 +264,22 @@
     "previewSwitchLabel": "预览选项卡",
     "previewTabLive": "实时",
     "previewTabHistory": "历史",
-    "previewQuickLang": "切换语言"
+    "previewQuickLang": "切换语言",
+    "invalidHex": "请输入六位 HEX 颜色，例如 #12AB34。",
+    "lowContrast": "自定义文字与背景对比度低至 {{ratio}}:1。建议至少 4.5:1。"
   },
   "guide": {
     "timeSync": {
       "title": "时间与 NTP 同步",
-      "description": "Landscape 内置 NTP 客户端定期探测配置的服务器并写入系统时钟。时间准确度直接影响连接日志时间戳、证书签发校验与统计窗口切分。",
-      "tip": "若同步停在回退或异常状态，先检查上游 NTP 服务器是否可达及 UDP 123 端口是否放行。"
+      "description": "保持路由器时钟精准，确保日志时间轴、指标分桶与证书续期准确无误。",
+      "detail": "运作方式：Landscape 内置 NTP 客户端定时向配置的服务器校时并写入系统时钟。\n排查边界：页面只展示路由器上报的同步状态与偏差，不把浏览器时间当作路由器时间。",
+      "tip": "同步停在回退或失败时，先核对上游 NTP 域名解析及出站 UDP 123 端口是否通畅。"
     },
     "metricStorage": {
       "title": "指标存储与保留",
-      "description": "统计模块可将连接和 DNS 记录保存在内存或本地持久化库中。持久化后端按保留天数与磁盘上限分片清理，内存模式重启后自动清空。",
-      "tip": "磁盘空间紧张时，先缩短 1 分钟粒度保留天数或收紧磁盘上限。"
+      "description": "决定连接与 DNS 统计只留内存，还是写入本地数据库长期归档。",
+      "detail": "内存模式：性能开销极低，但路由器重启后统计数据自动清空。\n持久化模式：按 1 分钟 / 1 小时 / 1 天分桶保留，并按天数与磁盘上限自动清理旧记录。",
+      "tip": "磁盘容量紧张时，优先缩短 1 分钟明细保留天数或下调存储空间上限。"
     }
   }
 }

@@ -2,9 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { saveDnsUpstream } from "@/lib/api/dns";
 import {
@@ -80,6 +82,7 @@ export function DnsUpstreamModal({
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? (upstream?.id ?? "new") : null;
+  const sessionRef = useEditorSession(openKey);
   const lastInitKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export function DnsUpstreamModal({
     setFieldErrors({});
     setSubmitError(null);
     setSaving(false);
+    setReloading(false);
   }, [openKey, upstream]);
 
   const modeOptions = useMemo<SegmentedOption<DnsUpstreamModeKind>[]>(
@@ -111,7 +115,7 @@ export function DnsUpstreamModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || reloading) return;
     setFieldErrors({});
     setSubmitError(null);
 
@@ -166,6 +170,7 @@ export function DnsUpstreamModal({
           } as DnsUpstreamConfig["bind_config"])
         : undefined;
 
+    const callSession = sessionRef.current;
     setSaving(true);
     const res = snapshot
       ? await saveDnsUpstream(snapshot, {
@@ -184,6 +189,7 @@ export function DnsUpstreamModal({
           enable_ip_validation: draft.enableIpValidation,
           ...(createBindConfig ? { bind_config: createBindConfig } : {}),
         });
+    if (sessionRef.current !== callSession) return;
     setSaving(false);
 
     if (res.kind === "success") {
@@ -230,12 +236,13 @@ export function DnsUpstreamModal({
   };
 
   const handleReload = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === callSession) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
@@ -320,22 +327,27 @@ export function DnsUpstreamModal({
             <span className="text-[13px] font-medium text-ink">
               {t("networkDns.upstreamModal.mode")}
             </span>
-            <div className="flex items-center pt-1">
-              <SegmentedControl
-                options={modeOptions}
-                value={draft.modeKind}
-                onChange={(next) => {
-                  setDraft((prev) => ({ ...prev, modeKind: next }));
-                  setFieldErrors((prev) => ({
-                    ...prev,
-                    domain: undefined,
-                    http_endpoint: undefined,
-                  }));
-                }}
-                ariaLabel={t("networkDns.upstreamModal.mode")}
-                disabled={saving}
-              />
-            </div>
+            <SegmentedControl
+              variant="field"
+              options={modeOptions}
+              value={draft.modeKind}
+              onChange={(next) => {
+                setDraft((prev) => ({
+                  ...prev,
+                  modeKind: next,
+                  port: prev.port.trim() === String(defaultPortForUpstreamMode(prev.modeKind))
+                    ? String(defaultPortForUpstreamMode(next))
+                    : prev.port,
+                }));
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  domain: undefined,
+                  http_endpoint: undefined,
+                }));
+              }}
+              ariaLabel={t("networkDns.upstreamModal.mode")}
+              disabled={saving}
+            />
           </div>
         </div>
 
@@ -482,18 +494,12 @@ export function DnsUpstreamModal({
             </FormField>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              disabled={saving}
-              checked={draft.enableIpValidation}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, enableIpValidation: event.target.checked }))
-              }
-              className="size-3.5 rounded accent-accent"
-            />
-            <span>{t("networkDns.upstreamModal.ipValidation")}</span>
-          </label>
+          <SwitchRow
+            label={t("networkDns.upstreamModal.ipValidation")}
+            disabled={saving}
+            checked={draft.enableIpValidation}
+            onChange={(enableIpValidation) => setDraft((prev) => ({ ...prev, enableIpValidation }))}
+          />
         </div>
       </form>
     </ModalDialog>

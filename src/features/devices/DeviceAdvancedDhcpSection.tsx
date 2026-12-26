@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { SwitchRow } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import type { CustomDhcpOption } from "@/lib/domain/devices";
@@ -237,16 +238,12 @@ export function DeviceAdvancedDhcpSection({
             </FormField>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
-            <input
-              type="checkbox"
-              checked={draft.showInTopology}
-              disabled={disabled}
-              onChange={(event) => onChange({ showInTopology: event.target.checked })}
-              className="size-3.5 accent-accent"
-            />
-            <span>{t("devices.modal.advanced.showInTopology")}</span>
-          </label>
+          <SwitchRow
+            label={t("devices.modal.advanced.showInTopology")}
+            checked={draft.showInTopology}
+            disabled={disabled}
+            onChange={(checked) => onChange({ showInTopology: checked })}
+          />
 
           <div className="space-y-2 border-t border-hairline pt-3">
             <span className="block text-xs font-medium text-ink">

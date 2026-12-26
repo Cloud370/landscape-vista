@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronRight, RefreshCw, ScrollText, ShieldBan } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, RefreshCw, ScrollText, ShieldBan } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
@@ -62,6 +62,9 @@ export function DnsSummaryStrip({
 }: DnsSummaryStripProps) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
+  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
+  const [chartsExpanded, setChartsExpanded] = useState<boolean | null>(null);
+  const showCharts = chartsExpanded ?? !constrained;
   const [mobileStageTab, setMobileStageTab] = useState<"river" | "latency">("river");
   const [quickTab, setQuickTab] = useState<"domains" | "clients">("domains");
 
@@ -102,7 +105,7 @@ export function DnsSummaryStrip({
   const hasQuickItems = topDomains.length > 0 || topClients.length > 0;
 
   return (
-    <div data-slot="dns-summary-strip" className="px-4 py-3.5 sm:px-5 lg:px-6">
+    <div data-slot="dns-summary-strip" className="@container/dns-summary px-4 py-2.5 sm:px-5 lg:px-6">
       {/* Hero Top Bar: Display-grade total queries + cache hit rate (effective denom) + P95 + clickable anomaly pills */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:items-center">
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5">
@@ -124,21 +127,21 @@ export function DnsSummaryStrip({
             </GuideHoverCard>
           </h1>
 
-          {summary && !isLoading && !isUnavailable && !isError ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums">
+          {showCharts && summary && !isLoading && !isUnavailable && !isError ? (
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 tabular-nums">
               {/* Total queries display figure */}
               <div className="flex items-baseline gap-2">
-                <strong className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink sm:text-[2rem]">
+                <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-ink">
                   {formatNumber(summary.queries)}
                 </strong>
                 <span className="text-[0.6875rem] text-muted">{t("dnsLogs.summary.totalQueries")}</span>
               </div>
 
-              <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+              <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
 
               {/* Cache hit rate with explicit effective-query denominator */}
               <div className="flex items-baseline gap-1.5">
-                <strong className="font-mono text-lg leading-none font-semibold text-cache">
+                <strong className="font-mono text-2xl leading-none font-semibold tracking-tight text-cache">
                   {cacheRate}
                 </strong>
                 <div className="flex flex-col text-[0.6875rem] leading-tight">
@@ -149,14 +152,14 @@ export function DnsSummaryStrip({
                 </div>
               </div>
 
-              <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+              <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
 
               {/* P95 latency readout */}
               <div className="flex items-baseline gap-1.5">
                 <span className="text-xs text-hint">{t("dnsLogs.summary.p95Short")}</span>
                 <strong
                   className={cn(
-                    "font-mono text-lg leading-none font-semibold",
+                    "font-mono text-2xl leading-none font-semibold tracking-tight",
                     p95Elevated ? "text-warn" : "text-ink",
                   )}
                 >
@@ -248,6 +251,19 @@ export function DnsSummaryStrip({
             />
             {t("dnsLogs.refresh")}
           </Button>
+          {summary && !isUnavailable && !isError ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              aria-expanded={showCharts}
+              aria-controls="dns-summary-charts"
+              onClick={() => setChartsExpanded(!showCharts)}
+            >
+              {showCharts ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              {t(showCharts ? "dnsLogs.stage.hideCharts" : "dnsLogs.stage.showCharts")}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -260,133 +276,137 @@ export function DnsSummaryStrip({
       ) : isError ? (
         <p className="py-4 text-xs text-muted">{t("dnsLogs.loadErrorDesc")}</p>
       ) : summary ? (
-        <div className="mt-3.5 space-y-2.5">
-          {/* Dual-Column Ace Stage: 7:5 ratio on desktop (River | Latency); clean tab switch on mobile */}
-          {isDesktop ? (
-            <div
-              data-slot="dns-dual-stage"
-              className="grid grid-cols-1 gap-3 lg:grid-cols-12"
-            >
-              <div className="min-w-0 lg:col-span-7">
-                <DnsResolutionRiver
-                  summary={summary}
-                  minutes={liveMinutes}
-                  isLive5m={isLive5m}
-                  activePreset={activePreset}
-                  activeStatusToken={activeStatusToken}
-                  onSelectPreset={onSelectPreset}
-                  onSelectStatusToken={(status) => onSelectToken("status", status)}
-                />
-              </div>
-              <div className="min-w-0 lg:col-span-5">
-                <DnsLatencyPanel
-                  summary={summary}
-                  latencyBuckets={liveLatencyBuckets}
-                  isLive5m={isLive5m}
-                  activePreset={activePreset}
-                  onSelectSlowPreset={() => onSelectPreset(activePreset === "slow" ? "all" : "slow")}
-                  onSelectDomain={(domain) => onSelectToken("domain", domain)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div data-slot="dns-dual-stage" className="space-y-2.5">
-              <SegmentedControl
-                options={mobileStageOptions}
-                value={mobileStageTab}
-                onChange={setMobileStageTab}
-                ariaLabel={t("dnsLogs.stage.mobileSwitchLabel")}
-              />
-              {mobileStageTab === "river" ? (
-                <DnsResolutionRiver
-                  summary={summary}
-                  minutes={liveMinutes}
-                  isLive5m={isLive5m}
-                  activePreset={activePreset}
-                  activeStatusToken={activeStatusToken}
-                  onSelectPreset={onSelectPreset}
-                  onSelectStatusToken={(status) => onSelectToken("status", status)}
-                />
+        <div id="dns-summary-charts" hidden={!showCharts}>
+          {showCharts ? (
+            <div className="mt-3.5 space-y-2.5">
+              {/* Dual-Column Ace Stage: 7:5 ratio on desktop (River | Latency); clean tab switch on mobile */}
+              {isDesktop ? (
+                <div
+                  data-slot="dns-dual-stage"
+                  className="grid grid-cols-1 gap-3 @min-[49rem]/dns-summary:grid-cols-12"
+                >
+                  <div className="min-w-0 @min-[49rem]/dns-summary:col-span-7">
+                    <DnsResolutionRiver
+                      summary={summary}
+                      minutes={liveMinutes}
+                      isLive5m={isLive5m}
+                      activePreset={activePreset}
+                      activeStatusToken={activeStatusToken}
+                      onSelectPreset={onSelectPreset}
+                      onSelectStatusToken={(status) => onSelectToken("status", status)}
+                    />
+                  </div>
+                  <div className="min-w-0 @min-[49rem]/dns-summary:col-span-5">
+                    <DnsLatencyPanel
+                      summary={summary}
+                      latencyBuckets={liveLatencyBuckets}
+                      isLive5m={isLive5m}
+                      activePreset={activePreset}
+                      onSelectSlowPreset={() => onSelectPreset(activePreset === "slow" ? "all" : "slow")}
+                      onSelectDomain={(domain) => onSelectToken("domain", domain)}
+                    />
+                  </div>
+                </div>
               ) : (
-                <DnsLatencyPanel
-                  summary={summary}
-                  latencyBuckets={liveLatencyBuckets}
-                  isLive5m={isLive5m}
-                  activePreset={activePreset}
-                  onSelectSlowPreset={() => onSelectPreset(activePreset === "slow" ? "all" : "slow")}
-                  onSelectDomain={(domain) => onSelectToken("domain", domain)}
-                />
+                <div data-slot="dns-dual-stage" className="space-y-2.5">
+                  <SegmentedControl
+                    options={mobileStageOptions}
+                    value={mobileStageTab}
+                    onChange={setMobileStageTab}
+                    ariaLabel={t("dnsLogs.stage.mobileSwitchLabel")}
+                  />
+                  {mobileStageTab === "river" ? (
+                    <DnsResolutionRiver
+                      summary={summary}
+                      minutes={liveMinutes}
+                      isLive5m={isLive5m}
+                      activePreset={activePreset}
+                      activeStatusToken={activeStatusToken}
+                      onSelectPreset={onSelectPreset}
+                      onSelectStatusToken={(status) => onSelectToken("status", status)}
+                    />
+                  ) : (
+                    <DnsLatencyPanel
+                      summary={summary}
+                      latencyBuckets={liveLatencyBuckets}
+                      isLive5m={isLive5m}
+                      activePreset={activePreset}
+                      onSelectSlowPreset={() => onSelectPreset(activePreset === "slow" ? "all" : "slow")}
+                      onSelectDomain={(domain) => onSelectToken("domain", domain)}
+                    />
+                  )}
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Compact Hot Domains / Active Clients quick cross-filter bar */}
-          {hasQuickItems ? (
-            <div
-              data-slot="dns-quick-cross-bar"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/35 px-2.5 py-1.5 text-xs tabular-nums"
-            >
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                <SegmentedControl
-                  options={quickTabOptions}
-                  value={quickTab}
-                  onChange={setQuickTab}
-                  ariaLabel={t("dnsLogs.stage.quickCrossLabel")}
-                />
+              {/* Compact Hot Domains / Active Clients quick cross-filter bar */}
+              {hasQuickItems ? (
+                <div
+                  data-slot="dns-quick-cross-bar"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-subtle/35 px-2.5 py-1.5 text-xs tabular-nums"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    <SegmentedControl
+                      options={quickTabOptions}
+                      value={quickTab}
+                      onChange={setQuickTab}
+                      ariaLabel={t("dnsLogs.stage.quickCrossLabel")}
+                    />
 
-                {quickTab === "domains"
-                  ? topDomains.map((item) => {
-                      const active = activeDomainFilter?.toLowerCase() === item.name.toLowerCase();
-                      return (
-                        <button
-                          key={item.name}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectToken("domain", item.name)}
-                          className={cn(
-                            "inline-flex max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-badge border px-2 py-0.5 text-[0.71875rem] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                            active
-                              ? "border-accent/40 bg-accent-soft font-medium text-accent"
-                              : "border-hairline bg-surface text-ink hover:border-muted/40",
-                          )}
-                        >
-                          <span className="truncate font-mono">{item.name}</span>
-                          <span className="shrink-0 font-mono text-[0.65625rem] text-hint">
-                            {formatNumber(item.count)}
-                          </span>
-                        </button>
-                      );
-                    })
-                  : topClients.map((item) => {
-                      const active = activeClientFilter === item.name;
-                      const devName = deviceByIp.get(normalizeIp(item.name));
-                      return (
-                        <button
-                          key={item.name}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectToken("src", item.name)}
-                          className={cn(
-                            "inline-flex max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-badge border px-2 py-0.5 text-[0.71875rem] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                            active
-                              ? "border-accent/40 bg-accent-soft font-medium text-accent"
-                              : "border-hairline bg-surface text-ink hover:border-muted/40",
-                          )}
-                        >
-                          <span className={cn("truncate", !devName && "font-mono")}>
-                            {devName ?? item.name}
-                          </span>
-                          <span className="shrink-0 font-mono text-[0.65625rem] text-hint">
-                            {formatNumber(item.count)}
-                          </span>
-                        </button>
-                      );
-                    })}
-              </div>
+                    {quickTab === "domains"
+                      ? topDomains.map((item) => {
+                          const active = activeDomainFilter?.toLowerCase() === item.name.toLowerCase();
+                          return (
+                            <button
+                              key={item.name}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onSelectToken("domain", item.name)}
+                              className={cn(
+                                "inline-flex max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-badge border px-2 py-0.5 text-[0.71875rem] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                                active
+                                  ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                                  : "border-hairline bg-surface text-ink hover:border-muted/40",
+                              )}
+                            >
+                              <span className="truncate font-mono">{item.name}</span>
+                              <span className="shrink-0 font-mono text-[0.65625rem] text-hint">
+                                {formatNumber(item.count)}
+                              </span>
+                            </button>
+                          );
+                        })
+                      : topClients.map((item) => {
+                          const active = activeClientFilter === item.name;
+                          const devName = deviceByIp.get(normalizeIp(item.name));
+                          return (
+                            <button
+                              key={item.name}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onSelectToken("src", item.name)}
+                              className={cn(
+                                "inline-flex max-w-[13rem] cursor-pointer items-center gap-1.5 rounded-badge border px-2 py-0.5 text-[0.71875rem] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                                active
+                                  ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                                  : "border-hairline bg-surface text-ink hover:border-muted/40",
+                              )}
+                            >
+                              <span className={cn("truncate", !devName && "font-mono")}>
+                                {devName ?? item.name}
+                              </span>
+                              <span className="shrink-0 font-mono text-[0.65625rem] text-hint">
+                                {formatNumber(item.count)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                  </div>
 
-              <span className="hidden shrink-0 text-[0.6875rem] text-hint xl:inline">
-                {t("dnsLogs.stage.quickScopeNote")}
-              </span>
+                  <span className="hidden shrink-0 text-[0.6875rem] text-hint xl:inline">
+                    {t("dnsLogs.stage.quickScopeNote")}
+                  </span>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -2,20 +2,27 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { saveDnsRule } from "@/lib/api/dns";
 import { ProtocolPill } from "./DnsBadges";
 import { DnsSourceBuilder } from "./DnsSourceBuilder";
 import {
   suggestNextRuleIndex,
+  validateDnsRuleDraft,
+  parseDnsInteger,
+  findEarlierDnsRule,
+  type DnsFlowLane,
   type DnsFilterKind,
   type DnsFlowMarkActionKind,
   type DnsRuleConfig,
   type DnsRuleSource,
+  EMPTY_DNS_SOURCE_TEXT,
   type DnsUpstreamIndexItem,
 } from "./dns-workbench-model";
 
@@ -23,7 +30,7 @@ interface DnsRuleModalProps {
   open: boolean;
   rule: DnsRuleConfig | null;
   defaultFlowId: number;
-  existingFlowRules: readonly { index: number }[];
+  flowLanes: readonly DnsFlowLane[];
   upstreams: readonly DnsUpstreamIndexItem[];
   onOpenChange: (open: boolean) => void;
   onReload: () => Promise<void>;
@@ -45,7 +52,7 @@ interface RuleDraft {
 function buildRuleDraft(
   rule: DnsRuleConfig | null,
   defaultFlowId: number,
-  existingFlowRules: readonly { index: number }[],
+  existingFlowRules: DnsFlowLane["rules"],
   upstreams: readonly DnsUpstreamIndexItem[],
 ): RuleDraft {
   if (rule) {
@@ -80,7 +87,7 @@ export function DnsRuleModal({
   open,
   rule,
   defaultFlowId,
-  existingFlowRules,
+  flowLanes,
   upstreams,
   onOpenChange,
   onReload,
@@ -92,14 +99,17 @@ export function DnsRuleModal({
 
   const [snapshot, setSnapshot] = useState<DnsRuleConfig | null>(rule);
   const [draft, setDraft] = useState<RuleDraft>(() =>
-    buildRuleDraft(rule, defaultFlowId, existingFlowRules, upstreams),
+    buildRuleDraft(rule, defaultFlowId, flowLanes.find((lane) => lane.flowId === defaultFlowId)?.rules ?? [], upstreams),
   );
+  const [sourceText, setSourceText] = useState(EMPTY_DNS_SOURCE_TEXT);
+  const [pendingError, setPendingError] = useState<"domain" | "geo" | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? (rule?.id ?? "new") : null;
+  const sessionRef = useEditorSession(openKey);
   const lastInitKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -110,11 +120,14 @@ export function DnsRuleModal({
     if (lastInitKeyRef.current === openKey) return;
     lastInitKeyRef.current = openKey;
     setSnapshot(rule);
-    setDraft(buildRuleDraft(rule, defaultFlowId, existingFlowRules, upstreams));
+    setDraft(buildRuleDraft(rule, defaultFlowId, flowLanes.find((lane) => lane.flowId === defaultFlowId)?.rules ?? [], upstreams));
     setFieldErrors({});
+    setSourceText(EMPTY_DNS_SOURCE_TEXT);
+    setPendingError(null);
     setSubmitError(null);
     setSaving(false);
-  }, [openKey, rule, defaultFlowId, existingFlowRules, upstreams]);
+    setReloading(false);
+  }, [openKey, rule, defaultFlowId, flowLanes, upstreams]);
 
   const filterOptions = useMemo<SegmentedOption<DnsFilterKind>[]>(
     () => [
@@ -146,44 +159,50 @@ export function DnsRuleModal({
     [upstreams],
   );
 
+  const currentFlow = parseDnsInteger(draft.flowId, 255);
+  const currentIndex = parseDnsInteger(draft.index);
+  const earlierRule = draft.enable && currentIndex !== null
+    ? findEarlierDnsRule(flowLanes.find((lane) => lane.flowId === currentFlow)?.rules ?? [], currentIndex, draft.source, rule?.id)
+    : undefined;
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || reloading) return;
     setFieldErrors({});
     setSubmitError(null);
 
-    const parsedFlow = Number(draft.flowId);
-    const parsedIndex = Number(draft.index);
-    const parsedMarkFlow = Number(draft.markFlowId || "0");
+    const { flowId: parsedFlow, index: parsedIndex, pendingSource } = validateDnsRuleDraft(
+      draft.index, draft.flowId, sourceText,
+    );
+    const parsedMarkFlow = draft.markAction === "redirect" ? parseDnsInteger(draft.markFlowId, 255) : 0;
     const nextErrors: Partial<Record<string, string>> = {};
 
-    if (!Number.isInteger(parsedFlow) || parsedFlow < 0 || parsedFlow > 255) {
+    if (parsedFlow === null) {
       nextErrors.flow_id = t("networkDns.errors.invalidFlowId");
     }
-    if (!Number.isInteger(parsedIndex) || parsedIndex < 0) {
+    if (parsedIndex === null) {
       nextErrors.index = t("networkDns.errors.invalidIndex");
     }
     if (!draft.upstreamId) {
       nextErrors.upstream_id = t("networkDns.errors.invalidUpstream");
     }
-    if (
-      draft.markAction === "redirect" &&
-      (!Number.isInteger(parsedMarkFlow) || parsedMarkFlow < 0 || parsedMarkFlow > 255)
-    ) {
+    if (parsedMarkFlow === null) {
       nextErrors.mark_flow_id = t("networkDns.errors.invalidFlowId");
     }
 
-    if (Object.keys(nextErrors).length > 0) {
+    setPendingError(pendingSource);
+    if (parsedFlow === null || parsedIndex === null || parsedMarkFlow === null || pendingSource || Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       return;
     }
 
     const mark = {
       action: { t: draft.markAction },
-      flow_id: draft.markAction === "redirect" ? parsedMarkFlow : 0,
+      flow_id: parsedMarkFlow,
       allow_reuse_port: draft.allowReusePort,
     };
 
+    const callSession = sessionRef.current;
     setSaving(true);
     const res = snapshot
       ? await saveDnsRule(snapshot, {
@@ -206,6 +225,7 @@ export function DnsRuleModal({
           qos: null,
           mark,
         });
+    if (sessionRef.current !== callSession) return;
     setSaving(false);
 
     if (res.kind === "success") {
@@ -252,12 +272,13 @@ export function DnsRuleModal({
   };
 
   const handleReload = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === callSession) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
@@ -318,7 +339,7 @@ export function DnsRuleModal({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField htmlFor={`${formId}-name`} label={t("networkDns.ruleModal.name")}>
             <Input
               id={`${formId}-name`}
@@ -346,11 +367,14 @@ export function DnsRuleModal({
               value={draft.index}
               onChange={(event) => setDraft((prev) => ({ ...prev, index: event.target.value }))}
             />
-            <p className="text-[0.6875rem] text-hint">{t("networkDns.ruleModal.indexHint")}</p>
+            <p className="text-xs text-muted">{t("networkDns.ruleModal.indexHint")}</p>
+            {earlierRule ? (
+              <p role="status" className="text-xs text-warn">{t("networkDns.ruleModal.shadowWarning", { index: earlierRule.index })}</p>
+            ) : null}
           </FormField>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
           <FormField
             htmlFor={`${formId}-flow`}
             label={t("networkDns.ruleModal.flowId")}
@@ -375,12 +399,13 @@ export function DnsRuleModal({
             ) : null}
           </FormField>
 
-          <div className="grid min-w-0 gap-1.5">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkDns.ruleModal.upstream")}
             </span>
             {upstreamOptions.length > 0 ? (
               <SelectMenu
+                variant="field"
                 label={t("networkDns.ruleModal.upstream")}
                 value={draft.upstreamId}
                 options={upstreamOptions}
@@ -399,22 +424,17 @@ export function DnsRuleModal({
           </div>
         </div>
 
-        {/* Enable toggle & Answer filter */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/30 px-3 py-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <input
-              type="checkbox"
-              disabled={saving}
-              checked={draft.enable}
-              onChange={(event) => setDraft((prev) => ({ ...prev, enable: event.target.checked }))}
-              className="size-4 rounded accent-accent"
-            />
-            <span>{t("networkDns.ruleModal.enable")}</span>
-          </label>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted">{t("networkDns.ruleModal.filter")}</span>
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <SwitchRow
+            label={t("networkDns.ruleModal.enable")}
+            checked={draft.enable}
+            disabled={saving}
+            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+          />
+          <div className="grid min-w-0 gap-1.5">
+            <span className="text-[13px] font-medium">{t("networkDns.ruleModal.filter")}</span>
             <SegmentedControl
+              variant="field"
               options={filterOptions}
               value={draft.filter}
               onChange={(next) => setDraft((prev) => ({ ...prev, filter: next }))}
@@ -426,6 +446,12 @@ export function DnsRuleModal({
 
         {/* Interactive Match Source Builder */}
         <DnsSourceBuilder
+          text={sourceText}
+          onTextChange={(next) => {
+            setSourceText(next);
+            setPendingError(null);
+          }}
+          pendingError={pendingError}
           sources={draft.source}
           emptyHintKey="networkDns.sourceBuilder.emptyRuleHint"
           disabled={saving}
@@ -439,6 +465,7 @@ export function DnsRuleModal({
               {t("networkDns.ruleModal.markSection")}
             </span>
             <SegmentedControl
+              variant="field"
               options={markActionOptions}
               value={draft.markAction}
               onChange={(next) => setDraft((prev) => ({ ...prev, markAction: next }))}
@@ -447,7 +474,7 @@ export function DnsRuleModal({
             />
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-2">
             {draft.markAction === "redirect" ? (
               <div className="w-40">
                 <FormField
@@ -471,18 +498,12 @@ export function DnsRuleModal({
               </div>
             ) : null}
 
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                disabled={saving}
-                checked={draft.allowReusePort}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, allowReusePort: event.target.checked }))
-                }
-                className="size-3.5 rounded accent-accent"
-              />
-              <span>{t("networkDns.ruleModal.markReusePort")}</span>
-            </label>
+            <SwitchRow
+              label={t("networkDns.ruleModal.markReusePort")}
+              checked={draft.allowReusePort}
+              disabled={saving}
+              onChange={(allowReusePort) => setDraft((prev) => ({ ...prev, allowReusePort }))}
+            />
           </div>
         </div>
       </form>

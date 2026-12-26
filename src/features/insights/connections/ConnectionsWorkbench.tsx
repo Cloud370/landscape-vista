@@ -197,13 +197,11 @@ export function ConnectionsWorkbench() {
             ) : summary && dlRate && ulRate ? (
               <div
                 data-slot="connections-global-strip"
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums"
+                className="flex flex-wrap items-baseline gap-x-4 gap-y-2 tabular-nums"
               >
                 {/* Display-grade active count hero */}
                 <div className="flex items-baseline gap-2">
-                  <strong className="font-mono text-[1.75rem] leading-none font-semibold tracking-tight text-ink sm:text-[2rem]">
-                    {formatNumber(summary.activeCount)}
-                  </strong>
+                  <MetricValue value={formatNumber(summary.activeCount)} size="2xl" weight="semibold" />
                   <div className="flex flex-col text-[0.6875rem] leading-tight">
                     <span className="font-medium text-muted">{t("connections.stats.active")}</span>
                     {summary.endedCount > 0 ? (
@@ -214,7 +212,7 @@ export function ConnectionsWorkbench() {
                   </div>
                 </div>
 
-                <span aria-hidden="true" className="hidden h-7 w-px bg-hairline sm:block" />
+                <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline sm:block" />
 
                 {/* Active real-time download / upload throughput */}
                 <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
@@ -223,18 +221,18 @@ export function ConnectionsWorkbench() {
                       <StatusDot tone="download" size="sm" />
                       <span>↓</span>
                     </span>
-                    <MetricValue value={dlRate.value} unit={dlRate.unit} size="xl" weight="semibold" />
+                    <MetricValue value={dlRate.value} unit={dlRate.unit} size="2xl" weight="semibold" />
                   </div>
                   <div className="flex items-baseline gap-1.5">
                     <span className="inline-flex items-center gap-1 text-xs text-muted">
                       <StatusDot tone="upload" size="sm" />
                       <span>↑</span>
                     </span>
-                    <MetricValue value={ulRate.value} unit={ulRate.unit} size="xl" tone="muted" weight="semibold" />
+                    <MetricValue value={ulRate.value} unit={ulRate.unit} size="2xl" tone="muted" weight="semibold" />
                   </div>
                 </div>
 
-                <span aria-hidden="true" className="hidden h-7 w-px bg-hairline md:block" />
+                <span aria-hidden="true" className="hidden h-7 w-px self-center bg-hairline md:block" />
 
                 {/* Strictly active protocol composition (tcp + udp + other === activeCount) */}
                 <div className="hidden flex-wrap items-center gap-x-3 gap-y-0.5 text-xs md:flex">

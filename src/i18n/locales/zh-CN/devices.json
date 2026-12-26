@@ -2,13 +2,15 @@
   "guide": {
     "deviceIpSource": {
       "title": "IPv4 地址来源",
-      "description": "标识 Landscape 在当前局域网中观察到该 IPv4 的途径。「固定」来自设备静态绑定，「租约」来自路由器 DHCPv4 分配并附带剩余租期，「仅 ARP」表示仅在邻居表看到但无 DHCPv4 租约。",
-      "tip": "刚固定 IP 后仍显示「租约」，待终端下次续约生效；长期「仅 ARP」多为设备手动设了静态 IP 或使用了外部 DHCP。"
+      "description": "区分设备当前的局域网 IP 是固定分配、动态租约还是外部自配。",
+      "detail": "固定：已在 Landscape 登记 MAC 与静态 IP 绑定。\n租约：由本机 DHCPv4 分配，并实时显示剩余租期。\n仅 ARP：仅在邻居表观察到设备，无本机 DHCP 租约（常见于手动设静态 IP 或旁路由 DHCP）。",
+      "tip": "刚固定 IP 后若仍显示「租约」，待终端下次续约即会自动切换为「固定」。"
     },
     "devicePresence": {
       "title": "最近 24 次扫描轨迹",
-      "description": "记录 Landscape 局域网设备目录最近 24 次 ARP 扫描的在线响应情况（从左到右由早到近），反映终端是否响应局域网探测，不代表固定 24 小时或公网吞吐。",
-      "tip": "手机息屏省电或开启随机 MAC 时可能出现间隔断续；若终端持续在线却无轨迹，可检查对应 LAN 接口的设备发现状态。"
+      "description": "用 24 格微条展示设备在最近 24 次局域网 ARP 扫描中的在线响应。",
+      "detail": "方向与口径：从左到右由早到近，每格代表一次周期扫描是否应答。\n诚实边界：它反映局域网可达性，不代表固定 24 小时时长或外网流量。",
+      "tip": "手机息屏省电或开启随机 MAC 可能出现短间隔空白；持续在线却无轨迹请查对应 LAN 口发现状态。"
     }
   },
   "devices": {
@@ -30,7 +32,7 @@
       "unnamed": "未命名",
       "mismatch": "名称不一致"
     },
-    "searchPlaceholder": "搜索设备名、IP、MAC 或 iface: / source:",
+    "searchPlaceholder": "搜索设备名、IP 或 MAC",
     "tokens": {
       "iface": "接口",
       "source": "来源",
@@ -81,7 +83,10 @@
       "overflowTooltip": "另有 {{count}} 台设备，点击筛选此网段查看全部",
       "overflowWithOfflineTooltip": "另有 {{count}} 台设备（含 {{offline}} 台离线），点击筛选此网段",
       "expandSubnets": "展开其余 {{count}} 个网段",
-      "collapseSubnets": "收起网段"
+      "collapseSubnets": "收起网段",
+      "attributableCoverage": "可归因设备",
+      "showDeviceChips": "显示设备",
+      "hideDeviceChips": "收起设备"
     },
     "columns": {
       "device": "设备身份",
@@ -227,12 +232,12 @@
         "dnsHostname": "局域网 DNS 主机名",
         "dnsHostnamePlaceholder": "例如：nas-box（用于内网解析）",
         "staticIpv6": "固定 IPv6 / 后缀",
-        "staticIpv6Placeholder": "完整 IPv6 或主机后缀，如 ::1234",
+        "staticIpv6Placeholder": "IPv6 或后缀（::1234）",
         "fakeName": "隐私模式名称",
         "fakeNamePlaceholder": "可选，开启隐私模式时展示",
         "showInTopology": "在拓扑图中默认显示该设备",
         "filterOptions": "过滤 DHCP 选项编号",
-        "filterOptionsPlaceholder": "输入编号（0-255），如 15 或 66",
+        "filterOptionsPlaceholder": "编号（0-255），如 15",
         "filterOptionsAdd": "添加",
         "filterOptionItem": "选项 {{code}}",
         "filterOptionRemove": "移除选项 {{code}}",

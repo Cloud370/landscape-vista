@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FormError, FormField, Input } from "@/components/ui/input";
+import { SelectMenu } from "@/components/ui/select-menu";
 import type {
   DeviceTag,
   EnrolledDeviceIcon,
@@ -110,7 +111,7 @@ export function DeviceModalFormFields({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2">
         <FormField
           htmlFor="device-name"
           label={t("devices.modal.form.name")}
@@ -161,29 +162,28 @@ export function DeviceModalFormFields({
           label={t("devices.modal.form.lanNetwork")}
           error={fieldErrors.lan_network_id}
         >
-          <select
+          <SelectMenu
             id="device-lan-network"
+            variant="field"
+            label={t("devices.modal.form.lanNetwork")}
             value={draft.lanNetworkId}
             disabled={disabled}
-            onChange={(event) => {
-              onChangeDraft((prev) => ({ ...prev, lanNetworkId: event.target.value }));
+            aria-invalid={Boolean(fieldErrors.lan_network_id)}
+            aria-describedby={fieldErrors.lan_network_id ? "device-lan-network-error" : undefined}
+            options={[
+              { value: "", label: t("devices.modal.form.lanUnassigned") },
+              ...networks.flatMap((net) => {
+                if (!net.id) return [];
+                const iface = lanIfaceName(net);
+                const name = net.name?.trim();
+                return [{ value: net.id, label: name ? `${name} (${iface})` : iface }];
+              }),
+            ]}
+            onChange={(lanNetworkId) => {
+              onChangeDraft((prev) => ({ ...prev, lanNetworkId }));
               if (fieldErrors.lan_network_id) onClearFieldError("lan_network_id");
             }}
-            className="h-10 w-full min-w-0 rounded-control border border-hairline bg-surface px-3 text-base text-ink shadow-card outline-none transition-[border-color,box-shadow] hover:border-muted/40 focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:opacity-60 md:text-sm"
-          >
-            <option value="">{t("devices.modal.form.lanUnassigned")}</option>
-            {networks.map((net) => {
-              const id = net.id ?? "";
-              if (!id) return null;
-              const iface = lanIfaceName(net);
-              const display = net.name?.trim() ? `${net.name.trim()} (${iface})` : iface;
-              return (
-                <option key={id} value={id}>
-                  {display}
-                </option>
-              );
-            })}
-          </select>
+          />
         </FormField>
 
         <div className="grid min-w-0 gap-1.5">

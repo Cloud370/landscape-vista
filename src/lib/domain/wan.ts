@@ -38,7 +38,7 @@ function linkState(state: WanLinkStatus["state"] | undefined, probes: ReturnType
   if (state === "failed" || state === "stop") return "offline";
   if (state === "degraded") return "degraded";
   if (state !== "running") return "unknown";
-  const healthy = probes.some(({ health }) => health === "healthy");
+  const healthy = probes.some(({ health, latency }) => health === "healthy" && latency !== null);
   if (probes.some(({ health }) => health === "unhealthy")) return healthy ? "degraded" : "offline";
   return healthy ? "online" : "running";
 }

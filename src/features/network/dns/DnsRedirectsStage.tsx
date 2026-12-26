@@ -1,38 +1,27 @@
-import {
-  AlertTriangle,
-  ArrowRight,
-  Cpu,
-  Globe,
-  Pencil,
-  Plus,
-  Router,
-  ShieldBan,
-  Trash2,
-} from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Cpu, Globe, Pencil, Router, ShieldBan, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CellTextList } from "@/components/ui/cells/cell-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { StatusDot } from "@/components/ui/status-dot";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { SourceChip } from "./DnsBadges";
-import {
-  flowColorForId,
-  type DnsDynamicState,
-  type DnsRedirectVerdict,
-  type DnsStaticRedirectView,
-} from "./dns-workbench-model";
+import { DnsSourcesCell } from "./DnsBadges";
+import type { DnsDynamicState, DnsRedirectVerdict, DnsStaticRedirectView } from "./dns-workbench-model";
+
+const redirectGrid = "grid min-w-0 grid-cols-[2rem_minmax(0,1.1fr)_minmax(0,1fr)_3.5rem] items-center gap-x-2 px-3 sm:px-4 @min-[38rem]/redirects:grid-cols-[2rem_minmax(10rem,1.4fr)_minmax(7rem,0.9fr)_minmax(6rem,0.7fr)_3.5rem] @min-[38rem]/redirects:gap-x-3";
 
 interface DnsRedirectsStageProps {
   staticRedirects: readonly DnsStaticRedirectView[];
   dynamicState: DnsDynamicState;
   probedRedirectId: string | null;
   probedDynamicSourceId: string | null;
-  togglingRedirectId: string | null;
+  busyRedirectIds: ReadonlySet<string>;
   onToggleRedirect: (redirect: DnsStaticRedirectView) => void;
-  onAddRedirect: () => void;
   onEditRedirect: (redirect: DnsStaticRedirectView) => void;
   onDeleteRedirect: (redirect: DnsStaticRedirectView) => void;
 }
@@ -51,7 +40,7 @@ function RedirectVerdictBlock({
       <span
         data-slot="dns-redirect-verdict"
         data-verdict="block"
-        className="inline-flex items-center gap-1.5 rounded-control border border-dns-block/25 bg-dns-block/10 px-2.5 py-1 text-xs font-medium text-dns-block"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-dns-block"
       >
         <ShieldBan className="size-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
         <span>{t("networkDns.redirects.verdictBlock")}</span>
@@ -64,7 +53,7 @@ function RedirectVerdictBlock({
       <span
         data-slot="dns-redirect-verdict"
         data-verdict="local"
-        className="inline-flex items-center gap-1.5 rounded-control border border-accent/25 bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-accent"
       >
         <Router className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
         <span>{t("networkDns.redirects.verdictLocal")}</span>
@@ -73,19 +62,8 @@ function RedirectVerdictBlock({
   }
 
   return (
-    <div
-      data-slot="dns-redirect-verdict"
-      data-verdict="static"
-      className="flex flex-wrap items-center gap-1.5"
-    >
-      {ips.map((ip) => (
-        <span
-          key={ip}
-          className="inline-flex items-center rounded-badge border border-healthy/25 bg-healthy-soft px-2 py-0.5 font-mono text-[0.6875rem] font-medium text-healthy"
-        >
-          {ip}
-        </span>
-      ))}
+    <div data-slot="dns-redirect-verdict" data-verdict="static" className="min-w-0">
+      <CellTextList values={ips} limit={2} lines={1} empty={t("networkDns.redirects.verdictBlock")} />
     </div>
   );
 }
@@ -95,16 +73,17 @@ export function DnsRedirectsStage({
   dynamicState,
   probedRedirectId,
   probedDynamicSourceId,
-  togglingRedirectId,
+  busyRedirectIds,
   onToggleRedirect,
-  onAddRedirect,
   onEditRedirect,
   onDeleteRedirect,
 }: DnsRedirectsStageProps) {
   const { t } = useTranslation();
+  const [deleteTarget, setDeleteTarget] = useState<DnsStaticRedirectView | null>(null);
+
 
   return (
-    <div data-slot="dns-redirects-stage" className="divide-y divide-hairline">
+    <div data-slot="dns-redirects-stage" className="@container/redirects divide-y divide-hairline">
       {/* Section 1: Static Redirects */}
       <section aria-label={t("networkDns.redirects.staticTitle")}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-5 lg:px-6">
@@ -129,19 +108,10 @@ export function DnsRedirectsStage({
                 {t("networkDns.redirects.staticTitle")}
               </GuideHoverCard>
             </h2>
-            <span className="text-xs text-hint">{t("networkDns.redirects.staticHint")}</span>
+
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-action="add-dns-redirect"
-            onClick={onAddRedirect}
-          >
-            <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-            <span>{t("networkDns.redirects.addRedirect")}</span>
-          </Button>
+
         </div>
 
         {staticRedirects.length === 0 ? (
@@ -153,189 +123,67 @@ export function DnsRedirectsStage({
             <p className="max-w-md text-xs leading-relaxed text-muted">
               {t("networkDns.redirects.emptyDesc")}
             </p>
-            <Button type="button" variant="primary" size="xs" onClick={onAddRedirect}>
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("networkDns.redirects.addRedirect")}</span>
-            </Button>
+
           </div>
         ) : (
-          <ul className="divide-y divide-hairline">
-            {staticRedirects.map((item) => {
-              const isProbed = probedRedirectId === item.id;
-              const isToggling = togglingRedirectId === item.id;
-
-              return (
-                <li
-                  key={item.id}
-                  data-slot="dns-redirect-row"
-                  data-redirect-id={item.id}
-                  data-verdict={item.verdict}
-                  data-probed={isProbed ? "true" : undefined}
-                  className={cn(
-                    "flex flex-col gap-3 px-4 py-3 transition-colors sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-6",
-                    isProbed
-                      ? "bg-accent-soft/60 border-l-2 border-l-accent"
-                      : "hover:bg-surface-subtle/45",
-                    !item.config.enable && !isProbed && "opacity-65 hover:opacity-95",
-                  )}
-                >
-                  {/* Left: Toggle + Remark + Match Sources */}
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <Tooltip
-                      content={t(
-                        item.config.enable
-                          ? "networkDns.redirects.toggleDisable"
-                          : "networkDns.redirects.toggleEnable",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        data-action="toggle-redirect-enable"
-                        aria-pressed={item.config.enable}
-                        aria-label={t(
-                          item.config.enable
-                            ? "networkDns.redirects.toggleDisable"
-                            : "networkDns.redirects.toggleEnable",
-                        )}
-                        disabled={isToggling}
-                        onClick={() => onToggleRedirect(item)}
-                        className="mt-0.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded-full border border-hairline bg-surface transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-                      >
-                        <StatusDot
-                          tone={item.config.enable ? "healthy" : "hint"}
-                          size="sm"
-                          hollow={!item.config.enable}
-                        />
-                      </button>
-                    </Tooltip>
-
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="min-w-0 truncate text-[0.8125rem] font-semibold text-ink">
-                          {item.displayName}
-                        </span>
-                        {isProbed ? (
-                          <Badge variant="accent" size="sm">
-                            {t("networkDns.probe.matchedBadge")}
-                          </Badge>
-                        ) : null}
-                        {!item.config.enable ? (
-                          <Badge variant="neutral" size="sm">
-                            {t("networkDns.pipeline.disabledBadge")}
-                          </Badge>
-                        ) : null}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.config.match_rules.map((src, sIdx) => (
-                          <SourceChip key={sIdx} source={src} />
-                        ))}
-                      </div>
+          <>
+            <div aria-hidden="true" className={cn(redirectGrid, "hidden border-b border-hairline bg-surface-subtle/45 py-1.5 text-xs text-muted @min-[38rem]/redirects:grid")}>
+              {(["enabled", "rule", "answer", "scope", "actions"] as const).map((key) => (
+                <span key={key} className={cn(key === "actions" && "text-right")}>{t(`networkDns.columns.${key}`)}</span>
+              ))}
+            </div>
+            <ul className="divide-y divide-hairline">
+              {staticRedirects.map((item) => {
+                const isProbed = probedRedirectId === item.id;
+                const busy = busyRedirectIds.has(item.id);
+                return (
+                  <li key={item.id} data-slot="dns-redirect-row" data-redirect-id={item.id}
+                    data-verdict={item.verdict} data-probed={isProbed ? "true" : undefined}
+                    className={cn(redirectGrid, "min-h-14 gap-y-1 py-1.5 text-xs", isProbed ? "bg-accent-soft/55" : "hover:bg-surface-subtle/45")}>
+                    <Switch size="sm" data-action="toggle-redirect-enable" checked={item.config.enable} disabled={busy}
+                      aria-label={`${t(item.config.enable ? "networkDns.redirects.toggleDisable" : "networkDns.redirects.toggleEnable")} · ${item.displayName}`}
+                      onCheckedChange={() => onToggleRedirect(item)} />
+                    <div className="col-span-2 min-w-0 leading-tight @min-[38rem]/redirects:col-span-1">
+                      <Tooltip content={item.displayName}>
+                        <span className={cn("block truncate text-[13px] font-semibold", !item.config.enable && "text-muted")}>{item.displayName}</span>
+                      </Tooltip>
+                      <DnsSourcesCell sources={item.config.match_rules} empty={t("networkDns.sourceBuilder.emptyRedirectHint")} />
                     </div>
-                  </div>
-
-                  {/* Center-to-Right Directional Bridge: Arrow -> Verdict + Scope + Meta + Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pl-8 lg:justify-end lg:pl-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ArrowRight
-                        className="size-3.5 shrink-0 text-hint"
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                      <RedirectVerdictBlock
-                        verdict={item.verdict}
-                        ips={item.config.result_info}
-                      />
+                    <div className="col-start-2 row-start-2 min-w-0 leading-tight @min-[38rem]/redirects:col-start-3 @min-[38rem]/redirects:row-start-1">
+                      <RedirectVerdictBlock verdict={item.verdict} ips={item.config.result_info} />
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* Scope Badge: Global vs Per-Flow */}
-                      {item.global ? (
-                        <Badge variant="neutral" size="sm">
-                          {t("networkDns.redirects.scopeGlobal")}
-                        </Badge>
-                      ) : (
-                        item.applyFlows.map((fid) => (
-                          <span
-                            key={fid}
-                            className="inline-flex items-center gap-1 rounded-badge border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.6875rem] text-ink"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="size-1.5 rounded-full"
-                              style={{ backgroundColor: flowColorForId(fid) }}
-                            />
-                            <span>{t("networkDns.redirects.scopeFlow", { id: fid })}</span>
-                          </span>
-                        ))
-                      )}
-
-                      {/* block_metadata_queries Indicator */}
-                      <Tooltip
-                        content={t(
-                          item.blockMetadata
-                            ? "networkDns.redirects.metaInterceptTip"
-                            : "networkDns.redirects.metaPassthroughTip",
-                        )}
-                      >
-                        <span
-                          data-slot="dns-meta-indicator"
-                          className={cn(
-                            "inline-flex shrink-0 items-center rounded-badge border px-1.5 py-0.5 text-[0.6875rem] leading-tight font-medium whitespace-nowrap",
-                            item.blockMetadata
-                              ? "border-hairline bg-surface-subtle text-hint"
-                              : "border-warn/25 bg-warn-soft text-warn",
-                          )}
-                        >
-                          {t(
-                            item.blockMetadata
-                              ? "networkDns.redirects.metaIntercept"
-                              : "networkDns.redirects.metaPassthrough",
-                          )}
+                    <div className="col-span-2 col-start-3 row-start-2 min-w-0 leading-tight @min-[38rem]/redirects:col-span-1 @min-[38rem]/redirects:col-start-4 @min-[38rem]/redirects:row-start-1">
+                      <CellTextList values={item.applyFlows.map((id) => t("networkDns.redirects.scopeFlow", { id }))}
+                        limit={2} lines={1} empty={t("networkDns.redirects.scopeGlobal")} />
+                      <Tooltip content={t(item.blockMetadata ? "networkDns.redirects.metaInterceptTip" : "networkDns.redirects.metaPassthroughTip")}>
+                        <span data-slot="dns-meta-indicator" className={cn("block truncate", item.blockMetadata ? "text-muted" : "text-warn")}>
+                          {t(item.blockMetadata ? "networkDns.redirects.metaIntercept" : "networkDns.redirects.metaPassthrough")}
                         </span>
                       </Tooltip>
-
-                      {/* Edit & Delete */}
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <Tooltip content={t("networkDns.redirects.editRedirect")}>
-                          <button
-                            type="button"
-                            data-action="edit-dns-redirect"
-                            aria-label={t("networkDns.redirects.editRedirect")}
-                            onClick={() => onEditRedirect(item)}
-                            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                          >
-                            <Pencil className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-                          </button>
-                        </Tooltip>
-
-                        <ConfirmDialog
-                          trigger={
-                            <button
-                              type="button"
-                              data-action="delete-dns-redirect"
-                              aria-label={t("networkDns.redirects.deleteRedirect")}
-                              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-accent"
-                            >
-                              <Trash2 className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-                            </button>
-                          }
-                          title={t("networkDns.redirects.deleteConfirmTitle")}
-                          description={t("networkDns.redirects.deleteConfirmDesc", {
-                            name: item.displayName,
-                          })}
-                          confirmLabel={t("networkDns.redirects.deleteConfirmAction")}
-                          onConfirm={() => onDeleteRedirect(item)}
-                        />
-                      </div>
                     </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                    <div className="col-start-4 row-start-1 flex justify-end @min-[38rem]/redirects:col-start-5">
+                      <Tooltip content={t("networkDns.redirects.editRedirect")}>
+                        <Button type="button" size="icon-sm" variant="ghost" data-action="edit-dns-redirect"
+                          aria-label={`${t("networkDns.redirects.editRedirect")} · ${item.displayName}`}
+                          disabled={busy} onClick={() => onEditRedirect(item)}>
+                          <Pencil className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </Tooltip>
+                      <RowActionMenu label={`${t("networkDns.columns.actions")} · ${item.displayName}`} disabled={busy}
+                        items={[{ id: "delete", icon: Trash2, tone: "danger", label: t("networkDns.redirects.deleteRedirect"), onSelect: () => setDeleteTarget(item) }]} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </section>
+      <ConfirmDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title={t("networkDns.redirects.deleteConfirmTitle")}
+        description={t("networkDns.redirects.deleteConfirmDesc", { name: deleteTarget?.displayName ?? "" })}
+        confirmLabel={t("networkDns.redirects.deleteConfirmAction")}
+        onConfirm={() => { if (deleteTarget) onDeleteRedirect(deleteTarget); }} />
 
       {/* Section 2: Dynamic Redirects (Honest null vs empty vs batches) */}
       <section aria-label={t("networkDns.redirects.dynamicTitle")} className="bg-surface-subtle/20">
@@ -418,44 +266,33 @@ export function DnsRedirectsStage({
                     ) : null}
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="divide-y divide-hairline">
                     {batch.records.map((entry, idx) => (
                       <div
                         key={idx}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface px-3 py-2 text-xs"
+                        className="grid min-w-0 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-2 py-1.5 text-xs"
                       >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="neutral" size="sm">
-                            {t(
-                              entry.record.match_rule.t === "full"
-                                ? "networkDns.redirects.dynamicMatchFull"
-                                : "networkDns.redirects.dynamicMatchDomain",
-                            )}
-                          </Badge>
-                          <ArrowRight
-                            className="size-3.5 text-hint"
-                            strokeWidth={1.8}
-                            aria-hidden="true"
-                          />
-                          <RedirectVerdictBlock
-                            verdict={entry.verdict}
-                            ips={entry.record.result_info}
-                          />
+                        <div className="min-w-0">
+                          <span className="text-muted">
+                            {t(entry.record.match_rule.t === "full" ? "networkDns.redirects.dynamicMatchFull" : "networkDns.redirects.dynamicMatchDomain")}
+                          </span>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted tabular-nums">
-                          <span>
-                            {t("networkDns.redirects.dynamicTtl", {
-                              seconds: entry.record.ttl_secs,
-                            })}
-                          </span>
-                          <span className="font-sans">
-                            {t(
-                              entry.blockMetadata
-                                ? "networkDns.redirects.metaIntercept"
-                                : "networkDns.redirects.metaPassthrough",
-                            )}
-                          </span>
+                        <div className="min-w-0">
+                          <RedirectVerdictBlock verdict={entry.verdict} ips={entry.record.result_info} />
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[0.6875rem] text-muted tabular-nums">
+                            <span>
+                              {t("networkDns.redirects.dynamicTtl", {
+                                seconds: entry.record.ttl_secs,
+                              })}
+                            </span>
+                            <span className="font-sans">
+                              {t(
+                                entry.blockMetadata
+                                  ? "networkDns.redirects.metaIntercept"
+                                  : "networkDns.redirects.metaPassthrough",
+                              )}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     ))}

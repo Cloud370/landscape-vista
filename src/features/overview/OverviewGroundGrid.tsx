@@ -262,6 +262,7 @@ export function DnsCard({ dns, status, className }: {
           <GuideHoverCard
             topic="dns"
             facts={dns ? [
+              { label: t("overview.dnsSummary.window"), value: t("overview.dnsSummary.minutes", { count: dns.windowSeconds / 60 }) },
               { label: t("overview.dnsSummary.total"), value: formatNumber(dns.queries) },
               { label: t("overview.dnsSummary.effective"), value: formatNumber(dns.effective) },
               { label: t("overview.dnsSummary.hits"), value: formatNumber(dns.cacheHits) },

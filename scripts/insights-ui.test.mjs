@@ -42,6 +42,7 @@ import {
 import {
   buildDnsCompositionSegments,
   buildDnsHistoryServerParams,
+  DNS_TOKEN_KEY_SET,
   extractManagedDnsSearchSlice,
   formatDnsCacheHitRate,
   formatDnsSharePct,
@@ -63,6 +64,17 @@ import {
   positionOnLogRuler,
 } from "../src/features/insights/dns/stage-model.ts";
 import { dnsSummary } from "../src/lib/domain/insights.ts";
+import { removeQueryToken } from "../src/lib/domain/collection/query.ts";
+
+test("removing a named DNS flow chip drops the original token and keeps other filters", () => {
+  const flows = new Map([[12, { flowId: 12, label: "Work" }]]);
+  const query = "flow:Work type:A";
+  const { flowId, flowToken } = parseDnsFilters(query, "all", flows);
+  assert.equal(flowId, 12);
+  const next = removeQueryToken(query, "flow", flowToken, DNS_TOKEN_KEY_SET);
+  assert.equal(next, "type:A");
+  assert.equal(parseDnsFilters(next, "all", flows).flowId, undefined);
+});
 
 const sampleOverview = {
   wanLinks: [

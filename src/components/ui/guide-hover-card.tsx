@@ -12,12 +12,38 @@ interface GuideProps {
   children?: ReactNode;
   variant?: "label" | "region";
   tip?: ReactNode;
+  triggerSlot?: string;
 }
 
-export function GuideHoverCard({ topic, facts, children, tip, variant = "label" }: GuideProps) {
-  const { t } = useTranslation();
+interface ParsedDetailLine {
+  label: string | null;
+  body: string;
+}
+
+function parseDetailLines(raw: string): ParsedDetailLine[] {
+  return raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const zhIdx = line.indexOf("：");
+      if (zhIdx > 0 && zhIdx <= 12) {
+        return { label: line.slice(0, zhIdx + 1), body: line.slice(zhIdx + 1).trim() };
+      }
+      const enIdx = line.indexOf(": ");
+      if (enIdx > 0 && enIdx <= 26) {
+        return { label: line.slice(0, enIdx + 1), body: line.slice(enIdx + 2).trim() };
+      }
+      return { label: null, body: line };
+    });
+}
+
+export function GuideHoverCard({ topic, facts, children, tip, triggerSlot, variant = "label" }: GuideProps) {
+  const { t, i18n } = useTranslation();
   const { category, docsUrl } = guides[topic];
   const title = t(`guide.${topic}.title`);
+  const detailKey = `guide.${topic}.detail`;
+  const detailLines = i18n.exists(detailKey) ? parseDetailLines(t(detailKey)) : [];
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLSpanElement>(null);
@@ -82,6 +108,7 @@ export function GuideHoverCard({ topic, facts, children, tip, variant = "label" 
         type="button"
         ref={anchor}
         data-guide={topic}
+        data-slot={triggerSlot}
         popoverTarget={id}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -118,30 +145,46 @@ export function GuideHoverCard({ topic, facts, children, tip, variant = "label" 
         onToggle={(e) => setOpen(e.currentTarget.matches(":popover-open"))}
         onPointerEnter={cancel}
         onPointerLeave={(e) => { if (e.pointerType !== "touch") leave(); }}
-        className="vista-guide glass-surface fixed inset-auto m-0 max-h-[calc(100dvh-1.5rem)] w-[min(21rem,100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-drawer border border-hairline p-3.5 text-left font-sans text-xs leading-relaxed font-normal tracking-normal whitespace-normal text-ink shadow-overlay [overflow-wrap:anywhere]"
+        className="vista-guide glass-surface fixed inset-auto m-0 max-h-[calc(100dvh-1.5rem)] w-[min(23.5rem,100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-drawer border border-hairline p-4 text-left font-sans text-xs leading-relaxed font-normal tracking-normal whitespace-normal text-ink shadow-overlay [overflow-wrap:anywhere]"
       >
         <span className="flex items-center justify-between gap-3">
-          <strong className="text-sm font-semibold">{title}</strong>
-          <span className="shrink-0 rounded-badge bg-accent-soft px-1.5 py-0.5 text-[0.6875rem] font-medium text-accent">
+          <strong className="text-sm font-semibold tracking-tight text-ink">{title}</strong>
+          <span className="shrink-0 rounded-badge bg-accent-soft px-2 py-0.5 text-[0.6875rem] font-medium text-accent">
             {t(`guide.${category}`)}
           </span>
         </span>
-        <span className="mt-1.5 block text-muted">{t(`guide.${topic}.description`)}</span>
-        <span className="my-2.5 block space-y-1.5 rounded-control border border-hairline bg-surface/65 px-2.5 py-2">
-          {facts.map(({ label, value }, index) => (
-            <span key={label} className="flex items-baseline gap-2">
-              <span aria-hidden="true" className={cn("size-1.5 shrink-0 self-center rounded-full",
-                ["bg-download", "bg-memory", "bg-upload", "bg-muted"][index])} />
-              <span className="text-muted">{label}</span>
-              <span className="ml-auto min-w-0 text-right font-medium tabular-nums">{value}</span>
-            </span>
-          ))}
+        <span className="mt-2 block text-[0.8125rem] leading-snug font-medium text-ink/90 [text-wrap:pretty]">
+          {t(`guide.${topic}.description`)}
         </span>
-        <span className="flex items-start gap-1.5">
-          <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-muted" />
+        {detailLines.length > 0 ? (
+          <span className="mt-2.5 block space-y-1.5 border-l-2 border-hairline pl-2.5 text-xs leading-relaxed text-muted">
+            {detailLines.map((line, index) => (
+              <span key={index} className="block">
+                {line.label ? (
+                  <strong className="font-semibold text-ink">{line.label} </strong>
+                ) : null}
+                <span>{line.body}</span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {facts.length > 0 ? (
+          <span className="my-3 block space-y-1.5 rounded-control border border-hairline/80 bg-surface/75 px-3 py-2">
+            {facts.map(({ label, value }, index) => (
+              <span key={label} className="flex items-baseline gap-2">
+                <span aria-hidden="true" className={cn("size-1.5 shrink-0 self-center rounded-full",
+                  ["bg-download", "bg-memory", "bg-upload", "bg-muted"][index % 4])} />
+                <span className="text-muted">{label}</span>
+                <span className="ml-auto min-w-0 text-right font-mono font-semibold text-ink tabular-nums">{value}</span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        <span className="mt-2.5 flex items-start gap-2 rounded-control border border-accent/20 bg-accent-soft/30 px-2.5 py-2 text-xs leading-relaxed text-ink/90">
+          <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-accent" strokeWidth={1.8} />
           <span>{tip ?? t(`guide.${topic}.tip`)}</span>
         </span>
-        <span className="mt-2.5 flex items-center gap-1.5 border-t border-hairline pt-2 text-[0.6875rem] text-muted">
+        <span className="mt-3 flex items-center gap-1.5 border-t border-hairline/80 pt-2.5 text-[0.6875rem] text-muted">
           <BookOpen className="size-3.5" />
           {docsUrl ? (
             <a href={docsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">

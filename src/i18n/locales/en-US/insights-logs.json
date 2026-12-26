@@ -2,18 +2,21 @@
   "guide": {
     "connectionsLive": {
       "title": "Live connections",
-      "description": "Snapshot of active sessions from Landscape’s WAN-side eBPF conntrack table (refreshed every 5s by default), covering LAN-to-WAN and router outbound sessions while excluding pure LAN-to-LAN traffic. Header active count, protocol breakdown, and throughput strictly measure active sessions, while row order starts locked so rates update calmly in place.",
-      "tip": "Click any measurement quadrant or the zero-rate band to filter sessions below. Hovering dots and table rows highlights both; click any row for the full 5-tuple and traffic links."
+      "description": "Inspect active WAN sessions and live throughput in real time.",
+      "detail": "Data source: WAN-side eBPF conntrack snapshot refreshed every 5s, excluding pure LAN traffic.\nCalm scanning: Row order starts locked so rates update in place; scatter quadrants cross-filter the ledger.",
+      "tip": "Click the top-right High-rate Long-lived quadrant to isolate heavy downloads or streams instantly."
     },
     "connectionHistory": {
       "title": "Connection history",
-      "description": "Queries persisted connection summaries stored on the router with lifetime ingress and egress bytes and packets. All filtering, sorting, and pagination run server-side.",
-      "tip": "Combine time window, source or destination IP, ports, and flow to investigate past bursts or closed sessions."
+      "description": "Search persisted past sessions by time window, client IP, port, or flow.",
+      "detail": "Accounting: Sums lifetime ingress and egress bytes and packets per session on the router.\nStable paging: Anchors the selected window so pagination never drifts while new rows arrive.",
+      "tip": "Combine time range, source IP, and flow filters to trace overnight spikes or closed transfers."
     },
     "dnsLogStatus": {
       "title": "DNS query logs and outcomes",
-      "description": "Records queries handled by Landscape’s built-in DNS resolver with client IP, domain, record type, latency, and outcome. Cache hit rate uses effective queries as the denominator; filtered and blocked reflect your DNS rules; only errors indicate lookup faults.",
-      "tip": "Start with the header Error/Blocked badges or Slow ≥200ms to isolate lagging upstreams, then open any row to run Domain Route Trace against current rules."
+      "description": "Trace individual domain lookups, latency, and resolution outcomes.",
+      "detail": "Outcomes: Cache hits answer locally; Filtered and Blocked follow your rules; only Errors mean lookup faults.\nServer-side search: Queries run directly on the router across client IP, record type, and latency.",
+      "tip": "Use Slow ≥200ms to catch lagging upstreams, then launch Domain Route Trace directly from a log modal."
     }
   },
   "connections": {
@@ -99,10 +102,12 @@
       "mobileCounts": "Active rate {{active}} · Zero-rate {{zero}}",
       "tooltipClusterTitle": "{{count}} clustered sessions",
       "tooltipZeroTitle": "{{count}} zero-rate sessions",
-      "tooltipZeroHint": "Click bottom band to filter 0 bps sessions"
+      "tooltipZeroHint": "Click bottom band to filter 0 bps sessions",
+      "show": "Show connection plot",
+      "hide": "Hide connection plot"
     },
     "live": {
-      "searchPlaceholder": "Search IP, device, or proto: / flow:",
+      "searchPlaceholder": "IP, device, proto: or flow:",
       "orderLocked": "Order locked",
       "unavailableTitle": "Live connections unavailable",
       "unavailableDesc": "This router didn’t expose the live connection metrics endpoint.",
@@ -307,7 +312,7 @@
     "stage": {
       "riverTitle": "Resolution flow",
       "riverHint": "Proportional bands · click any branch to filter logs",
-      "minutePulseLabel": "5-min pulse",
+      "minutePulseLabel": "Last 5 min",
       "minutePulseTooltip": "{{time}} · {{queries}} queries · {{hits}} hits · {{errors}} errors",
       "windowAggregateNote": "Window aggregate",
       "branches": {
@@ -318,8 +323,7 @@
         "failures": "Errors"
       },
       "uncachedMenuTitle": "Filter uncached outcome",
-      "latencyLiveTitle": "Latency buckets & percentiles",
-      "latencyHistoryTitle": "Latency scale & slowest domains",
+      "latencyTitle": "DNS latency",
       "rulerTitle": "Percentile ruler",
       "avgShort": "Avg",
       "maxLabel": "Max",
@@ -333,7 +337,9 @@
       "quickCrossLabel": "Quick summary chips",
       "topDomainsTab": "Top domains",
       "topClientsTab": "Top clients",
-      "quickScopeNote": "Window summary · separate from log filters"
+      "quickScopeNote": "Window summary · separate from log filters",
+      "showCharts": "Show charts",
+      "hideCharts": "Hide charts"
     },
     "presetsLabel": "Quick filters",
     "presets": {
@@ -344,7 +350,7 @@
       "error": "Errors",
       "hit": "Cache hit"
     },
-    "searchPlaceholder": "Search domain, or domain: / src: / type: / flow:",
+    "searchPlaceholder": "Domain, src:, type:, flow:",
     "tokenDomain": "Domain",
     "tokenSrc": "Client",
     "tokenType": "Type",
@@ -377,7 +383,9 @@
       "pageEmpty": "0 results",
       "offsetCapped": "Browsing capped at first {{max}} results; refine filters to narrow",
       "prevPage": "Previous",
-      "nextPage": "Next"
+      "nextPage": "Next",
+      "jumpPage": "Go to page, {{total}} pages total",
+      "jumpGo": "Go"
     },
     "detail": {
       "title": "DNS query detail",

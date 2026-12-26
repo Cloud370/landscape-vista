@@ -11,6 +11,7 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (next: T) => void;
   ariaLabel: string;
+  variant?: "compact" | "field";
   size?: "xs" | "sm";
   disabled?: boolean;
   className?: string;
@@ -22,6 +23,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   size = "xs",
+  variant = "compact",
   disabled: groupDisabled = false,
   className,
 }: SegmentedControlProps<T>) {
@@ -32,6 +34,7 @@ export function SegmentedControl<T extends string>({
       data-slot="segmented-control"
       className={cn(
         "inline-flex max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] bg-surface-subtle p-0.5",
+        variant === "field" && "h-10 w-full items-stretch border border-hairline",
         className,
       )}
     >
@@ -47,9 +50,10 @@ export function SegmentedControl<T extends string>({
             disabled={disabled}
             onClick={() => { if (!disabled) onChange(opt.value); }}
             className={cn(
-              "shrink-0 rounded-[var(--radius-badge)] font-medium whitespace-nowrap transition-colors",
+              "rounded-[var(--radius-badge)] font-medium transition-colors",
+              variant === "field" ? "min-w-0 flex-1 px-1 text-xs [overflow-wrap:anywhere]" : "shrink-0 whitespace-nowrap",
               disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
-              size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs",
+              variant === "compact" && (size === "xs" ? "px-2 py-1.5 text-xs sm:px-2.5 sm:py-1" : "px-3 py-1 text-xs"),
               active
                 ? "bg-surface text-ink shadow-control"
                 : disabled

@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import {
-  ArrowUpRight, ArrowLeftRight, BookOpen, Boxes, ChartNoAxesCombined, Check, CodeXml,
+  AlertTriangle, ArrowUpRight, ArrowLeftRight, BookOpen, Boxes, ChartNoAxesCombined, CodeXml,
   Layers, Link2, MemoryStick, RefreshCw, Tags,
 } from "lucide-react";
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { SectionSubNav } from "@/components/layout/SectionSubNav";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { KeyValueRow } from "@/components/ui/key-value-row";
@@ -12,6 +13,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import {
   LANDSCAPE_DOCS_URL, LANDSCAPE_RELEASES_URL, MIN_SUPPORTED_LANDSCAPE_VERSION, SUPPORTED_LANDSCAPE_SERIES,
 } from "@/lib/domain/compatibility";
+import { cn } from "@/lib/utils";
 import type { VistaSectionMeta } from "@/router/routes";
 import { CompatibilityBadge, CompatibilityDetails } from "./RouterCompatibility";
 import { useRouterSystem } from "./useRouterSystemQuery";
@@ -47,7 +49,7 @@ function ModulesCard() {
               <li key={id} className="flex items-center gap-2.5 py-2.5">
                 <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.6} />
                 <span className="min-w-0 flex-1">{t(`about.module.${id}`)}</span>
-                <Check className="size-3.5 shrink-0 text-healthy" />
+                <Badge variant="neutral" size="sm">{t("about.builtIn")}</Badge>
               </li>
             );
           })}
@@ -71,21 +73,31 @@ function ResourcesCard() {
         </h2>
       </CardHeader>
       <ul className="divide-y divide-hairline px-4 py-1">
-        {resources.map(({ id, href, icon: Icon }) => (
-          <li key={id}>
-            <a
-              href={href} target="_blank" rel="noopener noreferrer"
-              className="group -mx-2 flex items-center gap-2.5 rounded-control px-2 py-2 text-[13px] outline-accent transition-colors hover:bg-surface-subtle focus-visible:outline-2"
-            >
-              <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.6} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium group-hover:text-accent">{t(`about.links.${id}`)}</span>
-                <span className="block text-xs text-muted">{t(`about.links.${id}Hint`)}</span>
-              </span>
-              <ArrowUpRight className="size-3.5 shrink-0 text-hint group-hover:text-accent" />
-            </a>
-          </li>
-        ))}
+        {resources.map(({ id, href, icon: Icon }) => {
+          const offline = __VISTA_MOCK__ && id === "api";
+          return (
+            <li key={id}>
+              <a
+                href={href} target="_blank" rel="noopener noreferrer"
+                aria-disabled={offline || undefined}
+                tabIndex={offline ? -1 : undefined}
+                onClick={offline ? (event) => event.preventDefault() : undefined}
+                onAuxClick={offline ? (event) => event.preventDefault() : undefined}
+                className={cn(
+                  "group -mx-2 flex items-center gap-2.5 rounded-control px-2 py-2 text-[13px] outline-accent transition-colors focus-visible:outline-2",
+                  offline ? "cursor-default text-muted" : "hover:bg-surface-subtle",
+                )}
+              >
+                <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.6} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block font-medium", !offline && "group-hover:text-accent")}>{t(`about.links.${id}`)}</span>
+                  <span className="block text-xs text-muted">{t(offline ? "about.links.apiOffline" : `about.links.${id}Hint`)}</span>
+                </span>
+                {!offline ? <ArrowUpRight className="size-3.5 shrink-0 text-hint group-hover:text-accent" /> : null}
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
@@ -93,7 +105,7 @@ function ResourcesCard() {
 
 export function AboutPage({ section }: { section: VistaSectionMeta }) {
   const { t } = useTranslation();
-  const { info, version, status, notice, isFetching, refresh } = useRouterSystem();
+  const { info, version, status, notice, isFetching, infoError, capabilitiesError, refresh } = useRouterSystem();
   const loading = info === undefined;
   const missing = loading ? t("about.loading") : t("about.notReported");
   return (
@@ -113,6 +125,12 @@ export function AboutPage({ section }: { section: VistaSectionMeta }) {
               <VistaLogo />{t("about.product")}
             </h2>
           </CardHeader>
+          {infoError || capabilitiesError ? (
+            <p role="status" className="flex items-start gap-2 border-b border-hairline bg-warn-soft px-4 py-2 text-xs text-warn sm:px-6">
+              <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+              {t("about.refreshFailed")}
+            </p>
+          ) : null}
           <div className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
             <div className="flex min-w-0 flex-col justify-center gap-2 p-4 sm:p-6">
               <p className="text-xs text-muted">{t("about.version")}</p>

@@ -2,17 +2,23 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { useToast } from "@/components/ui/toast";
 import { saveDnsRedirect } from "@/lib/api/dns";
 import { DnsSourceBuilder } from "./DnsSourceBuilder";
 import {
   parseIpListInput,
+  parseDnsInteger,
+  pendingDnsSource,
+  toggleDnsFlowToken,
   type DnsRedirectAnswerMode,
   type DnsRedirectConfig,
   type DnsRuleSource,
+  EMPTY_DNS_SOURCE_TEXT,
 } from "./dns-workbench-model";
 
 interface DnsRedirectModalProps {
@@ -68,8 +74,8 @@ function parseFlowIds(raw: string): { ok: true; ids: number[] } | { ok: false } 
     .filter(Boolean);
   const ids: number[] = [];
   for (const token of tokens) {
-    const num = Number(token);
-    if (!Number.isInteger(num) || num < 0 || num > 255) return { ok: false };
+    const num = parseDnsInteger(token, 255);
+    if (num === null) return { ok: false };
     if (!ids.includes(num)) ids.push(num);
   }
   return { ok: true, ids };
@@ -89,12 +95,15 @@ export function DnsRedirectModal({
 
   const [snapshot, setSnapshot] = useState<DnsRedirectConfig | null>(redirect);
   const [draft, setDraft] = useState<RedirectDraft>(() => buildRedirectDraft(redirect));
+  const [sourceText, setSourceText] = useState(EMPTY_DNS_SOURCE_TEXT);
+  const [pendingError, setPendingError] = useState<"domain" | "geo" | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [submitError, setSubmitError] = useState<{ kind: "stale" | "error"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const openKey = open ? (redirect?.id ?? "new") : null;
+  const sessionRef = useEditorSession(openKey);
   const lastInitKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -107,8 +116,11 @@ export function DnsRedirectModal({
     setSnapshot(redirect);
     setDraft(buildRedirectDraft(redirect));
     setFieldErrors({});
+    setSourceText(EMPTY_DNS_SOURCE_TEXT);
+    setPendingError(null);
     setSubmitError(null);
     setSaving(false);
+    setReloading(false);
   }, [openKey, redirect]);
 
   const scopeOptions = useMemo<SegmentedOption<ScopeMode>[]>(
@@ -127,24 +139,19 @@ export function DnsRedirectModal({
     [t],
   );
 
-  const parsedCustomFlowSet = useMemo(() => {
-    const parsed = parseFlowIds(draft.applyFlowsText);
-    return new Set(parsed.ok ? parsed.ids : []);
-  }, [draft.applyFlowsText]);
+  const parsedCustomFlowSet = useMemo(
+    () => new Set(draft.applyFlowsText.split(/[\s,;]+/).map((token) => parseDnsInteger(token, 255))),
+    [draft.applyFlowsText],
+  );
 
   const toggleKnownFlow = (flowId: number) => {
-    const parsed = parseFlowIds(draft.applyFlowsText);
-    const current = parsed.ok ? [...parsed.ids] : [];
-    const next = current.includes(flowId)
-      ? current.filter((id) => id !== flowId)
-      : [...current, flowId].sort((a, b) => a - b);
-    setDraft((prev) => ({ ...prev, applyFlowsText: next.join(", ") }));
+    setDraft((prev) => ({ ...prev, applyFlowsText: toggleDnsFlowToken(prev.applyFlowsText, flowId) }));
     setFieldErrors((prev) => ({ ...prev, apply_flows: undefined }));
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || reloading) return;
     setFieldErrors({});
     setSubmitError(null);
 
@@ -159,11 +166,13 @@ export function DnsRedirectModal({
       }
     }
 
-    if (draft.enable && draft.matchRules.length === 0) {
+    const pendingSource = pendingDnsSource(sourceText);
+    setPendingError(pendingSource);
+    if (!pendingSource && draft.enable && draft.matchRules.length === 0) {
       nextErrors.match_rules = t("networkDns.errors.missingMatchRules");
     }
 
-    if (Object.keys(nextErrors).length > 0) {
+    if (pendingSource || Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       return;
     }
@@ -171,6 +180,7 @@ export function DnsRedirectModal({
     const resultInfo =
       draft.answerMode === "static_ips" ? parseIpListInput(draft.resultIpsText) : [];
 
+    const callSession = sessionRef.current;
     setSaving(true);
     const payload = {
       remark: draft.remark.trim(),
@@ -185,6 +195,7 @@ export function DnsRedirectModal({
     const res = snapshot
       ? await saveDnsRedirect(snapshot, payload)
       : await saveDnsRedirect(null, payload);
+    if (sessionRef.current !== callSession) return;
     setSaving(false);
 
     if (res.kind === "success") {
@@ -234,12 +245,13 @@ export function DnsRedirectModal({
   };
 
   const handleReload = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
-      onOpenChange(false);
+      if (sessionRef.current === callSession) onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
@@ -323,20 +335,12 @@ export function DnsRedirectModal({
             />
           </FormField>
 
-          <div className="flex items-end pb-1.5">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-              <input
-                type="checkbox"
-                disabled={saving}
-                checked={draft.enable}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, enable: event.target.checked }))
-                }
-                className="size-4 rounded accent-accent"
-              />
-              <span>{t("networkDns.redirectModal.enable")}</span>
-            </label>
-          </div>
+          <SwitchRow
+            label={t("networkDns.redirectModal.enable")}
+            disabled={saving}
+            checked={draft.enable}
+            onChange={(enable) => setDraft((prev) => ({ ...prev, enable }))}
+          />
         </div>
 
         {/* Scope: Global vs Specific Flows */}
@@ -346,6 +350,7 @@ export function DnsRedirectModal({
               {t("networkDns.redirectModal.scope")}
             </span>
             <SegmentedControl
+              variant="field"
               options={scopeOptions}
               value={draft.scope}
               onChange={(next) => {
@@ -407,6 +412,12 @@ export function DnsRedirectModal({
 
         {/* Match Rules Builder */}
         <DnsSourceBuilder
+          text={sourceText}
+          onTextChange={(next) => {
+            setSourceText(next);
+            setPendingError(null);
+          }}
+          pendingError={pendingError}
           sources={draft.matchRules}
           emptyHintKey="networkDns.sourceBuilder.emptyRedirectHint"
           error={fieldErrors.match_rules}
@@ -424,6 +435,7 @@ export function DnsRedirectModal({
               {t("networkDns.redirectModal.answerMode")}
             </span>
             <SegmentedControl
+              variant="field"
               options={answerModeOptions}
               value={draft.answerMode}
               onChange={(next) => {
@@ -468,23 +480,13 @@ export function DnsRedirectModal({
             </div>
           ) : null}
 
-          <div className="space-y-1 border-t border-hairline pt-2.5">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-              <input
-                type="checkbox"
-                disabled={saving}
-                checked={draft.blockMetadataQueries}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, blockMetadataQueries: event.target.checked }))
-                }
-                className="size-3.5 rounded accent-accent"
-              />
-              <span>{t("networkDns.redirectModal.blockMetadata")}</span>
-            </label>
-            <p className="pl-5 text-[0.6875rem] text-muted">
-              {t("networkDns.redirectModal.blockMetadataHint")}
-            </p>
-          </div>
+          <SwitchRow
+            label={t("networkDns.redirectModal.blockMetadata")}
+            info={t("networkDns.redirectModal.blockMetadataHint")}
+            disabled={saving}
+            checked={draft.blockMetadataQueries}
+            onChange={(blockMetadataQueries) => setDraft((prev) => ({ ...prev, blockMetadataQueries }))}
+          />
         </div>
       </form>
     </ModalDialog>

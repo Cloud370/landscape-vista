@@ -11,6 +11,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronDown, RefreshCw, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+export { SwitchRow } from "@/components/ui/switch";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormError } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -238,65 +239,6 @@ export function SectionGroupHeading({
   );
 }
 
-export function SwitchRow({
-  id,
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  const labelId = `${id}-label`;
-  const hintId = hint ? `${id}-hint` : undefined;
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <label
-          id={labelId}
-          htmlFor={id}
-          className="block cursor-pointer text-[13px] font-medium leading-5 text-ink"
-        >
-          {label}
-        </label>
-        {hint ? (
-          <p id={hintId} className="text-xs leading-5 text-muted">
-            {hint}
-          </p>
-        ) : null}
-      </div>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-labelledby={labelId}
-        aria-describedby={hintId}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0.5 outline-accent transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50",
-          checked ? "bg-accent" : "bg-hairline",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none block size-4 rounded-full bg-surface shadow-control transition-transform",
-            checked ? "translate-x-4" : "translate-x-0",
-          )}
-        />
-      </button>
-    </div>
-  );
-}
-
 export function AdvancedDisclosure({
   open,
   onToggle,
@@ -311,6 +253,7 @@ export function AdvancedDisclosure({
     <div className="border-t border-hairline pt-3">
       <button
         type="button"
+        data-slot="advanced-disclosure-trigger"
         aria-expanded={open}
         onClick={onToggle}
         className="inline-flex cursor-pointer items-center gap-1.5 rounded-control py-1 text-xs font-medium text-muted outline-accent transition-colors hover:text-ink focus-visible:outline-2"

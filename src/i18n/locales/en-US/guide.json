@@ -8,88 +8,105 @@
     "routing": "Routing",
     "processMemory": {
       "title": "Resident and live memory",
-      "description": "RSS measures the process memory currently in physical RAM. Tracked live memory counts allocations the process hasn’t freed.",
-      "tip": "Each bar shows a share of tracked live memory. Refresh to compare usage over time."
+      "description": "Shows how much physical RAM the Landscape process uses and which subsystem holds it.",
+      "detail": "Resident (RSS): Physical memory currently occupied by the router process.\nTracked live memory: Heap allocations not yet freed, used as the baseline for subsystem shares.",
+      "tip": "Refresh a few minutes apart to spot whether a subsystem is growing steadily."
     },
     "initConfig": {
       "title": "Restoring at startup",
-      "description": "Validation checks the file and its version. Once you confirm the write, the router restores the file at the next startup.",
-      "tip": "Back up your current settings and check the sign-in address in the new configuration."
+      "description": "Imports a complete TOML snapshot to rebuild router settings on the next boot.",
+      "detail": "Safe validation: Checks syntax and Landscape version without disrupting the live session.\nWhen it applies: After you confirm the write, Landscape loads the file on next startup.",
+      "tip": "Export a current backup first and verify that the admin address in the new file is reachable."
     },
     "wan": {
       "title": "WAN links and checks",
-      "description": "The primary link carries default-route traffic, while secondary or backup links handle targeted flows or failover.",
-      "tip": "A solid green dot means health checks passed; a hollow green ring means the link is running with checks disabled."
+      "description": "External broadband uplinks supporting multi-WAN policies and failover.",
+      "detail": "Roles: Default routing (Flow 0) uses the primary link; secondary links serve custom flows or failover.\nStatus dots: Solid green means health checks passed; hollow ring means running with checks off.",
+      "tip": "Click any uplink to inspect its public IP, IPv6 prefix, and session details."
     },
     "traffic": {
       "title": "Live throughput",
-      "description": "Aggregated live throughput from WAN eBPF connection counters (sampled every 5s from the client’s view: ↓ download, ↑ upload), excluding pure LAN-to-LAN traffic.",
-      "tip": "To see who is using bandwidth, open Traffic & Insights → Traffic Flow for per-device and flow attribution."
+      "description": "Real-time internet bandwidth across all WAN uplinks, sampled every 5 seconds.",
+      "detail": "Scope: Sums WAN eBPF connection counters from the client's view (↓ download, ↑ upload).\nExcluded: Pure LAN-to-LAN transfers between local devices are not counted here.",
+      "tip": "Open Insights · Traffic Flow to see which device or flow is driving bandwidth."
     },
     "latency": {
       "title": "Link latency",
-      "description": "Round-trip time and packet loss periodically measured by Landscape over the selected WAN when health checks are enabled.",
-      "tip": "If only one link spikes, check whether its upload bandwidth was saturated at the same time."
+      "description": "Live round-trip time and packet loss measured over each enabled WAN uplink.",
+      "detail": "How it works: When health checks are enabled, Landscape probes the target periodically per WAN.\nScope: Reflects path quality to the probe target, not every destination on the internet.",
+      "tip": "If one uplink spikes alone, check whether its upload bandwidth is saturated."
     },
     "load": {
       "title": "CPU load average",
-      "description": "Linux 1 / 5 / 15-minute averages of runnable plus waiting tasks. Compared against logical cores, values below core count leave headroom while values sustained above it mean tasks are queueing.",
-      "tip": "A 1-minute spike is usually transient; inspect containers and services if the 15-minute average stays high."
+      "description": "Shows how busy the router's CPU queue has been over the last 1, 5, and 15 minutes.",
+      "detail": "How to read it: Compare against logical core count. Below core count leaves headroom; sustained above means queueing.\nWindows: 1m shows brief spikes, while 15m reflects sustained pressure.",
+      "tip": "Short 1m spikes are usually harmless; inspect containers and services if 15m stays high."
     },
     "memory": {
       "title": "Memory and swap",
-      "description": "System-wide memory in use across Landscape, containers (including exit containers), and host services; swap reflects host configuration.",
-      "tip": "Open Memory diagnostics to inspect Landscape’s own subsystem allocations."
+      "description": "Whole-host memory usage across Landscape, containers, and OS services.",
+      "detail": "Scope: Includes the Landscape daemon, Docker or native containers, and Linux system services.\nSwap: Reflects host-configured swap space usage.",
+      "tip": "Open Insights · Memory to break down Landscape's own internal subsystems."
     },
     "connections": {
       "title": "Active connections",
-      "description": "Active sessions tracked by Landscape’s WAN-side eBPF conntrack table, covering LAN-to-WAN forwarding and WAN sessions while excluding pure LAN-to-LAN traffic.",
-      "tip": "If sessions spike, check Traffic & Insights → Connections by device for heavy downloads or P2P activity."
+      "description": "Total live network sessions currently tracked across WAN uplinks.",
+      "detail": "Source: Read directly from Landscape's WAN-side eBPF conntrack table.\nScope: Covers LAN-to-WAN forwarding and router outbound sessions, excluding pure LAN traffic.",
+      "tip": "If sessions surge unexpectedly, inspect per-device counts under Insights · Connections."
     },
     "lan": {
       "title": "LAN interfaces",
-      "description": "Devices are discovered via DHCP leases and ARP and grouped under their uplink port (clients behind a switch or AP roll up to that port). LAN rates sum online source-IP stats on each port.",
-      "tip": "“No rate stats” means no attributable counter source on that port, not a fault; “Idle” means counters report zero."
+      "description": "Discovered local clients and aggregated live rates grouped by LAN uplink port.",
+      "detail": "Grouping: Clients found via DHCP or ARP roll up to their uplink port (including behind switches or APs).\nReading states: Idle means counters report zero; No rate stats means no attributable counter source yet.",
+      "tip": "Select any LAN interface to jump straight to Devices filtered for that subnet."
     },
     "flow": {
       "title": "Flows and exits",
-      "description": "Landscape matches traffic by source device or domain rule into a flow, then forwards it to weighted WAN or container exits. Flows without active exits drop matching traffic (⊘ Blocked).",
-      "tip": "Click a flow to trace a sample domain’s matched rule and candidate exits."
+      "description": "Landscape's core policy lane sending matched devices or domains to chosen exits.",
+      "detail": "How it works: Traffic matches a Flow by device, IP, or DNS rule, then exits via weighted WAN or container links.\nComing from other routers: Combines OpenWrt policy routing and Clash groups; an empty custom flow explicitly blocks traffic.",
+      "tip": "Click a flow to run a read-only domain trace showing its matched rule and candidate exits."
     },
     "dns": {
       "title": "DNS cache hit rate",
-      "description": "Built-in Landscape DNS stats over the last 5 minutes. Cache hits answer locally without upstream trips; forwarded queries follow DNS rules to upstreams (normal). Hit rate divides by effective queries (excluding filtered, blocked, and failed), while the breakdown bar covers all queries.",
-      "tip": "A low hit rate usually just reflects diverse domains. Watch for red Failed segments instead."
+      "description": "Share of lookups answered directly from the router cache in the displayed window.",
+      "detail": "Outcomes: Cache hits answer locally; Forwarded follows DNS rules to upstreams (normal).\nDenominator: Hit rate divides by effective queries (excluding filtered, blocked, and failed), while the bar shows all queries.",
+      "tip": "A lower hit rate often just means diverse browsing; focus on red Failed spikes instead."
     },
     "filters": {
       "title": "Query outcomes",
-      "description": "Filtered (such as IPv4/IPv6-only) and blocked counts come from your configured DNS rules and represent expected policy actions. Only Failed (upstream timeout or lookup error) signals a fault.",
-      "tip": "When a site won’t open, run Domain Route Trace to verify which rule matched."
+      "description": "Separates expected policy actions from genuine upstream DNS failures.",
+      "detail": "Policy actions: Filtered (such as IPv4-only) and Blocked come from your own DNS rules.\nFault signal: Only red Failed counts indicate upstream timeouts or lookup errors.",
+      "tip": "If a site fails to load, open Domain Route Trace in the top bar to see which rule matched."
     },
     "percentile": {
       "title": "DNS response times",
-      "description": "Latency across all queries handled by Landscape over the last 5 minutes (including cache hits). Typical (P50) means half finish faster; Slowest 5% (P95) captures tail slowness.",
-      "tip": "If typical stays steady while slowest 5% rises, an upstream is likely lagging. Check DNS Logs by upstream."
+      "description": "Compares typical and slow-tail lookup times in the displayed window.",
+      "detail": "Percentiles: P50 (typical) means half finish faster; P95 (slowest 5%) exposes lagging upstreams.\nScope: Covers all queries handled by Landscape's DNS resolver, including cache hits.",
+      "tip": "If P50 stays flat while P95 rises, check DNS Logs with Slow ≥200ms to spot the slow upstream."
     },
     "rule": {
       "title": "DNS rule matching",
-      "description": "The domain or domain list selects a DNS rule. It determines the upstream resolver and can restrict the address type.",
-      "tip": "“IPv4 only (only_ipv4)” keeps IPv4 addresses only. Check rule order in Network settings."
+      "description": "Decides which upstream resolver answers a domain and attaches optional routing marks.",
+      "detail": "Evaluation: Rules run in ascending index order per flow; the first match wins.\nExtra controls: Can also restrict IPv4/IPv6 answers or redirect subsequent traffic to another flow.",
+      "tip": "Adjust rule ordering or upstream bindings under Network · DNS."
     },
     "mark": {
       "title": "Flow marks",
-      "description": "A rule can assign a routing action. A redirect selects a route, which maps to an interface or a container.",
-      "tip": "These are configured exits. Actual forwarding also depends on link health and weights."
+      "description": "Automatically tags matched domain connections so packets follow a chosen flow exit.",
+      "detail": "How it works: Redirect steers connections for resolved IPs into a target flow's WAN or container exits.\nComing from other routers: Replaces manual DNS-to-ipset plus policy routing in a single integrated step.",
+      "tip": "Candidate exits reflect configured policy; live forwarding also depends on link health and weights."
     },
     "cores": {
       "title": "Per-core load",
-      "description": "Landscape packet forwarding relies heavily on NIC interrupts and softirq, so a single saturated core can bottleneck throughput even when total CPU looks low.",
-      "tip": "If one core stays near 100%, inspect NIC multi-queue and RPS/RSS interrupt steering."
+      "description": "Spots single-core softirq bottlenecks hidden behind low overall CPU usage.",
+      "detail": "Why it matters: Packet forwarding can saturate one NIC queue core even when total CPU reads 20%.\nWhere to tune: Adjust per-interface RPS/XPS CPU affinity inside Network · Topology.",
+      "tip": "If one core stays near 100%, check multi-queue and RPS/XPS steering on active WAN or LAN NICs."
     },
     "trafficAttribution": {
       "title": "Traffic attribution scope",
-      "description": "Groups traffic by source IP and matched flow. Live view covers identified online LAN devices; historical windows sum lifetime bytes of active connections and label router-originated WAN traffic, external sources, and unidentified IPs separately from LAN clients.",
-      "tip": "Click a device or flow in the diagram to filter the table below; exits on the right still show live rates in history mode."
+      "description": "Breaks down router throughput by client device, policy flow, and exit link.",
+      "detail": "Live view: Tracks active LAN devices in real time while keeping zero-rate silent sessions in the ledger.\nHistory view: Sums lifetime bytes of active sessions in the window, separating router and external sources from LAN clients.",
+      "tip": "Click any device or flow in the diagram to filter the table; right-hand exits remain live in history mode."
     },
     "copyLink": "Copy guide link",
     "copied": "Copied",

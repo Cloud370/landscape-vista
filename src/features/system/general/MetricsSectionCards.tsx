@@ -153,7 +153,7 @@ export function ConnectMetricCard({ persistentSupported }: { persistentSupported
           <SwitchRow
             id="connect-metric-enabled"
             label={t("general.metrics.enabled")}
-            hint={t("general.metrics.connectHint")}
+            info={t("general.metrics.connectHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
@@ -479,7 +479,7 @@ export function DnsMetricCard({ persistentSupported }: { persistentSupported: bo
           <SwitchRow
             id="dns-metric-enabled"
             label={t("general.metrics.enabled")}
-            hint={t("general.metrics.dnsHint")}
+            info={t("general.metrics.dnsHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}

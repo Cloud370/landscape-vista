@@ -2,13 +2,15 @@
   "guide": {
     "deviceIpSource": {
       "title": "IPv4 address source",
-      "description": "Shows how Landscape observed this IPv4 on the LAN. Static comes from an enrolled reservation, Lease comes from Landscape's DHCPv4 table with remaining lease time, and ARP only means seen in neighbor discovery without a DHCPv4 lease.",
-      "tip": "A new static IP takes effect on the client's next DHCP renewal; persistent ARP only usually means a manually configured client IP or an external DHCP server."
+      "description": "Shows whether a client's LAN IP is reserved, leased by DHCP, or self-assigned.",
+      "detail": "Static: Bound to an enrolled MAC reservation in Landscape.\nLease: Assigned by Landscape DHCPv4 with a live remaining lease countdown.\nARP only: Observed in neighbor tables without a DHCPv4 lease (manual IP or external DHCP).",
+      "tip": "A new static reservation takes effect on the client's next DHCP renewal."
     },
     "devicePresence": {
       "title": "Recent 24-scan presence",
-      "description": "Records ARP reachability across the most recent 24 scan intervals in Landscape's LAN device directory (oldest left to latest right). It tracks neighbor scan responses, not a 24-hour clock or WAN throughput.",
-      "tip": "Sleeping phones or rotating MAC addresses can leave gaps; if an active client shows no trail, check discovery on its LAN interface."
+      "description": "24 micro-bars showing whether this client answered recent LAN ARP scans.",
+      "detail": "Reading order: Oldest on the left to newest on the right, one slot per periodic scan.\nHonest scope: Tracks local neighbor reachability, not a 24-hour clock or WAN throughput.",
+      "tip": "Sleeping phones or rotating MACs can leave gaps; if an active host shows empty, check LAN discovery."
     }
   },
   "devices": {
@@ -30,7 +32,7 @@
       "unnamed": "Unnamed",
       "mismatch": "Name mismatch"
     },
-    "searchPlaceholder": "Search name, IP, MAC, or source:",
+    "searchPlaceholder": "Search device, IP, or MAC",
     "tokens": {
       "iface": "Interface",
       "source": "Source",
@@ -81,7 +83,10 @@
       "overflowTooltip": "{{count}} more devices. Click to filter this subnet",
       "overflowWithOfflineTooltip": "{{count}} more devices ({{offline}} offline). Click to filter this subnet",
       "expandSubnets": "Show {{count}} more subnets",
-      "collapseSubnets": "Show fewer subnets"
+      "collapseSubnets": "Show fewer subnets",
+      "attributableCoverage": "Attributable devices",
+      "showDeviceChips": "Show subnet devices",
+      "hideDeviceChips": "Hide subnet devices"
     },
     "columns": {
       "device": "Device",
@@ -227,12 +232,12 @@
         "dnsHostname": "LAN DNS hostname",
         "dnsHostnamePlaceholder": "e.g. nas-box (for local DNS)",
         "staticIpv6": "Static IPv6 / host suffix",
-        "staticIpv6Placeholder": "Full IPv6 or host suffix like ::1234",
+        "staticIpv6Placeholder": "IPv6 or suffix (::1234)",
         "fakeName": "Private mode name",
         "fakeNamePlaceholder": "Optional alias shown in private mode",
         "showInTopology": "Show this device by default in topology",
         "filterOptions": "Filtered DHCP option codes",
-        "filterOptionsPlaceholder": "Option code (0-255), e.g. 15 or 66",
+        "filterOptionsPlaceholder": "Code 0-255, e.g. 15",
         "filterOptionsAdd": "Add",
         "filterOptionItem": "Option {{code}}",
         "filterOptionRemove": "Remove option {{code}}",

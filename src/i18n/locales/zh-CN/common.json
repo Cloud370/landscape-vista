@@ -7,7 +7,9 @@
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "cancel": "取消",
-    "dismiss": "关闭提示"
+    "dismiss": "关闭提示",
+    "searchOptions": "筛选选项...",
+    "noMatchingOptions": "无匹配选项"
   },
   "auth": {
     "title": "登录路由器",
@@ -118,7 +120,19 @@
       "systemBackup": "备份"
     }
   },
+  "chipOverflow": {
+    "details": "查看完整内容",
+    "showMore": "展开其余 {{count}} 项",
+    "showLess": "收起更多标签",
+    "less": "收起"
+  },
   "sidebar": {
+    "mode": {
+      "expanded": "展开侧栏",
+      "rail": "收为图标栏",
+      "hidden": "隐藏侧栏"
+    },
+    "resize": "调整侧栏宽度",
     "searchPlaceholder": "搜索设备或诊断域名...",
     "diagnostics": "观测与诊断",
     "traceDomain": "域名分流追踪",

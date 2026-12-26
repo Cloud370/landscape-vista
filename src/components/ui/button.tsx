@@ -1,6 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -19,7 +19,9 @@ const buttonVariants = cva(
         sm: "h-8 px-3 text-xs",
         md: "h-9 px-3.5 text-[13px]",
         lg: "h-10 px-4 text-sm",
-        icon: "h-8 w-8",
+        "icon-xs": "size-5",
+        "icon-sm": "size-7",
+        icon: "size-8",
       },
     },
     defaultVariants: {
@@ -30,7 +32,7 @@ const buttonVariants = cva(
 );
 
 interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
+  extends ComponentPropsWithRef<"button">,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }

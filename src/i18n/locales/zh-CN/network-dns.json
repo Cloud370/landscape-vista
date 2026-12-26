@@ -1,5 +1,15 @@
 {
   "networkDns": {
+    "columns": {
+      "enabled": "启用",
+      "priority": "序号",
+      "rule": "规则与来源",
+      "action": "动作与过滤",
+      "upstream": "上游",
+      "actions": "操作",
+      "answer": "应答",
+      "scope": "范围"
+    },
     "title": "DNS 解析",
     "loading": "正在加载 DNS 规则与上游配置...",
     "loadErrorTitle": "无法加载 DNS 配置",
@@ -41,11 +51,13 @@
       "missingUpstreamPill": "{{count}} 条缺上游"
     },
     "tabs": {
+      "upstreams": "上游",
       "ariaLabel": "DNS 配置视图",
-      "pipeline": "规则与上游",
+      "pipeline": "规则",
       "redirects": "重定向"
     },
     "probe": {
+      "checkedScope": "流 {{id}} · {{time}}",
       "label": "试一个域名",
       "placeholder": "输入域名，例如 app.example.com",
       "flowLabel": "探测通道",
@@ -87,6 +99,9 @@
       "ruleCount": "{{enabled}}/{{total}} 条启用"
     },
     "pipeline": {
+      "search": "搜索规则",
+      "clearSearch": "清空规则搜索",
+      "noResults": "没有匹配的规则",
       "title": "顺序匹配流水线",
       "orderHint": "按序号从小到大依次评估，首条命中即生效",
       "addRule": "新建规则",
@@ -217,7 +232,7 @@
     },
     "sourceBuilder": {
       "title": "匹配来源",
-      "emptyRuleHint": "不添加任何来源时，本规则将作为兜底规则匹配所有域名。",
+      "emptyRuleHint": "匹配此流中的所有域名。",
       "emptyRedirectHint": "启用的重定向至少需要一条匹配来源。",
       "kindDomain": "域名规则",
       "kindGeo": "GeoSite 清单",
@@ -240,6 +255,7 @@
       "incompleteGeo": "请同时填写清单文件名和分组键名。"
     },
     "ruleModal": {
+      "shadowWarning": "规则 #{{index}} 会优先匹配，当前规则将被遮蔽。",
       "createTitle": "新建 DNS 解析规则",
       "editTitle": "编辑 DNS 解析规则",
       "createDesc": "按通道顺序匹配域名，决定转发到哪个上游及是否附加分流标记。",
@@ -313,7 +329,7 @@
       "answerLocal": "全部路由器本机 IP",
       "resultIps": "返回 IP 列表",
       "resultIpsPlaceholder": "留空将直接拦截（NXDOMAIN）；或输入如 192.0.2.20, 2001:db8::20",
-      "resultIpsBlockHint": "当前未填写 IP，保存后将拦截匹配域名（NXDOMAIN）。",
+      "resultIpsBlockHint": "未填写静态 IP 时，此规则会拦截匹配的查询。",
       "blockMetadata": "同时拦截元查询 (NS/SOA/TXT/MX/CAA)",
       "blockMetadataHint": "关闭后可放行内网 ACME dns-01 证书校验所需的 NS/TXT 查询。",
       "save": "保存重定向",
@@ -323,6 +339,7 @@
       "createdToast": "已创建重定向「{{name}}」。"
     },
     "errors": {
+      "pendingSource": "保存前请添加或清空尚未提交的来源。",
       "stale": "该配置已在其他位置更新，请重新加载最新数据后再保存。",
       "reload": "重新加载",
       "conflict": "保存冲突，请检查配置是否重复或受约束限制。",
@@ -346,13 +363,15 @@
   "guide": {
     "dnsRouting": {
       "title": "通道规则顺序与共享上游",
-      "description": "Landscape 在每个分流通道内按序号升序评估启用的 DNS 规则，首条命中即决定目标上游、IPv4/IPv6 过滤与分流标记；来源留空代表匹配全部域名。多条规则可复用同一上游配置。",
-      "tip": "不确定某个域名走到哪条规则时，先用顶部只读探测验证；若列表出现「被遮蔽」标记，检查前方是否存在兜底规则或重复来源。"
+      "description": "按通道内优先级依次匹配域名，决定用哪台上游解析及后续分流去向。",
+      "detail": "执行机制：同一通道内按序号从小到大评估，首条命中即生效；来源留空代表兜底匹配全部域名。\n对照其他路由：类似把 AdGuard / MosDNS 分流规则与上游组直接按 Flow 隔离，多条规则可共享一台上游。",
+      "tip": "拿不准域名走到哪条规则时，先用顶部只读探测验证；出现「被遮蔽」时检查前方兜底规则。"
     },
     "dnsRedirects": {
       "title": "静态与动态重定向",
-      "description": "重定向先于上游解析规则执行，支持返回固定 IP、路由器全部本机地址或留空拦截。动态重定向由容器或网关等模块自动写入，与静态规则彼此独立。",
-      "tip": "局域网需要做 ACME dns-01 证书校验时，关闭对应重定向的「拦截元查询」即可放行 NS/TXT 查询。"
+      "description": "在发往上游 DNS 之前直接劫持或改写指定域名的解析结果。",
+      "detail": "优先顺序：重定向先于上游规则执行，支持返回固定 IP、本机全部地址或留空拦截。\n动态来源：容器或网关等模块会自动注册动态重定向，与手动静态规则彼此独立。",
+      "tip": "内网签发 ACME dns-01 证书失败时，关闭该重定向的「拦截元查询」即可放行 NS/TXT。"
     }
   }
 }

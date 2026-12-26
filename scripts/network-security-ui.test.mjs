@@ -4,10 +4,12 @@ import {
   buildExposureStageSummary,
   buildSecurityContextIndex,
   collapseNatV4Pairs,
+  filterNatV4Spans,
   filterSecurityBundle,
   isUnspecifiedIpv6,
   parseCidrInput,
   parseGeoKeyInput,
+  replaceNatV4Pair,
   resolveNatV4Target,
   resolveNatV6Targets,
   resolveWanLink,
@@ -360,4 +362,26 @@ test("regression: numeric port search includes IPv6 all-port exposures", () => {
   const ctx = buildSecurityContextIndex([], []);
   const res = filterSecurityBundle(bundle, ctx, { tab: "all", search: "22", targetKey: null });
   assert.deepEqual(res.nat6.map((row) => row.config.id), ["v6-all"]);
+});
+
+test("IPv4 editor replaces its selected WAN port and rejects collisions", () => {
+  const pairs = [{ wan_port: 80, lan_port: 80 }, { wan_port: 443, lan_port: 8443 }];
+  assert.deepEqual(replaceNatV4Pair(pairs, 80, { wan_port: 8080, lan_port: 80 }), [
+    { wan_port: 443, lan_port: 8443 }, { wan_port: 8080, lan_port: 80 },
+  ]);
+  assert.equal(replaceNatV4Pair(pairs, 80, { wan_port: 443, lan_port: 443 }), null);
+  assert.equal(replaceNatV4Pair(pairs, null, { wan_port: 443, lan_port: 443 }), null);
+  assert.deepEqual(replaceNatV4Pair(pairs, 443, { wan_port: 443, lan_port: 443 }), [
+    { wan_port: 80, lan_port: 80 }, { wan_port: 443, lan_port: 443 },
+  ]);
+  assert.equal(pairs[1].lan_port, 8443);
+});
+
+test("IPv4 editor finds ports inside both sides of a translated range", () => {
+  const spans = collapseNatV4Pairs(natV4PortRange(18080, 18082, 8080));
+  assert.deepEqual(filterNatV4Spans(spans, "18081"), spans);
+  assert.deepEqual(filterNatV4Spans(spans, " 8081 "), spans);
+  assert.deepEqual(filterNatV4Spans(spans, "18083"), []);
+  assert.deepEqual(filterNatV4Spans(spans, "808"), []);
+  assert.deepEqual(filterNatV4Spans(spans, "18080-18082"), spans);
 });

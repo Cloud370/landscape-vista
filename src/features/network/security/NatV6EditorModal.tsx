@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { AlertTriangle, Check, Globe, Plus, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { useToast } from "@/components/ui/toast";
 import { DeviceIcon } from "@/features/devices/DeviceIcon";
 import { buildNatV6Draft } from "@/lib/domain/security";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { cn } from "@/lib/utils";
 import type {
   SecurityDeviceOption,
@@ -101,6 +103,7 @@ export function NatV6EditorModal({
   const isCreate = !original;
   const [snapshot, setSnapshot] = useState<StaticNatMappingV6Config | null>(original);
   const [form, setForm] = useState<NatV6FormState>(() => buildFormState(original, devices));
+  const [deviceQuery, setDeviceQuery] = useState("");
   const [portInput, setPortInput] = useState("");
   const [portInputError, setPortInputError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
@@ -110,6 +113,7 @@ export function NatV6EditorModal({
 
   const prevOpenKeyRef = useRef<string | null>(null);
   const openKey = open ? (original?.id ? `${original.id}:${original.update_at ?? 0}` : "create") : null;
+  const sessionRef = useEditorSession(openKey);
 
   useEffect(() => {
     if (!openKey) {
@@ -121,12 +125,21 @@ export function NatV6EditorModal({
       setSnapshot(original);
       setForm(buildFormState(original, devices));
       setPortInput("");
+      setDeviceQuery("");
       setPortInputError(null);
       setFieldErrors({});
       setSubmitError(null);
       setSaving(false);
+      setReloading(false);
     }
   }, [openKey, original, devices]);
+
+  const deviceNeedle = deviceQuery.trim().toLowerCase();
+  const matchingDevices = devices.filter((device) =>
+    [device.name, device.ipv4, ...device.ipv6, device.binding?.mac].some(
+      (value) => value?.toLowerCase().includes(deviceNeedle),
+    ),
+  );
 
   const activeProtocols = useMemo(() => {
     const list: number[] = [];
@@ -243,18 +256,21 @@ export function NatV6EditorModal({
   };
 
   const handleReloadFresh = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
+      if (sessionRef.current !== callSession) return;
       setSubmitError(null);
       onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || reloading) return;
     setSubmitError(null);
     const nextErrors: Partial<Record<string, string>> = {};
 
@@ -305,9 +321,11 @@ export function NatV6EditorModal({
       port_config: portConfig,
     };
 
+    const callSession = sessionRef.current;
     setSaving(true);
     try {
       const result = await saveNatV6Rule(snapshot, draft);
+      if (sessionRef.current !== callSession) return;
       if (result.kind === "success") {
         notify(t("networkSecurity.toast.saved"), "success");
         onOpenChange(false);
@@ -339,7 +357,7 @@ export function NatV6EditorModal({
         setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
       }
     } finally {
-      setSaving(false);
+      if (sessionRef.current === callSession) setSaving(false);
     }
   };
 
@@ -403,33 +421,13 @@ export function NatV6EditorModal({
         {fieldErrors.generic ? <FormError>{fieldErrors.generic}</FormError> : null}
 
         {/* Enable Switch */}
-        <div className="flex items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/50 px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">
-              {t("networkSecurity.editor.enableLabel")}
-            </div>
-            <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.enable}
-            aria-label={t("networkSecurity.editor.enableLabel")}
-            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              form.enable ? "bg-accent" : "bg-hairline",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
-                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
-        </div>
+        <SwitchRow
+          label={t("networkSecurity.editor.enableLabel")}
+          info={t("networkSecurity.editor.enableHint")}
+          checked={form.enable}
+          onChange={(checked) => setForm((prev) => ({ ...prev, enable: checked }))}
+          disabled={saving}
+        />
 
         {/* Remark */}
         <FormField htmlFor={remarkId} label={t("networkSecurity.editor.remarkLabel")}>
@@ -442,58 +440,36 @@ export function NatV6EditorModal({
         </FormField>
 
         {/* WAN Link & Protocols */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.wanLinkLabel")}
             </span>
-            <div>
-              <SelectMenu
-                label={t("networkSecurity.editor.wanLinkLabel")}
-                value={form.wanLinkId}
-                options={wanOptions}
-                onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
-              />
-            </div>
+            <SelectMenu
+              variant="field"
+              label={t("networkSecurity.editor.wanLinkLabel")}
+              value={form.wanLinkId}
+              options={wanOptions}
+              onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
+            />
           </div>
 
-          <div className="grid min-w-0 gap-1.5">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.protocolLabel")}
             </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={form.tcp}
-                onClick={() => {
-                  setForm((prev) => ({ ...prev, tcp: !prev.tcp }));
-                  setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
-                }}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                  form.tcp
-                    ? "border-tcp/45 bg-tcp/12 text-tcp"
-                    : "border-hairline bg-surface text-muted hover:text-ink",
-                )}
-              >
-                {t("networkSecurity.common.tcp")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={form.udp}
-                onClick={() => {
-                  setForm((prev) => ({ ...prev, udp: !prev.udp }));
-                  setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
-                }}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                  form.udp
-                    ? "border-udp/45 bg-udp/12 text-udp"
-                    : "border-hairline bg-surface text-muted hover:text-ink",
-                )}
-              >
-                {t("networkSecurity.common.udp")}
-              </button>
+            <div className="grid grid-cols-2 gap-x-3">
+              {(["tcp", "udp"] as const).map((protocol) => (
+                <SwitchRow
+                  key={protocol}
+                  label={t(`networkSecurity.common.${protocol}`)}
+                  checked={form[protocol]}
+                  onChange={(checked) => {
+                    setForm((prev) => ({ ...prev, [protocol]: checked }));
+                    setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
+                  }}
+                />
+              ))}
             </div>
             {fieldErrors.protocols ? <FormError>{fieldErrors.protocols}</FormError> : null}
           </div>
@@ -506,6 +482,7 @@ export function NatV6EditorModal({
               {t("networkSecurity.editor.targetTypeLabel")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkSecurity.editor.targetTypeLabel")}
               options={targetModeOptions}
               value={form.targetMode}
@@ -530,8 +507,18 @@ export function NatV6EditorModal({
               </div>
 
               {devices.length > 0 ? (
+                <Input
+                  type="search"
+                  value={deviceQuery}
+                  onChange={(event) => setDeviceQuery(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                  aria-label={t("networkSecurity.editor.searchDevices")}
+                  placeholder={t("networkSecurity.editor.searchDevices")}
+                />
+              ) : null}
+              {matchingDevices.length > 0 ? (
                 <div className="grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
-                  {devices.map((dev) => {
+                  {matchingDevices.map((dev) => {
                     const checked = form.targetDeviceIds.some(
                       (id) => id.toLowerCase() === dev.deviceId.toLowerCase(),
                     );
@@ -581,7 +568,7 @@ export function NatV6EditorModal({
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-muted">{t("networkSecurity.editor.noDevicesHint")}</p>
+                <p className="text-xs text-muted">{t(devices.length ? "forms.noMatchingOptions" : "networkSecurity.editor.noDevicesHint")}</p>
               )}
 
               {unknownSelectedDeviceIds.length > 0 ? (
@@ -636,6 +623,7 @@ export function NatV6EditorModal({
               {t("networkSecurity.editor.v6PortModeLabel")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkSecurity.editor.v6PortModeLabel")}
               options={portModeOptions}
               value={form.portMode}

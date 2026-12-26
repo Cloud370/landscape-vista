@@ -2,18 +2,21 @@
   "guide": {
     "connectionsLive": {
       "title": "实时连接明细",
-      "description": "来自 Landscape WAN 侧 eBPF 连接跟踪表的活跃会话快照（默认每 5 秒刷新），覆盖经路由器转发至外网及路由器出站会话，不含纯局域网内互访。顶部活跃数、协议分布与实时吞吐均严格按活跃连接统计；打开后默认锁定行序，数值在原位刷新。",
-      "tip": "点击散点图四个固定测量象限或底部零速率带可直接筛选下方连接；悬停点与行会双向高亮，点击任意行可查看完整五元组与流量跳转。"
+      "description": "实时查看经由路由器发往外网的活跃连接与瞬时吞吐。",
+      "detail": "采集来源：WAN 侧 eBPF 连接跟踪表，默认每 5 秒刷新，不含纯内网互访。\n防跳动体验：打开后默认锁定行序，数值原地刷新；散点图四象限与下方明细双向联动。",
+      "tip": "想快速揪出大带宽长连接，直接点散点图右上角「大流量长连接」象限。"
     },
     "connectionHistory": {
       "title": "历史连接统计",
-      "description": "读取路由器持久化数据库中的历史连接记录，按连接生命周期统计累计下载、上传字节与包数，所有筛选与分页均由路由器服务端直接执行。",
-      "tip": "回溯某个异常时段或排查已断开的大流量会话时，可按时间窗、源/目标 IP、端口和分流组合检索。"
+      "description": "在路由器持久化库里按时间窗回溯已结束或历史大流量连接。",
+      "detail": "统计口径：按连接生命周期累计上下行字节与包数，所有筛选与分页均在服务端完成。\n时间锚点：切换历史视图时锁定查询时间窗，翻页不会因新数据漂移。",
+      "tip": "排查昨夜异常流量时，组合「时间窗 + 源 IP / 通道」可秒级定位罪魁会话。"
     },
     "dnsLogStatus": {
       "title": "DNS 查询日志与状态",
-      "description": "记录 Landscape 内置 DNS 解析器收到的每条解析请求（客户端、域名、记录类型、耗时与去向）。缓存命中率分母为有效查询；过滤与拦截对应你配置的 DNS 规则动作，只有失败反映解析异常。",
-      "tip": "优先用顶栏失败/拦截徽标或「慢查询 ≥200ms」定位异常上游，点开记录后可直接发起域名分流追踪核对命中的规则。"
+      "description": "逐条追溯局域网发起的域名解析请求、耗时与最终去向。",
+      "detail": "结果区分：缓存直答最快；过滤与拦截来自你配置的 DNS 规则；仅红色「失败」代表解析故障。\n服务端分页：日志直接按条件在路由器端检索，支持源 IP、类型与慢查询组合筛选。",
+      "tip": "遇到网站偶发卡顿，先点「慢查询 ≥200ms」，再在详情弹窗一键发起域名分流追踪。"
     }
   },
   "connections": {
@@ -99,10 +102,12 @@
       "mobileCounts": "有流量 {{active}} · 零速率 {{zero}}",
       "tooltipClusterTitle": "{{count}} 条连接聚合",
       "tooltipZeroTitle": "{{count}} 条零速率连接",
-      "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接"
+      "tooltipZeroHint": "点击底部密度带筛选 0 bps 连接",
+      "show": "展开连接分布图",
+      "hide": "收起连接分布图"
     },
     "live": {
-      "searchPlaceholder": "搜索 IP、设备，或 proto: / flow:",
+      "searchPlaceholder": "IP、设备、proto: 或 flow:",
       "orderLocked": "顺序已锁定",
       "unavailableTitle": "实时连接接口不可用",
       "unavailableDesc": "路由器未提供实时连接指标接口，无法读取当前活跃会话。",
@@ -307,7 +312,7 @@
     "stage": {
       "riverTitle": "解析去向分流",
       "riverHint": "按真实比例绘制 · 点击任一支流筛选日志",
-      "minutePulseLabel": "近 5 分钟脉冲",
+      "minutePulseLabel": "近 5 分钟",
       "minutePulseTooltip": "{{time}} · 查询 {{queries}} · 命中 {{hits}} · 失败 {{errors}}",
       "windowAggregateNote": "历史窗口聚合",
       "branches": {
@@ -318,8 +323,7 @@
         "failures": "解析失败"
       },
       "uncachedMenuTitle": "选择未命中细分去向",
-      "latencyLiveTitle": "耗时分布与分位刻度",
-      "latencyHistoryTitle": "分位耗时与最慢域名",
+      "latencyTitle": "解析耗时",
       "rulerTitle": "分位刻度尺",
       "avgShort": "平均",
       "maxLabel": "最大耗时",
@@ -333,7 +337,9 @@
       "quickCrossLabel": "快捷互照分类",
       "topDomainsTab": "热门域名",
       "topClientsTab": "活跃客户端",
-      "quickScopeNote": "窗口摘要 · 独立于下方日志筛选"
+      "quickScopeNote": "窗口摘要 · 独立于下方日志筛选",
+      "showCharts": "展开统计图",
+      "hideCharts": "收起统计图"
     },
     "presetsLabel": "快捷视图",
     "presets": {
@@ -344,7 +350,7 @@
       "error": "失败",
       "hit": "缓存命中"
     },
-    "searchPlaceholder": "搜索域名，或 domain: / src: / type: / flow:",
+    "searchPlaceholder": "域名、src:、type:、flow:",
     "tokenDomain": "域名",
     "tokenSrc": "客户端",
     "tokenType": "类型",
@@ -377,7 +383,9 @@
       "pageEmpty": "共 0 条",
       "offsetCapped": "最多翻阅前 {{max}} 条，请加筛选条件缩小范围",
       "prevPage": "上一页",
-      "nextPage": "下一页"
+      "nextPage": "下一页",
+      "jumpPage": "跳转页码，共 {{total}} 页",
+      "jumpGo": "跳转"
     },
     "detail": {
       "title": "DNS 查询详情",

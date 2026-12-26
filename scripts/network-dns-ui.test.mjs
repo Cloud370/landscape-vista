@@ -9,11 +9,15 @@ import {
   canonicalSourceSignature,
   classifyRedirectVerdict,
   extractProbeSampleDomains,
+  EMPTY_DNS_SOURCE_TEXT,
+  findEarlierDnsRule,
   matchProbeOutcomeToBundle,
   normalizeDnsServiceStatus,
   parseIpListInput,
   suggestNextRuleIndex,
   summarizeDnsWorkbench,
+  toggleDnsFlowToken,
+  validateDnsRuleDraft,
 } from "../src/features/network/dns/dns-workbench-model.ts";
 import { buildDnsConfigBundle } from "../src/lib/domain/dns.ts";
 import { mapLiveTrace } from "../src/lib/domain/trace.ts";
@@ -567,4 +571,40 @@ test("regression: plain trailing-dot source does not shadow plain substring, and
   });
   assert.equal(ambiguousMatch.matchedRuleId, null);
   assert.equal(ambiguousMatch.matchedUpstreamId, UP_DOH.id);
+});
+
+test("DNS editor rejects blank or malformed numeric fields before conversion", () => {
+  const validate = (index, flowId) => validateDnsRuleDraft(index, flowId, EMPTY_DNS_SOURCE_TEXT);
+  for (const draft of ["", " ", "1.5", "1e2", "0x10", "-1"]) {
+    assert.equal(validate(draft, "0").index, null);
+    assert.equal(validate("0", draft).flowId, null);
+  }
+  assert.deepEqual(validate("0", "0"), { index: 0, flowId: 0, pendingSource: null });
+  assert.equal(validate("10", "256").flowId, null);
+});
+
+test("DNS editor flags unfinished domain and GeoSite drafts before creating a catch-all", () => {
+  const pending = (patch) => validateDnsRuleDraft("10", "0", { ...EMPTY_DNS_SOURCE_TEXT, ...patch }).pendingSource;
+  assert.equal(pending({ domain: "example.org" }), "domain");
+  assert.equal(pending({ domain: "  " }), null);
+  assert.equal(pending({ geoKey: "streaming" }), "geo");
+  assert.equal(pending({ geoAttr: "ads" }), "geo");
+  assert.equal(pending({ geoName: "custom.dat" }), "geo");
+  assert.equal(pending({}), null);
+});
+
+test("DNS priority suggestion finds an unused index before the enabled catch-all", () => {
+  const catchAll = { index: 100, config: { id: "fallback", enable: true, source: [] } };
+  const higher = { index: 99, config: { id: "specific", enable: true, source: [{ t: "config", match_type: "domain", value: "example.org" }] } };
+  const disabled = { index: 10, config: { id: "disabled", enable: false, source: [] } };
+  const rules = [disabled, higher, catchAll];
+  assert.equal(suggestNextRuleIndex(rules), 98);
+  assert.equal(findEarlierDnsRule(rules, 98, []), undefined);
+  assert.equal(findEarlierDnsRule(rules, 101, []), catchAll);
+  assert.equal(findEarlierDnsRule(rules, 101, [], "fallback"), undefined);
+});
+
+test("DNS redirect flow chips preserve unfinished text while toggling valid flow IDs", () => {
+  assert.equal(toggleDnsFlowToken("0, draft, 23x", 5), "0, draft, 23x, 5");
+  assert.equal(toggleDnsFlowToken("0, draft, 05, 23x", 5), "0, draft, 23x");
 });

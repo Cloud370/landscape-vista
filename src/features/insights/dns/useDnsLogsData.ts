@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { usePageHidden } from "@/features/overview/useOverviewMotion";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
@@ -35,9 +35,11 @@ export function useDnsLogsData(options: {
   offset: number;
   pageSize: number;
   windowAnchorMs: number;
+  pauseLiveLogs: boolean;
   onLivePollTimestamp?: (ms: number) => void;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const session = useSession();
   const pageHidden = usePageHidden();
   const system = useRouterSystem();
@@ -152,28 +154,30 @@ export function useDnsLogsData(options: {
   });
 
   // Anchor query window strictly while paging (offset > 0) or on historical windows.
+  const logsKey = [
+    ...queryKeys.insights.all,
+    "dns-history",
+    scopeKey,
+    effectiveWindow,
+    options.preset,
+    options.debouncedQuery,
+    parsedFilters.flowId ?? "all",
+    options.sort,
+    options.offset,
+    options.pageSize,
+    options.windowAnchorMs,
+  ] as const;
   const logsQuery = useQuery({
-    queryKey: [
-      ...queryKeys.insights.all,
-      "dns-history",
-      scopeKey,
-      effectiveWindow,
-      options.preset,
-      options.debouncedQuery,
-      options.sort,
-      options.offset,
-      options.pageSize,
-      options.windowAnchorMs,
-    ] as const,
+    queryKey: logsKey,
     enabled: historyQueryEnabled,
     placeholderData: keepPreviousData,
-    refetchInterval: !pageHidden && isLiveFirstPage ? LIVE_POLL_MS : false,
+    refetchInterval: !pageHidden && isLiveFirstPage && !options.pauseLiveLogs ? LIVE_POLL_MS : false,
+    refetchOnReconnect: !options.pauseLiveLogs,
     refetchOnWindowFocus: false,
     retry: false,
-    queryFn: ({ signal }) => {
+    queryFn: async ({ signal }) => {
       const nowMs = isLiveFirstPage ? Date.now() : options.windowAnchorMs;
-      if (isLiveFirstPage) options.onLivePollTimestamp?.(nowMs);
-      return insights.dnsHistory(
+      const result = await insights.dnsHistory(
         buildDnsHistoryServerParams({
           rawQuery: options.debouncedQuery,
           preset: options.preset,
@@ -187,6 +191,8 @@ export function useDnsLogsData(options: {
         }),
         signal,
       );
+      if (isLiveFirstPage && result && !signal.aborted) options.onLivePollTimestamp?.(nowMs);
+      return result;
     },
   });
 
@@ -228,6 +234,12 @@ export function useDnsLogsData(options: {
     void metricStatusQuery.refetch();
   }
 
+  function cancelLiveRefresh() {
+    if (isLiveFirstPage && logsQuery.data && !logsQuery.isPlaceholderData) {
+      void queryClient.cancelQueries({ queryKey: logsKey, exact: true });
+    }
+  }
+
   function refreshAll() {
     if (system.capabilities === null || contextQuery.isError) {
       system.refresh();
@@ -261,6 +273,7 @@ export function useDnsLogsData(options: {
     logsError: historyState === "available" && logsQuery.isError,
     isFetching,
     retryProbes,
+    cancelLiveRefresh,
     refreshAll,
   };
 }

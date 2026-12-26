@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, RotateCcw } from "lucide-react";
+import { AlertTriangle, Check, RotateCcw } from "lucide-react";
+import { FormError } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { setAppLocale } from "@/i18n";
 import {
@@ -16,6 +17,14 @@ import {
 import { cn } from "@/lib/utils";
 
 type ControlLayout = "compact" | "studio";
+
+function hexLuminance(color: string) {
+  const channels = [1, 3, 5].map((offset) => {
+    const srgb = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+}
 
 export function LanguageSwitch({ size = "xs" }: { size?: "xs" | "sm" }) {
   const { i18n, t } = useTranslation();
@@ -108,7 +117,9 @@ function ColorRoleField({
   autoEnableCustom: boolean;
 }) {
   const { t } = useTranslation();
+  const errorId = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const label = t(`appearance.roles.${role}`);
 
   function applyHex(nextHex: string) {
@@ -116,59 +127,97 @@ function ColorRoleField({
     setRoleColor(role, nextHex);
   }
 
+  function parseHex(text: string) {
+    const trimmed = text.trim();
+    const candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+    return hexColor.test(candidate) ? candidate.toLowerCase() : null;
+  }
+
   return (
-    <div className="flex min-h-8 items-center gap-2" data-color-role={role}>
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-        <span
-          className="relative size-4 shrink-0 overflow-hidden rounded-badge ring-1 ring-ink/15"
-          style={{ backgroundColor: value }}
+    <div data-color-role={role}>
+      <div className="flex min-h-8 items-center gap-2">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+          <span
+            className="relative size-4 shrink-0 overflow-hidden rounded-badge ring-1 ring-ink/15"
+            style={{ backgroundColor: value }}
+          >
+            <input
+              type="color"
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              aria-label={label}
+              value={value}
+              onChange={(e) => {
+                setDraft(null);
+                setInvalid(false);
+                applyHex(e.target.value);
+              }}
+            />
+          </span>
+          <span className="min-w-0 leading-tight [overflow-wrap:anywhere]">{label}</span>
+        </label>
+        <input
+          aria-label={t("appearance.hex", { role: label })}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          className="w-[9ch] rounded-badge bg-surface-subtle px-1 py-0.5 text-center font-mono text-base uppercase tabular-nums focus:outline-accent aria-[invalid=true]:outline-1 aria-[invalid=true]:outline-danger md:text-[0.6875rem]"
+          spellCheck={false}
+          value={draft ?? value}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            setInvalid(false);
+            const hex = parseHex(next);
+            if (hex) applyHex(hex);
+          }}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => {
+            if (draft === null) return;
+            if (parseHex(draft)) setDraft(null);
+            else setInvalid(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={!changed && draft === null}
+          onClick={() => {
+            setDraft(null);
+            setInvalid(false);
+            setRoleColor(role);
+          }}
+          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-badge text-muted outline-accent hover:bg-surface-subtle focus-visible:outline-2 disabled:cursor-default disabled:opacity-25"
+          aria-label={t("appearance.resetRole", { role: label })}
         >
-          <input
-            type="color"
-            className="absolute inset-0 size-full cursor-pointer opacity-0"
-            aria-label={label}
-            value={value}
-            onChange={(e) => applyHex(e.target.value)}
-          />
-        </span>
-        <span className="min-w-0 leading-tight [overflow-wrap:anywhere]">{label}</span>
-      </label>
-      <input
-        aria-label={t("appearance.hex", { role: label })}
-        className="w-[9ch] rounded-badge bg-surface-subtle px-1 py-0.5 text-center font-mono text-[0.6875rem] uppercase tabular-nums focus:outline-accent"
-        spellCheck={false}
-        maxLength={7}
-        value={draft ?? value}
-        onChange={(e) => {
-          const next = e.target.value;
-          setDraft(next);
-          const hex = next.startsWith("#") ? next : `#${next}`;
-          if (hexColor.test(hex)) applyHex(hex.toLowerCase());
-        }}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-      />
-      <button
-        type="button"
-        disabled={!changed}
-        onClick={() => setRoleColor(role)}
-        className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-badge text-muted outline-accent hover:bg-surface-subtle focus-visible:outline-2 disabled:cursor-default disabled:opacity-25"
-        aria-label={t("appearance.resetRole", { role: label })}
-      >
-        <RotateCcw className="size-3" />
-      </button>
+          <RotateCcw className="size-3" />
+        </button>
+      </div>
+      {invalid ? <FormError id={errorId}>{t("appearanceStudio.invalidHex")}</FormError> : null}
     </div>
   );
 }
 
 export function CustomColorEditor({ layout = "compact" }: { layout?: ControlLayout }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useAppearance();
   const colors = currentColors();
   const isStudio = layout === "studio";
+  const overrides = theme[theme.mode];
+  let lowestContrast = 4.5;
+  if (theme.custom) {
+    for (const foreground of roleGroups.text) {
+      for (const background of ["canvas", "rail", "paper", "overlay"] as const) {
+        if (!overrides[foreground] && !overrides[background]) continue;
+        const a = hexLuminance(colors[foreground]);
+        const b = hexLuminance(colors[background]);
+        lowestContrast = Math.min(lowestContrast, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+      }
+    }
+  }
   return (
     <div
       data-slot="custom-color-editor"
@@ -177,6 +226,14 @@ export function CustomColorEditor({ layout = "compact" }: { layout?: ControlLayo
         isStudio ? "text-[13px]" : "rounded-card border border-hairline bg-surface/75 px-3",
       )}
     >
+      {lowestContrast < 4.5 ? (
+        <p role="status" className="mb-2 flex items-start gap-1.5 rounded-control bg-warn-soft px-2 py-1.5 text-xs text-warn">
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+          {t("appearanceStudio.lowContrast", {
+            ratio: (Math.floor(lowestContrast * 100) / 100).toLocaleString(i18n.language, { maximumFractionDigits: 2 }),
+          })}
+        </p>
+      ) : null}
       {Object.entries(roleGroups).map(([group, roles]) => (
         <fieldset key={group} className={isStudio ? "py-3 first:pt-0 last:pb-0" : "py-1.5"}>
           <legend
@@ -193,7 +250,7 @@ export function CustomColorEditor({ layout = "compact" }: { layout?: ControlLayo
                 key={role}
                 role={role}
                 value={colors[role]}
-                changed={Boolean(theme[theme.mode][role])}
+                changed={Boolean(overrides[role])}
                 autoEnableCustom={isStudio && !theme.custom}
               />
             ))}

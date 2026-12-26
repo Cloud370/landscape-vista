@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
-import { extractActiveTokenDraft } from "@/lib/domain/collection";
+import { extractActiveTokenDraft, extractQueryPrefixDraft, insertQueryTokenPrefix, upsertQueryToken } from "@/lib/domain/collection";
+import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { cn } from "@/lib/utils";
 
 export interface QuerySuggestionOption {
@@ -38,26 +39,6 @@ interface SuggestionRow {
   count?: number;
   color?: string;
   hint?: string;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return target.isContentEditable;
-}
-
-function hasVisibleDialog(): boolean {
-  for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"]')) {
-    if (el.hasAttribute("popover")) {
-      if (el.matches(":popover-open")) return true;
-      continue;
-    }
-    if (el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== "hidden") {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function QuerySearch({
@@ -116,7 +97,7 @@ export function QuerySearch({
       }));
     }
 
-    const trimmed = value.trim().toLowerCase();
+    const trimmed = extractQueryPrefixDraft(value).toLowerCase();
     return suggestions
       .filter((group) => group.options.length > 0)
       .filter((group) => !trimmed || group.key.toLowerCase().startsWith(trimmed) || group.label.toLowerCase().includes(trimmed))
@@ -129,22 +110,8 @@ export function QuerySearch({
       }));
   }, [suggestions, activeDraft, value]);
 
-  // Global `/` shortcut focuses the search input unless another input or dialog is open.
-  useEffect(() => {
-    if (!enableSlashShortcut) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return;
-      if (hasVisibleDialog()) return;
-      const input = inputRef.current;
-      if (!input || input.offsetParent === null) return;
-      event.preventDefault();
-      input.focus();
-      setMenuOpen(true);
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [enableSlashShortcut]);
+  const openFromShortcut = useCallback(() => setMenuOpen(true), []);
+  useSearchShortcut(inputRef, enableSlashShortcut, openFromShortcut);
 
   const isActive = focused || menuOpen;
   useEffect(() => {
@@ -167,8 +134,7 @@ export function QuerySearch({
 
   const commitRow = (row: SuggestionRow) => {
     if (row.kind === "prefix") {
-      const prefix = value.trim().length > 0 && !value.endsWith(" ") ? `${value} ${row.key}:` : `${value}${row.key}:`;
-      onChange(prefix);
+      onChange(insertQueryTokenPrefix(value, row.key));
       setMenuOpen(true);
       setHighlightIdx(0);
       inputRef.current?.focus();
@@ -178,8 +144,7 @@ export function QuerySearch({
       if (onSelectToken) {
         onSelectToken(row.key, row.value);
       } else {
-        const quoted = /\s/.test(row.value) ? `"${row.value}"` : row.value;
-        onChange(`${row.key}:${quoted}`);
+        onChange(upsertQueryToken(value, row.key, row.value, allowedKeys));
       }
       setMenuOpen(false);
       setHighlightIdx(-1);

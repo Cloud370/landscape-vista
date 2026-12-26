@@ -98,6 +98,17 @@ function scanSegments(raw: string): RawSegment[] {
   return segments;
 }
 
+export function extractQueryPrefixDraft(raw: string): string {
+  const last = scanSegments(raw).at(-1);
+  return last?.end === raw.length ? last.text : "";
+}
+
+export function insertQueryTokenPrefix(raw: string, key: string): string {
+  const draft = extractQueryPrefixDraft(raw);
+  const before = draft && !/[:'"]/.test(draft) ? raw.slice(0, -draft.length) : raw;
+  return [before.trimEnd(), `${key}:`].filter(Boolean).join(" ");
+}
+
 /**
  * Inspects the trailing segment of `raw` (when not followed by unquoted whitespace)
  * to identify an actively edited `key:` or `key:partial` or `key:"partial` token draft.

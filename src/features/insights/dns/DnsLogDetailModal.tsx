@@ -12,7 +12,7 @@ import { cn, formatLatency } from "@/lib/utils";
 import type { FlowDisplayMeta } from "../connections/model";
 import { SLOW_QUERY_THRESHOLD_MS } from "./model";
 
-export function DnsOutcomePill({ outcome, label }: { outcome: DnsOutcome; label: string }) {
+function DnsOutcomePill({ outcome, label }: { outcome: DnsOutcome; label: string }) {
   const toneClass =
     outcome === "hit"
       ? "border-healthy/20 bg-healthy-soft text-healthy"

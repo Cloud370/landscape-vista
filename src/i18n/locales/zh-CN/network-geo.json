@@ -2,8 +2,9 @@
   "guide": {
     "geoRulesets": {
       "title": "地区与名单缓存",
-      "description": "Landscape 从远程文件、AdGuard Home 列表或本地规则组构建 GeoSite 与 GeoIP 缓存键，供 DNS 解析、智能分流与防火墙规则引用。",
-      "tip": "先用顶部实时命中测试确认域名或 IP 归属哪个来源与键；若列表未生效，检查来源同步任务是否完成或缓存索引是否就绪。"
+      "description": "把域名库（GeoSite）与网段库（GeoIP）解析成缓存键，供全站规则复用。",
+      "detail": "运作方式：支持远程 DAT / TXT、AdGuard Home 清单与本地内联规则，自动构建成可复用的分组键。\n对照其他路由：类似 Clash / V2Ray 的 geosite.dat 与 geoip.dat，在 Landscape 中同时服务 DNS、分流与防火墙。",
+      "tip": "不确定域名或 IP 会命中哪个键，先用顶部实时命中测试验证，再核对来源同步状态。"
     }
   },
   "geo": {
@@ -17,6 +18,9 @@
       "all": "全部"
     },
     "stage": {
+      "sourcesCompact": "来源",
+      "syncsCompact": "同步",
+      "refreshAll": "刷新来源",
       "activeSources": "已启用来源",
       "ofTotal": "/ {{total}} 个来源",
       "siteKeys": "GeoSite 缓存键",
@@ -38,9 +42,9 @@
         "domain": "域名",
         "ip": "IP"
       },
-      "placeholder": "输入域名或 IPv4/IPv6，如 video.example.com 或 198.51.100.42",
-      "placeholderDomain": "输入要测试的域名，如 video.example.com",
-      "placeholderIp": "输入要测试的 IPv4 或 IPv6，如 198.51.100.42",
+      "placeholder": "域名或 IP 地址",
+      "placeholderDomain": "域名",
+      "placeholderIp": "IPv4 或 IPv6 地址",
       "submit": "测试命中",
       "testing": "查询中...",
       "clear": "清空输入",
@@ -65,12 +69,20 @@
     },
     "toolbar": {
       "filterKindLabel": "按清单类型筛选",
-      "searchPlaceholder": "搜索来源名称、地址或缓存键...",
+      "searchPlaceholder": "搜索来源或缓存键",
       "browseKeys": "检索缓存键",
       "addSite": "新建 GeoSite",
       "addIp": "新建 GeoIP"
     },
     "catalog": {
+      "columns": {
+        "source": "来源",
+        "status": "同步状态",
+        "nextSync": "下次同步",
+        "actions": "操作"
+      },
+      "keyTotal": "共 {{count}} 项",
+      "noSchedule": "未安排同步",
       "emptyTitle": "还没有配置地区或名单来源",
       "emptyDesc": "添加远程 GeoSite/GeoIP 列表、AdGuard Home 清单或本地内联规则。",
       "emptyFilteredTitle": "没有匹配的来源",
@@ -186,6 +198,7 @@
       "showMore": "加载更多（剩余 {{remaining}} 条）"
     },
     "editor": {
+      "ruleRegexPlaceholder": "^cdn[0-9]+\\.org$",
       "createSiteTitle": "新建 GeoSite 来源",
       "editSiteTitle": "编辑 GeoSite 来源",
       "createIpTitle": "新建 GeoIP 来源",
@@ -215,12 +228,12 @@
       "addGroup": "添加分组",
       "removeGroup": "删除分组",
       "groupKey": "键名",
-      "groupKeyPlaceholder": "例如 INTERNAL 或 OFFICE",
+      "groupKeyPlaceholder": "例如 OFFICE",
       "addRule": "添加规则",
       "removeRule": "移除规则",
       "ruleType": "匹配方式",
       "ruleValue": "匹配内容",
-      "ruleValuePlaceholder": "example.org 或 ^cdn[0-9]+\\.example\\.org$",
+      "ruleValuePlaceholder": "example.org",
       "ruleAttrs": "属性（逗号分隔）",
       "ruleAttrsPlaceholder": "可选，如 cn, media",
       "cidrList": "CIDR 列表（每行一条 IPv4/IPv6 网段）",

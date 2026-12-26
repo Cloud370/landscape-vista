@@ -183,7 +183,7 @@ export function LanHostnameCard() {
           <SwitchRow
             id="lan-hostname-enable"
             label={t("general.lanHostname.enable")}
-            hint={t("general.lanHostname.enableHint")}
+            info={t("general.lanHostname.enableHint")}
             checked={draft.enable}
             disabled={section.locked}
             onChange={(enable) => section.updateDraft((prev) => ({ ...prev, enable }))}

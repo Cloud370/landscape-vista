@@ -7,7 +7,7 @@ import {
   createOverviewSamples, OVERVIEW_POLL_MS, overviewPollInterval, SESSION_RING_CAPACITY,
 } from "../src/lib/api/overview-samples.ts";
 import { mapLiveOverview } from "../src/lib/domain/overview-live.ts";
-import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats } from "../src/lib/domain/overview.ts";
+import { selectTrafficView, summarizeRouteDistribution, summarizeTrafficStats, summarizeWanLinkCounts } from "../src/lib/domain/overview.ts";
 import { dnsBreakdown, mapDnsMetrics } from "../src/lib/domain/telemetry.ts";
 import {
   buildWatershedModel,
@@ -584,9 +584,19 @@ test("disabled checks ignore stale probe and route data, and a timeout never reu
   assert.equal(link.packetLossPct, null);
   input.links[0].health_check.enable = true;
   input.runtimes.uplink.health_check.running.probes[0].rtt_ms = null;
+  assert.equal(mapLiveOverview(input, at).wanLinks[0].state, "running");
   assert.equal(mapLiveOverview(input, at).primaryLatencyMs, null);
   input.runtimes.uplink.health_check.running.state = "unhealthy";
   assert.equal(mapLiveOverview(input, at).wanLinks[0].state, "offline");
+});
+
+test("WAN link totals distinguish confirmed, running, stale and unconfigured links", () => {
+  const [link] = mapLiveOverview(payload(), at).wanLinks;
+  assert.equal(link.state, "online");
+  const states = ["online", "degraded", "running", "unknown", "stale", "offline", "unconfigured"];
+  assert.deepEqual(summarizeWanLinkCounts(states.map((state) => ({ ...link, state }))), {
+    online: 1, degraded: 1, running: 1, unknown: 2, offline: 1, configured: 6,
+  });
 });
 
 test("optional failures and stopped services stay distinct from measured zeros", () => {

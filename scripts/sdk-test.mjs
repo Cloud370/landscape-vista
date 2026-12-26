@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { registerHooks, stripTypeScriptTypes } from "node:module";
+import { registerHooks } from "node:module";
+import ts from "typescript";
 
 // Node skips TypeScript stripping in node_modules. Restrict the hook to
 // the router SDK and its extensionless mutator import.
@@ -12,8 +13,14 @@ export async function loadApi(load) {
     },
     load(url, context, next) {
       if (!url.startsWith(root) || !url.endsWith(".ts")) return next(url, context);
-      const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"));
-      return { format: "module", source, shortCircuit: true };
+      const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ESNext,
+          verbatimModuleSyntax: true,
+        },
+      });
+      return { format: "module", source: outputText, shortCircuit: true };
     },
   });
   globalThis.__VISTA_MOCK__ = false;

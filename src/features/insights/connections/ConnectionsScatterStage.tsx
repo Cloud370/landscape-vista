@@ -488,7 +488,7 @@ export function ConnectionsScatterStage({
           width={size.width}
           height={size.height}
           viewBox={`0 0 ${size.width} ${size.height}`}
-          role="img"
+          role="group"
           aria-label={t("connections.scatter.ariaLabel")}
           className={cn("block h-full w-full", hoverTarget ? "cursor-pointer" : "cursor-crosshair")}
           onPointerMove={handlePointerMove}
@@ -615,13 +615,17 @@ export function ConnectionsScatterStage({
                 tabIndex={0}
                 aria-pressed={isSelected}
                 aria-label={text}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleRegion(q.id);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     onToggleRegion(q.id);
                   }
                 }}
-                className="cursor-pointer outline-none"
+                className="cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <text
                   x={q.labelX}
@@ -708,13 +712,17 @@ export function ConnectionsScatterStage({
             tabIndex={0}
             aria-pressed={activeRegion === "zero"}
             aria-label={`${t("connections.scatter.zeroBandLabel")} · ${formatNumber(model.zeroRateCount)}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleRegion("zero");
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
                 onToggleRegion("zero");
               }
             }}
-            className="cursor-pointer outline-none"
+            className="cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
           >
             <rect
               x={PAD_LEFT}

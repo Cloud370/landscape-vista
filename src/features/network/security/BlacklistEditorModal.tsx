@@ -2,10 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Plus, RefreshCw, ShieldBan, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { buildBlacklistDraft } from "@/lib/domain/security";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { cn } from "@/lib/utils";
 import type {
   FirewallBlacklistConfig,
@@ -67,6 +69,7 @@ export function BlacklistEditorModal({
 
   const prevOpenKeyRef = useRef<string | null>(null);
   const openKey = open ? (original?.id ? `${original.id}:${original.update_at ?? 0}` : "create") : null;
+  const sessionRef = useEditorSession(openKey);
 
   useEffect(() => {
     if (!openKey) {
@@ -86,6 +89,7 @@ export function BlacklistEditorModal({
       setSubmitError(null);
       setValidationError(null);
       setSaving(false);
+      setReloading(false);
     }
   }, [openKey, original]);
 
@@ -192,18 +196,21 @@ export function BlacklistEditorModal({
   };
 
   const handleReloadFresh = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
+      if (sessionRef.current !== callSession) return;
       setSubmitError(null);
       onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || reloading) return;
     setSubmitError(null);
     setValidationError(null);
 
@@ -213,9 +220,11 @@ export function BlacklistEditorModal({
       source: form.source,
     };
 
+    const callSession = sessionRef.current;
     setSaving(true);
     try {
       const result = await saveBlacklistRule(snapshot, draft);
+      if (sessionRef.current !== callSession) return;
       if (result.kind === "success") {
         notify(t("networkSecurity.toast.saved"), "success");
         onOpenChange(false);
@@ -233,7 +242,7 @@ export function BlacklistEditorModal({
         setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
       }
     } finally {
-      setSaving(false);
+      if (sessionRef.current === callSession) setSaving(false);
     }
   };
 
@@ -312,33 +321,13 @@ export function BlacklistEditorModal({
         {validationError ? <FormError>{validationError}</FormError> : null}
 
         {/* Enable Switch */}
-        <div className="flex items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/50 px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">
-              {t("networkSecurity.editor.enableLabel")}
-            </div>
-            <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.enable}
-            aria-label={t("networkSecurity.editor.enableLabel")}
-            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              form.enable ? "bg-accent" : "bg-hairline",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
-                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
-        </div>
+        <SwitchRow
+          label={t("networkSecurity.editor.enableLabel")}
+          info={t("networkSecurity.editor.enableHint")}
+          checked={form.enable}
+          onChange={(checked) => setForm((prev) => ({ ...prev, enable: checked }))}
+          disabled={saving}
+        />
 
         {/* Remark */}
         <FormField htmlFor={remarkId} label={t("networkSecurity.editor.remarkLabel")}>
@@ -461,15 +450,11 @@ export function BlacklistEditorModal({
             </Button>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted select-none">
-            <input
-              type="checkbox"
-              checked={geoInverse}
-              onChange={(e) => setGeoInverse(e.target.checked)}
-              className="size-3.5 rounded border-hairline accent-accent"
-            />
-            <span>{t("networkSecurity.editor.geoInverseLabel")}</span>
-          </label>
+          <SwitchRow
+            label={t("networkSecurity.editor.geoInverseLabel")}
+            checked={geoInverse}
+            onChange={setGeoInverse}
+          />
 
           {geoError ? <FormError>{geoError}</FormError> : null}
 

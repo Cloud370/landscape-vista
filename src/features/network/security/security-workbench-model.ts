@@ -60,6 +60,26 @@ interface CollapsedNatV4Span {
   pairLabel: string;
 }
 
+export function replaceNatV4Pair(
+  pairs: readonly { wan_port: number; lan_port: number }[],
+  editingWanPort: number | null,
+  pair: { wan_port: number; lan_port: number },
+) {
+  if (pairs.some(({ wan_port }) => wan_port === pair.wan_port && wan_port !== editingWanPort)) return null;
+  return [...pairs.filter(({ wan_port }) => wan_port !== editingWanPort), pair]
+    .sort((a, b) => a.wan_port - b.wan_port);
+}
+
+export function filterNatV4Spans(spans: readonly CollapsedNatV4Span[], query: string) {
+  const needle = query.trim();
+  if (!needle) return spans;
+  if (!/^\d+$/.test(needle)) return spans.filter(({ pairLabel }) => pairLabel.includes(needle));
+  const port = Number(needle);
+  return spans.filter(({ wanStart, wanEnd, lanStart, lanEnd }) =>
+    (port >= wanStart && port <= wanEnd) || (port >= lanStart && port <= lanEnd),
+  );
+}
+
 interface ProtocolSummary {
   tcp: boolean;
   udp: boolean;
@@ -117,6 +137,7 @@ interface SecurityFilterInput {
   tab: SecurityTabId;
   search: string;
   targetKey: string | null;
+  activeAllPortsOnly?: boolean;
 }
 
 interface FilteredSecurityView {
@@ -613,6 +634,7 @@ export function filterSecurityBundle(
 
   const nat6 = includeV6
     ? bundle.nat6.filter((row) => {
+        if (filter.activeAllPortsOnly && (row.ports !== "all" || !row.config.enable)) return false;
         const targets = resolveNatV6Targets(row.config.lan_target, context);
         if (targetKey && !targets.some((t) => t.key === targetKey)) return false;
         if (tokens.length === 0) return true;

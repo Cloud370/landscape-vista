@@ -180,20 +180,26 @@ export function TimeSectionCard() {
         />
       }
       headerActions={
-        <Button
-          type="button"
-          size="xs"
-          variant="secondary"
-          data-action="sync-time-now"
-          disabled={syncBusy || syncDisabled || section.locked}
-          onClick={() => void handleSyncNow()}
-        >
-          <RefreshCw
-            className={cn("size-3", syncBusy && "motion-safe:animate-spin")}
-            strokeWidth={1.7}
-          />
-          {t(syncBusy ? "general.time.syncing" : "general.time.syncNow")}
-        </Button>
+        <div className="flex min-w-0 max-w-36 flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:max-w-full">
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            data-action="sync-time-now"
+            aria-describedby={section.dirty ? "sync-saved-config" : undefined}
+            disabled={syncBusy || syncDisabled || section.locked}
+            onClick={() => void handleSyncNow()}
+          >
+            <RefreshCw
+              className={cn("size-3", syncBusy && "motion-safe:animate-spin")}
+              strokeWidth={1.7}
+            />
+            {t(syncBusy ? "general.time.syncing" : "general.time.syncNow")}
+          </Button>
+          {section.dirty ? (
+            <p id="sync-saved-config" className="text-right text-xs text-muted">{t("general.time.syncUsesSaved")}</p>
+          ) : null}
+        </div>
       }
       topSlot={
         <TimeOffsetDial
@@ -225,7 +231,7 @@ export function TimeSectionCard() {
           <SwitchRow
             id="time-enabled"
             label={t("general.time.enabled")}
-            hint={t("general.time.enabledHint")}
+            info={t("general.time.enabledHint")}
             checked={draft.enabled}
             disabled={section.locked}
             onChange={(enabled) => section.updateDraft((prev) => ({ ...prev, enabled }))}
@@ -250,7 +256,7 @@ export function TimeSectionCard() {
                   const serversText = e.currentTarget.value;
                   section.updateDraft((prev) => ({ ...prev, serversText }));
                 }}
-                className="min-h-24 w-full min-w-0 rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-xs leading-5 text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger/60"
+                className="min-h-24 w-full min-w-0 rounded-control border border-hairline bg-surface px-3 py-2 font-mono text-base leading-5 text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-hint hover:border-muted/40 focus:border-accent focus:ring-3 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger/60 md:text-sm"
               />
               <p id="time-servers-hint" className="text-xs text-muted">
                 {t("general.time.serversHint")}

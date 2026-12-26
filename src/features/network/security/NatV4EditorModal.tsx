@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { ModalDialog } from "@/components/ui/dialog";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -22,6 +23,7 @@ import { useToast } from "@/components/ui/toast";
 import { DeviceIcon } from "@/features/devices/DeviceIcon";
 import { checkNatV4PortConflict } from "@/lib/api/security";
 import { buildNatV4Draft, natV4PortRange } from "@/lib/domain/security";
+import { useEditorSession } from "@/lib/hooks/useEditorSession";
 import { cn } from "@/lib/utils";
 import type {
   PortConflictCheckResponse,
@@ -31,7 +33,7 @@ import type {
   StaticNatMappingV4Config,
   StaticNatV4Target,
 } from "./security-types";
-import { collapseNatV4Pairs, extractValidationIssues } from "./security-workbench-model";
+import { collapseNatV4Pairs, extractValidationIssues, filterNatV4Spans, replaceNatV4Pair } from "./security-workbench-model";
 import { saveNatV4Rule } from "./useSecurityData";
 
 const ALL_WAN_VALUE = "__all_wan__";
@@ -120,8 +122,10 @@ export function NatV4EditorModal({
   const isCreate = !original;
   const [snapshot, setSnapshot] = useState<StaticNatMappingV4Config | null>(original);
   const [form, setForm] = useState<NatV4FormState>(() => buildFormState(original, devices));
+  const [editingWanPort, setEditingWanPort] = useState<number | null>(null);
   const [singleWanPort, setSingleWanPort] = useState("");
   const [singleLanPort, setSingleLanPort] = useState("");
+  const [pairFilter, setPairFilter] = useState("");
   const [pairInputError, setPairInputError] = useState<string | null>(null);
 
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -144,6 +148,7 @@ export function NatV4EditorModal({
 
   const prevOpenKeyRef = useRef<string | null>(null);
   const openKey = open ? (original?.id ? `${original.id}:${original.update_at ?? 0}` : "create") : null;
+  const sessionRef = useEditorSession(openKey);
 
   useEffect(() => {
     if (!openKey) {
@@ -154,8 +159,10 @@ export function NatV4EditorModal({
       prevOpenKeyRef.current = openKey;
       setSnapshot(original);
       setForm(buildFormState(original, devices));
+      setEditingWanPort(null);
       setSingleWanPort("");
       setSingleLanPort("");
+      setPairFilter("");
       setPairInputError(null);
       setRangeOpen(false);
       setRangeWanStart("");
@@ -165,6 +172,7 @@ export function NatV4EditorModal({
       setFieldErrors({});
       setSubmitError(null);
       setSaving(false);
+      setReloading(false);
       setPreflightState({ status: "idle", conflicts: [], uncheckedCount: 0, failedCount: 0 });
     }
   }, [openKey, original, devices]);
@@ -177,6 +185,8 @@ export function NatV4EditorModal({
   }, [form.tcp, form.udp]);
 
   const collapsedSpans = useMemo(() => collapseNatV4Pairs(form.pairs), [form.pairs]);
+
+  const filteredSpans = useMemo(() => filterNatV4Spans(collapsedSpans, pairFilter), [collapsedSpans, pairFilter]);
 
   // Collect every distinct WAN port (typed draft + all configured pairs) up to the cap; track truncation honestly.
   const preflightSelection = useMemo(() => {
@@ -275,6 +285,7 @@ export function NatV4EditorModal({
       value: dev.deviceId,
       label: dev.name,
       meta: dev.ipv4 ?? undefined,
+      searchText: [dev.name, dev.ipv4 ?? "", dev.ipv6 ?? "", dev.binding?.mac ?? ""].join(" "),
       icon: (
         <DeviceIcon
           icon={dev.binding?.icon ?? undefined}
@@ -290,6 +301,7 @@ export function NatV4EditorModal({
         value: form.targetDeviceId,
         label: t("networkSecurity.common.unknownDevice", { id: form.targetDeviceId.slice(0, 8) }),
         meta: undefined,
+        searchText: form.targetDeviceId,
         icon: <StatusDot tone="hint" size="sm" />,
       });
     }
@@ -326,24 +338,27 @@ export function NatV4EditorModal({
     };
   }, [rangeWanStart, rangeWanEnd, rangeLanStart]);
 
-  const handleAddSinglePair = () => {
+  const clearSinglePair = () => {
+    setEditingWanPort(null);
+    setSingleWanPort("");
+    setSingleLanPort("");
     setPairInputError(null);
+  };
+
+  const handleAddSinglePair = () => {
     const wan = parsePort(singleWanPort);
     const lan = singleLanPort.trim() === "" ? wan : parsePort(singleLanPort);
     if (!wan || !lan) {
       setPairInputError(t("networkSecurity.editor.validation.portInvalid"));
       return;
     }
-    if (form.pairs.some((p) => p.wan_port === wan)) {
+    const pairs = replaceNatV4Pair(form.pairs, editingWanPort, { wan_port: wan, lan_port: lan });
+    if (!pairs) {
       setPairInputError(t("networkSecurity.editor.validation.duplicateWanPort", { port: wan }));
       return;
     }
-    setForm((prev) => ({
-      ...prev,
-      pairs: [...prev.pairs, { wan_port: wan, lan_port: lan }].sort((a, b) => a.wan_port - b.wan_port),
-    }));
-    setSingleWanPort("");
-    setSingleLanPort("");
+    setForm((prev) => ({ ...prev, pairs }));
+    clearSinglePair();
     setFieldErrors((prev) => ({ ...prev, pairs: undefined }));
   };
 
@@ -384,6 +399,7 @@ export function NatV4EditorModal({
   };
 
   const handleRemoveSpan = (wanStart: number, wanEnd: number) => {
+    if (editingWanPort !== null && editingWanPort >= wanStart && editingWanPort <= wanEnd) clearSinglePair();
     setForm((prev) => ({
       ...prev,
       pairs: prev.pairs.filter((p) => p.wan_port < wanStart || p.wan_port > wanEnd),
@@ -391,19 +407,32 @@ export function NatV4EditorModal({
   };
 
   const handleReloadFresh = async () => {
+    const callSession = sessionRef.current;
     setReloading(true);
     try {
       await onReload();
+      if (sessionRef.current !== callSession) return;
       setSubmitError(null);
       onOpenChange(false);
     } finally {
-      setReloading(false);
+      if (sessionRef.current === callSession) setReloading(false);
     }
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving || reloading) return;
     setSubmitError(null);
+    if (editingWanPort !== null || [singleWanPort, singleLanPort].some((value) => value.trim())) {
+      setPairInputError(t("networkSecurity.editor.validation.pendingPair"));
+      document.getElementById(wanPortId)?.focus();
+      return;
+    }
+    if ([rangeWanStart, rangeWanEnd, rangeLanStart].some((value) => value.trim())) {
+      setRangeOpen(true);
+      setRangeError(t("networkSecurity.editor.validation.pendingRange"));
+      return;
+    }
     const nextErrors: Partial<Record<string, string>> = {};
 
     if (activeProtocols.length === 0) {
@@ -446,9 +475,11 @@ export function NatV4EditorModal({
       mapping_pair_ports: form.pairs,
     };
 
+    const callSession = sessionRef.current;
     setSaving(true);
     try {
       const result = await saveNatV4Rule(snapshot, draft);
+      if (sessionRef.current !== callSession) return;
       if (result.kind === "success") {
         notify(t("networkSecurity.toast.saved"), "success");
         onOpenChange(false);
@@ -478,7 +509,7 @@ export function NatV4EditorModal({
         setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
       }
     } finally {
-      setSaving(false);
+      if (sessionRef.current === callSession) setSaving(false);
     }
   };
 
@@ -542,33 +573,13 @@ export function NatV4EditorModal({
         {fieldErrors.generic ? <FormError>{fieldErrors.generic}</FormError> : null}
 
         {/* Enable Switch */}
-        <div className="flex items-center justify-between gap-3 rounded-control border border-hairline bg-surface-subtle/50 px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">
-              {t("networkSecurity.editor.enableLabel")}
-            </div>
-            <p className="text-xs text-muted">{t("networkSecurity.editor.enableHint")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.enable}
-            aria-label={t("networkSecurity.editor.enableLabel")}
-            onClick={() => setForm((prev) => ({ ...prev, enable: !prev.enable }))}
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              form.enable ? "bg-accent" : "bg-hairline",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none block size-3.5 rounded-full bg-surface shadow-control transition-transform",
-                form.enable ? "translate-x-[18px]" : "translate-x-[2px]",
-              )}
-            />
-          </button>
-        </div>
+        <SwitchRow
+          label={t("networkSecurity.editor.enableLabel")}
+          info={t("networkSecurity.editor.enableHint")}
+          checked={form.enable}
+          onChange={(checked) => setForm((prev) => ({ ...prev, enable: checked }))}
+          disabled={saving}
+        />
 
         {/* Remark */}
         <FormField htmlFor={remarkId} label={t("networkSecurity.editor.remarkLabel")}>
@@ -581,58 +592,36 @@ export function NatV4EditorModal({
         </FormField>
 
         {/* WAN Link & Protocols */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.wanLinkLabel")}
             </span>
-            <div>
-              <SelectMenu
-                label={t("networkSecurity.editor.wanLinkLabel")}
-                value={form.wanLinkId}
-                options={wanOptions}
-                onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
-              />
-            </div>
+            <SelectMenu
+              variant="field"
+              label={t("networkSecurity.editor.wanLinkLabel")}
+              value={form.wanLinkId}
+              options={wanOptions}
+              onChange={(next) => setForm((prev) => ({ ...prev, wanLinkId: next }))}
+            />
           </div>
 
-          <div className="grid min-w-0 gap-1.5">
+          <div className="grid min-w-0 content-start gap-1.5">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.protocolLabel")}
             </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={form.tcp}
-                onClick={() => {
-                  setForm((prev) => ({ ...prev, tcp: !prev.tcp }));
-                  setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
-                }}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                  form.tcp
-                    ? "border-tcp/45 bg-tcp/12 text-tcp"
-                    : "border-hairline bg-surface text-muted hover:text-ink",
-                )}
-              >
-                {t("networkSecurity.common.tcp")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={form.udp}
-                onClick={() => {
-                  setForm((prev) => ({ ...prev, udp: !prev.udp }));
-                  setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
-                }}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                  form.udp
-                    ? "border-udp/45 bg-udp/12 text-udp"
-                    : "border-hairline bg-surface text-muted hover:text-ink",
-                )}
-              >
-                {t("networkSecurity.common.udp")}
-              </button>
+            <div className="grid grid-cols-2 gap-x-3">
+              {(["tcp", "udp"] as const).map((protocol) => (
+                <SwitchRow
+                  key={protocol}
+                  label={t(`networkSecurity.common.${protocol}`)}
+                  checked={form[protocol]}
+                  onChange={(checked) => {
+                    setForm((prev) => ({ ...prev, [protocol]: checked }));
+                    setFieldErrors((prev) => ({ ...prev, protocols: undefined }));
+                  }}
+                />
+              ))}
             </div>
             {fieldErrors.protocols ? <FormError>{fieldErrors.protocols}</FormError> : null}
           </div>
@@ -645,6 +634,7 @@ export function NatV4EditorModal({
               {t("networkSecurity.editor.targetTypeLabel")}
             </span>
             <SegmentedControl
+              variant="field"
               ariaLabel={t("networkSecurity.editor.targetTypeLabel")}
               options={targetModeOptions}
               value={form.targetMode}
@@ -662,6 +652,8 @@ export function NatV4EditorModal({
               </span>
               {deviceOptions.length > 0 ? (
                 <SelectMenu
+                  variant="field"
+                  searchable
                   label={t("networkSecurity.editor.selectDeviceLabel")}
                   value={form.targetDeviceId}
                   options={deviceOptions}
@@ -725,6 +717,8 @@ export function NatV4EditorModal({
                 id={wanPortId}
                 inputMode="numeric"
                 value={singleWanPort}
+                aria-invalid={Boolean(pairInputError)}
+                aria-describedby={pairInputError ? `${wanPortId}-error` : undefined}
                 placeholder="443"
                 onChange={(e) => {
                   setSingleWanPort(e.target.value);
@@ -756,18 +750,25 @@ export function NatV4EditorModal({
                 }}
               />
             </FormField>
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              data-action="add-v4-pair"
-              onClick={handleAddSinglePair}
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              <span>{t("networkSecurity.editor.addPair")}</span>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {editingWanPort !== null ? (
+                <Button type="button" variant="ghost" size="lg" onClick={clearSinglePair}>
+                  {t("forms.cancel")}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                data-action="add-v4-pair"
+                onClick={handleAddSinglePair}
+              >
+                {editingWanPort === null ? <Plus className="size-3.5" aria-hidden="true" /> : null}
+                <span>{t(editingWanPort === null ? "networkSecurity.editor.addPair" : "networkSecurity.editor.updatePair")}</span>
+              </Button>
+            </div>
           </div>
-          {pairInputError ? <FormError>{pairInputError}</FormError> : null}
+          {pairInputError ? <FormError id={`${wanPortId}-error`}>{pairInputError}</FormError> : null}
 
           {/* Port Range Builder powered by natV4PortRange */}
           {rangeOpen ? (
@@ -837,22 +838,44 @@ export function NatV4EditorModal({
           ) : null}
 
           {/* Configured Port Spans */}
-          {form.pairs.length > 0 ? (
+          {form.pairs.length > 0 || pairFilter.trim() ? (
             <div className="space-y-2 border-t border-hairline/70 pt-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span className="tabular-nums">
                   {t("networkSecurity.editor.configuredPairsCount", { count: form.pairs.length })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, pairs: [] }))}
-                  className="cursor-pointer text-xs text-muted hover:text-danger"
-                >
-                  {t("networkSecurity.editor.clearAllPairs")}
-                </button>
+                <div className="flex items-center gap-2">
+                  {collapsedSpans.length > 6 || pairFilter.trim() ? (
+                    <input
+                      type="search"
+                      value={pairFilter}
+                      onChange={(e) => setPairFilter(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+                      placeholder={t("networkSecurity.editor.filterPortsPlaceholder")}
+                      aria-label={t("networkSecurity.editor.filterPortsPlaceholder")}
+                      className="h-6 w-32 rounded-control border border-hairline bg-surface px-2 font-mono text-[0.6875rem] text-ink outline-none placeholder:font-sans placeholder:text-hint focus:border-accent"
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, pairs: [] }));
+                      setPairFilter("");
+                      clearSinglePair();
+                    }}
+                    className="cursor-pointer text-xs text-muted hover:text-danger"
+                  >
+                    {t("networkSecurity.editor.clearAllPairs")}
+                  </button>
+                </div>
               </div>
+              {pairFilter.trim() ? (
+                <p role="status" className="text-xs text-muted">
+                  {t("networkSecurity.editor.matchingSpans", { count: filteredSpans.length })}
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-1.5">
-                {collapsedSpans.map((span) => (
+                {filteredSpans.map((span) => (
                   <span
                     key={`${span.wanStart}-${span.wanEnd}-${span.lanStart}`}
                     className={cn(
@@ -862,7 +885,24 @@ export function NatV4EditorModal({
                         : "border-hairline bg-surface text-ink",
                     )}
                   >
-                    <span>{span.pairLabel}</span>
+                    {span.count === 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingWanPort(span.wanStart);
+                          setSingleWanPort(String(span.wanStart));
+                          setSingleLanPort(String(span.lanStart));
+                          setPairInputError(null);
+                          document.getElementById(wanPortId)?.focus({ preventScroll: true });
+                        }}
+                        aria-pressed={editingWanPort === span.wanStart}
+                        className="cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        {span.pairLabel}
+                      </button>
+                    ) : (
+                      <span>{span.pairLabel}</span>
+                    )}
                     <button
                       type="button"
                       aria-label={t("networkSecurity.editor.removeSpan", { label: span.pairLabel })}

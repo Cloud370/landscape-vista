@@ -167,7 +167,7 @@ export function GeneralSectionNav({
   hasWebGateway,
   onSelect,
 }: {
-  variant: "rail" | "mobile";
+  variant: "rail" | "horizontal";
   activeGroupId: GeneralGroupId;
   dirtyCounts: Record<GeneralGroupId, number>;
   hasMemoryTracking: boolean;
@@ -185,9 +185,9 @@ export function GeneralSectionNav({
 
   const totalDirty = visibleGroups.reduce((sum, group) => sum + (dirtyCounts[group.id] ?? 0), 0);
 
-  // Horizontally center the active mobile capsule without triggering vertical page scroll.
+  // Center the active section within the horizontal scroller.
   useEffect(() => {
-    if (variant !== "mobile") return;
+    if (variant !== "horizontal") return;
     const container = scrollContainerRef.current;
     if (!container) return;
     const activeBtn = container.querySelector<HTMLElement>('[aria-current="location"]');
@@ -197,16 +197,16 @@ export function GeneralSectionNav({
     container.scrollTo({ left: Math.max(0, targetLeft), behavior: "auto" });
   }, [activeGroupId, variant]);
 
-  if (variant === "mobile") {
+  if (variant === "horizontal") {
     return (
       <nav
         data-slot="general-section-nav-mobile"
         aria-label={t("general.nav.ariaLabel")}
-        className="mb-3 min-w-0 max-w-full lg:hidden"
+        className="mb-3 min-w-0 max-w-full xl:hidden"
       >
         <div
           ref={scrollContainerRef}
-          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1"
+          className="relative flex flex-nowrap items-center gap-1.5 overflow-x-auto p-0.5"
         >
           {visibleGroups.map((group) => {
             const isActive = activeGroupId === group.id;
@@ -233,7 +233,8 @@ export function GeneralSectionNav({
                     pulse={status.tone === "warn" || status.tone === "danger"}
                   />
                 ) : null}
-                <span>{t(group.mobileLabelKey)}</span>
+                <span className="md:hidden">{t(group.mobileLabelKey)}</span>
+                <span className="hidden md:inline">{t(group.labelKey)}</span>
                 {dirtyCount > 0 ? (
                   <span
                     data-slot="nav-dirty-dot"
@@ -292,7 +293,7 @@ export function GeneralSectionNav({
                   strokeWidth={isActive ? 1.85 : 1.6}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate">{t(group.labelKey)}</span>
+                <span className="min-w-0 flex-1">{t(group.labelKey)}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {dirtyCount > 0 ? (
                     <Tooltip content={t("general.nav.unsavedCount", { count: dirtyCount })}>

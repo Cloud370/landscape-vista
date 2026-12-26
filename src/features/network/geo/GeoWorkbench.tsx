@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Plus, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageStateCard } from "@/components/ui/page-state";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -22,8 +23,9 @@ import {
   uploadGeoIpFile,
   uploadGeoSiteFile,
 } from "@/lib/api/geo";
+import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { GeoKeyCatalogModal } from "./GeoKeyCatalogModal";
-import { GeoSourceCard, type GeoCardBusyState } from "./GeoSourceCard";
+import { GeoLedgerColumns, GeoSourceCard, type GeoCardBusyState } from "./GeoSourceCard";
 import { GeoSourceEditorModal } from "./GeoSourceEditorModal";
 import { GeoStage } from "./GeoStage";
 import {
@@ -64,6 +66,8 @@ export function GeoWorkbench() {
 
   const [kindFilter, setKindFilter] = useState<GeoCatalogKindFilter>("all");
   const [catalogQuery, setCatalogQuery] = useState("");
+  const catalogSearchRef = useRef<HTMLInputElement>(null);
+  useSearchShortcut(catalogSearchRef);
 
   // Live ProbeBar state
   const [probeInput, setProbeInput] = useState("");
@@ -407,7 +411,7 @@ export function GeoWorkbench() {
     <div className="mx-auto w-full max-w-[110rem] px-4 py-4 sm:px-6 sm:py-5 lg:px-7">
       <section
         data-slot="geo-workbench"
-        className="rounded-card border border-hairline bg-surface shadow-card"
+        className="@container/geo rounded-card border border-hairline bg-surface shadow-card"
       >
         <GeoStage
           summary={stageSummary}
@@ -440,9 +444,9 @@ export function GeoWorkbench() {
         {/* Source Catalog Filter & Creation Bar */}
         <div
           data-slot="geo-catalog-toolbar"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-5 lg:px-6"
+          className="grid min-w-0 gap-2 border-b border-hairline px-3 py-2 sm:px-5 @min-[56rem]/geo:grid-cols-[minmax(0,1fr)_auto] @min-[56rem]/geo:items-center"
         >
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <div className="grid min-w-0 items-center gap-2 @min-[37rem]/geo:grid-cols-[auto_minmax(15rem,1fr)]">
             <SegmentedControl
               options={kindFilterOptions}
               value={kindFilter}
@@ -452,12 +456,14 @@ export function GeoWorkbench() {
             />
 
             <Input
+              ref={catalogSearchRef}
               id="geo-catalog-search"
+              type="search"
               aria-label={t("geo.toolbar.searchPlaceholder")}
               value={catalogQuery}
               placeholder={t("geo.toolbar.searchPlaceholder")}
               onChange={(event) => setCatalogQuery(event.currentTarget.value)}
-              className="w-full sm:max-w-xs"
+              className="w-full"
               leading={<Search className="size-3.5 shrink-0 text-hint" strokeWidth={1.7} aria-hidden="true" />}
               trailing={
                 catalogQuery ? (
@@ -469,12 +475,19 @@ export function GeoWorkbench() {
                   >
                     <X className="size-3.5" aria-hidden="true" />
                   </button>
-                ) : null
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-badge border border-hairline bg-surface-subtle px-1 font-mono text-[0.625rem] leading-none text-hint sm:inline-flex"
+                  >
+                    /
+                  </kbd>
+                )
               }
             />
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="grid max-w-full grid-flow-col auto-cols-max items-center gap-1.5 sm:gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -497,89 +510,96 @@ export function GeoWorkbench() {
               type="button"
               variant="primary"
               size="xs"
+              aria-label={t("geo.toolbar.addSite")}
               data-action="create-geosite"
               onClick={() => setEditorModal({ open: true, kind: "site", sourceId: null })}
             >
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("geo.toolbar.addSite")}</span>
+              <span className="sm:hidden">{t("geo.kind.site")}</span>
+              <span className="hidden sm:inline">{t("geo.toolbar.addSite")}</span>
             </Button>
 
             <Button
               type="button"
               variant="secondary"
               size="xs"
+              aria-label={t("geo.toolbar.addIp")}
               data-action="create-geoip"
               onClick={() => setEditorModal({ open: true, kind: "ip", sourceId: null })}
             >
               <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{t("geo.toolbar.addIp")}</span>
+              <span className="sm:hidden">{t("geo.kind.ip")}</span>
+              <span className="hidden sm:inline">{t("geo.toolbar.addIp")}</span>
             </Button>
           </div>
         </div>
 
-        {/* Precision Telemetry Source Matrix */}
-        <div data-slot="geo-catalog-matrix" className="p-4 sm:p-5 lg:p-6">
-          {visibleSources.length === 0 ? (
-            <div className="flex flex-col items-center gap-2.5 py-12 text-center">
-              <p className="text-sm font-semibold text-ink">
-                {t(isFilteredEmpty ? "geo.catalog.emptyFilteredTitle" : "geo.catalog.emptyTitle")}
-              </p>
-              <p className="max-w-md text-xs text-muted">
-                {t(isFilteredEmpty ? "geo.catalog.emptyFilteredDesc" : "geo.catalog.emptyDesc")}
-              </p>
-              {isFilteredEmpty ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setKindFilter("all");
-                    setCatalogQuery("");
-                  }}
-                >
-                  {t("geo.catalog.clearFilter")}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-              {visibleSources.map((entry) => {
-                const cardKey = sourceCardKey(entry.kind, entry.config.name);
-                const matchedKeys = highlightMap.bySourceKey.get(cardKey) ?? [];
-                return (
-                  <GeoSourceCard
-                    key={entry.config.id ?? cardKey}
-                    entry={entry}
-                    matchedKeys={matchedKeys}
-                    dimmed={highlightMap.active}
-                    busy={cardBusy[cardKey] ?? {}}
-                    errorMessage={cardErrors[cardKey] ?? null}
-                    onDismissError={() => setCardError(cardKey, null)}
-                    onRefresh={(target) => void handleRefreshSource(target)}
-                    onCancelTask={(target) => void handleCancelTask(target)}
-                    onUploadFile={(target, file) => void handleUploadFile(target, file)}
-                    onDownloadFile={(target, file) => void handleDownloadFile(target, file)}
-                    onEdit={(target) =>
-                      setEditorModal({
-                        open: true,
-                        kind: target.kind,
-                        sourceId: target.config.id ?? null,
-                      })
-                    }
-                    onDelete={(target) => void handleDeleteSource(target)}
-                    onInspectKey={(target, key) =>
-                      setCatalogModal({
-                        open: true,
-                        kind: target.kind,
-                        sourceName: target.config.name,
-                        key,
-                      })
-                    }
-                  />
-                );
-              })}
-            </div>
-          )}
+        <div data-slot="geo-catalog-matrix" className="bg-surface-subtle/20 p-3 sm:px-4 lg:px-5">
+          <Card padding="none" className="@container/geo-ledger min-w-0 overflow-hidden">
+            {visibleSources.length === 0 ? (
+              <div className="flex flex-col items-center gap-2.5 py-12 text-center">
+                <p className="text-sm font-semibold text-ink">
+                  {t(isFilteredEmpty ? "geo.catalog.emptyFilteredTitle" : "geo.catalog.emptyTitle")}
+                </p>
+                <p className="max-w-md text-xs text-muted">
+                  {t(isFilteredEmpty ? "geo.catalog.emptyFilteredDesc" : "geo.catalog.emptyDesc")}
+                </p>
+                {isFilteredEmpty ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setKindFilter("all");
+                      setCatalogQuery("");
+                    }}
+                  >
+                    {t("geo.catalog.clearFilter")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <GeoLedgerColumns />
+                <div className="divide-y divide-hairline">
+                  {visibleSources.map((entry) => {
+                    const cardKey = sourceCardKey(entry.kind, entry.config.name);
+                    const matchedKeys = highlightMap.bySourceKey.get(cardKey) ?? [];
+                    return (
+                      <GeoSourceCard
+                        key={entry.config.id ?? cardKey}
+                        entry={entry}
+                        matchedKeys={matchedKeys}
+                        busy={cardBusy[cardKey] ?? {}}
+                        errorMessage={cardErrors[cardKey] ?? null}
+                        onDismissError={() => setCardError(cardKey, null)}
+                        onRefresh={(target) => void handleRefreshSource(target)}
+                        onCancelTask={(target) => void handleCancelTask(target)}
+                        onUploadFile={(target, file) => void handleUploadFile(target, file)}
+                        onDownloadFile={(target, file) => void handleDownloadFile(target, file)}
+                        onEdit={(target) =>
+                          setEditorModal({
+                            open: true,
+                            kind: target.kind,
+                            sourceId: target.config.id ?? null,
+                          })
+                        }
+                        onDelete={(target) => void handleDeleteSource(target)}
+                        onInspectKey={(target, key) =>
+                          setCatalogModal({
+                            open: true,
+                            kind: target.kind,
+                            sourceName: target.config.name,
+                            key,
+                          })
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </Card>
         </div>
       </section>
 

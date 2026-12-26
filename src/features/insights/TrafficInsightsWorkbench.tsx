@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { AlertTriangle, Info, Pause, Play, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Info, Pause, Play, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { FocusTarget, WatershedFilter } from "@/features/overview/Watershed
 import { CompatibilityDetails } from "@/features/system/RouterCompatibility";
 import { MIN_SUPPORTED_LANDSCAPE_VERSION } from "@/lib/domain/compatibility";
 import { sampleDomainForRoute, type TopDeviceSummary } from "@/lib/domain/overview";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { TrafficAttributionTable } from "./TrafficAttributionTable";
 import { TrafficHeadline } from "./TrafficHeadline";
 import { useTrafficInsightsData } from "./useTrafficInsightsData";
@@ -44,6 +45,9 @@ export function TrafficInsightsWorkbench() {
   const [selectedFilter, setSelectedFilter] = useState<WatershedFilter | null>(null);
   const [tableFocus, setTableFocus] = useState<FocusTarget | null>(null);
   const [drawer, setDrawer] = useState<TrafficDrawer | null>(null);
+  const constrained = useMediaQuery("(max-width: 767px), (max-height: 800px)");
+  const [diagramExpanded, setDiagramExpanded] = useState<boolean | null>(null);
+  const showDiagram = diagramExpanded ?? !constrained;
 
   const vm = useTrafficInsightsData({
     expandIdleExits,
@@ -163,6 +167,18 @@ export function TrafficInsightsWorkbench() {
                   {t("insights.traffic.refresh")}
                 </Button>
               )}
+              {activeView ? (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  aria-expanded={showDiagram}
+                  aria-controls="traffic-diagram"
+                  onClick={() => setDiagramExpanded(!showDiagram)}
+                >
+                  {showDiagram ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                  {t(showDiagram ? "insights.traffic.hideDiagram" : "insights.traffic.showDiagram")}
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -209,21 +225,26 @@ export function TrafficInsightsWorkbench() {
 
           {vm.historyPendingInitial ? (
             <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
-          ) : activeView ? (
-            <Suspense fallback={<p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>}>
-              <WatershedFlow
-                data={liveData}
-                model={activeView.model}
-                selectedFilter={selectedFilter}
-                externalFocus={tableFocus}
-                onToggleFilter={setSelectedFilter}
-                onExpandIdleExits={() => setExpandIdleExits(true)}
-                onSelectDevice={openDevice}
-                onSelectWan={(link) => openWan(link.id)}
-                onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
-                onConfigureNetwork={() => navigate("/network/topology")}
-              />
-            </Suspense>
+          ) : null}
+          {activeView ? (
+            <div id="traffic-diagram" hidden={!showDiagram}>
+              {showDiagram ? (
+                  <Suspense fallback={<p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>}>
+                    <WatershedFlow
+                      data={liveData}
+                      model={activeView.model}
+                      selectedFilter={selectedFilter}
+                      externalFocus={tableFocus}
+                      onToggleFilter={setSelectedFilter}
+                      onExpandIdleExits={() => setExpandIdleExits(true)}
+                      onSelectDevice={openDevice}
+                      onSelectWan={(link) => openWan(link.id)}
+                      onTraceRoute={(domain, flowId) => openTrace(domain, null, flowId)}
+                      onConfigureNetwork={() => navigate("/network/topology")}
+                    />
+                  </Suspense>
+              ) : null}
+            </div>
           ) : null}
           </div>
 
