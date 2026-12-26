@@ -281,8 +281,8 @@ export function GeoKeyCatalogModal({
             />
 
             {sourceScope ? (
-              <div className="inline-flex items-center gap-1.5 rounded-badge border border-accent/25 bg-accent-soft px-2 py-0.5 text-xs text-accent">
-                <span className="font-mono">
+              <div className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-badge border border-accent/25 bg-accent-soft px-2 py-0.5 text-xs text-accent">
+                <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
                   {t("geo.catalogModal.sourceScope", { name: sourceScope })}
                 </span>
                 <button
@@ -320,7 +320,7 @@ export function GeoKeyCatalogModal({
         </div>
 
         {/* Key Picker Strip */}
-        <div className="space-y-2 rounded-control border border-hairline bg-surface-subtle/35 p-3">
+        <div className="space-y-2 border-t border-hairline pt-3">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-muted">
               {keysLoading
@@ -370,7 +370,7 @@ export function GeoKeyCatalogModal({
         </div>
 
         {/* Selected Key Live Detail Pane */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface p-3.5">
+        <div className="space-y-3 border-t border-hairline pt-3">
           {!selected ? (
             <p className="py-6 text-center text-xs text-muted">
               {t("geo.catalogModal.selectKeyPrompt")}
@@ -403,7 +403,7 @@ export function GeoKeyCatalogModal({
               ) : (
                 <div className="space-y-3">
                   {/* Local Entry Filter + Match Type / IP Version Filter */}
-                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+                  <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
                     <Input
                       id="geo-key-entry-filter"
                       aria-label={t("geo.catalogModal.entryFilterPlaceholder")}

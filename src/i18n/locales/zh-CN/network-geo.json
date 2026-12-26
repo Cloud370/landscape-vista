@@ -34,7 +34,7 @@
       "refreshing": "刷新中..."
     },
     "probe": {
-      "title": "测试域名或 IP 规则命中",
+      "title": "查询 IP 或域名",
       "readOnlyHint": "只读查询当前缓存",
       "modeLabel": "命中测试模式",
       "modes": {
@@ -42,9 +42,9 @@
         "domain": "域名",
         "ip": "IP"
       },
-      "placeholder": "域名或 IP 地址",
+      "placeholder": "域名或 IP",
       "placeholderDomain": "域名",
-      "placeholderIp": "IPv4 或 IPv6 地址",
+      "placeholderIp": "IP 地址",
       "submit": "测试命中",
       "testing": "查询中...",
       "clear": "清空输入",
@@ -69,10 +69,18 @@
     },
     "toolbar": {
       "filterKindLabel": "按清单类型筛选",
-      "searchPlaceholder": "搜索来源或缓存键",
+      "searchPlaceholder": "搜索数据源",
       "browseKeys": "检索缓存键",
       "addSite": "新建 GeoSite",
-      "addIp": "新建 GeoIP"
+      "addIp": "新建 GeoIP",
+      "addSource": "新增数据源",
+      "scope": {
+        "label": "数据源状态",
+        "all": "全部状态",
+        "ready": "已就绪",
+        "syncing": "同步中",
+        "attention": "异常或未缓存"
+      }
     },
     "catalog": {
       "columns": {
@@ -176,7 +184,7 @@
       "kindLabel": "缓存类型",
       "sourceScope": "来源：{{name}}",
       "clearSourceScope": "查看全部来源",
-      "searchPlaceholder": "搜索键名或来源名，如 STREAMING、CN...",
+      "searchPlaceholder": "搜索键名或数据源",
       "searchingKeys": "正在检索缓存键...",
       "keysCount": "匹配 {{count}} 个缓存键",
       "keysEmpty": "没有找到匹配的缓存键。",
@@ -192,7 +200,7 @@
       "allIpVersions": "全部",
       "ipv4Only": "IPv4",
       "ipv6Only": "IPv6",
-      "entryFilterPlaceholder": "过滤当前键内的域名、正则或 CIDR...",
+      "entryFilterPlaceholder": "筛选条目",
       "showingEntries": "显示 {{shown}} / {{filtered}} 条（共 {{total}} 条）",
       "entriesEmpty": "当前筛选条件下没有规则条目。",
       "showMore": "加载更多（剩余 {{remaining}} 条）"

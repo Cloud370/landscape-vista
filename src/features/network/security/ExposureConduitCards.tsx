@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { AlertTriangle, Pencil, Router, Server, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { CellOverflow, CellTextList } from "@/components/ui/cells/cell-overflow";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
@@ -21,32 +20,27 @@ import {
   type SecurityContextIndex,
 } from "./security-workbench-model";
 
-const grid = "grid min-w-0 items-center gap-x-2 px-3 sm:gap-x-3 sm:px-4";
-const natGrid = "grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem] @min-[42rem]/security:grid-cols-[2rem_minmax(9rem,1.55fr)_minmax(5rem,0.7fr)_3.5rem_minmax(7rem,1fr)_minmax(7rem,1fr)_3.5rem]";
-const blacklistGrid = "grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem] @min-[42rem]/security:grid-cols-[2rem_minmax(9rem,1fr)_minmax(0,2fr)_3.5rem]";
+export const SECURITY_GRID = "min-w-0 items-center gap-x-2 px-3 sm:gap-x-3 sm:px-4 " + "grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem] @min-[42rem]/security:grid-cols-[2rem_minmax(9rem,1.55fr)_minmax(5rem,0.7fr)_3.5rem_minmax(7rem,1fr)_minmax(7rem,1fr)_3.5rem]";
 const natPorts = "col-start-2 row-start-2 @min-[42rem]/security:col-span-1 @min-[42rem]/security:col-start-5 @min-[42rem]/security:row-start-1";
 
 type RuleKind = "nat4" | "nat6" | "blacklist";
 
-export function SecurityLedgerColumns({ kind }: { kind: RuleKind }) {
+export function SecurityLedgerColumns({ blacklist }: { blacklist: boolean }) {
   const { t } = useTranslation();
   return (
-    <div aria-hidden="true" className={cn(
-      grid, kind === "blacklist" ? blacklistGrid : natGrid,
-      "hidden border-b border-hairline bg-surface-subtle/45 py-1.5 text-xs text-muted @min-[42rem]/security:grid",
-    )}>
+    <>
       <span>{t("networkSecurity.columns.enabled")}</span>
       <span>{t("networkSecurity.columns.rule")}</span>
-      {kind === "blacklist" ? <span>{t("networkSecurity.columns.blacklist")}</span> : (
+      {blacklist ? <span className="@min-[42rem]/security:col-span-4">{t("networkSecurity.columns.blacklist")}</span> : (
         <>
           <span>{t("networkSecurity.columns.wan")}</span>
           <span>{t("networkSecurity.columns.protocol")}</span>
-          <span>{t("networkSecurity.columns.ports")}</span>
+          <span>{t("networkSecurity.columns.portsAndSources")}</span>
           <span>{t("networkSecurity.conduit.lanTarget")}</span>
         </>
       )}
-      <span className="text-right">{t("networkSecurity.columns.actions")}</span>
-    </div>
+      <span data-ledger-actions="">{t("networkSecurity.columns.actions")}</span>
+    </>
   );
 }
 
@@ -112,7 +106,7 @@ function TargetCell({ target, selectedTargetKey, onSelectTarget, showIpLine = tr
 }
 
 function RuleLedgerRow({
-  kind, config, slot, busy, highlighted, portMode, wan, protocols, ports, targets, onToggle, onEdit, onDelete,
+  kind, config, slot, busy, highlighted, portMode, wan, protocols, ports, targets, mixedView, onToggle, onEdit, onDelete,
 }: {
   kind: RuleKind;
   config: { enable: boolean; remark: string; name?: string | null };
@@ -124,6 +118,7 @@ function RuleLedgerRow({
   protocols?: ReactNode;
   ports: ReactNode;
   targets?: ReactNode;
+  mixedView?: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -131,53 +126,55 @@ function RuleLedgerRow({
   const { t } = useTranslation();
   const [deleting, setDeleting] = useState(false);
   const name = config.remark.trim() || config.name?.trim() || t("networkSecurity.common.untitledRule");
-  const editLabel = `${t("networkSecurity.common.edit")} · ${name}`;
   const blacklist = kind === "blacklist";
   return (
     <article
       data-slot={slot}
+      data-ledger-row=""
       data-enabled={config.enable ? "true" : "false"}
       data-highlighted={highlighted ? "true" : undefined}
       data-port-mode={portMode}
       className={cn(
-        grid, blacklist ? blacklistGrid : natGrid,
-        "min-h-14 gap-y-0.5 py-0.5 text-xs sm:py-1.5",
+        SECURITY_GRID, "grid",
+        "min-h-14 py-px text-xs @min-[42rem]/security:py-1.5",
         highlighted ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
       )}
     >
       <Switch size="sm" checked={config.enable} disabled={busy}
         aria-label={`${t("networkSecurity.common.toggleEnable")} · ${name}`} onCheckedChange={onToggle} />
-      <Tooltip content={name}>
-        <h3 className={cn(
-          "min-w-0 text-[13px] leading-tight font-semibold [overflow-wrap:anywhere]",
-          "col-span-2 @min-[42rem]/security:col-span-1",
-          !config.enable && "text-muted",
-        )}>{name}</h3>
-      </Tooltip>
+      <div className="col-span-2 flex min-w-0 items-baseline gap-1.5 @min-[42rem]/security:col-span-1 @min-[42rem]/security:block">
+        <Tooltip content={name}>
+          <h3 className={cn("truncate text-[13px] leading-tight font-semibold", !config.enable && "text-muted")}>
+            {name}
+          </h3>
+        </Tooltip>
+        <p className="shrink-0 truncate text-[0.6875rem] leading-tight text-muted">{t(`networkSecurity.tabs.${kind}`)}</p>
+      </div>
       {!blacklist ? (
         <>
-          <div className="col-start-4 row-start-2 min-w-0 text-right @min-[42rem]/security:col-start-3 @min-[42rem]/security:row-start-1 @min-[42rem]/security:text-left">{wan}</div>
+          <div className="col-start-4 row-start-2 min-w-0 truncate text-right @min-[42rem]/security:col-start-3 @min-[42rem]/security:row-start-1 @min-[42rem]/security:text-left">{wan}</div>
           <div className="col-start-1 row-start-2 text-[0.6875rem] @min-[42rem]/security:col-start-4 @min-[42rem]/security:row-start-1">{protocols}</div>
         </>
       ) : null}
-      <div className={cn("min-w-0", blacklist
-        ? "col-span-2 col-start-2 row-start-2 @min-[42rem]/security:col-span-1 @min-[42rem]/security:col-start-3 @min-[42rem]/security:row-start-1"
-        : natPorts)}>
+      <div className={cn(
+        "min-w-0",
+        blacklist ? "col-span-2 col-start-2 row-start-2 @min-[42rem]/security:row-start-1" : natPorts,
+        blacklist && (mixedView ? "@min-[42rem]/security:col-start-5"
+          : "@min-[42rem]/security:col-span-4 @min-[42rem]/security:col-start-3"),
+      )}>
         {ports}
       </div>
       {!blacklist ? (
         <div className="col-start-3 row-start-2 min-w-0 @min-[42rem]/security:col-start-6 @min-[42rem]/security:row-start-1">{targets}</div>
       ) : null}
-      <div className={cn("col-start-4 row-start-1 flex justify-end", !blacklist && "@min-[42rem]/security:col-start-7")}>
-        <Tooltip content={editLabel}>
-          <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={editLabel} onClick={onEdit}>
-            <Pencil className="size-3.5" aria-hidden="true" />
-          </Button>
-        </Tooltip>
+      <div data-ledger-actions="" className="col-start-4 row-start-1 flex justify-end @min-[42rem]/security:col-start-7">
         <RowActionMenu
           label={`${t("networkSecurity.columns.actions")} · ${name}`}
           disabled={busy}
-          items={[{ id: "delete", label: t("networkSecurity.common.delete"), icon: Trash2, tone: "danger", onSelect: () => setDeleting(true) }]}
+          items={[
+            { id: "edit", label: t("networkSecurity.common.edit"), icon: Pencil, onSelect: onEdit },
+            { id: "delete", label: t("networkSecurity.common.delete"), icon: Trash2, tone: "danger", onSelect: () => setDeleting(true) },
+          ]}
         />
       </div>
       <ConfirmDialog
@@ -273,7 +270,9 @@ export function NatV6ConduitCard({
   );
 }
 
-export function BlacklistShieldCard({ entry, busy, onToggleEnable, onEdit, onDelete }: RuleActions<SecurityBlacklistEntry>) {
+export function BlacklistShieldCard({
+  entry, busy, mixedView, onToggleEnable, onEdit, onDelete,
+}: RuleActions<SecurityBlacklistEntry> & { mixedView: boolean }) {
   const { t } = useTranslation();
   const { config, networks, geo } = entry;
   const values = [
@@ -286,7 +285,7 @@ export function BlacklistShieldCard({ entry, busy, onToggleEnable, onEdit, onDel
   ];
   return (
     <RuleLedgerRow
-      kind="blacklist" slot="firewall-blacklist-card" config={config} busy={busy}
+      kind="blacklist" slot="firewall-blacklist-card" config={config} busy={busy} mixedView={mixedView}
       onToggle={() => onToggleEnable(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)}
       ports={<CellTextList values={values} limit={3} empty={t("networkSecurity.conduit.emptySources")} />}
     />

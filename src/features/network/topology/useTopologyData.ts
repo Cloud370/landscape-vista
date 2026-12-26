@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/ui/toast";
 import { useOverviewSidebarIdentity } from "@/features/overview/useOverviewQuery";
@@ -28,7 +29,7 @@ import {
 } from "@/lib/api/topology";
 import { queryKeys } from "@/lib/query-keys";
 
-type TopologyWriteResult =
+export type TopologyWriteResult =
   | { kind: "success"; data?: unknown }
   | { kind: "stale" | "conflict" | "validation" | "error"; error?: unknown };
 
@@ -65,6 +66,16 @@ export function useWanLinkForEdit(wanLinkId: string | null) {
 export function useRouterCoreCount(): number {
   const { data } = useOverviewSidebarIdentity();
   return data && data.coreCount > 0 ? data.coreCount : 8;
+}
+
+export function topologyFormError(t: TFunction, result: Exclude<TopologyWriteResult, { kind: "success" }>) {
+  const cause = result.error as { errorId?: string; message?: string; args?: Record<string, unknown> } | undefined;
+  return {
+    id: cause?.errorId,
+    args: cause?.args,
+    message: (cause?.errorId && result.kind !== "stale" ? cause?.message : null) ||
+      t(`networkTopology.toast.${result.kind}`),
+  };
 }
 
 export function useTopologyFeedback() {

@@ -19,6 +19,14 @@ import type {
 
 export type TopologyViewMode = "logical" | "physical" | "ipv6-pd";
 
+export function readTopologyLink(nodes: readonly TopologyNode[], wan: string | null, iface: string | null) {
+  if (wan) return nodes.find((node) => node.id === `wan:${wan}`) ?? null;
+  if (!iface) return null;
+  return nodes.find((node) => node.id === `iface:${iface}`)
+    ?? nodes.find((node) => node.ifaceName === iface)
+    ?? null;
+}
+
 const natural = new Intl.Collator("en", { numeric: true });
 
 export const PHYSICAL_ROLE_ORDER: readonly PhysicalPortRole[] = [

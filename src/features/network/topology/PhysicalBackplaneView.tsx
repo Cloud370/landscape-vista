@@ -303,7 +303,7 @@ export function PhysicalBackplaneView({
   return (
     <section data-slot="physical-backplane-view" className="space-y-4">
       {/* Main Hardware Chassis Faceplate Card */}
-      <div className="overflow-hidden rounded-card border border-hairline bg-surface shadow-card">
+      <div className="overflow-hidden border-b border-hairline bg-surface">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-5">
           <div className="min-w-0 space-y-0.5">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -327,7 +327,7 @@ export function PhysicalBackplaneView({
 
         {/* Faceplate Port Grid */}
         <div className="bg-surface-subtle/35 p-4 sm:p-5">
-          <div data-slot="physical-port-grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[100rem]:grid-cols-6">
+          <div data-slot="physical-port-grid" className="grid grid-cols-1 gap-3 @min-[34rem]/topology-graph:grid-cols-2 @min-[56rem]/topology-graph:grid-cols-3 @min-[72rem]/topology-graph:grid-cols-4 @min-[100rem]/topology-graph:grid-cols-6">
             {sortedPorts.map((port) => (
               <FaceplatePortTile
                 key={port.id}
@@ -379,7 +379,7 @@ export function PhysicalBackplaneView({
         ref={unmanagedTrayRef}
         tabIndex={-1}
         data-slot="unmanaged-tray"
-        className="overflow-hidden rounded-card border border-hairline bg-surface shadow-card"
+        className="overflow-hidden border-b border-hairline bg-surface"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 sm:px-5">
           <div className="min-w-0 space-y-0.5">

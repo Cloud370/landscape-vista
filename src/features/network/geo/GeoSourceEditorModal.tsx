@@ -16,6 +16,7 @@ import {
   type GeoIpConfig,
   type GeoSiteConfig,
 } from "./geo-workbench-model";
+import { formatGeoApiError } from "./useGeoWorkbench";
 
 type SiteOriginKind = "url" | "adguard_home" | "direct";
 type IpOriginKind = "url" | "direct";
@@ -402,7 +403,7 @@ export function GeoSourceEditorModal({
       }
       setFieldErrors(mapped);
       if (Object.keys(mapped).length === 0) {
-        setSubmitError({ kind: "error", message: t("geo.editor.validation.generic") });
+        setSubmitError({ kind: "error", message: formatGeoApiError(t, result.error) });
       }
       return;
     }
@@ -411,7 +412,11 @@ export function GeoSourceEditorModal({
       return;
     }
     if (result.kind === "conflict") {
-      setSubmitError({ kind: "conflict", message: t("geo.errors.conflict") });
+      if ((result.error as { errorId?: string })?.errorId === "geo.duplicate_name") {
+        setFieldErrors({ name: t("geo.errors.conflict") });
+        return;
+      }
+      setSubmitError({ kind: "conflict", message: formatGeoApiError(t, result.error) });
       return;
     }
     setSubmitError({ kind: "error", message: t("geo.errors.genericFailed") });
@@ -665,7 +670,7 @@ export function GeoSourceEditorModal({
               {draft.siteGroups.map((group) => (
                 <div
                   key={group.uid}
-                  className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3"
+                  className="space-y-2.5 border-t border-hairline pt-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
@@ -712,7 +717,7 @@ export function GeoSourceEditorModal({
                         key={rule.uid}
                         className="space-y-2"
                       >
-                        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
                           <SelectMenu<DomainMatchKind>
                             variant="field"
                             label={t("geo.editor.ruleType")}
@@ -886,7 +891,7 @@ export function GeoSourceEditorModal({
                 return (
                   <div
                     key={group.uid}
-                    className="space-y-2 rounded-control border border-hairline bg-surface-subtle/30 p-3"
+                    className="space-y-2 border-t border-hairline pt-3"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <Input

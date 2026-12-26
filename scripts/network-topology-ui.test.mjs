@@ -20,6 +20,7 @@ import {
   formatCoresToCpuMask,
   orderPhysicalPortRoles,
   parseCpuMaskToCores,
+  readTopologyLink,
   sortPhysicalPorts,
   summarizeCallerPath,
   topologyEdgeKey,
@@ -295,7 +296,9 @@ test("the desktop topology inspector uses an inline landmark and holds the modal
   assert.match(desktop, /<aside data-slot="topology-docked-inspector"/);
   assert.doesNotMatch(desktop, /glass-veil|glass-surface|backdrop|Dialog|Drawer/);
   assert.match(inspector, /useMediaQuery\("\(min-width: 64rem\)"\)/);
-  assert.match(workbench, /grid-cols-\[minmax\(0,1fr\)_384px\]/);
+  assert.match(workbench, /grid-cols-\[minmax\(0,1fr\)_clamp\(18rem,29%,24rem\)\]/);
+  assert.ok(inspector.indexOf('kind: "delete-bridge"') < inspector.indexOf("<CpuAffinitySection"),
+    "CPU details load below the disruptive controls");
   assert.match(workbench, /<RiskConfirmDialog/);
 });
 
@@ -432,4 +435,13 @@ test("native Single and QinQ tags require a non-VLAN carrier and Ethernet or nat
       assert.equal(allowed.payload.vlan.t, vlanMode);
     }
   }
+});
+
+test("topology links resolve WAN IDs, physical names and router-managed LAN interface aliases", () => {
+  const nodes = buildSampleTopology().logical.nodes;
+  assert.equal(readTopologyLink(nodes, "fiber", null)?.id, "wan:fiber");
+  assert.equal(readTopologyLink(nodes, null, "br0")?.id, "iface:br0");
+  assert.equal(readTopologyLink(nodes, null, "ld_sw.20")?.id, "lan:office");
+  assert.equal(readTopologyLink(nodes, null, "ppp0")?.id, "wan:fiber");
+  assert.equal(readTopologyLink(nodes, null, "unknown-port"), null);
 });

@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogClose, ModalDialog } from "@/components/ui/dialog";
-import { FormField, Input } from "@/components/ui/input";
+import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { SwitchRow } from "@/components/ui/switch";
 import type {
   IfaceLifecycle,
   IfaceZoneType,
@@ -15,6 +16,8 @@ import type {
   RiskAssessment,
   VlanCreatePayload,
 } from "./topology-types";
+
+import { topologyFormError, type TopologyWriteResult } from "./useTopologyData";
 
 export type ConfirmActionLabelKind =
   | "disable"
@@ -33,7 +36,7 @@ export interface PendingRiskConfirmation {
   actionKind: ConfirmActionLabelKind;
   targetName: string;
   assessment: RiskAssessment;
-  onConfirm: () => Promise<void>;
+  onConfirm: () => Promise<TopologyWriteResult>;
 }
 
 export function RiskConfirmDialog({
@@ -47,10 +50,12 @@ export function RiskConfirmDialog({
 }) {
   const { t } = useTranslation();
   const [criticalChecked, setCriticalChecked] = useState(false);
+  const [submitError, setSubmitError] = useState<string>();
   const ackId = useId();
 
   useEffect(() => {
     setCriticalChecked(false);
+    setSubmitError(undefined);
   }, [pending]);
 
   const assessment = pending?.assessment ?? null;
@@ -90,7 +95,11 @@ export function RiskConfirmDialog({
             disabled={busy || (isCritical && !criticalChecked)}
             onClick={() => {
               if (!pending) return;
-              void pending.onConfirm().then(onClose);
+              setSubmitError(undefined);
+              void pending.onConfirm().then((result) => {
+                if (result.kind === "success") onClose();
+                else setSubmitError(topologyFormError(t, result).message);
+              });
             }}
           >
             {busy ? t("networkTopology.actions.saving") : t("networkTopology.confirm.confirmAction")}
@@ -149,21 +158,11 @@ export function RiskConfirmDialog({
             )}
           </div>
 
-          {isCritical ? (
-            <label
-              htmlFor={ackId}
-              className="flex cursor-pointer items-start gap-2.5 rounded-control border border-danger/35 bg-danger-soft/55 p-3 text-xs leading-relaxed text-ink"
-            >
-              <input
-                id={ackId}
-                type="checkbox"
-                checked={criticalChecked}
-                onChange={(e) => setCriticalChecked(e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-danger"
-              />
-              <span className="font-medium">{t("networkTopology.confirm.criticalAck")}</span>
-            </label>
-          ) : null}
+          {isCritical && (
+            <SwitchRow id={ackId} label={t("networkTopology.confirm.criticalAck")}
+              checked={criticalChecked} onChange={setCriticalChecked} disabled={busy} />
+          )}
+          {submitError && <FormError>{submitError}</FormError>}
         </div>
       ) : null}
     </ModalDialog>
@@ -171,36 +170,29 @@ export function RiskConfirmDialog({
 }
 
 export function CreateVlanModal({
-  open,
   parentCandidates,
   busy,
   onClose,
   onSubmit,
 }: {
-  open: boolean;
   parentCandidates: readonly InterfaceNode[];
   busy: boolean;
   onClose: () => void;
-  onSubmit: (payload: VlanCreatePayload) => Promise<boolean>;
+  onSubmit: (payload: VlanCreatePayload) => Promise<TopologyWriteResult>;
 }) {
   const { t } = useTranslation();
-  const [parent, setParent] = useState("");
+  const [parent, setParent] = useState(() => parentCandidates[0]?.ifaceName ?? "");
   const [vlanId, setVlanId] = useState("10");
   const [customName, setCustomName] = useState("");
-  const [errors, setErrors] = useState<{ parent?: string; vlanId?: string }>({});
+  const [errors, setErrors] = useState<{ parent?: string; vlanId?: string; name?: string }>({});
+  const [submitError, setSubmitError] = useState<string>();
+  const formId = useId();
 
   const parentId = useId();
   const vidId = useId();
   const nameId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    setParent(parentCandidates[0]?.ifaceName ?? "");
-    setVlanId("10");
-    setCustomName("");
-    setErrors({});
-  }, [open, parentCandidates]);
-
+  const selectedParent = parent || parentCandidates[0]?.ifaceName || "";
   const parentOptions = parentCandidates.map((node) => ({
     value: node.ifaceName,
     label: node.ifaceName,
@@ -208,26 +200,48 @@ export function CreateVlanModal({
   }));
 
   async function handleSubmit() {
-    const parsedVid = Number.parseInt(vlanId.trim(), 10);
-    const nextErrors: { parent?: string; vlanId?: string } = {};
-    if (!parent.trim()) nextErrors.parent = t("networkTopology.validation.required");
+    if (busy) return;
+    setSubmitError(undefined);
+    const parsedVid = Number(vlanId);
+    const nextErrors: typeof errors = {};
+    if (!selectedParent.trim()) nextErrors.parent = t("networkTopology.validation.required");
     if (!Number.isInteger(parsedVid) || parsedVid < 1 || parsedVid > 4094) {
       nextErrors.vlanId = t("networkTopology.validation.vidRange");
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const ok = await onSubmit({
-      parent_iface_name: parent.trim(),
+    const result = await onSubmit({
+      parent_iface_name: selectedParent.trim(),
       vlan_id: parsedVid,
       name: customName.trim() || null,
     });
-    if (ok) onClose();
+    if (result.kind === "success") {
+      onClose();
+      return;
+    }
+    const failure = topologyFormError(t, result);
+    switch (failure.id) {
+      case "iface.invalid_vlan_parent":
+      case "iface.vlan_parent_zone":
+        setErrors({ parent: failure.message });
+        break;
+      case "iface.invalid_vlan_id":
+        setErrors({ vlanId: failure.message });
+        break;
+      case "iface.empty_vlan_name":
+      case "iface.invalid_vlan_name":
+      case "iface.vlan_already_exists":
+        setErrors({ name: failure.message });
+        break;
+      default:
+        setSubmitError(failure.message);
+    }
   }
 
   return (
     <ModalDialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -242,13 +256,17 @@ export function CreateVlanModal({
               {t("forms.cancel")}
             </Button>
           </DialogClose>
-          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void handleSubmit()}>
+          <Button type="submit" form={formId} size="sm" variant="primary" disabled={busy}>
             {busy ? t("networkTopology.actions.saving") : t("networkTopology.actions.createVlan")}
           </Button>
         </>
       }
     >
-      <div className="grid gap-4">
+      <form id={formId} className="grid items-start gap-4 sm:grid-cols-2" noValidate onSubmit={(event) => {
+        event.preventDefault();
+        void handleSubmit();
+      }}>
+        {submitError && <div className="col-span-full"><FormError>{submitError}</FormError></div>}
         <FormField
           htmlFor={parentId}
           label={t("networkTopology.modals.vlanParentLabel")}
@@ -256,9 +274,12 @@ export function CreateVlanModal({
         >
           {parentOptions.length > 0 ? (
             <SelectMenu
-              variant="field"
+              id={parentId}
+              variant="field" searchable
+              aria-invalid={Boolean(errors.parent)}
+              aria-describedby={errors.parent ? `${parentId}-error` : undefined}
               label={t("networkTopology.modals.vlanParentLabel")}
-              value={parent}
+              value={selectedParent}
               options={parentOptions}
               onChange={setParent}
               disabled={busy}
@@ -266,7 +287,7 @@ export function CreateVlanModal({
           ) : (
             <Input
               id={parentId}
-              value={parent}
+              value={selectedParent}
               onChange={(e) => setParent(e.target.value)}
               disabled={busy}
               aria-invalid={Boolean(errors.parent)}
@@ -293,16 +314,18 @@ export function CreateVlanModal({
           />
         </FormField>
 
-        <FormField htmlFor={nameId} label={t("networkTopology.modals.vlanCustomNameLabel")}>
+        <div className="col-span-full"><FormField htmlFor={nameId} label={t("networkTopology.modals.vlanCustomNameLabel")} error={errors.name}>
           <Input
             id={nameId}
+            aria-invalid={Boolean(errors.name)}
+            aria-describedby={errors.name ? `${nameId}-error` : undefined}
             value={customName}
             placeholder={t("networkTopology.modals.vlanCustomNamePlaceholder")}
             onChange={(e) => setCustomName(e.target.value)}
             disabled={busy}
           />
-        </FormField>
-      </div>
+        </FormField></div>
+      </form>
     </ModalDialog>
   );
 }
@@ -316,14 +339,16 @@ export function ManageInterfaceModal({
   target: InterfaceNode | null;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (ifaceName: string, payload: ManageIfacePayload) => Promise<boolean>;
+  onSubmit: (ifaceName: string, payload: ManageIfacePayload) => Promise<TopologyWriteResult>;
 }) {
   const { t } = useTranslation();
+  const [submitError, setSubmitError] = useState<string>();
   const [zone, setZone] = useState<IfaceZoneType>("lan");
   const [lifecycle, setLifecycle] = useState<IfaceLifecycle>("landscape");
 
   useEffect(() => {
     if (!target) return;
+    setSubmitError(undefined);
     setZone("lan");
     setLifecycle("landscape");
   }, [target]);
@@ -362,8 +387,10 @@ export function ManageInterfaceModal({
             disabled={busy || !target}
             onClick={() => {
               if (!target) return;
-              void onSubmit(target.ifaceName, { zone, lifecycle }).then((ok) => {
-                if (ok) onClose();
+              setSubmitError(undefined);
+              void onSubmit(target.ifaceName, { zone, lifecycle }).then((result) => {
+                if (result.kind === "success") onClose();
+                else setSubmitError(topologyFormError(t, result).message);
               });
             }}
           >
@@ -392,24 +419,10 @@ export function ManageInterfaceModal({
           <div className="text-xs font-medium text-ink">
             {t("networkTopology.modals.manageLifecycleLabel")}
           </div>
-          <div className="grid gap-2">
-            {lifecycleOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={busy}
-                onClick={() => setLifecycle(opt.value)}
-                className={
-                  lifecycle === opt.value
-                    ? "cursor-pointer rounded-control border border-accent bg-accent-soft/60 px-3 py-2 text-left text-xs font-medium text-ink"
-                    : "cursor-pointer rounded-control border border-hairline bg-surface px-3 py-2 text-left text-xs text-muted hover:border-muted/45 hover:text-ink"
-                }
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl variant="field" ariaLabel={t("networkTopology.modals.manageLifecycleLabel")}
+            options={lifecycleOptions} value={lifecycle} onChange={setLifecycle} disabled={busy} />
         </div>
+        {submitError && <FormError>{submitError}</FormError>}
       </div>
     </ModalDialog>
   );

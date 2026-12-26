@@ -30,7 +30,9 @@
       "selectAll": "全选",
       "selectNone": "清空",
       "selectEven": "偶数核",
-      "selectOdd": "奇数核"
+      "selectOdd": "奇数核",
+      "findNode": "查找节点",
+      "more": "更多拓扑操作"
     },
     "kpi": {
       "managedInterfaces": "已连接 / 纳管接口",
@@ -183,6 +185,7 @@
       "clickToInspectLan": "点击查看 {{name}} 详情"
     },
     "inspector": {
+      "removeMember": "移除 {{iface}}",
       "ifaceSubtitle": "网络接口 · {{kind}}",
       "lanSubtitle": "局域网 · {{iface}}",
       "wanSubtitle": "宽带出口 · {{session}}",
@@ -259,7 +262,8 @@
         "stopped": "已停止",
         "disabled": "已停用",
         "unknown": "未知"
-      }
+      },
+      "bootLabel": "开机时启用"
     },
     "confirm": {
       "title": "确认执行{{action}}",

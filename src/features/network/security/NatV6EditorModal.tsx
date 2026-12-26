@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { ModalDialog } from "@/components/ui/dialog";
+import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { FormError, FormField, Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -272,6 +273,10 @@ export function NatV6EditorModal({
     event.preventDefault();
     if (saving || reloading) return;
     setSubmitError(null);
+    if (form.portMode === "ports" && portInput.trim()) {
+      setPortInputError(t("networkSecurity.editor.validation.pendingPorts"));
+      return;
+    }
     const nextErrors: Partial<Record<string, string>> = {};
 
     if (activeProtocols.length === 0) {
@@ -331,28 +336,45 @@ export function NatV6EditorModal({
         onOpenChange(false);
         return;
       }
-      if (result.kind === "validation") {
+      const routerError = result.error as { errorId?: string; message?: string } | undefined;
+      const routerMessage = routerError?.errorId ? routerError.message : undefined;
+      if (routerError?.errorId?.startsWith("static_nat.device_") && form.targetMode === "device") {
+        setFieldErrors({ target: routerMessage || t("networkSecurity.editor.validation.target") });
+        return;
+      }
+      if (result.kind === "validation" || result.kind === "conflict") {
         const mapped: Partial<Record<string, string>> = {};
         const issues = extractValidationIssues(result.error);
         for (const issue of issues) {
-          if (issue === "local_all_ports") mapped.ports = t("networkSecurity.editor.validation.localAllPorts");
+          if (issue === "static_nat.invalid_protocol") {
+            mapped.protocols = routerMessage || t("networkSecurity.editor.validation.protocols");
+            continue;
+          }
+          if (issue === "static_nat.missing_lan_target" || issue.endsWith("_device_target")) {
+            mapped.target = routerMessage || t("networkSecurity.editor.validation.target");
+            continue;
+          }
+          if (["static_nat.zero_port", "static_nat.duplicate_port", "static_nat.empty_port_mappings",
+            "static_nat.port_conflict", "static_nat.port_in_dynamic_range", "static_nat.static_port_conflict"].includes(issue)) {
+            mapped.ports = routerMessage || t("networkSecurity.editor.validation.portInvalid");
+            continue;
+          }
+          if (issue === "local_all_ports" || issue === "static_nat.local_target_all_ports_unsupported") mapped.ports = t("networkSecurity.editor.validation.localAllPorts");
           else if (issue.startsWith("port_config")) mapped.ports = t("networkSecurity.editor.validation.v6PortsEmpty");
           else if (issue.startsWith("lan_target.ipv6")) mapped.ipv6 = t("networkSecurity.editor.validation.ipv6");
           else if (issue.startsWith("lan_target.device_ids")) mapped.target = t("networkSecurity.editor.validation.targetDevices");
           else if (issue.startsWith("lan_target")) mapped.target = t("networkSecurity.editor.validation.target");
           else if (issue.startsWith("l4_protocols")) mapped.protocols = t("networkSecurity.editor.validation.protocols");
-          else mapped.generic = t("networkSecurity.editor.validation.generic");
+          else mapped.generic = routerMessage || t(result.kind === "conflict" ? "networkSecurity.toast.conflict" : "networkSecurity.editor.validation.generic");
         }
         if (Object.keys(mapped).length === 0) {
-          mapped.generic = t("networkSecurity.editor.validation.generic");
+          mapped.generic = routerMessage || t(result.kind === "conflict" ? "networkSecurity.toast.conflict" : "networkSecurity.editor.validation.generic");
         }
         setFieldErrors(mapped);
         return;
       }
       if (result.kind === "stale") {
         setSubmitError({ kind: "stale", message: t("networkSecurity.toast.stale") });
-      } else if (result.kind === "conflict") {
-        setSubmitError({ kind: "conflict", message: t("networkSecurity.toast.conflict") });
       } else {
         setSubmitError({ kind: "error", message: t("networkSecurity.toast.error") });
       }
@@ -419,6 +441,7 @@ export function NatV6EditorModal({
         ) : null}
 
         {fieldErrors.generic ? <FormError>{fieldErrors.generic}</FormError> : null}
+        {form.targetMode === "local" && fieldErrors.target ? <FormError>{fieldErrors.target}</FormError> : null}
 
         {/* Enable Switch */}
         <SwitchRow
@@ -446,7 +469,7 @@ export function NatV6EditorModal({
               {t("networkSecurity.editor.wanLinkLabel")}
             </span>
             <SelectMenu
-              variant="field"
+              variant="field" searchable
               label={t("networkSecurity.editor.wanLinkLabel")}
               value={form.wanLinkId}
               options={wanOptions}
@@ -476,7 +499,7 @@ export function NatV6EditorModal({
         </div>
 
         {/* Target Selector (Multi-Device Picker / IPv6 / Router Local) */}
-        <div className="space-y-2.5 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+        <div className="space-y-2.5 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.targetTypeLabel")}
@@ -617,11 +640,12 @@ export function NatV6EditorModal({
         </div>
 
         {/* Port Scope Mode (Specific Ports vs All Ports with Safety Warning) */}
-        <div className="space-y-3 rounded-control border border-hairline bg-surface-subtle/30 p-3">
+        <div className="space-y-3 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-ink">
+            <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
               {t("networkSecurity.editor.v6PortModeLabel")}
-            </span>
+              <GuideHoverCard topic="ipv6InboundAllow" facts={[]} />
+            </div>
             <SegmentedControl
               variant="field"
               ariaLabel={t("networkSecurity.editor.v6PortModeLabel")}
@@ -655,7 +679,7 @@ export function NatV6EditorModal({
             </div>
           ) : (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <FormField
                   htmlFor={portInputId}
                   label={t("networkSecurity.editor.v6PortsInputLabel")}
@@ -663,6 +687,8 @@ export function NatV6EditorModal({
                 >
                   <Input
                     id={portInputId}
+                    aria-invalid={Boolean(portInputError)}
+                    aria-describedby={portInputError ? `${portInputId}-error` : undefined}
                     value={portInput}
                     placeholder={t("networkSecurity.editor.v6PortsInputPlaceholder")}
                     onChange={(e) => {
@@ -682,6 +708,7 @@ export function NatV6EditorModal({
                   variant="secondary"
                   size="lg"
                   data-action="add-v6-ports"
+                  className="sm:mt-6"
                   onClick={handleAddPorts}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
