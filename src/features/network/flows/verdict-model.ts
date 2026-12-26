@@ -26,12 +26,37 @@ export function retainTraceAddress(readings: TraceReading[], previous: TraceRead
   return { address, lastByIp, addressChangedFrom: retained ? undefined : lastByIp.get(selected) };
 }
 
+export type TracePortQuery = "scan" | "exact" | "simulated";
+
 export function verdictPorts(protocol: string, source: string, destination: string) {
   if (protocol === "any") return {};
   return {
     src_port: source ? Number(source) : undefined,
     dst_port: destination ? Number(destination) : undefined,
   };
+}
+
+export function tracePortQuery(protocol: string, ports: ReturnType<typeof verdictPorts>): TracePortQuery {
+  if (protocol === "any") return "scan";
+  return ports.src_port !== undefined && ports.dst_port !== undefined ? "exact" : "simulated";
+}
+
+export function traceQueryHints(reading: TraceReading, lane: FlowLane | undefined, portQuery: TracePortQuery) {
+  const { egress, ip, dns, tie, winner, cache } = traceFacts(reading);
+  const noEgress = egress.kind === "lan" || egress.kind === "drop";
+  const egressBalance = reading.verdict.egress?.balance_mode?.t ?? lane?.flow?.balance_mode?.t;
+  const fiveTuple = !noEgress && egressBalance === "five_tuple";
+  const minPortPriority = lane?.destinations.reduce<number | null>((min, rule) => {
+    if (!rule.enable || !rule.source.some((src) => src.t === "port")) return min;
+    return min === null || rule.index < min ? rule.index : min;
+  }, null) ?? null;
+  const bestPriority = Math.min(ip?.priority ?? 65535, dns?.priority ?? 65535);
+  const portForcedL2 = !noEgress && ((minPortPriority !== null && bestPriority >= minPortPriority)
+    || (tie && winner === "destination"));
+  const egressSimulated = fiveTuple && (reading.verdict.egress?.candidates.length ?? 2) > 1 && portQuery === "simulated";
+  const l2Simulated = (fiveTuple || portForcedL2) && portQuery === "simulated";
+  const cacheLabel = l2Simulated && cache === "cacheMiss" ? "cacheMissSimulated" : cache;
+  return { egressSimulated, l2Simulated, cacheLabel };
 }
 
 export function traceFacts({ entry, verdict, source }: TraceReading) {

@@ -116,6 +116,7 @@ export function useFlowsData() {
   return {
     bundle,
     policyUpdatedAt: `${flowsQuery.dataUpdatedAt}:${dnsQuery.dataUpdatedAt}`,
+    isPolicyFetching: flowsQuery.isFetching || dnsQuery.isFetching,
     dnsRead: dnsQuery.data?.rules ? "ready" as const : dnsQuery.isPending ? "loading" as const : "error" as const,
     retryDns: dnsQuery.refetch,
     dnsStatusUnavailable: dnsQuery.data?.flowStatuses === null,

@@ -70,6 +70,7 @@ export function FlowsWorkbench() {
   const {
     bundle,
     policyUpdatedAt,
+    isPolicyFetching,
     isLoading,
     isError,
     dnsRead,
@@ -89,6 +90,9 @@ export function FlowsWorkbench() {
     : root && "id" in root ? root.id : undefined;
   const shortLabels = compact || (narrow && !!root);
   const guide = params.get("guide");
+  const flowGuide = guide === "flowSwimlanes" || guide === "flowRedirect" || guide === "cakeEgressShaper"
+    || guide === "routeCache" || guide === "defaultFlowZero" || guide === "flowExitBalance"
+    || guide === "flowEntryMatch" || guide === "flowVerdictTest" || guide === "dstIpRouteRules";
   const workspaceReady = !!bundle && dnsRead !== "loading";
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
@@ -376,7 +380,8 @@ export function FlowsWorkbench() {
         return <FlowExitRoutes context={context} id={page.view === "exit" ? page.id : undefined} push={push}
           filter={(key) => { setSelectedExitKey(key); close(); }} />;
       case "probe":
-        return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push} policyVersion={`${revision}:${policyUpdatedAt}`}
+        return <VerdictProbeBar id={page.id} context={context} devices={devices} push={push}
+          policyVersion={`${revision}:${policyUpdatedAt}`} syncing={isPolicyFetching}
           highlight={setVerdictIds} reset={() => setConfirmReset(true)} />;
       case "cake": {
         const exit = crossbarByKey.get(page.exitKey);
@@ -421,9 +426,7 @@ export function FlowsWorkbench() {
     }}>
     <div ref={availableHeight} aria-hidden="true" className="pointer-events-none invisible fixed top-0 h-[max(0px,var(--workspace-height))] w-0" />
     <WorkspaceFrame bar={<div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
-      {(guide === "flowSwimlanes" || guide === "flowRedirect" || guide === "cakeEgressShaper" || guide === "routeCache"
-        || guide === "defaultFlowZero" || guide === "flowExitBalance" || guide === "flowEntryMatch"
-        || guide === "flowVerdictTest" || guide === "dstIpRouteRules") &&
+      {flowGuide &&
         <div className="flex items-center gap-1 px-4 pt-2 text-xs text-muted">
           <GuideHoverCard topic={guide} facts={[]}>
             {t(`guide.${guide}.title`)}
@@ -484,7 +487,7 @@ export function FlowsWorkbench() {
           <p className="p-8 text-center text-sm text-muted">{t("networkFlows.lanes.filteredEmptyDesc")}</p>}
       </div>
       </GuideNavigation.Provider>
-      <FlowStack navigation={navigation} sheet={sheet} covered={maximized}>{(page) =>
+      <FlowStack navigation={navigation} sheet={sheet} covered={maximized || (sheet && flowGuide)}>{(page) =>
         <Suspense fallback={<FlowPage title={t("common.loading")}>{t("common.loading")}</FlowPage>}>{renderPage(page)}</Suspense>}
       </FlowStack>
       {deletion && deletion.page === stack.at(-1) && <ConfirmDialog open onOpenChange={(visible) => { if (!visible) setDeletion(undefined); }}

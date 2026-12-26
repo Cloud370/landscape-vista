@@ -43,6 +43,10 @@ export function useGuideNavigation(): Destination | null {
       const anchor = visibleGuideAnchor(topic);
       const panelId = anchor?.getAttribute("popovertarget");
       if (panelId && document.getElementById(panelId)?.matches(":popover-open")) return;
+      if (anchor?.hasAttribute("data-guide-settling")) {
+        timer = window.setTimeout(check, 500);
+        return;
+      }
       const main = document.querySelector("main");
       const loading = '[data-slot="workspace-loading"], [data-slot="ledger-skeleton"], [data-slot="canvas-skeleton"], [aria-busy="true"]';
       if (main?.matches(loading) || main?.querySelector(loading)) timer = window.setTimeout(check, 4_000);
@@ -104,7 +108,10 @@ export function useGuideSpotlight(
 
     // Wait for both nested scrolling regions and the viewport to stop moving.
     function settle() {
-      if (!trigger || !card || trigger !== visibleGuideAnchor(topic)) return;
+      if (!trigger || !card || trigger !== visibleGuideAnchor(topic)) {
+        trigger?.removeAttribute("data-guide-settling");
+        return;
+      }
       const top = trigger.getBoundingClientRect().top;
       stable = top === previous ? stable + 1 : 0;
       previous = top;
@@ -112,6 +119,7 @@ export function useGuideSpotlight(
         frame = requestAnimationFrame(settle);
         return;
       }
+      trigger.removeAttribute("data-guide-settling");
       trigger.focus({ preventScroll: true });
       trigger.setAttribute("data-guide-spotlight", "");
       timer = window.setTimeout(() => trigger.removeAttribute("data-guide-spotlight"), 2400);
@@ -120,9 +128,13 @@ export function useGuideSpotlight(
       shown = true;
     }
 
+    trigger.setAttribute("data-guide-settling", "");
     frame = requestAnimationFrame(() => {
       // Repeated WAN cards share one topic. Only the first visible anchor owns this link.
-      if (trigger !== visibleGuideAnchor(topic)) return;
+      if (trigger !== visibleGuideAnchor(topic)) {
+        trigger.removeAttribute("data-guide-settling");
+        return;
+      }
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       trigger.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "center", inline: "nearest" });
       frame = requestAnimationFrame(settle);
@@ -131,6 +143,7 @@ export function useGuideSpotlight(
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
+      trigger.removeAttribute("data-guide-settling");
       trigger.removeAttribute("data-guide-spotlight");
       card.removeEventListener("toggle", onToggle);
       if (card.matches(":popover-open")) card.hidePopover();

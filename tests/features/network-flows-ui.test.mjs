@@ -24,7 +24,16 @@ import {
   summarizeFlowsWorkbench,
 } from "../../src/features/network/flows/flows-workbench-model.ts";
 import { dnsRuleMatch, ipRuleMatch, routeExit, flowLaneKey, laneIncoming, laneOutgoing, isDefaultDnsRule, matchingRules, routeOptions, routeReferences } from "../../src/features/network/flows/flow-directory-model.ts";
-import { compareTrace, retainTraceAddress, verdictPorts, priorityScale, traceCandidates, traceFacts } from "../../src/features/network/flows/verdict-model.ts";
+import {
+  compareTrace,
+  retainTraceAddress,
+  traceCandidates,
+  traceFacts,
+  tracePortQuery,
+  traceQueryHints,
+  verdictPorts,
+  priorityScale,
+} from "../../src/features/network/flows/verdict-model.ts";
 import { parsePrefixLength } from "../../src/lib/domain/policy.ts";
 import { buildFlowsBundle, countFlowPorts, FLOW_PORT_LIMIT, makeDstGeoSource, prepareDstIpRule, prepareFlowRule } from "../../src/lib/domain/flows.ts";
 
@@ -832,4 +841,66 @@ test("verdict ports are omitted for an unspecified protocol even when inputs ret
   assert.deepEqual(verdictPorts("any", "1234", "443"), {});
   assert.deepEqual(verdictPorts("tcp", "", "443"), { src_port: undefined, dst_port: 443 });
   assert.deepEqual(verdictPorts("udp", "1234", ""), { src_port: 1234, dst_port: undefined });
+  assert.equal(tracePortQuery("any", verdictPorts("any", "1234", "443")), "scan");
+  assert.equal(tracePortQuery("tcp", verdictPorts("tcp", "1234", "443")), "exact");
+  assert.equal(tracePortQuery("tcp", verdictPorts("tcp", "", "443")), "simulated");
+  assert.equal(tracePortQuery("udp", verdictPorts("udp", "1234", "")), "simulated");
+});
+
+test("query hints separate unspecified-protocol scans, port-forced L2 lookups, and five-tuple hashing", () => {
+  const bundle = makeFlowDirectory();
+  const portLane = bundle.lanes.find(({ flowId }) => flowId === 102);
+  const fiveTupleLane = bundle.lanes.find(({ flowId }) => flowId === 108);
+  const second = { iface_name: "wwan0", ifindex: 14 };
+  const multiFiveTuple = trace({
+    has_cache: false,
+    egress: { balance_mode: { t: "five_tuple" }, candidates: [selected, second], selected_target: selected, target_flow_id: 108 },
+  });
+  const withSource = { ...multiFiveTuple, entry: 108, source: "192.0.2.2" };
+
+  // Unspecified protocol scans L2 by IP pair without port-0 simulation.
+  assert.deepEqual(traceQueryHints(withSource, fiveTupleLane, "scan"), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
+  // Five-tuple TCP missing a port simulates both egress hash and L2 lookup.
+  assert.deepEqual(traceQueryHints(withSource, fiveTupleLane, "simulated"), {
+    egressSimulated: true, l2Simulated: true, cacheLabel: "cacheMissSimulated",
+  });
+  // Complete five-tuple ports do not simulate.
+  assert.deepEqual(traceQueryHints(withSource, fiveTupleLane, "exact"), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
+  // Single-target five-tuple does not hash egress, but still simulates L2 lookup.
+  const singleFiveTuple = {
+    ...withSource,
+    verdict: { ...withSource.verdict, egress: { ...withSource.verdict.egress, candidates: [selected] } },
+  };
+  assert.deepEqual(traceQueryHints(singleFiveTuple, fiveTupleLane, "simulated"), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheMissSimulated",
+  });
+  // Destination-IP balanced flow with an enabled port rule at priority 20 forces L2 lookup.
+  const portHit = {
+    entry: 102,
+    source: "192.0.2.2",
+    verdict: {
+      ...trace({ has_cache: false, dns_rule_match: null }).verdict,
+      egress: { balance_mode: { t: "dst_ip" }, candidates: [selected, second], selected_target: selected, target_flow_id: 102 },
+    },
+  };
+  assert.deepEqual(traceQueryHints(portHit, portLane, "simulated"), {
+    egressSimulated: false, l2Simulated: true, cacheLabel: "cacheMissSimulated",
+  });
+  // Earlier DNS rule (priority 10 < port rule priority 20) keeps L1 lookup on dst_ip balance.
+  const earlierDns = {
+    ...portHit,
+    verdict: {
+      ...portHit.verdict,
+      effective_rule_source: "dns_rule",
+      ip_rule_match: null,
+      dns_rule_match: { priority: 10, mark },
+    },
+  };
+  assert.deepEqual(traceQueryHints(earlierDns, portLane, "simulated"), {
+    egressSimulated: false, l2Simulated: false, cacheLabel: "cacheMiss",
+  });
 });

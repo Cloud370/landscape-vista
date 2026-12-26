@@ -239,7 +239,7 @@ export function FlowRuleModal({
   );
 
   const addMatchRow = () => {
-    const device = enrolledDevices.find((item) => item.hasAssignedLan) ?? enrolledDevices[0];
+    const device = enrolledDevices.find((item) => item.hasAssignedLan);
     const defaultKind: FlowEntryMatchModeKind = device ? "device" : "ip";
     setDraft((prev) => ({
       ...prev,

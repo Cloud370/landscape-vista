@@ -33,6 +33,7 @@ export default function RouterTerminalDock({
   const { t } = useTranslation();
   const { visible, hide } = useGlobalTerminal();
   const dock = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
   const nextId = useRef(2);
   const drag = useRef<{ start: number; size: number } | null>(null);
@@ -43,7 +44,8 @@ export default function RouterTerminalDock({
   const [reconnect, setReconnect] = useState<Record<number, number>>({});
   const right = edge === "right";
   const [shortViewport, setShortViewport] = useState(false);
-  const canSplit = desktop && !touch && !shortViewport;
+  const [splitFits, setSplitFits] = useState(true);
+  const canSplit = desktop && !shortViewport && splitFits;
   const displayed = canSplit && split ? split : [active];
   const liveCount = sessions.filter((id) => states[id] === "open").length;
 
@@ -93,6 +95,21 @@ export default function RouterTerminalDock({
       node.removeAttribute("data-keyboard-open");
     };
   }, [touch, visible]);
+
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (!visible || !node) return;
+    const measure = () => {
+      if (!node.clientWidth || !node.clientHeight) return;
+      setSplitFits(right
+        ? node.clientWidth >= 300 && node.clientHeight >= (touch ? 360 : 280)
+        : node.clientWidth >= 640 && node.clientHeight >= (touch ? 176 : 120));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible, right, touch]);
 
   function recordState(id: number, state: TerminalState) {
     setStates((current) => current[id] === state ? current : { ...current, [id]: state });
@@ -273,7 +290,7 @@ export default function RouterTerminalDock({
         </div>
       </div>
 
-      <div data-slot="terminal-canvas" className={cn("flex min-h-0 min-w-0 flex-1", right && "flex-col")}>
+      <div ref={canvas} data-slot="terminal-canvas" className={cn("flex min-h-0 min-w-0 flex-1", right && "flex-col")}>
         {sessions.map((id) => (
           <RouterTerminalPane key={id} id={id} label={sessionLabel(id)} active={id === active}
             visible={visible && displayed.includes(id)} shown={displayed.includes(id)}

@@ -1,5 +1,5 @@
 import { ArrowUpRight, Ban, Cable, CircleHelp, History, Laptop, Pencil, RotateCw, ScanLine } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
@@ -14,14 +14,25 @@ import { FlowPage, type OpenView } from "./FlowStack";
 import { PriorityRuler } from "./PriorityRuler";
 import { traceFlowEntryMatch, traceFlowVerdict } from "./useFlowsData";
 import { parseDstIpList, type FlowDeviceContext, type FlowMatchRequestInput } from "./flows-workbench-model";
-import { compareTrace, retainTraceAddress, traceCandidates, traceFacts, verdictIpKey, verdictPorts, type TraceReading } from "./verdict-model";
+import {
+  compareTrace,
+  retainTraceAddress,
+  traceCandidates,
+  traceFacts,
+  tracePortQuery,
+  traceQueryHints,
+  verdictIpKey,
+  verdictPorts,
+  type TracePortQuery,
+  type TraceReading,
+} from "./verdict-model";
 import type { FlowDirectoryContext } from "./flow-directory-model";
 
 type TraceRun = {
   queryKey: string;
   lastByIp: ReadonlyMap<string, TraceReading>;
   addressChangedFrom?: TraceReading;
-  missingPort: boolean;
+  portQuery: TracePortQuery;
   readings: TraceReading[];
   domain?: string;
   policy?: Awaited<ReturnType<typeof fetchDomainTrace>>["policy"];
@@ -38,9 +49,9 @@ function exitText(reading: TraceReading, t: TFunction) {
   return t(egress.kind === "unknown" ? "networkFlows.probe.egressUnknown" : "networkFlows.ui.undetermined");
 }
 
-export function VerdictProbeBar({ id, devices, context, policyVersion, push, highlight, reset }: {
+export function VerdictProbeBar({ id, devices, context, policyVersion, syncing = false, push, highlight, reset }: {
   id?: number; devices: readonly FlowDeviceContext[]; context: FlowDirectoryContext;
-  policyVersion: string; push: OpenView; highlight: (ids?: ReadonlySet<number>) => void; reset: () => void;
+  policyVersion: string; syncing?: boolean; push: OpenView; highlight: (ids?: ReadonlySet<number>) => void; reset: () => void;
 }) {
   const { t } = useTranslation();
   const reference = (n: number) => context.references.get(n) ?? `#${n}`;
@@ -55,6 +66,7 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
+  const [queued, setQueued] = useState(false);
   const request = useRef<AbortController | null>(null);
   const raw = input.trim();
   const destinations = parseDstIpList(raw);
@@ -63,7 +75,7 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
   const ips = validDestinations ? [...new Set(destinations.map(verdictIpKey))] : [];
   const ports = verdictPorts(proto, srcPort, port);
   const { src_port: sourcePort, dst_port: dstPort } = ports;
-  const missingPort = sourcePort === undefined || dstPort === undefined;
+  const portQuery = tracePortQuery(proto, ports);
   const selectedFiveTuple = selection.startsWith("route:") && context.lanes.some(({ flowId, flow }) =>
     flowId === Number(selection.slice(6)) && flow?.balance_mode?.t === "five_tuple");
   const source: FlowMatchRequestInput = {};
@@ -84,21 +96,34 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
   const destinationKey = domain ? [domain, family] : ips.length ? ips : raw;
   const queryKey = JSON.stringify([selection, sourceKey, destinationKey, proto, dstPort, sourcePort]);
   const current = useRef({ queryKey, policyVersion });
+  const runRef = useRef<() => Promise<void>>(null);
   const cancel = useCallback(() => {
     request.current?.abort();
     request.current = null;
     setRunning(false);
+    setQueued(false);
   }, []);
   useLayoutEffect(() => {
-    current.current = { queryKey, policyVersion };
+    current.current.queryKey = queryKey;
     cancel();
-  }, [queryKey, policyVersion, cancel]);
+  }, [queryKey, cancel]);
+  useLayoutEffect(() => {
+    if (current.current.policyVersion === policyVersion) return;
+    current.current.policyVersion = policyVersion;
+    if (request.current) {
+      request.current.abort();
+      request.current = null;
+      setRunning(false);
+      setQueued(true);
+    }
+  }, [policyVersion]);
   useLayoutEffect(() => () => { request.current?.abort(); highlight(); }, [highlight]);
 
+  const busy = running || queued;
   const reading = result?.readings.find(({ verdict }) => verdictIpKey(verdict.dst_ip) === address) ?? result?.readings[0];
   const policyStale = result && policyVersion !== result.policyVersion;
   const inputStale = result && queryKey !== result.queryKey;
-  const usable = !!reading && !policyStale && !inputStale && !error && !running;
+  const usable = !!reading && !policyStale && !inputStale && !error && !busy;
   useLayoutEffect(() => {
     if (!usable || !reading) { highlight(); return; }
     const { target } = traceFacts(reading);
@@ -113,13 +138,25 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
     };
   }
 
-  async function run() {
-    cancel();
-    if (!domain && !validDestinations) return setError(t("networkFlows.probe.invalidDstIp"));
-    if (dstPort !== undefined && !portNumber.safeParse(dstPort).success) return setError(t("networkFlows.probe.invalidPort"));
-    if (sourcePort !== undefined && !portNumber.safeParse(sourcePort).success) return setError(t("networkFlows.probe.invalidSrcPort"));
-    if (!selection.startsWith("route:") && !Object.keys(source).length) return setError(t("networkFlows.ui.invalidSource"));
-    const requestKey = queryKey;
+  function validate() {
+    if (!domain && !validDestinations) return t("networkFlows.probe.invalidDstIp");
+    if (dstPort !== undefined && !portNumber.safeParse(dstPort).success) return t("networkFlows.probe.invalidPort");
+    if (sourcePort !== undefined && !portNumber.safeParse(sourcePort).success) return t("networkFlows.probe.invalidSrcPort");
+    if (!selection.startsWith("route:") && !Object.keys(source).length) return t("networkFlows.ui.invalidSource");
+    return "";
+  }
+
+  async function executeRun() {
+    request.current?.abort();
+    request.current = null;
+    const issue = validate();
+    if (issue) {
+      setRunning(false);
+      setQueued(false);
+      return setError(issue);
+    }
+    const requestKey = current.current.queryKey;
+    const requestPolicy = current.current.policyVersion;
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -145,21 +182,49 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
         }, signal);
         return response.verdicts.map((verdict) => ({ verdict, entry: entry(v6), source: v6 ? source.src_ipv6 : source.src_ipv4 }));
       }));
-      if (signal.aborted || requestKey !== current.current.queryKey || policyVersion !== current.current.policyVersion) return;
+      if (signal.aborted || requestKey !== current.current.queryKey || requestPolicy !== current.current.policyVersion) return;
       const readings = groups.flat();
       const previous = result?.queryKey === requestKey ? result.readings : [];
       const { address: nextAddress, lastByIp, addressChangedFrom } =
         retainTraceAddress(readings, previous, reading ? verdictIpKey(reading.verdict.dst_ip) : "");
       setAddress(nextAddress);
-      setResult({ queryKey: requestKey, domain, policy, readings, policyVersion, lastByIp, addressChangedFrom, missingPort });
+      setResult({ queryKey: requestKey, domain, policy, readings, policyVersion: requestPolicy, lastByIp, addressChangedFrom, portQuery });
     } catch {
       if (!signal.aborted) {
         setResult(undefined);
         setError(t("networkFlows.probe.failed"));
       }
     } finally {
-      if (request.current === controller) cancel();
+      if (request.current === controller) {
+        request.current = null;
+        setRunning(false);
+      }
     }
+  }
+  runRef.current = executeRun;
+
+  useEffect(() => {
+    if (!queued || syncing) return;
+    setQueued(false);
+    void runRef.current?.();
+  }, [queued, syncing]);
+
+  function run() {
+    const issue = validate();
+    if (issue) {
+      cancel();
+      return setError(issue);
+    }
+    if (syncing) {
+      request.current?.abort();
+      request.current = null;
+      setRunning(false);
+      setError("");
+      setQueued(true);
+      return;
+    }
+    setQueued(false);
+    void executeRun();
   }
   const tech = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false };
   const stale = inputStale || policyStale;
@@ -194,9 +259,7 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
     const previous = (item === result?.readings[0] ? result?.addressChangedFrom : undefined)
       ?? result?.lastByIp.get(verdictIpKey(verdict.dst_ip));
     const compare = previous && compareTrace(previous, item);
-    const fiveTuple = verdict.egress?.balance_mode?.t === "five_tuple" || lane?.flow?.balance_mode?.t === "five_tuple";
-    const simulatedPorts = fiveTuple && result?.missingPort;
-    const cacheLabel = simulatedPorts && cache === "cacheMiss" ? "cacheMissSimulated" : cache;
+    const { egressSimulated, cacheLabel } = traceQueryHints(item, lane, result?.portQuery ?? "scan");
     return <div data-slot="flow-verdict-banner" data-family={verdict.dst_ip.includes(":") ? "ipv6" : "ipv4"} className="space-y-4">
       {staleNotice}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -216,10 +279,10 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
           {egress.kind === "undetermined" && <p data-slot="verdict-undetermined-target" className="text-xs text-muted">
             {egress.candidates.map((c) => c.iface_name ?? `if#${c.ifindex}`).join(" · ")}</p>}
         </div>
-        <SelectMenu label={t("networkFlows.ui.address")} value={verdict.dst_ip} disabled={running || stale} onChange={(ip) => setAddress(verdictIpKey(ip))}
+        <SelectMenu label={t("networkFlows.ui.address")} value={verdict.dst_ip} disabled={busy || stale} onChange={(ip) => setAddress(verdictIpKey(ip))}
           options={result?.readings.map(({ verdict: v }) => ({ value: v.dst_ip, label: `${v.dst_ip.includes(":") ? "IPv6" : "IPv4"} · ${v.dst_ip}` })) ?? []} />
       </div>
-      {simulatedPorts && !stale && <p className="text-xs text-muted">{t("networkFlows.probe.sourcePortDefault")}</p>}
+      {egressSimulated && !stale && <p className="text-xs text-muted">{t("networkFlows.probe.sourcePortDefault")}</p>}
       {!local && <div className="rounded-card border border-hairline bg-surface/70 px-4 py-3 md:px-6">
         <PriorityRuler reading={item} previous={compare !== "addressChanged" ? previous : undefined} />
         {match && <p className="mt-2 border-t border-hairline pt-3 text-[13px]">{why}</p>}
@@ -259,9 +322,9 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
               { value: "custom", label: t("networkFlows.probe.deviceCustom") },
               ...devices.map((d) => ({ value: `device:${d.id}`, label: d.name, meta: d.ipv4 ?? d.mac ?? undefined }))]} />
           <Input {...tech} aria-label={t("networkFlows.probe.dstIpLabel")} value={input} onChange={(e) => change(setInput)(e.target.value)} placeholder={t("networkFlows.probe.dstIpLabel")} />
-          <Button type="submit" size="lg" variant="primary" aria-busy={running} data-action="run-flow-verdict">
+          <Button type="submit" size="lg" variant="primary" aria-busy={busy} data-action="run-flow-verdict">
             {result ? <RotateCw className="size-3.5" aria-hidden="true" /> : <ScanLine className="size-3.5" aria-hidden="true" />}
-            {t(running ? "networkFlows.probe.running" : result ? "networkFlows.ui.retest" : "networkFlows.ui.test")}
+            {t(busy ? "networkFlows.probe.running" : result ? "networkFlows.ui.retest" : "networkFlows.ui.test")}
           </Button>
         </div>
         {selection === "custom" && <Input {...tech} aria-label={t("networkFlows.probe.sourceInputPlaceholder")} value={custom} onChange={(e) => change(setCustom)(e.target.value)} placeholder={t("networkFlows.probe.sourceInputPlaceholder")} />}
@@ -273,7 +336,7 @@ export function VerdictProbeBar({ id, devices, context, policyVersion, push, hig
           <div className="w-24"><Input disabled={proto === "any"} type="number" min={1} max={65535} aria-label={t("networkFlows.probe.dstPortPlaceholder")} placeholder={t("networkFlows.probe.dstPortPlaceholder")} value={port} onChange={(e) => change(setPort)(e.target.value)} /></div>
           <div className="w-32"><Input {...tech} disabled={proto === "any"} type="number" min={1} max={65535} aria-label={t("networkFlows.probe.srcPortPlaceholder")} placeholder={t("networkFlows.probe.srcPortPlaceholder")} value={srcPort} onChange={(e) => change(setSrcPort)(e.target.value)} /></div>
         </div>
-        {selectedFiveTuple && missingPort && (!reading || stale) &&
+        {selectedFiveTuple && portQuery === "simulated" && (!reading || stale) &&
           <p className="text-xs text-muted">{t("networkFlows.probe.sourcePortDefault")}</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           <GuideHoverCard

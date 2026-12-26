@@ -1066,10 +1066,10 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
       new URL(response.url()).pathname === path && response.request().method() === "GET"));
     await editor.getByRole("button", { name: flows.dstModal.save, exact: true }).click();
     await probe.getByText(flows.ui.updated).waitFor();
-    await Promise.all(refreshed);
     assert.equal(await probe.locator('[data-action="inspect-verdict"]').count(), 0);
     assert.equal(await page.locator('[data-verdict-hit="true"]').count(), 0);
     await probe.locator('[data-action="run-flow-verdict"]').click();
+    await Promise.all(refreshed);
     await probe.locator('[data-slot="trace-comparison"]').waitFor();
     await probe.locator('[data-action="inspect-verdict"]').waitFor();
     await page.locator('[data-action="flush-route-cache"]').click();
