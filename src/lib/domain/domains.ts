@@ -5,6 +5,10 @@ import type {
 import { z } from "zod";
 import { type ConfigEdit, portNumber, prepareConfig } from "./policy.ts";
 
+export type GatewayRuleConfig = HttpUpstreamRuleConfig;
+export type GatewayPathGroup = NonNullable<Extract<HttpUpstreamRuleConfig["match_rule"], { t: "host" }>["path_groups"]>[number];
+export type GatewayUpstreamConfig = HttpUpstreamRuleConfig["upstream"];
+
 const domainName = (value: string) => value.trim().toLowerCase().replace(/\.+$/, "");
 const names = (values: string[]) => [...new Set(values.map(domainName).filter(Boolean))];
 
@@ -208,7 +212,29 @@ export function prepareCertificate(...edit: ConfigEdit<CertConfig>) {
   });
 }
 
-export const prepareGatewayRule = (...edit: ConfigEdit<HttpUpstreamRuleConfig>) => prepareConfig(edit, z.object({
-  domains: z.array(nonempty).min(1), enable: z.boolean(), match_rule: z.object({ t: z.enum(["host", "sni_proxy"]) }),
-  upstream: z.object({ targets: z.array(z.object({ address: nonempty, port: portNumber })) }),
-}));
+const gatewayUpstream = z.object({
+  targets: z.array(z.object({ address: nonempty, port: portNumber, weight: z.uint32().optional() })),
+});
+const gatewayRule = z.object({
+  domains: z.array(nonempty).min(1), enable: z.boolean(), upstream: gatewayUpstream,
+  match_rule: z.discriminatedUnion("t", [
+    z.object({ t: z.literal("host"), path_groups: z.array(z.object({
+      prefix: z.string().trim().startsWith("/"), upstream: gatewayUpstream,
+    })).optional() }),
+    z.object({ t: z.literal("sni_proxy") }),
+  ]),
+});
+
+export function prepareGatewayRule(...edit: ConfigEdit<HttpUpstreamRuleConfig>) {
+  const [original, patch] = edit;
+  if (original?.match_rule.t === "legacy_path_prefix") {
+    return { kind: "validation" as const, error: { issues: ["match_rule"] } };
+  }
+  // The tagged match branch is replaced on a mode change. Host forks must never ride along on a passthrough rule.
+  if (original && patch?.match_rule?.t === "sni_proxy" && original.match_rule.t !== "sni_proxy") {
+    edit = [{ ...original, match_rule: { t: "sni_proxy" } }, patch];
+  } else if (original && patch?.match_rule?.t === "host" && original.match_rule.t !== "host") {
+    edit = [{ ...original, match_rule: { t: "host" } }, patch];
+  }
+  return prepareConfig(edit, gatewayRule);
+}

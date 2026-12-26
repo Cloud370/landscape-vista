@@ -338,7 +338,15 @@ async function capturePage(page, viewport, locale, name) {
 }
 
 async function checkMaintenancePage(page, route, viewport, locale) {
-  if (route === "/system/general") {
+  if (route === "/services/gateway") {
+    await page.locator('[data-slot="proxy-status"]').waitFor();
+    const rows = page.locator('[data-slot="proxy-rule-row"]');
+    assert.equal(await rows.count(), 12);
+    if (viewport.width >= 1024) {
+      assert.equal((await rows.first().boundingBox()).height, 52);
+      assert.equal((await page.locator('[data-slot="proxy-status"]').boundingBox()).height, 52);
+    }
+  } else if (route === "/system/general") {
     await page.locator('[data-slot="config-time"] [data-slot="time-sync-status"]').waitFor();
     await page.locator('[data-slot="config-lan-hostname"] #lan-hostname-suffix').waitFor();
     await page.locator('[data-slot="config-dns-cache"] #dns-cache-capacity').waitFor();
@@ -364,6 +372,131 @@ async function checkMaintenancePage(page, route, viewport, locale) {
     assert.deepEqual(shares, [...shares].sort((a, b) => b - a));
     assert.doesNotMatch(await page.locator("main").innerText(), /mem_track|metric_persistent|memory\.modules\./);
     await capturePage(page, viewport, locale, "insights-memory");
+  }
+}
+
+async function checkGatewayFlow(page, baseUrl, viewport, locale, copy) {
+  const strings = copy.servicesGateway;
+  const url = `${baseUrl}/#/services/gateway`;
+  await page.goto(url);
+  const status = page.locator('[data-slot="proxy-status"]');
+  await status.waitFor();
+  assert.equal(await status.getByRole("button", { name: strings.lastError }).count(), 0);
+  const rows = page.locator('[data-slot="proxy-rule-row"]');
+  const nas = rows.filter({ hasText: "nas.example.net" });
+  const legacy = rows.filter({ hasText: strings.mode.legacy_path_prefix });
+  const paths = page.locator('[data-slot="proxy-path-row"]');
+  const expand = nas.getByRole("button", { name: strings.showPaths.replace("{{name}}", "NAS").replace("{{count}}", "3") });
+  assert.equal(await legacy.getByRole("switch").isDisabled(), true);
+  assert.match(await rows.filter({ hasText: "media.example.org" }).innerText(), new RegExp(strings.cert.missing));
+  assert.doesNotMatch(await page.locator("main").innerText(), /demo-nas-api|X-Demo-Service|\bgateway\b/);
+
+  const search = status.getByRole("searchbox", { name: strings.search });
+  await page.keyboard.press("/");
+  assert.equal(await search.evaluate((input) => input === document.activeElement), true);
+  await search.fill("/api");
+  assert.equal(await rows.count(), 1);
+  await search.fill("");
+  await expand.click();
+  await paths.first().waitFor();
+  assert.deepEqual(await paths.locator("span.font-mono").evaluateAll((elements) =>
+    elements.filter((el) => el.textContent.startsWith("/")).map((el) => el.textContent)), ["/api", "/ws", "/static"]);
+  assert.equal((await paths.first().boundingBox()).height, 40);
+
+  async function capture(name) {
+    if (!screenshotDir) return;
+    fs.mkdirSync(screenshotDir, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDir, `proxy-${locale}-${viewport.width}-${name}.png`), animations: "disabled" });
+  }
+  await capture("ledger");
+  const guide = page.locator('[data-guide="gatewayReverseProxy"]:visible').first();
+  await guide.click();
+  const guideDialog = page.getByRole("dialog", { name: copy.guide.gatewayReverseProxy.title, exact: true });
+  await guideDialog.waitFor();
+  await capture("guide");
+  await page.mouse.click(2, 2);
+  await guideDialog.waitFor({ state: "hidden" });
+
+  await nas.getByRole("button", { name: /nas\.example\.net/ }).click();
+  const drawer = page.locator('[data-slot="drawer"]');
+  await drawer.waitFor();
+  assert.equal((await drawer.boundingBox()).width, viewport.width >= 768 ? 380 : viewport.width);
+  assert.equal(await drawer.getByRole("link", { name: strings.cert.openDomains }).getAttribute("href"), "#/services/domains");
+  await capture("inspector");
+  await drawer.getByRole("button", { name: strings.close, exact: true }).click();
+
+  const menu = nas.getByRole("button", { name: strings.actions.replace("{{name}}", "NAS") });
+  const form = page.locator('[data-slot="proxy-rule-form"]');
+  const dialog = page.locator('[data-slot="dialog"]');
+  const routerReads = [];
+  const collect = (request) => {
+    if (request.url().includes("/api/v1/gateway/")) routerReads.push(request);
+  };
+  page.on("request", collect);
+  try {
+    await menu.click();
+    await page.getByRole("menuitem", { name: strings.edit }).click();
+    await form.waitFor();
+    assert.ok(routerReads.some((request) => request.method() === "GET" && request.url().endsWith("/rules/proxy-nas")));
+    assert.equal(await form.getByRole("textbox", { name: strings.editor.name, exact: true }).inputValue(), "NAS");
+    await capture("editor");
+    if (viewport.width === 1920 && locale === "en-US") {
+      const write = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/rules/proxy-nas"));
+      await form.getByRole("textbox", { name: strings.editor.name, exact: true }).fill("NAS changed");
+      await dialog.getByRole("button", { name: strings.editor.save }).click();
+      const body = (await write).postDataJSON();
+      assert.equal(body.update_at, 1);
+      assert.deepEqual(body.match_rule.path_groups.map((group) => group.prefix), ["/api", "/ws", "/static"]);
+      assert.equal(body.match_rule.path_groups[0].upstream.request_headers[0].value, "demo-nas-api");
+      await dialog.waitFor({ state: "hidden" });
+      await nas.getByRole("button", { name: strings.actions.replace("{{name}}", "NAS changed") }).click();
+      await page.getByRole("menuitem", { name: strings.duplicate }).click();
+      await form.waitFor();
+      assert.equal(await form.getByRole("textbox", { name: strings.editor.domains, exact: true }).inputValue(), "");
+      assert.equal(await form.getByRole("switch", { name: strings.editor.enabled, exact: true }).getAttribute("aria-checked"), "false");
+      await form.getByRole("textbox", { name: strings.editor.domains, exact: true }).fill("copy.example.org");
+      await dialog.getByRole("button", { name: strings.editor.save }).click();
+      await dialog.waitFor({ state: "hidden" });
+      const duplicate = rows.filter({ hasText: "copy.example.org" });
+      await duplicate.waitFor();
+      await duplicate.getByRole("button", { name: /Actions for/ }).click();
+      await page.getByRole("menuitem", { name: strings.delete }).click();
+      await dialog.getByRole("button", { name: strings.delete }).click();
+      await duplicate.waitFor({ state: "hidden" });
+    } else {
+      await dialog.getByRole("button", { name: strings.close, exact: true }).click();
+    }
+    assert.equal(await form.count(), 0);
+    assert.doesNotMatch(await page.locator("main").innerText(), /demo-nas-api|X-Demo-Service/);
+
+    if (viewport.width === 1920) {
+      const scenarios = page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first();
+      async function selectScenario(scenario) {
+        const button = scenarios.getByRole("button", { name: copy.preview[scenario], exact: true });
+        await button.click();
+        await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+      }
+      await selectScenario("home");
+      await rows.nth(4).waitFor({ state: "hidden" });
+      assert.equal(await rows.count(), 4);
+      await selectScenario("incident");
+      const lastError = status.getByRole("button", { name: strings.lastError });
+      await lastError.click();
+      await page.getByText("The HTTPS listener could not bind", { exact: false }).waitFor();
+      await status.getByRole("button", { name: strings.restartLabel }).click();
+      await dialog.getByRole("button", { name: strings.restart, exact: true }).click();
+      await lastError.waitFor({ state: "hidden" });
+      routerReads.length = 0;
+      await selectScenario("onboarding");
+      await page.locator('[data-slot="proxy-unavailable"]').getByText(strings.unavailable).waitFor();
+      assert.equal(routerReads.length, 0);
+      await selectScenario("power");
+      await rows.nth(11).waitFor();
+    }
+    const dismissToast = page.locator('[data-slot="toast"]').getByRole("button", { name: copy.forms.dismiss });
+    if (await dismissToast.isVisible()) await dismissToast.click();
+  } finally {
+    page.off("request", collect);
   }
 }
 
@@ -1505,6 +1638,7 @@ async function main() {
             }
           }
           pageErrors.length = 0;
+          if (viewport.width === 390 || viewport.width === 1920) await checkGatewayFlow(page, baseUrl, viewport, locale, copy);
           await checkSidebarFlow(page, baseUrl, viewport, locale, copy);
           await checkBackupFlow(page, baseUrl, viewport, locale, copy);
           await checkPasswordFlow(page, baseUrl, copy);

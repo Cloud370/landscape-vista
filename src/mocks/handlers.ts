@@ -4,7 +4,8 @@ import { insightsMockHandlers } from "./insights-fixtures";
 import { networkDnsMockHandlers } from "./network-dns-fixtures";
 import { networkGeoMockHandlers } from "./network-geo-fixtures";
 import { networkSecurityMockHandlers } from "./network-security-fixtures";
-import { getOverviewForCurrentScenario } from "./scenarios";
+import { getMockScenario, getOverviewForCurrentScenario } from "./scenarios";
+import { servicesGatewayMockHandlers } from "./services-gateway-fixtures";
 import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
 
@@ -83,7 +84,7 @@ export const handlers = [
       return HttpResponse.json({ error_id: "service.unavailable" }, { status: 503 });
     }
     const data = ["container"];
-    if (mockOption("mockGateway") !== "absent") data.push("gateway");
+    if (getMockScenario() !== "onboarding" && mockOption("mockGateway") !== "absent") data.push("gateway");
     if (mockOption("mockPersistent") !== "absent" && mockOption("mockHistory") !== "absent") {
       data.push("metric_persistent");
     }
@@ -179,4 +180,5 @@ export const handlers = [
   ...networkDnsMockHandlers,
   ...networkGeoMockHandlers,
   ...networkSecurityMockHandlers,
+  ...servicesGatewayMockHandlers,
 ];

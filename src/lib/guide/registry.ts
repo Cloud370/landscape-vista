@@ -128,6 +128,14 @@ const topics = {
     route: "/network/security", category: "concept", docsUrl: docs,
     keywords: ["IPv6", "入站放行", "全端口放行", "直连", "防火墙", "inbound allow", "all ports", "ipv6 exposure"],
   },
+  gatewayReverseProxy: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["反向代理", "证书覆盖", "路径分流", "reverse proxy", "TLS termination", "SNI", "path prefix"],
+  },
+  gatewayLegacyPrefix: {
+    route: "/services/gateway", category: "routing",
+    keywords: ["旧版路径", "路径前缀", "legacy prefix", "host rule"],
+  },
 } satisfies Record<string, GuideDefinition>;
 
 export type GuideTopic = keyof typeof topics;

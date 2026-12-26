@@ -10,6 +10,7 @@ interface ResponsiveDrawerProps {
   closeLabel: string;
   children: ReactNode;
   footer?: ReactNode;
+  width?: "default" | "compact";
 }
 
 export function ResponsiveDrawer({
@@ -20,6 +21,7 @@ export function ResponsiveDrawer({
   closeLabel,
   children,
   footer,
+  width = "default",
 }: ResponsiveDrawerProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -27,7 +29,7 @@ export function ResponsiveDrawer({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 glass-veil transition-opacity" />
         <DialogPrimitive.Content
           data-slot="drawer"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:w-[400px] md:rounded-[var(--radius-drawer)] md:border"
+          className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-[var(--radius-drawer)] border-t border-hairline glass-surface shadow-overlay outline-none md:inset-y-2.5 md:right-2.5 md:left-auto md:max-h-none md:rounded-[var(--radius-drawer)] md:border ${width === "compact" ? "md:w-[380px]" : "md:w-[400px]"}`}
         >
           <div className="flex shrink-0 justify-center pt-2 pb-0.5 md:hidden">
             <span aria-hidden="true" className="h-1 w-8 rounded-full bg-hairline" />

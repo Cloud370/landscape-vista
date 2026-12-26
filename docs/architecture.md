@@ -17,7 +17,7 @@ Every original `landscape-webui` route maps explicitly to a Vista route declared
 | **Network** | `/network/security` | `Firewall` (`/firewall-nat/firewall`) + `Static NAT v4` (`/firewall-nat/nat/v4`) + `Static NAT v6` (`/firewall-nat/nat/v6`) | — |
 | **Services** | `/services/containers` | `Docker` (`/docker`) + `Native Container` (`/container`) + Web PTY console (`/api/ws/pty`) | `container` (native tab) |
 | **Services** | `/services/domains` | `DNS Provider Profiles` (`/domains/dns-providers`) + `DDNS` (`/domains/ddns`) + `Cert Accounts` (`/domains/cert-accounts`) + `Cert Orders` (`/domains/certs`) | — |
-| **Services** | `/services/gateway` | `Gateway` (`/gateway`, HTTPS reverse proxy) | `gateway` |
+| **Services** | `/services/gateway` | HTTPS reverse proxy (`/gateway`): scan host routes, configured certificate matches, and upstreams in a ledger with inline path forks | `gateway` |
 | **Observe & Diagnostics** | `/insights/traffic` | Real-time & historical Traffic Attribution (Watershed flow diagram + grouped device/flow/exit table) | `metric_persistent` (history windows) |
 | **Observe & Diagnostics** | `/insights/connections` | `Live Connections` (`/metrics/conn/live`) + `Iface Metric` (`/metrics/conn/iface`) + `Src/Dst IP` (`/metrics/conn/src`, `/metrics/conn/dst`) + `Connection History` (`/metrics/conn/history*`) | `metric_persistent` (history tabs) |
 | **Observe & Diagnostics** | `/insights/dns` | `DNS Metrics & Logs` (`/metrics/dns`) | — |
