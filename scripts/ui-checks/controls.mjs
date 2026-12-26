@@ -295,7 +295,7 @@ export async function checkSharedControls(browser) {
     await page.route(url, async (route) => {
       const html = await vite.transformIndexHtml("/__vista_test_controls__", `<!doctype html>
         <html lang="en"><head></head><body><div id="root"></div>
-        <script type="module">import { mount } from "/scripts/shared-controls-fixture.mjs"; mount();</script>
+        <script type="module">import { mount } from "/tests/helpers/shared-controls-fixture.mjs"; mount();</script>
         </body></html>`);
       await route.fulfill({ contentType: "text/html", body: html });
     });

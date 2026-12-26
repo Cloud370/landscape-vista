@@ -17,7 +17,7 @@
     "check:prod-guard": "node scripts/check-prod-guard.mjs",
     "check:ui": "node scripts/check-ui.mjs",
     "knip": "knip",
-    "test": "node --experimental-strip-types --test scripts/*.test.mjs",
+    "test": "node --experimental-strip-types --test \"tests/**/*.test.mjs\"",
     "check": "pnpm typecheck && pnpm lint && pnpm check:i18n && pnpm check:docs && pnpm test && pnpm knip"
   },
   "dependencies": {
@@ -70,7 +70,9 @@
       "src/mocks/browser.ts",
       "src/dev/PreviewToolbar.tsx",
       "src/lib/api/ws.ts",
-      "scripts/*.mjs"
+      "scripts/*.mjs",
+      "tests/**/*.test.mjs",
+      "tests/helpers/shared-controls-fixture.mjs"
     ],
     "project": [
       "src/**/*.{ts,tsx}"

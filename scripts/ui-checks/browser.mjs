@@ -155,20 +155,24 @@ export async function launchBrowser() {
 
 export function startStaticServer(rootDir) {
   return new Promise((resolve, reject) => {
+    // All contexts use the same immutable build for the duration of the run.
+    const files = new Map();
     const server = http.createServer((req, res) => {
       const rawUrl = (req.url ?? "/").split("?")[0];
       const rel = decodeURIComponent(rawUrl).replace(/^\/+/, "");
       let filePath = path.join(rootDir, rel || "index.html");
-      if (!filePath.startsWith(rootDir)) {
+      if (filePath !== rootDir && !filePath.startsWith(rootDir + path.sep)) {
         res.writeHead(403).end();
         return;
       }
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      if (!files.has(filePath) && !fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) {
         filePath = path.join(rootDir, "index.html");
       }
       const ext = path.extname(filePath);
-      res.writeHead(200, { "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream" });
-      fs.createReadStream(filePath).pipe(res);
+      if (!files.has(filePath)) files.set(filePath, fs.readFileSync(filePath));
+      res.setHeader("Content-Type", MIME_TYPES[ext] ?? "application/octet-stream");
+      if (rel.startsWith("assets/")) res.setHeader("Cache-Control", "max-age=3600, immutable");
+      res.end(files.get(filePath));
     });
     server.on("error", reject);
     server.listen(0, "127.0.0.1", () => {

@@ -27,7 +27,7 @@ async function checkLedgerGeometry(page, viewport, locale, route) {
 
 export async function checkContainersFlow(page, baseUrl, viewport, locale, copy) {
   const { containers } = copy;
-  await page.goto(`${baseUrl}/#/services/containers`, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/#/services/containers`);
   const workbench = page.locator(slot("containers-workbench"));
   const row = page.locator(slot("docker-ledger-row")).filter({ hasText: "edge-proxy" });
   await row.waitFor();
@@ -315,8 +315,6 @@ export async function checkLiveRouterTerminal(browser) {
 }
 
 export async function checkServicesFlow(page, baseUrl, viewport, locale, copy) {
-  await checkContainersFlow(page, baseUrl, viewport, locale, copy);
-
   const { domains, servicesGateway: gateway } = copy;
   const gatewayUrl = `${baseUrl}/#/services/gateway`;
   const domainsUrl = `${baseUrl}/#/services/domains`;

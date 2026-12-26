@@ -259,7 +259,7 @@ async function checkTopologyEditors(page, inspector, bar, viewport, copy) {
   if (await inspector.isVisible()) await inspector.getByRole("button", { name: copy.actions.close, exact: true }).click();
 }
 
-async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
+export async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   const c = copy.networkTopology;
   await page.goto(`${baseUrl}/#/network/topology?wan=wan-fiber-1`);
   const canvas = page.locator('[data-slot="logical-topology-canvas"]');
@@ -347,7 +347,7 @@ async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
-async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
+export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   const c = copy.networkFlows;
   await page.goto(`${baseUrl}/#/network/flows`);
   await page.locator('[data-slot="flows-workbench"] [data-ledger-row]').first().waitFor();
@@ -414,6 +414,8 @@ async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   assert.equal(await probeBar.getByText(c.probe.cacheUnchecked, { exact: true }).count(), 2);
   await page.getByRole("button", { name: c.workbench.verdictProbe, exact: true }).click();
 
+  // Probe semantics and cascade deletion use the same endpoints at all widths.
+  if (viewport.width !== 390 && viewport.width !== 1366) return;
   // An enabled empty rule has the lowest index but must never match the probe.
   const emptyRuleIgnored = await page.evaluate(async () => {
     const headers = { "Content-Type": "application/json" };
@@ -454,19 +456,6 @@ async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     }));
   });
   assert.deepEqual(remaining, [0, 0]);
-}
-
-export async function checkWave3Network(page, baseUrl, viewport, copy) {
-  await checkTopologyWorkbench(page, baseUrl, viewport, copy);
-  if (viewport.width === 1920) {
-    const scale = await page.context().newPage();
-    try {
-      await checkPolicyWorkbenchScale(scale, baseUrl, viewport, copy, { editors: true });
-    } finally {
-      await scale.close();
-    }
-  }
-  await checkFlowWorkbench(page, baseUrl, viewport, copy);
 }
 
 async function seedPolicyFlows(page, count) {

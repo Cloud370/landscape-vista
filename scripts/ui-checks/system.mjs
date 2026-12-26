@@ -88,6 +88,9 @@ export async function checkMaintenancePage(page, route, viewport, locale) {
     await page.locator('[data-slot="config-time"] [data-slot="time-sync-status"]').waitFor();
     await page.locator('[data-slot="config-lan-hostname"] #lan-hostname-suffix').waitFor();
     await page.locator('[data-slot="config-dns-cache"] #dns-cache-capacity').waitFor();
+    await page.locator('[data-slot="config-dns-cache"] #dns-cache-ttl').waitFor();
+    await page.locator('[data-slot="config-self-monitor"]').waitFor();
+    await page.locator('[data-slot="config-gateway"]').waitFor();
     assert.doesNotMatch(await page.locator("main").innerText(), /\b(?:mem_track|metric_persistent|gateway)\b/);
     await capturePage(page, viewport, locale, "system-general");
   } else if (route === "/system/appearance") {
@@ -239,18 +242,14 @@ export async function checkPasswordFlow(page, baseUrl, copy) {
   page.off("request", observe);
 }
 
-export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
-  // --- 1. /system/general: sync now, dirty/reset isolation, validation, save, 409 conflict & reload, capability gating ---
+export async function checkConfigWrites(page, baseUrl) {
   await page.goto(`${baseUrl}/#/system/general`);
   const timeCard = page.locator('[data-slot="config-time"]');
   const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
   const dnsCacheCard = page.locator('[data-slot="config-dns-cache"]');
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
   await timeCard.locator('[data-slot="time-sync-status"]').waitFor();
-  await lanCard.locator("#lan-hostname-suffix").waitFor();
-  await dnsCacheCard.locator("#dns-cache-ttl").waitFor();
-  await page.locator('[data-slot="config-self-monitor"]').waitFor();
-  await page.locator('[data-slot="config-gateway"]').waitFor();
-  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // Trigger Sync Now & verify bounded polling refreshes status cleanly
   const [syncResponse] = await Promise.all([
@@ -272,7 +271,6 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(await serversBox.inputValue(), initialServers);
 
   // Independent dirty tracking + Reset
-  const lanInput = lanCard.locator("#lan-hostname-suffix");
   const originalSuffix = await lanInput.inputValue();
   assert.equal(await lanCard.locator('[data-action="save-section"]').isDisabled(), true);
   assert.equal(await dnsCacheCard.locator('[data-action="save-section"]').isDisabled(), true);
@@ -312,7 +310,6 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   page.off("request", watchCache);
 
   // Auto-reveal collapsed Advanced fields when an advanced field fails validation
-  const connectCard = page.locator('[data-slot="config-connect-metric"]');
   const advToggle = connectCard.locator('[data-slot="advanced-disclosure-trigger"]');
   await advToggle.click();
   await connectCard.locator("#connect-cleanup-budget").fill("90");
@@ -323,6 +320,13 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   await connectCard.locator("#connect-cleanup-budget-error").waitFor();
   await connectCard.locator('[data-action="reset-section"]').click();
   await advToggle.click();
+}
+
+export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
+  const timeCard = page.locator('[data-slot="config-time"]');
+  const lanCard = page.locator('[data-slot="config-lan-hostname"]');
+  const lanInput = lanCard.locator("#lan-hostname-suffix");
+  const connectCard = page.locator('[data-slot="config-connect-metric"]');
 
   // Omitted minimal router configs: honest placeholders, preserved omitted backend & lan enable=true, disabled sync
   const minimalBodies = {};
@@ -413,7 +417,7 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   page.off("request", watchOptional);
 
-  // --- 2. /system/appearance: palette, mode, custom color, sliders & reset all ---
+  // Appearance: palette, mode, custom color, sliders and reset.
   await page.goto(`${baseUrl}/#/system/appearance`);
   await page.locator('[data-slot="appearance-preview"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
@@ -447,7 +451,7 @@ export async function checkSystemPagesFlow(page, baseUrl, viewport, copy) {
   assert.equal(await page.evaluate(() => document.documentElement.dataset.vistaPalette), "vista");
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
-  await checkOverviewLinks(page, baseUrl, copy);
+  if (viewport.width === 390 || viewport.width === 1366) await checkOverviewLinks(page, baseUrl, copy);
 }
 
 export async function checkLoginFlow(page, baseUrl, viewportWidth, checkThrottle) {
@@ -541,6 +545,9 @@ export async function checkCompatibility(page, baseUrl, viewport) {
   await banner.filter({ hasText: "v0.26.3" }).waitFor();
   assert.equal(await banner.getAttribute("data-status"), "outdated");
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  // Banner geometry is checked everywhere. Dismissal and reopening have three
+  // distinct entry points: mobile menu, sidebar rail and expanded sidebar.
+  if (viewport.width > 1366) return;
   await banner.locator(details).click();
   await dialog.waitFor();
   const text = await dialog.innerText();
@@ -558,6 +565,8 @@ export async function checkCompatibility(page, baseUrl, viewport) {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
 
+  // Link destinations and version comparisons are independent of the shell.
+  if (viewport.width !== 1366) return;
   await page.goto(`${baseUrl}/#/?routerVersion=0.27.0`);
   await banner.filter({ hasText: "v0.27.0" }).waitFor();
   await banner.locator(dismiss).click();

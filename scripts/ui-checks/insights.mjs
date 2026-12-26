@@ -2,11 +2,22 @@ import assert from "node:assert/strict";
 import { VIEWPORTS, loadLocaleCopy } from "./browser.mjs";
 import { inspectPageInvariants } from "./invariants.mjs";
 
+async function sortFirstColumn(ledger) {
+  const header = ledger.locator('[data-slot="sort-header"]').first();
+  await header.locator("button").click();
+  await header.and(ledger.page().locator('[aria-sort="ascending"], [aria-sort="descending"]')).waitFor();
+}
+
 export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy) {
   const isMobile = viewport.width < 768;
   await page.goto(`${baseUrl}/#/insights/traffic`);
   const table = page.locator('[data-slot="traffic-attribution-table"]');
   await table.waitFor();
+  // The lazy diagram moves every row below it when its fallback unmounts.
+  const toggleDiagram = table.locator('[data-action="toggle-traffic-diagram"]');
+  if (await toggleDiagram.getAttribute("aria-expanded") === "true") {
+    await table.locator("#traffic-diagram svg defs").first().waitFor({ state: "attached" });
+  }
   const toolbar = table.locator('[data-slot="workbench-bar"]');
   const windowPicker = toolbar.getByRole("button", { name: new RegExp(copy.insights.traffic.windowLabel) });
   assert.ok((await windowPicker.getAttribute("aria-label")).endsWith(copy.insights.traffic.windows["5m"]));
@@ -62,10 +73,7 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   assert.ok(!page.url().includes("route=") && !page.url().includes("exit="));
 
   if (!isMobile) {
-    const firstSortBtn = table.locator('[data-slot="sort-header"] button').first();
-    await firstSortBtn.click();
-    const ariaSort = await table.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
-    assert.ok(ariaSort === "ascending" || ariaSort === "descending");
+    await sortFirstColumn(table);
 
     // Pointer click on a table row must NOT activate keyboard focus chrome; keyboard j/ArrowDown does.
     const firstRow = table.locator('tbody tr[data-row-id]').first();
@@ -105,7 +113,6 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   }
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  const toggleDiagram = toolbar.locator('[data-action="toggle-traffic-diagram"]');
   if (await toggleDiagram.getAttribute("aria-expanded") === "false") await toggleDiagram.click();
   const diagram = table.locator("#traffic-diagram");
   await diagram.waitFor();
@@ -208,13 +215,9 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await activeBar.filter({ hasText: copy.devices.presets.mismatch }).waitFor();
   await filters.getByRole("button", { name: copy.collection.mobileDone }).click();
   await activeBar.getByRole("button", { name: copy.collection.clearAll, exact: true }).click();
+  await activeBar.waitFor({ state: "hidden" });
 
-  if (!isMobile) {
-    const sortBtn = workbench.locator('[data-slot="sort-header"] button').first();
-    await sortBtn.click();
-    const ariaSort = await workbench.locator('[data-slot="sort-header"]').first().getAttribute("aria-sort");
-    assert.ok(ariaSort === "ascending" || ariaSort === "descending");
-  }
+  if (!isMobile) await sortFirstColumn(workbench);
 
   // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
   const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
@@ -267,6 +270,26 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await dialog.locator('[data-action="save-device"]').click();
   await dialog.waitFor({ state: "hidden" });
 
+  if (isMobile || viewport.width === 1366) {
+    await checkDeviceHistory(page, baseUrl, workbench, dialog, copy, isMobile);
+  }
+
+  await page.goto(`${baseUrl}/#/services/gateway`);
+  await page.keyboard.press("Control+k");
+  const command = page.getByRole("textbox", { name: copy.command.triggerLabel });
+  await command.fill("Cold Backup Box");
+  await page.getByRole("button", { name: /Cold Backup Box/ }).click();
+  await dialog.waitFor();
+  await dialog.getByText("Cold Backup Box", { exact: true }).first().waitFor();
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("device"), "device:dev-offline-backup");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
+async function checkDeviceHistory(page, baseUrl, workbench, dialog, copy, isMobile) {
+  const searchInput = workbench.locator('[data-slot="query-search"] input');
+  const activeBar = workbench.locator('[data-slot="active-filter-bar"]');
   // Add a manual device via toolbar button, then delete it behind ConfirmDialog
   await workbench.locator('[data-action="add-device"]').click();
   await dialog.waitFor();
@@ -311,18 +334,6 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert.ok(!page.url().includes("device="));
-
-  await page.goto(`${baseUrl}/#/services/gateway`);
-  await page.keyboard.press("Control+k");
-  const command = page.getByRole("textbox", { name: copy.command.triggerLabel });
-  await command.fill("Cold Backup Box");
-  await page.getByRole("button", { name: /Cold Backup Box/ }).click();
-  await dialog.waitFor();
-  await dialog.getByText("Cold Backup Box", { exact: true }).first().waitFor();
-  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("device"), "device:dev-offline-backup");
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
 
 async function checkLedgerDensity(workbench, ledger, viewport) {
@@ -338,10 +349,9 @@ async function checkLedgerDensity(workbench, ledger, viewport) {
   assert.ok(Math.abs(row.y - bar.y - 5 * rem) <= 1, `First row starts ${row.y - bar.y}px below the workbench bar`);
 }
 
-export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
+export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   const isMobile = viewport.width < 768;
 
-  // --- Page 1: /insights/connections ---
   await page.goto(`${baseUrl}/#/insights/connections`);
   const connWorkbench = page.locator('[data-slot="connections-workbench"]');
   await connWorkbench.waitFor();
@@ -438,38 +448,25 @@ export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
   await page.locator('[data-slot="connections-ip-view"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  await checkHistoryIpDrilldown(page, baseUrl, copy, isMobile);
+  // Verify the request parameters once for each list/table implementation.
+  if (isMobile || viewport.width === 1366) await checkHistoryIpDrilldown(page, baseUrl, copy, isMobile);
 
   await page.getByRole("button", { name: copy.connections.tabs.iface, exact: true }).click();
   await page.locator('[data-slot="connections-iface-view"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  // Aggregate metric status `failed` (unrelated collector error) shows non-blocking warning while keeping data live.
-  await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/connections`);
-  await page.locator('[data-slot="metric-status-warning"]').waitFor();
-  await page.locator('[data-slot="connections-live-view"]').waitFor();
-  assert.equal(await page.locator('[data-slot="connections-collector-disabled"]').count(), 0);
+  if (viewport.width === 390) {
+    const narrow = { width: 360, height: viewport.height };
+    await page.setViewportSize(narrow);
+    await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections`);
+    await connWorkbench.locator('[data-slot="live-lock"]').waitFor();
+    assert.deepEqual(await inspectPageInvariants(page, narrow), []);
+  }
+}
 
-  // Transient capabilities HTTP 503 shows retryable probe error, NOT "not enabled".
-  await page.goto(`${baseUrl}/?mockCaps=503#/insights/connections?tab=history`);
-  await page.locator('[data-slot="connections-history-probe-error"]').waitFor();
-  assert.equal(await page.locator('[data-slot="connections-history-unavailable"]').count(), 0);
-
-  // Live endpoint 404 renders honest unavailable state rather than measured empty.
-  await page.goto(`${baseUrl}/?mockLive=missing#/insights/connections`);
-  await page.locator('[data-slot="connections-live-unavailable"]').waitFor();
-
-  // Honest gating when persisted history is unavailable: NEVER render raw `metric_persistent`.
-  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections?tab=history`);
-  const histUnavail = page.locator('[data-slot="connections-history-unavailable"]');
-  await histUnavail.waitFor();
-  assert.doesNotMatch(await connWorkbench.innerText(), /metric_persistent/);
-
-  // Honest collector-disabled state: never fakes zero.
-  await page.goto(`${baseUrl}/?mockMetrics=disabled#/insights/connections`);
-  await page.locator('[data-slot="connections-collector-disabled"]').waitFor();
-
-  // --- Page 2: /insights/dns ---
+export async function checkDnsLogsFlow(page, baseUrl, viewport, copy) {
+  const isMobile = viewport.width < 768;
+  const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
   await page.goto(`${baseUrl}/#/insights/dns`);
   const dnsWorkbench = page.locator('[data-slot="dns-logs-workbench"]');
   await dnsWorkbench.waitFor();
@@ -527,6 +524,8 @@ export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
     await dnsSearch.fill(`type:${type}`);
     await dnsSearch.blur();
     await dnsTable.locator('[data-slot="active-filter-bar"]').getByText(`${copy.dnsLogs.tokenType}: ${type}`, { exact: true }).waitFor();
+    // The filter chip appears while the previous rows can still be on screen.
+    await dnsWorkbench.and(page.locator('[aria-busy="false"]')).waitFor();
     const rows = dnsTable.locator(isMobile ? 'button[data-row-id]' : 'tr[data-row-id]');
     const row = rows.filter({ has: page.getByText(type, { exact: true }) }).first();
     const identity = JSON.parse((await row.getAttribute("data-row-id")).replace(/:\d+$/, ""));
@@ -560,6 +559,36 @@ export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
   const dnsActiveBar = page.locator('[data-slot="dns-logs-table"] [data-slot="active-filter-bar"]');
   await dnsActiveBar.filter({ hasText: "blocked.example" }).waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+}
+
+export async function checkMetricAvailability(page, baseUrl) {
+  const connWorkbench = page.locator('[data-slot="connections-workbench"]');
+  const dnsWorkbench = page.locator('[data-slot="dns-logs-workbench"]');
+  const summary = dnsWorkbench.locator('[data-slot="dns-summary-strip"]');
+  // Aggregate metric status `failed` (unrelated collector error) shows non-blocking warning while keeping data live.
+  await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/connections`);
+  await page.locator('[data-slot="metric-status-warning"]').waitFor();
+  await page.locator('[data-slot="connections-live-view"]').waitFor();
+  assert.equal(await page.locator('[data-slot="connections-collector-disabled"]').count(), 0);
+
+  // Transient capabilities HTTP 503 shows retryable probe error, NOT "not enabled".
+  await page.goto(`${baseUrl}/?mockCaps=503#/insights/connections?tab=history`);
+  await page.locator('[data-slot="connections-history-probe-error"]').waitFor();
+  assert.equal(await page.locator('[data-slot="connections-history-unavailable"]').count(), 0);
+
+  // Live endpoint 404 renders honest unavailable state rather than measured empty.
+  await page.goto(`${baseUrl}/?mockLive=missing#/insights/connections`);
+  await page.locator('[data-slot="connections-live-unavailable"]').waitFor();
+
+  // Honest gating when persisted history is unavailable: NEVER render raw `metric_persistent`.
+  await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections?tab=history`);
+  const histUnavail = page.locator('[data-slot="connections-history-unavailable"]');
+  await histUnavail.waitFor();
+  assert.doesNotMatch(await connWorkbench.innerText(), /metric_persistent/);
+
+  // Honest collector-disabled state: never fakes zero.
+  await page.goto(`${baseUrl}/?mockMetrics=disabled#/insights/connections`);
+  await page.locator('[data-slot="connections-collector-disabled"]').waitFor();
 
   // Partial collector failure keeps DNS summary & logs live with non-blocking warning.
   await page.goto(`${baseUrl}/?mockMetrics=partial_fail#/insights/dns`);
@@ -579,18 +608,6 @@ export async function checkInsightsFlows(page, baseUrl, viewport, copy) {
   assert.doesNotMatch(await dnsWorkbench.innerText(), /metric_persistent/);
   await dnsWorkbench.locator('[data-action="toggle-dns-charts"]').click();
   await summary.locator('[data-slot="dns-dual-stage"]').waitFor();
-
-  if (viewport.width === 390) {
-    const narrow = { width: 360, height: viewport.height };
-    await page.setViewportSize(narrow);
-    try {
-      await page.goto(`${baseUrl}/#/insights/connections`);
-      await connWorkbench.locator('[data-slot="live-lock"]').waitFor();
-      assert.deepEqual(await inspectPageInvariants(page, narrow), []);
-    } finally {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    }
-  }
 }
 
 async function checkHistoryIpDrilldown(page, baseUrl, copy, isMobile) {
