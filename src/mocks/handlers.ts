@@ -2,6 +2,7 @@ import { http, HttpResponse, delay } from "msw";
 import { deviceMockHandlers } from "./devices-fixtures";
 import { insightsMockHandlers } from "./insights-fixtures";
 import { networkDnsMockHandlers } from "./network-dns-fixtures";
+import { networkGeoMockHandlers } from "./network-geo-fixtures";
 import { getOverviewForCurrentScenario } from "./scenarios";
 import { systemConfigMockHandlers } from "./system-config-fixtures";
 import { historySrcIpStatsSample, memorySample } from "./telemetry";
@@ -175,4 +176,5 @@ export const handlers = [
   ...deviceMockHandlers,
   ...insightsMockHandlers,
   ...networkDnsMockHandlers,
+  ...networkGeoMockHandlers,
 ];
