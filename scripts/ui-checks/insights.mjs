@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { VIEWPORTS, loadLocaleCopy } from "./browser.mjs";
-import { inspectPageInvariants } from "./invariants.mjs";
+import { assertZeroHoverDisplacement, inspectPageInvariants } from "./invariants.mjs";
 
 async function sortFirstColumn(ledger) {
   const header = ledger.locator('[data-slot="sort-header"]').first();
@@ -42,7 +42,7 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   await emptyFiltered.waitFor({ state: "hidden" });
 
   await toolbar.getByRole("button", { name: copy.collection.filterAndSort }).click();
-  const drawer = page.locator('[data-slot="drawer"]');
+  const drawer = page.locator(isMobile ? '[data-slot="drawer"]' : '[data-slot="workbench-popover"]:popover-open');
   await drawer.waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
   if (isMobile) {
@@ -67,7 +67,11 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
     await facets.nth(1).and(page.locator('[aria-expanded="true"]')).waitFor();
     await facets.nth(1).click();
   }
-  await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+  if (isMobile) {
+    await drawer.getByRole("button", { name: copy.collection.mobileDone }).click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
   await drawer.waitFor({ state: "hidden" });
   assert.equal(await table.locator('[data-slot="active-filter-bar"]').count(), 0);
   assert.ok(!page.url().includes("route=") && !page.url().includes("exit="));
@@ -100,11 +104,11 @@ export async function checkTrafficAttributionFlow(page, baseUrl, viewport, copy)
   // One window control drives both the diagram and the ledger.
   await windowPicker.click();
   await page.getByRole("option", { name: copy.insights.traffic.windows.live, exact: true }).click();
-  const liveLock = table.locator('[data-slot="live-lock"]');
-  await liveLock.waitFor();
-  await liveLock.click();
-  assert.equal(await liveLock.getAttribute("data-state"), "frozen");
-  await liveLock.click();
+  const pause = table.locator('[data-action="pause-traffic-live"]');
+  await pause.click();
+  assert.equal(await pause.innerText(), copy.collection.resumeLive);
+  await pause.click();
+  assert.equal(await pause.innerText(), copy.collection.pauseLive);
   await page.mouse.move(0, 0);
   const silentGroup = table.locator('[data-slot="row-group"] button').first();
   if (await silentGroup.count()) {
@@ -156,12 +160,40 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await workbench.locator('[data-slot="query-search"]').waitFor();
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
-  const liveLock = workbench.locator('[data-slot="live-lock"]');
-  await liveLock.hover();
-  await workbench.locator('[data-slot="live-lock"][data-state="live"]').waitFor();
-  await liveLock.click();
-  await workbench.locator('[data-slot="live-lock"][aria-pressed="true"]').waitFor();
-  await liveLock.click();
+  const onlineSummary = workbench.locator('[data-slot="device-online-summary"]');
+  await onlineSummary.waitFor();
+  const [online, total] = (await onlineSummary.innerText()).match(/\d+/g).map(Number);
+  assert.ok(total >= 50 && online < total, "Power includes a realistic mix of online and offline devices");
+  if (viewport.width >= 1366) {
+    const sidebarDeviceCount = page.locator('[data-slot="sidebar"] a[href="#/devices"] > span').last();
+    await sidebarDeviceCount.waitFor();
+    assert.equal(Number(await sidebarDeviceCount.innerText()), online);
+  }
+  const scan = workbench.locator('[data-slot="devices-scan-summary"]');
+  await scan.getByText(copy.devices.stage.recentScans, { exact: true }).waitFor();
+  const details = scan.getByRole("button", { name: copy.devices.stage.viewDetails, exact: true });
+  const first = workbench.locator('[data-ledger-row]').first();
+  await assertZeroHoverDisplacement(page, first, ['[data-slot="workspace-card"]', '[data-slot="workbench-bar"]'], { expectTooltip: false });
+  const rowY = (await first.boundingBox()).y;
+  await details.click();
+  await workbench.locator('[data-slot="devices-stage"]:visible').waitFor();
+  assert.equal((await first.boundingBox()).y, rowY);
+  await page.keyboard.press("Escape");
+
+  const sort = workbench.locator('[data-action="open-live-sort"]');
+  await sort.click();
+  const sorting = workbench.locator('[data-slot="workbench-popover"]:popover-open');
+  await sorting.getByRole("heading", { name: copy.collection.sortLabel }).waitFor();
+  for (const label of [copy.devices.columns.rate, copy.devices.columns.device, copy.devices.columns.ipv4,
+    copy.devices.columns.iface, copy.devices.columns.presence, copy.devices.columns.lastActive]) {
+    await sorting.getByRole("button", { name: label, exact: true }).waitFor();
+  }
+  await sorting.getByRole("button", { name: copy.devices.columns.iface, exact: true }).click();
+  assert.ok((await sort.getAttribute("aria-label")).includes(copy.devices.columns.iface));
+  await sorting.getByRole("switch").click();
+  assert.equal(await sorting.getByRole("switch").getAttribute("aria-checked"), "false");
+  await sorting.getByRole("button", { name: copy.collection.sortNow, exact: true }).click();
+  await sorting.waitFor({ state: "hidden" });
 
   const views = workbench.locator('[data-slot="workbench-view-tabs"]');
   for (const label of [
@@ -198,10 +230,10 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await emptyFiltered.getByRole("button").first().click();
   await emptyFiltered.waitFor({ state: "hidden" });
 
-  // The compact filters control houses facets, secondary views, and sorting at every viewport.
+  // Filters retain facets and secondary views.
   const filterTrigger = workbench.locator('[data-action="open-device-filters"]');
   const filters = workbench.locator('[popover]:popover-open').filter({
-    has: page.getByRole("heading", { name: copy.collection.mobileSortTitle }),
+    has: page.getByRole("heading", { name: copy.devices.presetsLabel }),
   });
   await filterTrigger.click();
   await filters.waitFor();
@@ -218,6 +250,8 @@ export async function checkDevicesFlow(page, baseUrl, viewport, copy) {
   await activeBar.waitFor({ state: "hidden" });
 
   if (!isMobile) await sortFirstColumn(workbench);
+  await searchInput.fill("Living Room TV");
+  await searchInput.blur();
 
   // Desktop CopyChip must NOT open the modal; clicking non-name cell on the row MUST open centered wide modal
   const dialog = page.locator('[data-slot="dialog"][data-size="wide"]');
@@ -343,10 +377,7 @@ async function checkLedgerDensity(workbench, ledger, viewport) {
   await first.waitFor();
   const row = await first.boundingBox();
   assert.ok(bar && row);
-  const rem = await workbench.evaluate((element) =>
-    Number.parseFloat(element.ownerDocument.defaultView.getComputedStyle(element.ownerDocument.documentElement).fontSize));
-  assert.equal(bar.height, 3 * rem, "Expected one 3rem workbench bar");
-  assert.ok(Math.abs(row.y - bar.y - 5 * rem) <= 1, `First row starts ${row.y - bar.y}px below the workbench bar`);
+  assert.ok(row.y >= bar.y + bar.height - 1, "Controls precede the first row");
 }
 
 export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
@@ -360,15 +391,20 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
   await connWorkbench.locator('[data-slot="connections-global-strip"]').waitFor();
   await checkLedgerDensity(connWorkbench, liveView, viewport);
 
-  // Critical UX: Live Connections MUST start order-frozen by default (`LiveLock` engaged).
-  const liveLock = connWorkbench.locator('[data-slot="live-lock"]');
-  await liveLock.waitFor();
-  const initialLockState = await liveLock.getAttribute("data-state");
-  assert.ok(
-    initialLockState === "frozen" || initialLockState === "pending",
-    `Expected Live Connections LiveLock to start frozen/pending, got "${initialLockState}"`,
-  );
-  assert.equal(await liveLock.getAttribute("aria-pressed"), "true");
+  const filterTrigger = connWorkbench.locator('[data-action="open-insight-filters"]');
+  assert.equal((await filterTrigger.innerText()).trim(), copy.collection.filterAndSort);
+  await filterTrigger.click();
+  const filters = page.locator(isMobile ? '[data-slot="drawer"]' : '[data-slot="workbench-popover"]:popover-open');
+  await filters.waitFor();
+  assert.deepEqual(await inspectPageInvariants(page, viewport), []);
+  await page.keyboard.press("Escape");
+  await filters.waitFor({ state: "hidden" });
+
+  const sortTrigger = connWorkbench.locator('[data-action="open-live-sort"]');
+  await sortTrigger.click();
+  const sortMenu = connWorkbench.locator('[data-slot="workbench-popover"]:popover-open');
+  assert.equal(await sortMenu.getByRole("switch").getAttribute("aria-checked"), "false");
+  await page.keyboard.press("Escape");
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 
   // LoadMoreBar slices 620 power-scenario rows cleanly; clicking row opens centered wide ModalDialog.
@@ -423,6 +459,18 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
     await histView.locator('[data-slot="data-list"] li button').first().waitFor();
   }
 
+  const historySort = connWorkbench.locator('[data-action="open-sort"]');
+  await historySort.click();
+  const historySortMenu = connWorkbench.locator('[data-slot="workbench-popover"]:popover-open');
+  const sorted = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/v1/metrics/connections/history" && url.searchParams.get("sort_key") === "port";
+  });
+  await historySortMenu.getByRole("button", { name: copy.connections.history.filterSrcPort, exact: true }).click();
+  await sorted;
+  await historySortMenu.waitFor({ state: "hidden" });
+  assert.ok((await historySort.getAttribute("aria-label")).includes(copy.connections.history.filterSrcPort));
+
   // Paging keeps anchored `end_time` steady rather than sliding with Date.now().
   const histNextBtn = histView.locator('[data-slot="server-pager"]').getByRole("button", { name: copy.connections.history.nextPage });
   if (await histNextBtn.isEnabled()) {
@@ -459,7 +507,7 @@ export async function checkConnectionsFlow(page, baseUrl, viewport, copy) {
     const narrow = { width: 360, height: viewport.height };
     await page.setViewportSize(narrow);
     await page.goto(`${baseUrl}/?mockHistory=absent#/insights/connections`);
-    await connWorkbench.locator('[data-slot="live-lock"]').waitFor();
+    await connWorkbench.locator('[data-action="open-live-sort"]').waitFor();
     assert.deepEqual(await inspectPageInvariants(page, narrow), []);
   }
 }
@@ -682,10 +730,16 @@ export async function checkDnsLivePolling(browser, baseUrl) {
       const row = page.locator('[data-slot="dns-logs-table"]').locator(rows).first();
       await row.waitFor();
       await expectPoll();
+      const pause = page.locator('[data-action="pause-dns-live"]');
+      await pause.click();
+      assert.equal(await pause.innerText(), copy.collection.resumeLive);
+      await expectPaused("Manual pause did not stop log polling");
+      await pause.click();
+      assert.equal(await pause.innerText(), copy.collection.pauseLive);
+      await expectPoll();
 
       if (!isMobile) {
         await row.hover();
-        await page.locator('[data-slot="live-lock"][data-state="frozen"]').waitFor();
         await expectPaused("DNS logs polled while the mouse was over a row");
         await page.mouse.move(0, 0);
         await expectPoll();

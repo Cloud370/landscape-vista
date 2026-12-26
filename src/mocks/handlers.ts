@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from "msw";
-import { deviceMockHandlers } from "./devices-fixtures";
+import { deviceMockHandlers, mockLanSummary } from "./devices-fixtures";
 import { insightsMockHandlers } from "./insights-fixtures";
 import { networkDnsMockHandlers } from "./network-dns-fixtures";
 import { networkFlowsMockHandlers } from "./network-flows-fixtures";
@@ -174,9 +174,8 @@ export const handlers = [
 
   http.get("/api/v1/vista/overview", async () => {
     await delay(120);
-    return HttpResponse.json({
-      data: getOverviewForCurrentScenario(),
-    });
+    const snapshot = getOverviewForCurrentScenario();
+    return HttpResponse.json({ data: snapshot.capture ? snapshot : { ...snapshot, lan: mockLanSummary() } });
   }),
 
   ...deviceMockHandlers,

@@ -58,7 +58,8 @@
       "moreTargets": "+{{count}} more",
       "collapseTargets": "Show fewer",
       "targetPausedAllPortsTip": "This host has a disabled IPv6 all-ports rule",
-      "targetAllPortsTip": "This host has an active IPv6 all-ports inbound allow rule"
+      "targetAllPortsTip": "This host has an active IPv6 all-ports inbound allow rule",
+      "activeRules": "{{count}} enabled rules"
     },
     "tabs": {
       "ariaLabel": "Security rule views",

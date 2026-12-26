@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, ChevronRight, X } from "lucide-react";
 import { VistaLogo } from "@/components/icons/VistaLogo";
@@ -117,12 +117,12 @@ function VersionDot({ status }: { status: RouterCompatibility }) {
   return <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${status === "outdated" ? "bg-warn" : "bg-accent"}`} />;
 }
 
-export function CompatibilityBanner({ notice }: { notice: CompatibilityNotice }) {
+export function CompatibilityBanner({ notice, ref }: { notice: CompatibilityNotice; ref?: Ref<HTMLDivElement> }) {
   const { t } = useTranslation();
   return (
     <div
-      data-slot="compatibility-banner" data-status={notice.status}
-      className="flex items-center gap-1 border-b border-hairline bg-surface py-1 pr-2 pl-3 text-xs sm:gap-2 md:pr-3 md:pl-4 xl:sticky xl:top-12 xl:z-10 xl:min-h-(--notice-height) xl:py-0 xl:pr-4 xl:pl-5"
+      ref={ref} data-slot="compatibility-banner" data-status={notice.status}
+      className="sticky top-12 z-20 flex items-center gap-1 border-b border-hairline bg-surface py-1 pr-2 pl-3 text-xs sm:gap-2 md:pr-3 md:pl-4 xl:min-h-8.5 xl:py-0 xl:pr-4 xl:pl-5"
     >
       <VersionDot status={notice.status} />
       <p role="status" className="min-w-0 flex-1 pl-1 leading-[1.55] text-muted [overflow-wrap:anywhere] sm:flex-initial sm:pl-0">

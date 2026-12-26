@@ -227,8 +227,10 @@ export function useTrafficInsightsData(options: {
     });
   };
 
-  const handleRefreshHistory = () => {
-    void Promise.all([historyQuery.refetch(), refetch()]);
+  const handleRefreshHistory = () => Promise.all([historyQuery.refetch(), refetch()]);
+  const handleRefreshLive = async () => {
+    const result = await refetch();
+    if (result.data) setFrozenLiveSnapshot(result.data);
   };
 
   const historyMeta = !isLiveMode && historyQuery.data?.supported ? historyQuery.data : null;
@@ -268,5 +270,6 @@ export function useTrafficInsightsData(options: {
     handleDirectionChange,
     handleTogglePause,
     handleRefreshHistory,
+    handleRefreshLive,
   };
 }

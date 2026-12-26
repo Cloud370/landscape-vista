@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import {
   createContext,
   useContext,
@@ -329,7 +330,10 @@ export function ConfigSectionCard({
       </CardHeader>
       {topSlot}
       {isPending && !hasData ? (
-        <p className="p-4 text-[13px] text-muted sm:p-5">{t("about.loading")}</p>
+        <div role="status" aria-label={t("about.loading")} className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+          <Skeleton size="field" className="w-full" />
+          <Skeleton size="field" className="w-full" />
+        </div>
       ) : isError && !hasData ? (
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <FormError>{t("general.loadFailed")}</FormError>

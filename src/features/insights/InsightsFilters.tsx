@@ -3,10 +3,10 @@ import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DataToolbar, type ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
+import { WorkbenchPopover } from "@/components/ui/workbench-popover";
 import { ResponsiveDrawer } from "@/components/ui/drawer";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import type { ComputedFacet, SortSpec } from "@/lib/domain/collection";
-import { InsightToolbarAction } from "./InsightToolbarAction";
 
 export function InsightsFilterAction({ children, onOpenChange, footer }: {
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -14,17 +14,27 @@ export function InsightsFilterAction({ children, onOpenChange, footer }: {
   footer?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const desktop = useMediaQuery("(min-width: 768px)");
   const [open, setOpen] = useState(false);
   const changeOpen = (next: boolean) => {
     setOpen(next);
     onOpenChange?.(next);
   };
 
+  const label = t("collection.filterAndSort");
+  const caption = <><SlidersHorizontal className="size-3.5" aria-hidden="true" />{label}</>;
+  if (desktop) {
+    return <WorkbenchPopover label={label} width={footer === null ? "wide" : "compact"} opaque
+      trigger={{ "data-action": "open-insight-filters", children: caption }} onOpenChange={onOpenChange}>
+      {children}
+    </WorkbenchPopover>;
+  }
+
   return (
     <>
-      <InsightToolbarAction icon={SlidersHorizontal} label={t("collection.filterAndSort")}
-        aria-expanded={open} onClick={() => changeOpen(!open)} />
-      <ResponsiveDrawer open={open} onOpenChange={changeOpen} title={t("collection.mobileDrawerTitle")}
+      <Button type="button" size="sm" data-action="open-insight-filters" aria-expanded={open}
+        onClick={() => changeOpen(!open)}>{caption}</Button>
+      <ResponsiveDrawer variant="sheet" open={open} onOpenChange={changeOpen} title={t("collection.mobileDrawerTitle")}
         closeLabel={t("collection.mobileDrawerClose")}
         footer={footer === undefined ? <Button size="sm" onClick={() => changeOpen(false)}>{t("collection.mobileDone")}</Button> : footer}>
         {typeof children === "function" ? children(() => changeOpen(false)) : children}
@@ -38,15 +48,15 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
   toggleFacetValue: (id: string, value: string) => void;
   clearFacet: (id: string) => void;
   clearAllFacets?: () => void;
-  sort: SortSpec;
-  sortOptions: readonly ToolbarSortOption[];
-  toggleSort: (key: string) => void;
+  sort?: SortSpec;
+  sortOptions?: readonly ToolbarSortOption[];
+  toggleSort?: (key: string) => void;
   onOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const DirectionIcon = sort.dir === "asc" ? ArrowUp : ArrowDown;
+  const DirectionIcon = sort?.dir === "asc" ? ArrowUp : ArrowDown;
 
   return (
     <InsightsFilterAction onOpenChange={onOpenChange}>
@@ -92,7 +102,7 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
             {t("collection.mobileClearAll")}
           </Button>
         )}
-        <div className="grid gap-1.5">
+        {sort && sortOptions && toggleSort && <div className="grid gap-1.5">
           <h3 className="text-xs font-medium text-muted">{t("collection.mobileSortTitle")}</h3>
           <div className="flex flex-wrap gap-1.5">
             {sortOptions.map((option) => (
@@ -103,7 +113,7 @@ export function InsightsFilters({ facets, toggleFacetValue, clearFacet, clearAll
               </Button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     </InsightsFilterAction>
   );

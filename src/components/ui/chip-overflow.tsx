@@ -8,10 +8,11 @@ interface ChipItem {
   content: ReactNode;
 }
 
-export function ChipOverflow({ items, maxVisible = 5, selectedKey }: {
+export function ChipOverflow({ items, maxVisible = 5, selectedKey, wrap = false }: {
   items: readonly ChipItem[];
   maxVisible?: number;
   selectedKey?: string;
+  wrap?: boolean;
 }) {
   const { t } = useTranslation();
   const listId = useId();
@@ -30,7 +31,7 @@ export function ChipOverflow({ items, maxVisible = 5, selectedKey }: {
   useLayoutEffect(() => {
     const list = strip.current;
     const selected = selection.current;
-    if (showAll || !list || !selected) return;
+    if (showAll || wrap || !list || !selected) return;
 
     function revealSelection() {
       if (!list || !selected) return;
@@ -45,15 +46,15 @@ export function ChipOverflow({ items, maxVisible = 5, selectedKey }: {
     observer.observe(list);
     observer.observe(selected);
     return () => observer.disconnect();
-  }, [limit, selectedKey, selectedIndex, showAll]);
+  }, [limit, selectedKey, selectedIndex, showAll, wrap]);
 
   if (!items.length) return null;
 
   return (
-    <div data-slot="chip-overflow" className={cn("flex min-w-0 items-center gap-1.5", showAll && "flex-wrap")}>
+    <div data-slot="chip-overflow" className={cn("flex min-w-0 items-center gap-1.5", (showAll || wrap) && "flex-wrap")}>
       <ul ref={strip} id={listId} className={cn(
         "flex min-w-0 items-center gap-1.5",
-        showAll ? "flex-wrap" : "overflow-x-auto overscroll-x-contain whitespace-nowrap",
+        showAll || wrap ? "flex-wrap" : "overflow-x-auto overscroll-x-contain whitespace-nowrap",
       )}>
         {visible.map(({ key, content }) => <li key={key} ref={key === selectedKey ? selection : undefined} className="shrink-0">{content}</li>)}
       </ul>

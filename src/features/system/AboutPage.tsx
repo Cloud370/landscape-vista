@@ -6,6 +6,7 @@ import {
 import { VistaLogo } from "@/components/icons/VistaLogo";
 import { SectionPage } from "@/components/layout/SectionSubNav";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { KeyValueRow } from "@/components/ui/key-value-row";
@@ -14,7 +15,6 @@ import {
   LANDSCAPE_DOCS_URL, LANDSCAPE_RELEASES_URL, MIN_SUPPORTED_LANDSCAPE_VERSION, SUPPORTED_LANDSCAPE_SERIES,
 } from "@/lib/domain/compatibility";
 import { cn } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
 import { CompatibilityBadge, CompatibilityDetails } from "./RouterCompatibility";
 import { useRouterSystem } from "./useRouterSystemQuery";
 
@@ -55,9 +55,15 @@ function ModulesCard() {
             );
           })}
         </dl>
+      ) : capabilities === undefined ? (
+        <div role="status" aria-label={t("about.loading")} className="grid gap-4 px-4 py-5 sm:px-5">
+          <Skeleton size="text" className="w-32" />
+          <Skeleton size="text" className="w-24" />
+          <Skeleton size="text" className="w-28" />
+        </div>
       ) : (
         <p className="p-4 text-[13px] leading-5 text-muted">
-          {capabilities === undefined ? t("about.loading") : capabilities === null ? t("about.modulesUnknown") : t("about.noModules")}
+          {capabilities === null ? t("about.modulesUnknown") : t("about.noModules")}
         </p>
       )}
     </Card>
@@ -103,13 +109,15 @@ function ResourcesCard() {
   );
 }
 
-export function AboutPage({ section }: { section: VistaSectionMeta }) {
+export function AboutPage() {
   const { t } = useTranslation();
   const { info, version, status, notice, isFetching, infoError, capabilitiesError, refresh } = useRouterSystem();
   const loading = info === undefined;
-  const missing = loading ? t("about.loading") : t("about.notReported");
+  const value = (text: string | null | undefined) => loading
+    ? <Skeleton size="text" className="ml-auto w-24 max-w-full" />
+    : text ?? t("about.notReported");
   return (
-    <SectionPage section={section}>
+    <SectionPage>
       <Card padding="none" data-slot="router-info" data-status={status}>
         <CardHeader actions={
           <Tooltip content={t("about.refresh")}>
@@ -129,13 +137,14 @@ export function AboutPage({ section }: { section: VistaSectionMeta }) {
             {t("about.refreshFailed")}
           </p>
         ) : null}
-        <div className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+        <div aria-busy={loading} aria-label={loading ? t("about.loading") : undefined}
+          className="grid divide-y divide-hairline lg:grid-cols-2 lg:divide-x lg:divide-y-0">
           <div className="min-w-0 px-4 py-1 sm:px-5 sm:py-2">
             <dl className="text-[13px]">
               <KeyValueRow label={t("about.version")} variant="status">
-                <span data-slot="router-version" className="min-w-0 text-xl font-semibold tabular-nums">
-                  {version ?? missing}
-                </span>
+                {loading ? <Skeleton size="title" className="w-20" /> : (
+                  <span data-slot="router-version" className="min-w-0 text-xl font-semibold tabular-nums">{value(version)}</span>
+                )}
                 {!loading && <CompatibilityBadge status={status} />}
               </KeyValueRow>
             </dl>
@@ -145,10 +154,10 @@ export function AboutPage({ section }: { section: VistaSectionMeta }) {
             {notice && <div className="-ml-2.5"><CompatibilityDetails notice={notice} /></div>}
           </div>
           <dl className="min-w-0 divide-y divide-hairline px-4 py-1 text-[13px] sm:px-5 sm:py-2">
-            <KeyValueRow label={t("about.hostname")}>{info?.hostname ?? missing}</KeyValueRow>
-            <KeyValueRow label={t("about.system")}>{info?.system ?? missing}</KeyValueRow>
-            <KeyValueRow label={t("about.kernel")} mono>{info?.kernel ?? missing}</KeyValueRow>
-            <KeyValueRow label={t("about.architecture")} mono>{info?.architecture ?? missing}</KeyValueRow>
+            <KeyValueRow label={t("about.hostname")}>{value(info?.hostname)}</KeyValueRow>
+            <KeyValueRow label={t("about.system")}>{value(info?.system)}</KeyValueRow>
+            <KeyValueRow label={t("about.kernel")} mono>{value(info?.kernel)}</KeyValueRow>
+            <KeyValueRow label={t("about.architecture")} mono>{value(info?.architecture)}</KeyValueRow>
           </dl>
         </div>
       </Card>

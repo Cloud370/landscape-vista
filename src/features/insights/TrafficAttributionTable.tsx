@@ -7,7 +7,6 @@ import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import type { ToolbarSortOption } from "@/components/ui/data-view/data-toolbar";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
-import { LiveLock } from "@/components/ui/data-view/live-lock";
 import { LoadMoreBar } from "@/components/ui/data-view/pager";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import {
@@ -96,10 +95,9 @@ const DEFAULT_SORT_DIR: Readonly<Record<string, SortDirection>> = {
 };
 
 interface TrafficAttributionTableProps {
-  renderBar: (controls: { scope: ReactNode; search: ReactNode; liveLock: ReactNode }) => ReactNode;
+  renderBar: (controls: { scope: ReactNode; search: ReactNode; tools: ReactNode }) => ReactNode;
   renderStage: (filteredModel: WatershedModel | null, focus: FocusTarget | null) => ReactNode;
   diagramModel: WatershedModel;
-  onToggleLivePause: () => void;
   livePaused: boolean;
   rows: readonly TrafficAttributionRow[];
   unitMode: TrafficUnitMode;
@@ -120,7 +118,6 @@ export function TrafficAttributionTable({
   renderBar,
   renderStage,
   diagramModel,
-  onToggleLivePause,
   livePaused,
   rows,
   unitMode,
@@ -550,11 +547,6 @@ export function TrafficAttributionTable({
   const handlePopoverOpenChange = useCallback((open: boolean) => setAutoLock("popover", open), [setAutoLock]);
   const handleTableHoverChange = useCallback((hovered: boolean) => setAutoLock("hover", hovered), [setAutoLock]);
   const handleFocusLockChange = useCallback((focused: boolean) => setAutoLock("focus", focused), [setAutoLock]);
-  const handleApplyAllPendingOrder = useCallback(() => {
-    collection.liveLock.applyPendingOrder();
-    silentFrozen.applyPendingOrder();
-  }, [collection.liveLock, silentFrozen]);
-
   const toggleExpanded = useCallback((deviceId: string) => {
     setExpandedDevices((prev) => {
       const next = new Set(prev);
@@ -815,14 +807,9 @@ export function TrafficAttributionTable({
     hasConnectColumn,
   ]);
 
-  const totalPendingReorders = collection.liveLock.pendingReorderCount + silentFrozen.pendingReorderCount;
   const remainingMain = Math.max(0, allMainCount - mainRows.length);
   const nextBatchMain = Math.min(MORE_BATCH_SIZE, remainingMain);
-  const liveLockTooltip = totalPendingReorders > 0
-    ? t("collection.liveLockTipPending", { count: totalPendingReorders })
-    : collection.liveLock.isFrozen
-      ? t("collection.liveLockTipFrozen")
-      : t("collection.liveLockTipLive");
+
 
   const formatRecoveryLabel = useCallback(
     (hint: EmptyRecoveryHint) => {
@@ -901,40 +888,25 @@ export function TrafficAttributionTable({
           </div>
         ),
         search: (
-          <div className="flex min-w-0 items-center gap-1">
-            <QuerySearch value={collection.rawQuery} onChange={collection.setQuery}
-              placeholder={t("insights.traffic.table.searchPlaceholder")} clearLabel={t("collection.searchClear")}
-              suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
-              onSelectToken={collection.upsertToken} onFocusChange={handleSearchFocusChange}
-              className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
-            <InsightsFilters facets={collection.computedFacets}
-              toggleFacetValue={collection.toggleFacetValue} clearFacet={collection.clearFacet}
-              clearAllFacets={collection.clearAllFacets}
-              sort={collection.sort} sortOptions={sortOptions} toggleSort={collection.toggleSort}
-              onOpenChange={handlePopoverOpenChange}>
-              <ViewPresets items={presetItems} value={collection.effectivePreset} onChange={collection.setPreset}
-                ariaLabel={t("insights.traffic.table.presetsLabel")} />
-            </InsightsFilters>
-          </div>
+          <QuerySearch value={collection.rawQuery} onChange={collection.setQuery}
+            placeholder={t("insights.traffic.table.searchPlaceholder")} clearLabel={t("collection.searchClear")}
+            suggestionsLabel={t("collection.suggestionsLabel")} suggestions={suggestionGroups}
+            onSelectToken={collection.upsertToken} onFocusChange={handleSearchFocusChange}
+            className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
         ),
-        liveLock: isLiveMode && (
-          <LiveLock
-            isFrozen={collection.liveLock.isFrozen}
-            manualPaused={collection.liveLock.manualPaused}
-            pendingReorderCount={totalPendingReorders}
-            liveLabel={t("collection.live")}
-            frozenLabel={t("collection.frozen")}
-            pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-            tooltip={liveLockTooltip}
-            onToggleManual={() => {
-              collection.liveLock.toggleManualLock();
-              onToggleLivePause();
-            }}
-            onApplyOrder={handleApplyAllPendingOrder}
-          />
+        tools: (
+          <InsightsFilters facets={collection.computedFacets}
+            toggleFacetValue={collection.toggleFacetValue} clearFacet={collection.clearFacet}
+            clearAllFacets={collection.clearAllFacets}
+            sort={collection.sort} sortOptions={sortOptions} toggleSort={collection.toggleSort}
+            onOpenChange={handlePopoverOpenChange}>
+            <ViewPresets wrap items={presetItems} value={collection.effectivePreset} onChange={collection.setPreset}
+              ariaLabel={t("insights.traffic.table.presetsLabel")} />
+          </InsightsFilters>
         ),
       })}
       {renderStage(filteredModel, activeSubRowFocus ?? parentFocus)}
+      <h2 className="border-b border-hairline px-4 py-3 text-sm font-semibold text-ink sm:px-5">{t("insights.traffic.table.title")}</h2>
       {collection.activeConditions.length > 0 && (
         <div className="py-1.5">
         <ActiveFilterBar

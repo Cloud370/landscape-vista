@@ -241,14 +241,16 @@ export function useDnsLogsData(options: {
   }
 
   function refreshAll() {
+    const requests: Promise<unknown>[] = [];
     if (system.capabilities === null || contextQuery.isError) {
       system.refresh();
-      void contextQuery.refetch();
+      requests.push(contextQuery.refetch());
     }
-    void metricStatusQuery.refetch();
-    if (isLiveSummary && dnsLiveEnabled) void liveDashboardQuery.refetch();
-    if (!isLiveSummary && historyQueryEnabled) void summaryQuery.refetch();
-    if (historyQueryEnabled) void logsQuery.refetch();
+    requests.push(metricStatusQuery.refetch());
+    if (isLiveSummary && dnsLiveEnabled) requests.push(liveDashboardQuery.refetch());
+    if (!isLiveSummary && historyQueryEnabled) requests.push(summaryQuery.refetch());
+    if (historyQueryEnabled) requests.push(logsQuery.refetch());
+    return Promise.all(requests);
   }
 
   return {

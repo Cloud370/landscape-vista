@@ -11,7 +11,6 @@ import { useRouterSystem } from "@/features/system/useRouterSystemQuery";
 import { createInsightsApi } from "@/lib/api/insights";
 import type { memorySnapshot } from "@/lib/domain/insights";
 import { queryKeys } from "@/lib/query-keys";
-import type { VistaSectionMeta } from "@/router/routes";
 
 import { InsightToolbarAction } from "./InsightToolbarAction";
 
@@ -88,7 +87,7 @@ function Subsystems({ modules, totalLiveBytes }: { modules: Snapshot["modules"];
   );
 }
 
-export function MemoryPage({ section }: { section: VistaSectionMeta }) {
+export function MemoryPage() {
   const { t, i18n } = useTranslation();
   const system = useRouterSystem();
   const insights = createInsightsApi(system.capabilities ?? null);
@@ -110,9 +109,9 @@ export function MemoryPage({ section }: { section: VistaSectionMeta }) {
 
   return (
     <div data-slot="memory-snapshot" aria-busy={busy}>
-      <WorkspaceFrame section={section} bar={
+      <WorkspaceFrame bar={
         <WorkbenchBar
-          views={
+          heading={
             <h1 className="text-sm font-semibold text-ink">
               <GuideHoverCard topic="processMemory" facts={[
                 { label: t("memory.rss"), value: value(snapshot?.meta.process_rss_bytes) },
@@ -122,9 +121,9 @@ export function MemoryPage({ section }: { section: VistaSectionMeta }) {
               </GuideHoverCard>
             </h1>
           }
-          meta={time && (
+          headingMeta={time && (
             <time dateTime={time.toISOString()} aria-label={`${t("memory.sampled")} · ${time.toLocaleString(i18n.language)}`}>
-              <span className="hidden sm:inline">{time.toLocaleDateString(i18n.language)}{" "}</span>
+              {t("memory.sampled")} <span className="hidden sm:inline">{time.toLocaleDateString(i18n.language)}{" "}</span>
               {time.toLocaleTimeString(i18n.language, { hour12: false })}
             </time>
           )}

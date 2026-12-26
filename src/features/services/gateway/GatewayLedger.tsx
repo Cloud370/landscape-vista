@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { isGatewayRuleEditable, targetAddress, toggleGatewayExpansion, type GatewayCertificate, type GatewayRule } from "./gateway-model";
 
 const desktopGrid = "@min-[44rem]/proxy:grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1fr)_8.5rem_3.5rem]";
-const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3";
+const rowGrid = "grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-4 lg:px-5";
 
 function domainsHref(domain: string, certificate?: GatewayCertificate | null) {
   const params = new URLSearchParams(certificate?.id ? { cert: certificate.id } : { domain });
@@ -125,7 +125,7 @@ function TreeRows({ groups, id }: { groups: GatewayRule["pathGroups"]; id: strin
         <li key={group.prefix} data-slot="proxy-path-row"
           className={cn(rowGrid, desktopGrid, "relative min-h-10 border-t border-hairline")}>
           <span aria-hidden="true"
-            className={cn("pointer-events-none absolute top-0 left-2 w-2.5 border-l border-b border-hairline",
+            className={cn("pointer-events-none absolute top-0 left-5 w-2.5 sm:left-6 lg:left-7 border-l border-b border-hairline",
               index === groups.length - 1 ? "h-1/2" : "h-full border-b-0 after:absolute after:top-1/2 after:left-0 after:w-2.5 after:border-t after:border-hairline")} />
           <div className="min-w-0 pl-6">
             <span className="flex min-w-0 items-center gap-1.5">

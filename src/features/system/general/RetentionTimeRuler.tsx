@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { CalendarRange } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusDot } from "@/components/ui/status-dot";
 import {
@@ -315,7 +316,7 @@ export function RetentionTimeRuler({
     }
     if (!summary.hasConnect && !summary.hasDns) {
       return (
-        <p className="text-xs text-muted">{t("about.loading")}</p>
+        <div role="status" aria-label={t("about.loading")}><Skeleton size="title" className="w-36" /></div>
       );
     }
 
@@ -401,7 +402,7 @@ export function RetentionTimeRuler({
         {bothErrorWithoutData ? (
           <p className="text-xs text-warn">{t("general.loadFailed")}</p>
         ) : !summary.hasConnect && !summary.hasDns ? (
-          <p className="text-xs text-muted">{t("about.loading")}</p>
+          <div role="status" aria-label={t("about.loading")}><Skeleton size="title" className="w-36" /></div>
         ) : (
           <>
             {/* Legend & active backend summary */}

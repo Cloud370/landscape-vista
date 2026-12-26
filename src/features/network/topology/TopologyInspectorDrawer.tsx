@@ -6,7 +6,6 @@ import {
   Plus,
   Power,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   Unlink,
   X,
@@ -563,30 +562,6 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
 
     return (
       <div className="space-y-4">
-        {callerLevel ? (
-          <div
-            className={cn(
-              "flex items-center gap-2 rounded-control border px-3 py-2 text-xs",
-              callerLevel === "critical"
-                ? "border-accent/35 bg-accent-soft/55 text-ink"
-                : "border-warn/35 bg-warn-soft/55 text-ink",
-            )}
-          >
-            {callerLevel === "critical" ? (
-              <ShieldCheck className="size-4 shrink-0 text-accent" strokeWidth={1.9} aria-hidden="true" />
-            ) : (
-              <AlertTriangle className="size-4 shrink-0 text-warn" strokeWidth={1.9} aria-hidden="true" />
-            )}
-            <span className="font-medium">
-              {t(
-                callerLevel === "critical"
-                  ? "networkTopology.caller.criticalBadge"
-                  : "networkTopology.caller.highBadge",
-              )}
-            </span>
-          </div>
-        ) : null}
-
         <dl className="divide-y divide-hairline/75 text-xs">
           <KeyValueRow label={t("networkTopology.inspector.fields.state")} variant="status">
             <StatusDot size="sm" tone={stateDotTone(iface.state)} pulse={isMissing} />
@@ -1154,6 +1129,15 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
     : node?.kind === "lan-network" ? renderLanBody(node)
     : node?.kind === "wan-link" ? renderWanBody(node) : null;
 
+  const management = (
+    <p data-slot="topology-inspector-management" data-caller-status={callerLevel ?? callerSummary.status}
+      className={cn("border-b border-hairline px-4 py-2 text-xs", callerLevel === "critical" ? "text-accent" : callerLevel === "high" ? "text-warn" : "text-muted")}>
+      {t(callerLevel === "critical" ? "networkTopology.caller.criticalBadge"
+        : callerLevel === "high" ? "networkTopology.caller.highBadge"
+          : callerSummary.status === "unknown" ? "networkTopology.caller.unknownBadge" : "networkTopology.caller.outsidePath")}
+    </p>
+  );
+
   const preview = (
     <div id={previewId} ref={previewPanel} popover="manual" role="tooltip" data-slot="topology-impact-preview"
       className="glass-surface pointer-events-none invisible fixed inset-auto m-0 w-[min(19rem,calc(100vw-1.5rem))] overflow-auto rounded-control border border-hairline shadow-float data-[positioned]:visible">
@@ -1164,7 +1148,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
   if (docked) {
     return (
       <aside data-slot="topology-docked-inspector" aria-labelledby={inspectorTitleId}
-        className="sticky top-0 flex max-h-[var(--workspace-height,calc(100dvh-3rem))] min-w-0 flex-col self-start border-l border-hairline bg-surface"
+        className="sticky top-[calc(var(--workspace-content-top)+1rem)] flex max-h-[calc(var(--workspace-height)-2rem)] min-w-0 flex-col self-start border-l border-hairline bg-surface"
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) onClose();
         }}>
@@ -1177,6 +1161,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
             <X className="size-3.5" aria-hidden="true" />
           </Button>
         </header>
+        {management}
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-3">{content}</div>
         {preview}
       </aside>
@@ -1186,6 +1171,7 @@ export function TopologyInspectorDrawer(props: TopologyInspectorDrawerProps) {
   return (
     <ResponsiveDrawer variant="sheet" open onOpenChange={(next) => { if (!next) onClose(); }}
       title={title} subtitle={subtitle} closeLabel={t("networkTopology.actions.close")}>
+      {management}
       {content}
       {preview}
     </ResponsiveDrawer>

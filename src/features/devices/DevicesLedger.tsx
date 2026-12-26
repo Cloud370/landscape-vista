@@ -12,7 +12,7 @@ import type { DeviceRowView } from "./devices-model";
 const columns = [
   { key: "device", label: "devices.columns.device", width: "w-auto", right: false },
   { key: "ipv4", label: "devices.columns.network", width: "w-[34%] @min-[55rem]/dataview:w-56", right: false },
-  { key: "rate", label: "devices.columns.activity", width: "w-[24%] @min-[55rem]/dataview:w-44", right: true },
+  { key: "rate", label: "devices.columns.liveRate", width: "w-[24%] @min-[55rem]/dataview:w-44", right: true },
   { key: "lastActive", label: "devices.columns.trail", width: "hidden w-50 @min-[55rem]/dataview:table-cell", right: true },
 ] as const;
 
@@ -80,7 +80,7 @@ export function DevicesLedger({ rows, nowMs, maxRateBps, desktop, sort, onSort, 
                         className={cn("group inline-flex cursor-pointer items-center gap-1 rounded-control focus-visible:outline-2 focus-visible:outline-accent",
                           right && "flex-row-reverse", active && "text-accent")}>
                         {t(label)}
-                        <Icon className={cn("size-3 shrink-0", !active && "opacity-0 group-hover:opacity-75 group-focus-visible:opacity-75")} aria-hidden="true" />
+                        <Icon className={cn("size-3 shrink-0", !active && "text-hint")} aria-hidden="true" />
                       </button>
                     </th>
                   );

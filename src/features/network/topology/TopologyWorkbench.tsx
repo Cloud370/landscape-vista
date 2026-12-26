@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { WorkspaceLoading } from "@/components/layout/WorkspaceLoading";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
-import type { VistaSectionMeta } from "@/router/routes";
 import { PageStateCard } from "@/components/ui/page-state";
 import { planVlanMembershipChange } from "@/lib/domain/lan";
 import { assessInterfaceActionRisk } from "@/lib/domain/iface-guard";
@@ -36,7 +36,6 @@ import type {
 import {
   buildImpactOverlay,
   buildLogicalFabricLayout,
-  buildTopologyKpis,
   readTopologyLink,
   summarizeCallerPath,
   type TopologyViewMode,
@@ -73,7 +72,7 @@ type ActiveModal =
   | { kind: "vlan" }
   | { kind: "manage"; target: InterfaceNode };
 
-export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
+export function TopologyWorkbench() {
   const { t } = useTranslation();
   const reportFeedback = useTopologyFeedback();
   const query = useTopologySnapshot();
@@ -93,10 +92,6 @@ export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
 
   const callerSummary = useMemo(
     () => (topology ? summarizeCallerPath(topology) : null),
-    [topology],
-  );
-  const kpis = useMemo(
-    () => (topology ? buildTopologyKpis(topology) : null),
     [topology],
   );
   const fabricLayout = useMemo(
@@ -356,12 +351,12 @@ export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
   );
 
   if (query.isLoading) {
-    return <WorkspaceFrame section={section}><PageStateCard kind="loading" description={t("networkTopology.loading")} /></WorkspaceFrame>;
+    return <WorkspaceLoading />;
   }
 
-  if (!topology || !callerSummary || !kpis || !fabricLayout || !pdReport) {
+  if (!topology || !callerSummary || !fabricLayout || !pdReport) {
     return (
-      <WorkspaceFrame section={section}>
+      <WorkspaceFrame>
         <PageStateCard
           kind="error"
           title={t("networkTopology.errorTitle")}
@@ -374,14 +369,11 @@ export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
   }
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <TopologyHeader
-        kpis={kpis}
-        callerSummary={callerSummary}
         mode={currentMode}
         nodes={topology.logical.nodes}
         selectedNodeId={selectedNodeId}
-        isFetching={query.isFetching}
         onSelectNode={(id) => {
           setMode(topology.physicalPorts.some((port) => port.id === id) ? "physical" : "logical");
           setSelectedNodeId(id);
@@ -398,7 +390,7 @@ export function TopologyWorkbench({ section }: { section: VistaSectionMeta }) {
             unmanagedTray.current?.focus({ preventScroll: true });
           });
         }}
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => query.refetch()}
         onNewLan={() => setModal({ kind: "lan", original: null })}
         onNewWan={() => setModal({ kind: "wan", editWanId: null })}
         onCreateVlan={() => setModal({ kind: "vlan" })}

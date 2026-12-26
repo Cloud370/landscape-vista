@@ -115,7 +115,7 @@ export function summarizeCallerPath(topology: TopologyModel): CallerStatusSummar
   };
 }
 
-export interface TopologyHeaderKpis {
+interface TopologyHeaderKpis {
   managedUp: number;
   managedTotal: number;
   wanOnline: number;

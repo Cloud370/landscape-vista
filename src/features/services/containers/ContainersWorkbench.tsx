@@ -31,7 +31,6 @@ import {
 } from "@/lib/api/containers";
 import { useSearchShortcut } from "@/lib/hooks/useSearchShortcut";
 import { cn } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
 import { ContainerWorkbenchActions, runtimeCount } from "./ContainerWorkbenchActions";
 import { DockerBerthsPanel } from "./DockerBerthsPanel";
 import { DockerRunModal } from "./DockerRunModal";
@@ -60,7 +59,7 @@ import {
 
 const RouterTerminalDock = lazy(() => import("./RouterTerminalDock").then(({ RouterTerminalDock }) => ({ default: RouterTerminalDock })));
 
-export function ContainersWorkbench({ section }: { section: VistaSectionMeta }) {
+export function ContainersWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
   const system = useRouterSystem();
@@ -442,14 +441,21 @@ export function ContainersWorkbench({ section }: { section: VistaSectionMeta }) 
   }[activeTab];
 
   return (
-    <div data-slot="containers-workbench" className={cn("min-w-0 bg-surface", terminalOpen && "md:flex md:h-[var(--workspace-height)] md:flex-col md:overflow-hidden")}>
-      <div className={cn("min-h-0 min-w-0", terminalOpen && "md:flex-1 md:overflow-y-auto md:[&_[data-slot=workspace-frame]]:min-h-full")}>
-        <WorkspaceFrame section={section} bar={
+    <div data-slot="containers-workbench" className={cn("min-w-0", terminalOpen && "md:flex md:h-[var(--workspace-height)] md:flex-col md:overflow-hidden")}>
+      <div className={cn("min-h-0 min-w-0", terminalOpen && "md:flex-1 md:overflow-y-auto")}>
+        <WorkspaceFrame bar={
           <WorkbenchBar
-            views={<div className="max-w-[calc(100cqw-8rem)] overflow-x-auto [scrollbar-width:none] @min-[44rem]/workbench-bar:max-w-none">
-              <WorkbenchViewTabs label={t("containers.tabs.label")} items={tabs.map((value) => ({ value, label: tabLabel(value) }))}
-                value={activeTab} onChange={setTab} />
+            heading={<h1 className="text-sm font-semibold text-ink">{t("containers.title")}</h1>}
+            headingMeta={<div className="flex flex-wrap gap-x-3 gap-y-1">
+              {stageSummary.dockerTotal !== null && <span>
+                {t("containers.stage.runningCount", { name: t("containers.tabs.docker"), running: stageSummary.dockerRunning, total: stageSummary.dockerTotal })}
+              </span>}
+              {stageSummary.nativeTotal !== null && <span>
+                {t("containers.stage.runningCount", { name: t("containers.tabs.native"), running: stageSummary.nativeRunning, total: stageSummary.nativeTotal })}
+              </span>}
             </div>}
+            views={<WorkbenchViewTabs label={t("containers.tabs.label")} items={tabs.map((value) => ({ value, label: tabLabel(value) }))}
+                value={activeTab} onChange={setTab} />}
             scope={activeTab === "docker" ? (
               <ScopePicker<DockerStatusFilter> value={dockerFilter} onChange={setDockerFilter} label={t("containers.docker.filterLabel")}
                 options={(["all", "running", "stopped", "exits"] as const).map((value) => ({
@@ -487,7 +493,7 @@ export function ContainersWorkbench({ section }: { section: VistaSectionMeta }) 
                   aria-controls={activeTab === "images" && pullOpen ? "containers-pull-form" : undefined}
                   onClick={primaryAction}>
                   {activeTab === "images" ? <Download className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
-                  <span className="hidden lg:inline">{primaryLabel}</span>
+                  {primaryLabel}
                 </Button>
               </Tooltip>}
             </>}

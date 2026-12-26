@@ -21,6 +21,14 @@ import { executeOptimisticWrite, importConfigs, saveConfig } from "./concurrency
 
 const keys = invalidationKeys.dns;
 
+export async function fetchFlowDnsReadings(signal?: AbortSignal) {
+  const [rules, flowStatuses] = await Promise.all([
+    optionalReading(getDnsRules({ signal }), signal), optionalReading(getDnsFlowStatuses({ signal }), signal),
+  ]);
+  signal?.throwIfAborted();
+  return { rules, flowStatuses };
+}
+
 export async function fetchDnsConfigBundle(signal?: AbortSignal) {
   const options = { signal };
   const [upstreams, rules, redirects, dynamic, service, flowStatuses] = await Promise.all([

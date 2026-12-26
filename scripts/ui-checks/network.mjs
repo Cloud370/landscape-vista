@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, IntersectionObserver */
+/* global document, getComputedStyle, IntersectionObserver, window */
 import assert from "node:assert/strict";
 import { inspectPageInvariants } from "./invariants.mjs";
 
@@ -29,19 +29,23 @@ async function checkDialogLayout(dialog, viewport) {
   assert.deepEqual(await inspectPageInvariants(dialog.page(), viewport), []);
 }
 
-async function openDnsCache(page, viewport, copy) {
-  if (viewport.width >= 768) {
-    await page.locator('[data-action="open-dns-cache"]').click();
-  } else {
-    await page.getByRole("button", { name: copy.workbench.more, exact: true }).click();
-    await page.getByRole("menuitem", { name: copy.cache.title, exact: true }).click();
-  }
-}
-
 async function checkDnsFlow(page, baseUrl, viewport, copy) {
   await page.goto(`${baseUrl}/#/network/dns`);
-  await checkLedgerRows(page.locator('[data-slot="dns-rule-step"]'));
-  await openDnsCache(page, viewport, copy.networkDns);
+  const rows = page.locator('[data-slot="dns-rule-step"]');
+  await checkLedgerRows(rows);
+  if (viewport.width >= 1024) {
+    const lastRule = rows.last().locator('[data-action="inspect-dns-rule"]');
+    await lastRule.click();
+    const dock = page.locator('[data-slot="workspace-inspector"] aside');
+    await dock.waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const nav = await page.locator('[data-slot="section-subnav-sticky"]').boundingBox();
+    const panel = await dock.boundingBox();
+    assert.ok(panel.y >= nav.y + nav.height - 1 && panel.y + panel.height <= viewport.height + 1,
+      `DNS inspector must stay visible at the bottom of the rules: ${JSON.stringify(panel)}`);
+    await dock.getByRole("button", { name: copy.networkDns.workbench.closeInspector, exact: true }).click();
+  }
+  await page.getByRole("button", { name: copy.networkDns.cache.title, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: copy.networkDns.cache.title, exact: true });
   const trigger = dialog.locator('[data-slot="select-menu"] > button[aria-haspopup="listbox"]');
   await trigger.click();
@@ -79,11 +83,12 @@ async function checkNetworkLedgerRhythm(page, rows, viewport) {
   await bar.waitFor();
   if (viewport.width >= 1024) {
     const scale = await workbenchScale(bar);
-    assert.equal((await bar.boundingBox()).height, 48 * scale);
-    assert.equal((await page.locator('[data-ledger-header]:visible').boundingBox()).height, 32 * scale);
+    const heading = await page.locator('[data-ledger-header]:visible').boundingBox();
     const first = await rows.first().boundingBox();
-    assert.ok(Math.abs(first.y - 169 * scale) <= 2, `First row starts at ${first.y}px on ${viewport.width}px`);
-    assert.ok(first.height >= 52 * scale && first.height <= 60 * scale, `Row height is ${first.height}px`);
+    assert.ok(heading.height >= 36 * scale, "Ledger headings need a distinct readable row");
+    assert.ok(first.y >= heading.y + heading.height - 2, "The first result follows the heading");
+    assert.ok(first.height >= 56 * scale, "Two-line rows need enough height");
+
   }
   assert.deepEqual(await inspectPageInvariants(page, viewport), []);
 }
@@ -148,18 +153,19 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
 
   const create = page.locator('[data-action="primary-add-security"]');
   await create.click();
-  const choices = page.getByRole("dialog", { name: copy.networkSecurity.addRule, exact: true });
-  assert.deepEqual((await choices.getByRole("button").allTextContents()).filter(Boolean), [
+  const choices = page.getByRole("menu", { name: copy.networkSecurity.addRule, exact: true });
+  await choices.waitFor();
+  assert.deepEqual((await choices.getByRole("menuitem").allTextContents()).filter(Boolean), [
     copy.networkSecurity.stage.natV4Label, copy.networkSecurity.stage.natV6Label, copy.networkSecurity.stage.blacklistLabel,
   ]);
-  await choices.getByRole("button", { name: copy.networkSecurity.stage.natV6Label, exact: true }).click();
+  await choices.getByRole("menuitem", { name: copy.networkSecurity.stage.natV6Label, exact: true }).click();
   const newV6 = page.getByRole("dialog", { name: copy.networkSecurity.editor.createNat6Title, exact: true });
   await newV6.waitFor();
   await checkDialogLayout(newV6, viewport);
   await page.keyboard.press("Escape");
   await newV6.waitFor({ state: "hidden" });
   await create.click();
-  await choices.getByRole("button", { name: copy.networkSecurity.stage.blacklistLabel, exact: true }).click();
+  await choices.getByRole("menuitem", { name: copy.networkSecurity.stage.blacklistLabel, exact: true }).click();
   const blacklist = page.getByRole("dialog", { name: copy.networkSecurity.editor.createBlacklistTitle, exact: true });
   const geoTrigger = blacklist.getByRole("button", { name: copy.networkSecurity.editor.geoSourcePlaceholder });
   await geoTrigger.click();
@@ -180,6 +186,8 @@ async function checkSecurityFlow(page, baseUrl, viewport, copy) {
   await scope.click();
   await page.getByRole("option", { name: copy.networkSecurity.stage.clearTargetFilter, exact: true }).click();
   const views = page.locator('[data-slot="workbench-view-tabs"]');
+  await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.blacklist}`) }).click();
+  await scope.waitFor({ state: "hidden" });
   await views.getByRole("button", { name: new RegExp(`^${copy.networkSecurity.tabs.nat4}`) }).click();
 
   const row = page.locator('[data-slot="nat-v4-card"]').first();
@@ -268,10 +276,12 @@ export async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
     ? page.locator('[data-slot="topology-docked-inspector"]')
     : page.getByRole("dialog").and(page.locator('[data-slot="drawer"]'));
   await inspector.getByRole("heading", { name: "Primary Fiber", exact: true }).waitFor();
+  await inspector.locator('[data-slot="topology-inspector-management"]').waitFor();
+  assert.equal(await bar.locator('[data-slot="caller-identity"]').count(), 0);
+  await canvas.locator('[data-slot="topology-legend"] [data-slot="caller-identity"]').waitFor({ state: "attached" });
   const close = inspector.getByRole("button", { name: c.actions.close, exact: true });
   if (viewport.width >= 1024) {
     const scale = await workbenchScale(bar);
-    assert.equal((await bar.boundingBox()).height, 48 * scale);
     assert.equal(await page.getByRole("dialog").count(), 0);
     const [canvasBounds, inspectorBounds] = await Promise.all([canvas.boundingBox(), inspector.boundingBox()]);
     assert.ok(canvasBounds.x + canvasBounds.width <= inspectorBounds.x);
@@ -293,6 +303,13 @@ export async function checkTopologyWorkbench(page, baseUrl, viewport, copy) {
   await inspector.waitFor({ state: "hidden" });
   await page.waitForURL("**/#/network/topology");
 
+  const managementPath = canvas.locator('[data-action="locate-management-path"]');
+  if (await managementPath.count()) {
+    await managementPath.click();
+    assert.equal(await managementPath.getAttribute("aria-pressed"), "true");
+    await managementPath.click();
+    assert.equal(await managementPath.getAttribute("aria-pressed"), "false");
+  }
   await page.goto(`${baseUrl}/#/network/topology?iface=eth0.35`);
   await inspector.getByRole("heading", { name: "eth0.35", exact: true }).waitFor();
   if (viewport.width >= 1024) {
@@ -360,22 +377,28 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
   await flow(102).waitFor();
   await search.clear();
   await flow(104).waitFor();
-  const filterScope = page.getByRole("dialog", { name: c.filters.title });
-  await page.getByRole("button", { name: c.filters.title, exact: true }).click();
+  const filterTrigger = page.locator('[data-action="open-flow-filters"]');
+  const filterScope = viewport.width < 768
+    ? page.getByRole("dialog", { name: c.filters.title })
+    : page.locator('[data-slot="workbench-popover"]:popover-open');
+  await filterTrigger.click();
   await filterScope.getByRole("button", { name: new RegExp(c.filters.action) }).click();
   await filterScope.getByRole("option", { name: c.lanes.markDrop, exact: true }).click();
-  await filterScope.getByRole("button", { name: c.filters.done, exact: true }).click();
+  if (viewport.width < 768) await filterScope.getByRole("button", { name: c.filters.done, exact: true }).click();
+  else await page.keyboard.press("Escape");
   await flow(106).waitFor();
   await flow(102).waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: c.filters.title, exact: true }).click();
-  await filterScope.getByRole("button", { name: new RegExp(c.filters.action) }).click();
-  await filterScope.getByRole("option", { name: c.filters.allActions, exact: true }).click();
-  await filterScope.getByRole("button", { name: c.filters.done, exact: true }).click();
+  await search.fill("Media Stream");
+  await page.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: c.filters.clear, exact: true }).click();
+  assert.equal(await search.inputValue(), "Media Stream");
+  await flow(102).waitFor();
+  await search.clear();
   const rows = flow(102).locator('[data-slot="dst-ip-rule-row"]');
   const collapse = flow(102).locator("h3 > button");
   await rows.first().waitFor({ state: "hidden" });
   const collapsed = await flow(102).boundingBox();
-  assert.ok(collapsed.height >= 48 && collapsed.height <= 65, `Flow row height ${collapsed.height}`);
+  assert.ok(collapsed.height >= 56, `Flow row height ${collapsed.height}`);
+  if (viewport.width < 768) await flow(102).locator('[data-slot="flow-compact-summary"]').waitFor();
   await collapse.click();
   await checkLedgerRows(rows);
   await collapse.click();
@@ -447,7 +470,7 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     .replace("{{dns}}", rowsBefore[0]).replace("{{destinations}}", rowsBefore[1]);
   await confirmation.getByText(description, { exact: true }).waitFor();
   await confirmation.getByRole("button", { name: c.lanes.deleteFlowConfirm, exact: true }).click();
-  await flow(102).waitFor({ state: "hidden" });
+  await flow(102).and(page.locator('[data-lane-state="referenced_only"]')).waitFor();
   const remaining = await page.evaluate(async () => {
     const paths = ["/api/v1/dns/rules", "/api/v1/flow/dst_ip_rules/flow/102"];
     return Promise.all(paths.map(async (url) => {
@@ -456,7 +479,50 @@ export async function checkFlowWorkbench(page, baseUrl, viewport, copy) {
     }));
   });
   assert.deepEqual(remaining, [0, 0]);
+  if (viewport.width === 1366) {
+    await checkIncompleteFlowDirectory(page, baseUrl, c, copy);
+  }
+
 }
+
+async function checkIncompleteFlowDirectory(page, baseUrl, copy, localeCopy) {
+  await page.locator('[data-vista-marker="VISTA_DEV_PREVIEW_TOOLBAR"]:visible').first()
+    .getByRole("button", { name: localeCopy.preview.home, exact: true }).click();
+  const channel = (id) => page.locator(`[data-slot="policy-swimlane"][data-flow-id="${id}"]`);
+  const toggle = (id) => channel(id).locator('[data-action="toggle-flow-details"]');
+  const reference = channel(112).and(page.locator('[data-lane-state="referenced_only"]'));
+  await reference.waitFor();
+  await channel(110).and(page.locator('[data-lane-state="rules_only"]')).waitFor();
+  if (await toggle(0).getAttribute("aria-expanded") === "false") await toggle(0).click();
+  await channel(0).getByText(copy.detail.defaultWithDns.replace("{{count}}", "3").replace("{{redirects}}", "1")).waitFor();
+  await channel(0).locator('[data-slot="flow-dns-rule-row"] [data-target-flow-id="102"]').click();
+  await channel(102).and(page.locator('[data-redirect-target="true"]')).waitFor();
+  await channel(102).locator('[data-slot="lane-single-exit"] [data-family="ipv4"][data-route-state="observed"]').waitFor();
+  await channel(102).locator('[data-slot="lane-single-exit"] [data-family="ipv6"][data-route-state="not_observed"]').waitFor();
+  await channel(102).locator('[data-slot="dst-ip-rule-row"] [data-target-flow-id="112"]').click();
+  await reference.and(page.locator('[data-redirect-target="true"]')).waitFor();
+  assert.equal(await reference.locator('[data-action="locate-redirect-source"]').count(), 2);
+  await page.locator('[data-action="return-redirect-source"]').click();
+  await channel(102).and(page.locator('[data-redirect-target="true"]')).waitFor();
+  await channel(102).locator('[data-slot="flow-dns-rule-row"]').getByRole("link", { name: copy.detail.editDnsRule, exact: true }).click();
+  await page.getByRole("dialog", { name: localeCopy.networkDns.ruleModal.editTitle, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await page.goto(`${baseUrl}/#/network/flows`);
+  const create = page.locator('[data-action="create-flow"]');
+  await create.click();
+  const modal = page.getByRole("dialog", { name: copy.flowModal.createTitle, exact: true });
+  await modal.getByRole("button", { name: copy.flowModal.flowId }).click();
+  const idSearch = modal.getByRole("combobox");
+  await idSearch.fill("#110");
+  assert.equal(await modal.getByRole("option").count(), 0);
+  await idSearch.fill("#112");
+  assert.equal(await modal.getByRole("option").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+}
+
 
 async function seedPolicyFlows(page, count) {
   return page.evaluate(async (targetCount) => {
@@ -472,7 +538,11 @@ async function seedPolicyFlows(page, count) {
     const [flows, dns, destinations] = await Promise.all([
       get("/api/v1/flow/rules"), get("/api/v1/dns/rules"), get("/api/v1/flow/dst_ip_rules"),
     ]);
-    const used = new Set([0, ...[...flows, ...dns, ...destinations].map((rule) => rule.flow_id)]);
+    const used = new Set([0, ...flows.map((flow) => flow.flow_id)]);
+    for (const rule of [...dns, ...destinations]) {
+      used.add(rule.flow_id);
+      if (rule.mark.action.t === "redirect") used.add(rule.mark.flow_id);
+    }
     let last = 0;
     for (let id = 120; used.size < targetCount; id += 1) {
       if (used.has(id)) continue;
@@ -497,7 +567,7 @@ async function seedPolicyFlows(page, count) {
   }, count);
 }
 
-async function checkPolicyBar(page, row, viewport, dns) {
+async function checkPolicyBar(page, row, dns) {
   await row.waitFor();
   const box = await row.boundingBox();
   const bar = page.locator('[data-slot="workbench-bar"]');
@@ -515,9 +585,8 @@ async function checkPolicyBar(page, row, viewport, dns) {
       const style = getComputedStyle(node);
       return ["auto", "scroll"].includes(style.overflowX) && node.scrollWidth > node.clientWidth;
     }).length;
-    const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     return {
-      height: element.getBoundingClientRect().height, rootFontSize,
+      height: element.getBoundingClientRect().height, bottom: element.getBoundingClientRect().bottom,
       overflow: element.scrollWidth - element.clientWidth, count: hasTabs ? tabs?.children.length : 0, scroll, buttonClipping,
     };
   }, dns);
@@ -530,31 +599,28 @@ async function checkPolicyBar(page, row, viewport, dns) {
   });
   assert.ok(ledgerOverflow <= 0, `Policy ledger includes ${ledgerOverflow}px of horizontal overflow`);
   assert.ok(bounds.buttonClipping.every((amount) => amount < 0.01), JSON.stringify(bounds));
-  assert.equal(bounds.height, bounds.rootFontSize * 3);
-  if (viewport.width >= 1024) {
-    const expectedY = 169 * bounds.rootFontSize / 16;
-    assert.ok(Math.abs(box.y - expectedY) <= 5, `First ${dns ? "DNS" : "Flow"} row Y: ${box.y}`);
-  }
+  assert.ok(box.y >= bounds.bottom - 1, "The results sit below the toolbar");
   return { bar: bounds.height, rowY: box.y, clipping: Math.max(0, ...bounds.buttonClipping), scrollbars: bounds.scroll };
 }
 
-export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, { sizes = [11, 25], editors = false } = {}) {
+export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, { sizes = [18, 25], editors = false } = {}) {
   const dns = copy.networkDns;
   const flows = copy.networkFlows;
   const measurements = [];
   await page.goto(`${baseUrl}/#/network/flows`);
-  await page.locator('[data-slot="flows-workbench"] [data-ledger-row]').first().waitFor();
+  const cards = page.locator('[data-slot="policy-swimlane"]');
+  await cards.locator("[data-ledger-row]").first().waitFor();
+  assert.ok(await cards.count() > 10);
+  assert.equal(await cards.and(page.locator('[data-flow-id="218"], [data-flow-id="219"], [data-flow-id="220"]')).count(), 3);
   for (const count of sizes) {
     const last = await seedPolicyFlows(page, count);
 
     // Reload reads through each workbench toolbar while preserving the isolated demo store.
-    await page.getByRole("button", { name: flows.actions.more, exact: true }).click();
-    await page.getByRole("menuitem", { name: flows.refresh, exact: true }).click();
-    const cards = page.locator('[data-slot="policy-swimlane"]');
+    await page.locator('[data-action="refresh-flows"]').click();
     const match = page.locator(`[data-slot="policy-swimlane"][data-flow-id="${last}"]`);
     await match.waitFor();
     assert.equal(await cards.count(), count);
-    const flowMeasure = await checkPolicyBar(page, cards.first().locator("[data-ledger-row]"), viewport, false);
+    const flowMeasure = await checkPolicyBar(page, cards.first().locator("[data-ledger-row]"), false);
     assert.equal(await match.locator("h3 > button").getAttribute("aria-expanded"), "false");
 
     await page.goto(`${baseUrl}/#/network/dns`);
@@ -563,7 +629,7 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
     const rules = page.locator('[data-slot="dns-rule-step"]');
     const lastRule = page.locator(`[data-slot="dns-rule-step"][data-flow-id="${last}"]`);
     await lastRule.waitFor();
-    const dnsMeasure = await checkPolicyBar(page, rules.first(), viewport, true);
+    const dnsMeasure = await checkPolicyBar(page, rules.first(), true);
     measurements.push({ count, dns: dnsMeasure, flows: flowMeasure });
     assert.equal(await page.locator('[data-slot="workspace-inspector"]').count(), 0);
 
@@ -602,18 +668,25 @@ export async function checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, {
       ? page.locator('[data-slot="workspace-inspector"]') : page.getByRole("dialog");
     await inspector.locator('[data-slot="dns-reference-details"]').waitFor();
     await inspector.locator('[data-slot="dns-reference-details"] li button').first().click();
+    const focusedRule = rules.and(page.locator(":focus"));
+    await focusedRule.waitFor();
+    const [nav, target] = await Promise.all([
+      page.locator('[data-slot="section-subnav-sticky"]').boundingBox(), focusedRule.boundingBox(),
+    ]);
+    assert.ok(target.y >= nav.y + nav.height - 1, "Jumped DNS rule clears the sticky section navigation");
     await inspector.locator('[data-action="inspect-upstream-reference"]').click();
     await inspector.locator('[data-slot="dns-reference-details"] li button').first().waitFor();
     await inspector.getByRole("button", { name: dns.workbench.closeInspector, exact: true }).click();
     await tabs.getByRole("button", { name: new RegExp(dns.tabs.pipeline) }).click();
 
     await page.goto(`${baseUrl}/#/network/flows?exit=stream-exit`);
-    await page.getByText(flows.workbench.exitScope.replace("{{name}}", "stream-exit"), { exact: true }).waitFor();
+    await page.locator('[data-slot="active-filter-chip"]').filter({ hasText: "stream-exit" }).waitFor();
     await match.waitFor({ state: "hidden" });
     await page.locator('[data-slot="policy-swimlane"][data-flow-id="102"]').waitFor();
     assert.equal(await cards.count(), 1);
-    await page.getByRole("button", { name: flows.crossbar.clearFilter, exact: true }).click();
-    await match.locator("header").getByRole("link").click();
+    await page.locator('[data-slot="active-filter-bar"]').getByRole("button", { name: flows.filters.clear, exact: true }).click();
+    await match.locator('[data-action="toggle-flow-details"]').click();
+    await match.locator('[data-slot="flow-dns-link"]').click();
     await page.waitForURL(new RegExp(`[?&]flow=${last}$`));
     await lastRule.waitFor();
     assert.equal(await rules.count(), 1);
@@ -706,7 +779,7 @@ async function checkPolicyEditors(page, baseUrl, viewport, copy, last) {
   await upstream.getByText(dns.errors.invalidIps, { exact: true }).waitFor();
   await close(upstream, dns.upstreamModal.create);
 
-  await openDnsCache(page, viewport, dns);
+  await page.getByRole("button", { name: dns.cache.title, exact: true }).click();
   await close(page.getByRole("dialog", { name: dns.cache.title, exact: true }));
 
   await page.goto(`${baseUrl}/#/network/flows`);

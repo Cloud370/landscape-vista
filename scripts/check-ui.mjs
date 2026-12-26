@@ -18,7 +18,7 @@ import {
   checkFlowWorkbench, checkNetworkFlows, checkPolicyWorkbenchScale, checkTopologyWorkbench,
 } from "./ui-checks/network.mjs";
 import { checkContainersFlow, checkLiveRouterTerminal, checkServicesFlow } from "./ui-checks/services.mjs";
-import { checkSidebarFlow } from "./ui-checks/sidebar.mjs";
+import { checkColdWorkspaceNavigation, checkSidebarFlow } from "./ui-checks/sidebar.mjs";
 import {
   checkBackupFlow, checkCompatibility, checkConfigWrites, checkLoginFlow, checkMaintenancePage,
   checkPasswordFlow, checkSystemPagesFlow,
@@ -145,6 +145,7 @@ function createTasks(browser, baseUrl, routes, failures) {
   const perLocale = ({ viewport }) => viewport.width === 1366;
   schedule("policy-scale", (page, { viewport, copy }) =>
     checkPolicyWorkbenchScale(page, baseUrl, viewport, copy, { editors: true }), ({ viewport }) => viewport.width === 1920);
+  schedule("cold-navigation", (page, { copy }) => checkColdWorkspaceNavigation(page, baseUrl, copy), perLocale);
   schedule("devices", (page, { viewport, copy }) => checkDevicesFlow(page, baseUrl, viewport, copy));
   schedule("system", (page, { viewport, copy }) => checkSystemPagesFlow(page, baseUrl, viewport, copy));
   schedule("layout", (page, { viewport, locale }, errors) =>

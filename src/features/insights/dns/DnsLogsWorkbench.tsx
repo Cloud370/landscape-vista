@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChartNoAxesCombined, CircleAlert, Database, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChartNoAxesCombined, CircleAlert, Database } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
 import { Button } from "@/components/ui/button";
-import { LiveLock } from "@/components/ui/data-view/live-lock";
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { QuerySearch, type QuerySuggestionGroup } from "@/components/ui/data-view/search-field";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker } from "@/components/ui/scope-picker";
@@ -20,7 +20,6 @@ import { normalizeIp } from "@/lib/domain/flow-identity";
 import type { LoggedDnsQuery } from "@/lib/domain/trace";
 import type { TopDeviceSummary } from "@/lib/domain/overview";
 import { formatNumber } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
 import { InsightToolbarAction } from "../InsightToolbarAction";
 import { DnsLogDetailModal } from "./DnsLogDetailModal";
 import { DnsLogsTable } from "./DnsLogsTable";
@@ -47,7 +46,7 @@ const DomainTraceDrawer = lazy(() =>
 const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 250;
 
-export function DnsLogsWorkbench({ section }: { section: VistaSectionMeta }) {
+export function DnsLogsWorkbench() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -317,13 +316,14 @@ export function DnsLogsWorkbench({ section }: { section: VistaSectionMeta }) {
   };
 
   const logsAvailable = vm.historyState === "available";
-  const hasLiveLock = logsAvailable && vm.effectiveWindow === "5m" && offset === 0;
+  const hasLiveFeed = logsAvailable && vm.effectiveWindow === "5m" && offset === 0;
   const chartPanelOpen = showCharts || !logsAvailable;
 
   return (
     <section data-slot="dns-logs-workbench" aria-busy={vm.isFetching}>
-      <WorkspaceFrame section={section} bar={
+      <WorkspaceFrame bar={
         <WorkbenchBar
+          heading={<h1 className="text-sm font-semibold text-ink">{t("dnsLogs.title")}</h1>}
           views={
             <ScopePicker label={t("dnsLogs.windowLabel")} value={vm.effectiveWindow}
               options={windows} onChange={handleWindowChange} />
@@ -338,32 +338,27 @@ export function DnsLogsWorkbench({ section }: { section: VistaSectionMeta }) {
               onSelectToken={handleSelectToken}
               className="w-full sm:w-full sm:flex-1 lg:w-full @min-[44rem]/workbench-bar:@max-[52rem]/workbench-bar:[&_kbd]:hidden" />
           )}
-          meta={vm.logsPage && !vm.logsPlaceholder && (
+          headingMeta={vm.logsPage && (
             <span data-slot="dns-filtered-result-count">
               {t("dnsLogs.table.filteredResults", { count: formatNumber(vm.logsPage.total) })}
             </span>
           )}
-          liveLock={hasLiveLock && (
-            <LiveLock isFrozen={frozen} manualPaused={manualPaused} pendingReorderCount={0}
-              liveLabel={t("collection.live")} frozenLabel={t("collection.frozen")}
-              pendingLabel={(displayCount) => t("collection.pendingUpdates", { displayCount })}
-              tooltip={t(frozen ? "dnsLogs.liveLockFrozen" : "dnsLogs.liveLockLive")}
-              onToggleManual={() => {
-                if (!manualPaused) vm.cancelLiveRefresh();
-                setManualPaused(!manualPaused);
-              }}
-              onApplyOrder={() => vm.refreshAll()} />
-          )}
           actions={
             <>
-              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
+              {(logsAvailable || (!vm.collectorDisabled && vm.summary)) && <InsightToolbarAction visibleLabel icon={ChartNoAxesCombined} label={t("dnsLogs.stage.chartsAndTopHits")}
                 data-action="toggle-dns-charts" aria-expanded={showCharts} aria-controls={logsAvailable ? "dns-summary-panel" : "dns-summary-charts"}
                 onClick={() => setShowCharts(!showCharts)} />}
-              <InsightToolbarAction icon={RefreshCw} label={t("dnsLogs.refresh")} data-action="refresh-dns"
-                disabled={vm.isFetching} spinning={vm.isFetching} onClick={() => {
+              {hasLiveFeed && <Button type="button" size="xs" variant={manualPaused ? "subtle" : "ghost"}
+                data-action="pause-dns-live" onClick={() => {
+                  if (!manualPaused) vm.cancelLiveRefresh();
+                  setManualPaused(!manualPaused);
+                }}>
+                {t(manualPaused ? "collection.resumeLive" : "collection.pauseLive")}
+              </Button>}
+              <RefreshButton label={t("dnsLogs.refresh")} action="refresh-dns" onRefresh={() => {
                   setWindowAnchorMs(Date.now());
                   setOffset(0);
-                  vm.refreshAll();
+                  return vm.refreshAll();
                 }} />
             </>
           }

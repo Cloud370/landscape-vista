@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useDevicesQuery } from "@/features/devices/useDevicesQuery";
 import { useOverviewQuery } from "@/features/overview/useOverviewQuery";
+import { fetchFlowDnsReadings } from "@/lib/api/dns";
 import {
   deleteDstIpRule,
   deleteFlowRule,
@@ -14,6 +15,7 @@ import {
   traceFlowEntryMatch,
   traceFlowVerdict,
 } from "@/lib/api/flows";
+import { withFlowDns, type FlowDnsReadings } from "@/lib/domain/flows";
 import { queryKeys } from "@/lib/query-keys";
 import {
   buildFlowsContextIndex,
@@ -43,13 +45,30 @@ function resolveGuidId(raw: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+const directoryOptions = queryOptions({
+  queryKey: queryKeys.flows.all,
+  queryFn: ({ signal }) => fetchFlowsBundle(signal),
+  staleTime: 8_000,
+  retry: 1,
+});
+
+export function useFlowDirectory(dns: FlowDnsReadings | undefined) {
+  const query = useQuery(directoryOptions);
+  const bundle = useMemo(
+    () => query.data && dns ? withFlowDns(query.data, dns) : query.data ?? null,
+    [query.data, dns],
+  );
+  return { query, bundle };
+}
+
 export function useFlowsData() {
-  const flowsQuery = useQuery({
-    queryKey: queryKeys.flows.all,
-    queryFn: ({ signal }) => fetchFlowsBundle(signal),
-    staleTime: 8_000,
+  const dnsQuery = useQuery({
+    queryKey: queryKeys.dns.flowReadings,
+    queryFn: ({ signal }) => fetchFlowDnsReadings(signal),
+    staleTime: 5_000,
     retry: 1,
   });
+  const { query: flowsQuery, bundle } = useFlowDirectory(dnsQuery.data);
 
   const overviewQuery = useOverviewQuery({ paused: true });
   const devicesQuery = useDevicesQuery({ paused: true });
@@ -94,11 +113,12 @@ export function useFlowsData() {
   );
 
   return {
-    bundle: flowsQuery.data ?? null,
+    bundle,
+    dnsRead: dnsQuery.data?.rules ? "ready" as const : dnsQuery.isPending ? "loading" as const : "error" as const,
+    dnsStatusUnavailable: dnsQuery.data?.flowStatuses === null,
     isLoading: flowsQuery.isLoading,
     isError: flowsQuery.isError,
-    isFetching: flowsQuery.isFetching,
-    refetch: flowsQuery.refetch,
+    refetch: () => Promise.all([flowsQuery.refetch(), dnsQuery.refetch()]),
     wanLinks,
     devices,
     enrolledDevices,

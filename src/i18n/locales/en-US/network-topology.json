@@ -47,6 +47,7 @@
       "wanRunning": "{{count}} running"
     },
     "caller": {
+      "outsidePath": "Outside the identified management path",
       "criticalBadge": "Active Admin Path",
       "highBadge": "Possible Admin Port",
       "unknownBadge": "Admin Ingress Unidentified",
@@ -88,7 +89,7 @@
         "memberTagged": "Tagged Trunk",
         "vlanParent": "VLAN Parent",
         "controller": "Bridge Member",
-        "callerPath": "Admin Path",
+        "callerPath": "Current management path",
         "link": "Interface link",
         "tagged": "VLAN tagging"
       },

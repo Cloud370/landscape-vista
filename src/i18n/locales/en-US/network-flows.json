@@ -7,7 +7,7 @@
     "loadErrorDesc": "Failed to fetch flows, destination IP rules, or routing status from the router.",
     "refresh": "Refresh",
     "actions": {
-      "newFlow": "New flow",
+      "newFlow": "New routing channel",
       "newDstRule": "Add IP rule",
       "resetCache": "Reset cache",
       "resettingCache": "Resetting...",
@@ -94,7 +94,7 @@
       "netnsNoShaper": "No CAKE shaper on netns exit"
     },
     "lanes": {
-      "sectionTitle": "Policy flows",
+      "sectionTitle": "Routing channels",
       "countMeta": "{{shown}} / {{total}} lanes",
       "colSpine": "Flow & balance",
       "colInbound": "① Who enters",
@@ -313,7 +313,7 @@
       "title": "Filters",
       "clear": "Clear filters",
       "done": "Done",
-      "searchPlaceholder": "Search flows",
+      "searchPlaceholder": "Search channels or rules",
       "search": "Search flows, devices, rules, or exits",
       "device": "Filter by device",
       "exit": "Filter by exit",
@@ -324,7 +324,7 @@
       "close": "Close filters"
     },
     "workbench": {
-      "verdictProbe": "Verdict probe",
+      "verdictProbe": "Test routing",
       "defaultEntry": "Unmatched devices",
       "noEntry": "No entry matches",
       "noExits": "No exits",
@@ -337,18 +337,89 @@
       "columns": {
         "flow": "Flow",
         "entry": "Entry matches",
-        "exceptions": "Exceptions & DNS",
-        "exits": "Exits & shaping",
+        "exceptions": "Rules",
+        "exits": "Exit",
         "status": "Status",
         "actions": "Actions"
       },
       "states": {
-        "default": "Default",
-        "routed": "Routed",
+        "default": "System default",
         "blocked": "Blocked",
         "disabled": "Disabled",
-        "unknown": "Missing"
+        "configured": "Configured",
+        "rules_only": "Rules only",
+        "referenced_only": "Referenced only"
       }
+    },
+    "detail": {
+      "directorySummary": "Default · {{configured}} configured · {{incomplete}} without configuration",
+      "directoryIncomplete": "Some DNS data is unavailable. Other IDs may already have rules or references.",
+      "adoptWarning": "Rules or redirects already use #{{id}}. They will be kept when you create this channel.",
+      "runtimeUnavailable": "DNS runtime status could not be read. Some channel IDs may be missing.",
+      "runtimeOnly": "DNS status only",
+      "runtimeUnknownRules": "DNS status · rules unknown",
+      "dnsRead": {
+        "error": "DNS rules could not be read.",
+        "loading": "Reading DNS rules…"
+      },
+      "ruleStatus": "Rule status",
+      "allRuleStatuses": "Any rule status",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "exitManagement": "Manage exits",
+      "sourceLabel": "Source",
+      "exitLabel": "Exit",
+      "configuredExit": "Configured exit",
+      "noDirectEntry": {
+        "error": "No direct matches · DNS unavailable",
+        "loading": "No direct matches · Waiting for DNS"
+      },
+      "directMatches": "{{count}} direct matches",
+      "dnsIncomingUnknown": "Incoming DNS redirects unknown",
+      "dnsIncoming": "{{count}} DNS redirects in",
+      "ipIncoming": "{{count}} IP redirects in",
+      "incomingOrigins": "from {{names}}",
+      "incomingRule": "{{kind}} #{{index}} · {{source}}",
+      "noIngress": "No entry matches or incoming redirects found.",
+      "redirectedEntry": "Incoming redirects",
+      "systemExit": "System default routing",
+      "noDefaultRoute": "No default exit observed in the routing tables.",
+      "route": {
+        "read_failed": "read failed",
+        "missing": "table missing",
+        "not_observed": "not observed",
+        "observed": "route observed",
+        "defaultObserved": "default route",
+        "unhealthy": "Unhealthy"
+      },
+      "ipv4": "IPv4",
+      "ipv6": "IPv6",
+      "exitPriority": "Priority {{rank}}",
+      "relatedRules": "Related rules",
+      "ipRulesOnly": "IP rules: {{count}} (DNS not counted)",
+      "ruleCount": "{{count}} rules",
+      "noIpExceptions": "No destination IP exceptions configured.",
+      "defaultWithDns": "No destination IP exceptions configured. {{count}} DNS rules, including {{redirects}} with an enabled redirect to another channel.",
+      "noRules": "No associated rules.",
+      "destination": "Destination IP",
+      "dns": "DNS",
+      "allDomains": "All domains",
+      "manageDns": "Manage DNS rules",
+      "editDnsRule": "Edit DNS rule",
+      "missingTarget": "#{{id}} has no configuration",
+      "located": "Showing {{name}}",
+      "returnToOrigin": "Back to source",
+      "dismissLocation": "Clear highlight",
+      "ruleCount_one": "{{count}} rule",
+      "ruleCount_other": "{{count}} rules",
+      "directMatches_one": "{{count}} direct match",
+      "directMatches_other": "{{count}} direct matches",
+      "dnsIncoming_one": "{{count}} DNS redirect in",
+      "dnsIncoming_other": "{{count}} DNS redirects in",
+      "ipIncoming_one": "{{count}} IP redirect in",
+      "ipIncoming_other": "{{count}} IP redirects in",
+      "defaultWithDns_one": "No destination IP exceptions configured. {{count}} DNS rule, with {{redirects}} enabled to redirect to another channel.",
+      "defaultWithDns_other": "No destination IP exceptions configured. {{count}} DNS rules, including {{redirects}} with an enabled redirect to another channel."
     }
   }
 }

@@ -1,5 +1,5 @@
 import type {
-  ApiFlowConfig, RouteStatusView, WanIpRuleConfig, WanLinkShaperConfig,
+  ApiFlowConfig, DNSRuleConfig, FlowDnsStatus, RouteStatusView, WanIpRuleConfig, WanLinkShaperConfig,
 } from "@landscape-router/types/api/schemas/index.ts";
 import { z } from "zod";
 import {
@@ -13,33 +13,71 @@ interface FlowReadings {
   routing: RouteStatusView | null;
 }
 
-export function buildFlowsBundle({ flows, destinations, shapers, routing }: FlowReadings) {
+export interface FlowDnsReadings {
+  rules: readonly DNSRuleConfig[] | null;
+  flowStatuses: readonly FlowDnsStatus[] | null;
+}
+
+function groupFlowRules<T extends { flow_id: number; index: number }>(rules: readonly T[]) {
+  const grouped = new Map<number, T[]>();
+  for (const rule of [...rules].sort(byFlowIndex)) {
+    const lane = grouped.get(rule.flow_id);
+    if (lane) lane.push(rule);
+    else grouped.set(rule.flow_id, [rule]);
+  }
+  return grouped;
+}
+
+export function buildFlowsBundle(
+  { flows, destinations, shapers, routing }: FlowReadings,
+  dns?: FlowDnsReadings,
+) {
   const byLink = new Map(shapers?.map((shaper) => [shaper.link_id, shaper]));
-  const rules = new Map<number, WanIpRuleConfig[]>();
-  for (const rule of [...destinations].sort(byFlowIndex)) {
-    if (!rules.has(rule.flow_id)) rules.set(rule.flow_id, []);
-    rules.get(rule.flow_id)!.push(rule);
+  const ipRules = groupFlowRules(destinations);
+  const dnsRules = groupFlowRules(dns?.rules ?? []);
+  const dnsStatuses = new Map(dns?.flowStatuses?.map((status) => [status.flow_id, status]));
+  const configs = new Map<number, ApiFlowConfig[]>();
+  for (const flow of flows) {
+    const existing = configs.get(flow.flow_id);
+    if (existing) existing.push(flow);
+    else configs.set(flow.flow_id, [flow]);
+  }
+  const ids = new Set([0, ...configs.keys(), ...ipRules.keys(), ...dnsRules.keys(), ...dnsStatuses.keys()]);
+  for (const rule of [...destinations, ...(dns?.rules ?? [])]) {
+    if (rule.mark.action.t === "redirect") ids.add(rule.mark.flow_id);
   }
 
-  // The default flow has no row. Keep every editable UUID and rules with missing flow records.
-  const missing = new Set([0, ...rules.keys()]);
-  const rows: { id: number; flow: ApiFlowConfig | null }[] = flows.map((flow) => {
-    missing.delete(flow.flow_id);
-    return { id: flow.flow_id, flow };
-  });
-  for (const id of missing) rows.push({ id, flow: null });
-  const lanes = rows.sort((a, b) => a.id - b.id).map(({ id, flow }) => {
+  // Keep each existing configuration addressable by UUID, including duplicate flow IDs.
+  const rows = [...ids].sort((a, b) => a - b)
+    .flatMap((id) => (configs.get(id) ?? [null]).map((flow) => ({ id, flow })));
+  const lanes = rows.map(({ id, flow }) => {
+    const rules = ipRules.get(id) ?? [];
+    const dns = dnsRules.get(id) ?? [];
+    const dnsStatus = dnsStatuses.get(id) ?? null;
     const targets = flow?.flow_targets.map(({ target, weight }) => ({
       target, weight: weight ?? 1,
       shaper: target.t === "interface" ? byLink.get(target.link_id) ?? null : null,
     })) ?? null;
-    const state = id === 0 ? "default" : !flow ? "unknown" : !flow.enable ? "disabled"
-      : targets?.some(({ weight }) => weight > 0) ? "routed" : "blocked";
+    const state = id === 0 ? "default"
+      : !flow ? (rules.length || dns.length || dnsStatus ? "rules_only" : "referenced_only")
+        : !flow.enable ? "disabled"
+          : targets?.some(({ weight }) => weight > 0) ? "configured" : "blocked";
     return {
-      flowId: id, state, flow, matches: flow?.flow_match_rules ?? [], targets, destinations: rules.get(id) ?? [],
+      flowId: id, state, flow, matches: flow?.flow_match_rules ?? [], targets, destinations: rules,
+      dnsRules: dns, dnsStatus,
     } as const;
   });
   return { lanes, shapers, routing };
+}
+
+export function withFlowDns(bundle: ReturnType<typeof buildFlowsBundle>, dns: FlowDnsReadings) {
+  const destinationsById = new Map(bundle.lanes.map(({ flowId, destinations }) => [flowId, destinations]));
+  return buildFlowsBundle({
+    flows: bundle.lanes.flatMap(({ flow }) => flow ? [flow] : []),
+    destinations: [...destinationsById.values()].flat(),
+    shapers: bundle.shapers,
+    routing: bundle.routing,
+  }, dns);
 }
 
 const entryMode = z.discriminatedUnion("t", [

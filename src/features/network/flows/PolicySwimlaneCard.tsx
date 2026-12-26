@@ -12,12 +12,12 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
-  computeExitAllocations, dstRuleKey, flowMatchLabel, formatKbpsRate, resolveBalanceMode,
+  computeExitAllocations, dnsFlowRuleKey, dstRuleKey, flowMatchLabel, formatKbpsRate, resolveBalanceMode,
   type CrossbarExitItem, type DstIpRuleConfig, type DstIpRuleSource,
   type FlowLane, type FlowRuleConfig, type FlowsContextIndex, type RedirectHighlightGraph,
 } from "./flows-workbench-model";
 
-export const flowLedgerColumns = "grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-2 @min-[43rem]/flow-ledger:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(3.75rem,0.5fr)_4.25rem] sm:px-3";
+export const flowLedgerColumns = "grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-3 @min-[43rem]/flow-ledger:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.65fr)_minmax(0,1fr)_minmax(5rem,0.8fr)_4.25rem] sm:px-5";
 
 interface PolicySwimlaneCardProps {
   lane: FlowLane;
@@ -25,18 +25,19 @@ interface PolicySwimlaneCardProps {
   contextIndex: FlowsContextIndex;
   crossbarByKey: ReadonlyMap<string, CrossbarExitItem>;
   defaultExits: readonly CrossbarExitItem[];
+  routingRead: boolean;
   redirectGraph: RedirectHighlightGraph;
   flowNames: ReadonlyMap<number, string>;
   expanded: boolean;
-  dnsRuleCount?: number;
+  dnsRead: "ready" | "error" | "loading";
   verdictDnsPriorities?: ReadonlySet<number>;
   onExpand: () => void;
   onEditShaper: (id: string) => void;
   isVerdictEntry: boolean;
   isVerdictFinal: boolean;
   verdictMatchedPriorities: ReadonlySet<number> | null;
-  redirectHoverFromFlowId: number | null;
-  selectedExitKey: string | null;
+  located: boolean;
+  locatedRuleKey?: string;
   busyFlowId: number | null;
   busyRuleId: string | null;
   onToggleFlow: (flow: FlowRuleConfig) => void;
@@ -47,137 +48,154 @@ interface PolicySwimlaneCardProps {
   onToggleDstRule: (rule: DstIpRuleConfig) => void;
   onEditDstRule: (rule: DstIpRuleConfig) => void;
   onDeleteDstRule: (rule: DstIpRuleConfig) => void;
-  onHoverRedirectTarget: (targetFlowId: number | null, sourceFlowId: number | null) => void;
-  onSelectExitKey: (exitKey: string) => void;
+  onLocateFlow: (targetId: number, sourceId: number, sourceRuleKey?: string, targetRuleKey?: string) => void;
 }
 
-function formatSource(source: DstIpRuleSource, any: string) {
-  if (source.t === "geo_key") {
-    return `GeoIP:${source.key}`;
-  }
+function formatIpSource(source: DstIpRuleSource, any: string) {
+  if (source.t === "geo_key") return `${source.name} / ${source.key}`;
   if (source.t === "config") return `${source.ip}/${source.prefix}`;
   const protocol = source.protocol && source.protocol !== "any" ? source.protocol.toUpperCase() : any;
   const ports = source.start_port === source.end_port ? source.start_port : `${source.start_port}–${source.end_port}`;
   return `${protocol} ${ports}`;
 }
 
+function FamilyRoutes({ exit }: { exit: CrossbarExitItem }) {
+  const { t } = useTranslation();
+  return (
+    <span data-slot="exit-route-observations" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+      {([["ipv4", exit.ipv4Route], ["ipv6", exit.ipv6Route]] as const).map(([family, route]) => (
+        <span key={family} data-family={family} data-route-state={route.state}
+          className={cn(route.state === "observed" && route.health === "unhealthy" && "text-danger")}>
+          {t(`networkFlows.detail.${family}`)} {t(`networkFlows.detail.route.${route.state === "observed" && route.isDefault
+            ? "defaultObserved" : route.state}`)}
+          {route.state === "observed" && route.health === "unhealthy" && <> · {t("networkFlows.detail.route.unhealthy")}</>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function PolicySwimlaneCard({
-  lane, laneColor, contextIndex, crossbarByKey, defaultExits, redirectGraph, flowNames,
-  expanded, dnsRuleCount, verdictDnsPriorities, onExpand, onEditShaper, isVerdictEntry, isVerdictFinal, verdictMatchedPriorities,
-  redirectHoverFromFlowId, selectedExitKey, busyFlowId, busyRuleId, onToggleFlow, onEditFlow,
-  onDeleteFlow, onAdoptFlow, onAddDstRule, onToggleDstRule, onEditDstRule, onDeleteDstRule,
-  onHoverRedirectTarget, onSelectExitKey,
+  lane, laneColor, contextIndex, crossbarByKey, defaultExits, routingRead, redirectGraph, flowNames,
+  expanded, dnsRead, verdictDnsPriorities, onExpand, onEditShaper, isVerdictEntry, isVerdictFinal,
+  verdictMatchedPriorities, located, locatedRuleKey, busyFlowId, busyRuleId, onToggleFlow, onEditFlow,
+  onDeleteFlow, onAdoptFlow, onAddDstRule, onToggleDstRule, onEditDstRule, onDeleteDstRule, onLocateFlow,
 }: PolicySwimlaneCardProps) {
   const { t } = useTranslation();
   const panelId = useId();
   const [ruleToDelete, setRuleToDelete] = useState<DstIpRuleConfig | null>(null);
   const { flow, flowId, state } = lane;
-  const flowName = flowNames.get(flowId) ?? `#${flowId}`;
+  const flowName = flowId === 0 ? flowNames.get(0) : flow?.name?.trim() || flow?.remark.trim();
   const mode = resolveBalanceMode(flow);
-  const balanceLabel = t(mode === "failover" ? "networkFlows.lanes.balanceFailover"
-    : mode === "five_tuple" ? "networkFlows.lanes.balanceFiveTuple" : "networkFlows.lanes.balanceDstIp");
   const allocations = computeExitAllocations(lane.targets, mode, crossbarByKey);
   const shares = allocations.filter((exit) => !exit.excluded);
-  const highlighted = isVerdictEntry || isVerdictFinal;
-  const firstEntry = lane.matches[0];
   const visibleExits = state === "default" ? defaultExits : shares;
+  const dnsReady = dnsRead === "ready";
+  const dnsRules = dnsReady ? lane.dnsRules : [];
+  const ruleCount = dnsRules.length + lane.destinations.length;
+  const ruleSummary = dnsReady ? t("networkFlows.detail.ruleCount", { count: ruleCount })
+    : t("networkFlows.detail.ipRulesOnly", { count: lane.destinations.length });
+  const incoming = (redirectGraph.incomingByFlowId.get(flowId) ?? []).filter((ref) => dnsReady || ref.kind !== "dns");
+  const activeDns = incoming.filter((ref) => ref.enabled && ref.kind === "dns");
+  const activeIp = incoming.filter((ref) => ref.enabled && ref.kind === "destination");
+  const dnsOrigins = [...new Set(activeDns.map((ref) => ref.sourceFlowId))];
+  const firstEntry = lane.matches[0];
   const firstExit = visibleExits[0];
-  const stateLabel = t(`networkFlows.workbench.states.${state}`);
-  const labelMore = (name: string, extra: number) => extra > 0 ? `${name} +${extra}` : name;
-  const dnsLink = (
-    <Link to={`/network/dns?flow=${flowId}`} data-slot="flow-dns-link"
-      className={cn("block truncate rounded-sm text-left text-xs text-accent outline-accent hover:underline focus-visible:outline-2",
-        verdictDnsPriorities?.size && "bg-accent-soft font-semibold")}>
-      {dnsRuleCount === undefined ? t("networkFlows.workbench.dns") : t("networkFlows.workbench.dnsRules", { count: dnsRuleCount })}
-    </Link>
+  const highlighted = isVerdictEntry || isVerdictFinal;
+  const labelMore = (label: string, extra: number) => extra > 0 ? `${label} +${extra}` : label;
+  const sourceSummary = firstEntry ? labelMore(flowMatchLabel(firstEntry.mode, contextIndex), lane.matches.length - 1)
+    : t(state === "default" ? "networkFlows.workbench.defaultEntry"
+      : activeDns.length || activeIp.length ? "networkFlows.detail.redirectedEntry"
+        : dnsReady ? "networkFlows.workbench.noEntry" : `networkFlows.detail.noDirectEntry.${dnsRead}`);
+  const exitSummary = state === "blocked" ? t("networkFlows.workbench.noExits")
+    : firstExit ? labelMore(firstExit.label, visibleExits.length - 1)
+      : t(state === "default" ? "networkFlows.detail.systemExit" : "networkFlows.workbench.noExits");
+  const missing = state === "rules_only" || state === "referenced_only";
+  const runtimeOnly = state === "rules_only" && Boolean(lane.dnsStatus) && dnsReady && ruleCount === 0;
+  const runtimeUnknownRules = state === "rules_only" && Boolean(lane.dnsStatus) && !dnsReady && lane.destinations.length === 0;
+  const stateLabel = t(
+    runtimeOnly
+      ? "networkFlows.detail.runtimeOnly"
+      : runtimeUnknownRules
+        ? "networkFlows.detail.runtimeUnknownRules"
+        : `networkFlows.workbench.states.${state}`,
   );
-  const colorForShare = (index: number) => state === "disabled"
-    ? (index % 2 === 0 ? "bg-muted" : "bg-hint")
-    : (index % 2 === 0 ? "bg-accent" : "bg-upload");
+  const balanceLabel = t(mode === "failover" ? "networkFlows.lanes.balanceFailover"
+    : mode === "five_tuple" ? "networkFlows.lanes.balanceFiveTuple" : "networkFlows.lanes.balanceDstIp");
 
-  const renderAction = (rule: DstIpRuleConfig) => {
-    const action = rule.mark.action.t;
-    if (action === "redirect") {
-      const id = rule.mark.flow_id;
-      const name = flowNames.get(id) ?? `#${id}`;
-      return (
-        <Tooltip content={t(redirectGraph.danglingRuleKeys.has(dstRuleKey(rule))
-          ? "networkFlows.lanes.danglingRedirectTip" : "networkFlows.lanes.redirectTip", { id, name })}>
-          <button
-            type="button"
-            data-action="highlight-redirect-target"
-            data-target-flow-id={id}
-            onMouseEnter={() => onHoverRedirectTarget(id, flowId)}
-            onMouseLeave={() => onHoverRedirectTarget(null, null)}
-            onFocus={() => onHoverRedirectTarget(id, flowId)}
-            onBlur={() => onHoverRedirectTarget(null, null)}
-            className="flex min-w-0 cursor-pointer items-center gap-1 text-left font-medium text-accent outline-accent focus-visible:outline-2"
-          >
-            <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">{name}</span>
-          </button>
-        </Tooltip>
-      );
+  function ruleAction(mark: DstIpRuleConfig["mark"], key: string) {
+    const action = mark.action.t;
+    if (action !== "redirect") {
+      return <span className={cn(action === "drop" && "text-dns-block")}>
+        {t(action === "drop" ? "networkFlows.lanes.markDrop" : action === "direct"
+          ? "networkFlows.lanes.markDirect" : "networkFlows.lanes.markKeepGoing")}
+      </span>;
     }
+    const id = mark.flow_id;
+    const dangling = redirectGraph.danglingRuleKeys.has(key);
     return (
-      <span className={cn("flex items-center gap-1", action === "drop" && "text-dns-block")}>
-        {action === "drop" ? <Ban className="size-3 shrink-0" aria-hidden="true" /> : null}
-        {t(action === "drop" ? "networkFlows.lanes.markDrop"
-          : action === "direct" ? "networkFlows.lanes.markDirect" : "networkFlows.lanes.markKeepGoing")}
-      </span>
+      <div className="grid min-w-0 gap-0.5">
+        <button type="button" data-action="highlight-redirect-target" data-target-flow-id={id}
+          onClick={() => onLocateFlow(id, flowId, key)}
+          className="flex min-w-0 cursor-pointer items-center gap-1 text-left font-medium text-accent outline-accent hover:underline focus-visible:outline-2">
+          <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{flowNames.get(id) ?? `#${id}`}</span>
+        </button>
+        {dangling && <span className="text-warn">{t("networkFlows.detail.missingTarget", { id })}</span>}
+      </div>
     );
-  };
+  }
+
+  function ruleContent(kind: "dns" | "destination", index: number, title: string, match: string) {
+    return (
+      <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+          <span className="shrink-0 font-medium text-muted">{t(`networkFlows.detail.${kind}`)}</span>
+          <span className="shrink-0 font-mono text-hint">{`#${index}`}</span>
+          <span className="min-w-0 break-words font-medium text-ink">{title}</span>
+        </div>
+        <Tooltip content={match}><p className="truncate text-xs text-muted">{match}</p></Tooltip>
+      </div>
+    );
+  }
+
+  const ruleRowClass = "grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1 py-2 @min-[28rem]/flow-ledger:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]";
+  const actionClass = "col-start-1 row-start-2 min-w-0 text-xs text-muted @min-[28rem]/flow-ledger:col-start-auto @min-[28rem]/flow-ledger:row-start-auto";
+  const ruleControlsClass = "col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-1 @min-[28rem]/flow-ledger:col-start-auto @min-[28rem]/flow-ledger:row-span-1 @min-[28rem]/flow-ledger:row-start-auto";
+  const anchorClass = "scroll-mt-[calc(var(--workspace-content-top)+3.5rem)]";
+  const dnsLink = `/network/dns?flow=${flowId}`;
 
   return (
-    <article
-      data-slot="policy-swimlane"
-      data-flow-id={flowId}
-      data-lane-state={state}
-      data-verdict-hit={highlighted || undefined}
-      data-redirect-target={redirectHoverFromFlowId !== null || undefined}
-      className="border-b border-hairline last:border-b-0"
-    >
-      <header data-ledger-row=""
-        className={cn(flowLedgerColumns, "cursor-pointer py-1 outline-accent hover:bg-surface-subtle/45",
-          (highlighted || redirectHoverFromFlowId !== null) && "bg-accent-soft/65")}
+    <article data-slot="policy-swimlane" data-flow-id={flowId} data-lane-state={state}
+      data-verdict-hit={highlighted || undefined} data-redirect-target={located || undefined} tabIndex={-1}
+      className={cn("border-b border-hairline outline-none last:border-b-0", anchorClass)}>
+      <header data-ledger-row="" className={cn(flowLedgerColumns, "cursor-pointer gap-y-1 py-2 hover:bg-surface-subtle/45",
+        (highlighted || located) && "bg-accent-soft/65")}
         onClick={(event) => {
-          if (event.target instanceof Element && !event.target.closest("button, a, [data-control-popover]")) onExpand();
+          if (event.target instanceof Element && !event.target.closest("button, a, [popover]")) onExpand();
         }}>
         <h3 className="min-w-0">
-          <button type="button" aria-expanded={expanded} aria-controls={panelId}
-            onClick={onExpand}
-            className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 text-left text-sm font-semibold text-ink outline-accent focus-visible:outline-2">
+          <button type="button" data-action="toggle-flow-details" aria-expanded={expanded} aria-controls={panelId} onClick={onExpand}
+            className="flex min-h-7 w-full cursor-pointer items-center gap-1.5 text-left text-sm font-semibold text-ink outline-accent focus-visible:outline-2">
             <ChevronDown className={cn("size-3.5 shrink-0 text-muted", !expanded && "-rotate-90")} aria-hidden="true" />
             <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: laneColor }} aria-hidden="true" />
             <span className="shrink-0 font-mono text-xs text-muted">{`#${flowId}`}</span>
-            <span className="truncate">{flowName}</span>
+            {flowName && <span className="truncate">{flowName}</span>}
           </button>
         </h3>
-        <div className="hidden min-w-0 truncate text-xs text-muted @min-[43rem]/flow-ledger:block">
-          {firstEntry ? labelMore(flowMatchLabel(firstEntry.mode, contextIndex), lane.matches.length - 1)
-            : t(state === "default" ? "networkFlows.workbench.defaultEntry" : "networkFlows.workbench.noEntry")}
-        </div>
-        <div className="col-start-1 row-start-2 flex min-w-0 items-baseline gap-2 pl-5 text-xs text-muted
-          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-start-auto @min-[43rem]/flow-ledger:block @min-[43rem]/flow-ledger:pl-0">
-          <span className="shrink-0">{t("networkFlows.workbench.ipRules", { count: lane.destinations.length })}</span>
-          {dnsLink}
-        </div>
+        <div className="hidden min-w-0 truncate text-xs text-muted @min-[43rem]/flow-ledger:block">{sourceSummary}</div>
         <div className="hidden min-w-0 text-xs text-muted @min-[43rem]/flow-ledger:block">
-          {firstExit ? (
-            <>
-              <p className="truncate">{labelMore(firstExit.label, visibleExits.length - 1)}</p>
-              {firstExit.shaper?.enable && <p className="truncate font-mono">{`CAKE · ↑${formatKbpsRate(firstExit.shaper.egress_kbps)}`}</p>}
-            </>
-          ) : <span>{t("networkFlows.workbench.noExits")}</span>}
+          <p className="truncate">{t("networkFlows.workbench.ipRules", { count: lane.destinations.length })}</p>
+          <p className="truncate">{dnsRead === "ready" ? t("networkFlows.workbench.dnsRules", { count: lane.dnsRules.length })
+            : t(`networkFlows.detail.dnsRead.${dnsRead}`)}</p>
         </div>
-        <div className="col-start-2 row-span-2 row-start-1 flex min-w-0 items-center gap-1 text-xs text-muted
-          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-span-1 @min-[43rem]/flow-ledger:row-start-auto">
-          <StatusDot tone={state === "blocked" ? "warn" : "hint"} size="sm" />
-          <span className="truncate">{stateLabel}</span>
+        <div className="hidden min-w-0 truncate text-xs text-muted @min-[43rem]/flow-ledger:block">{exitSummary}</div>
+        <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-1 @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-start-auto">
+          <StatusDot tone={state === "blocked" || missing ? "warn" : "hint"} size="sm" />
+          <span className="max-w-24 text-xs leading-tight text-muted">{stateLabel}</span>
         </div>
-        <div data-ledger-actions="" className="col-start-3 row-span-2 row-start-1 flex items-center gap-1
-          @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-span-1 @min-[43rem]/flow-ledger:row-start-auto">
-          {flow ? (
+        <div data-ledger-actions="" className="col-start-3 row-start-1 flex items-center gap-1 @min-[43rem]/flow-ledger:col-start-auto @min-[43rem]/flow-ledger:row-start-auto">
+          {flow && flowId !== 0 && (
             <>
               <Switch size="sm" checked={flow.enable} disabled={busyFlowId === flowId}
                 aria-label={t(flow.enable ? "networkFlows.lanes.toggleFlowDisable" : "networkFlows.lanes.toggleFlowEnable")}
@@ -188,150 +206,190 @@ export function PolicySwimlaneCard({
                   disabled: busyFlowId === flowId, onSelect: () => onDeleteFlow(flow) },
               ]} />
             </>
-          ) : state === "unknown" ? (
-            <Tooltip content={t("networkFlows.lanes.adoptOrphan", { id: flowId })}>
-              <Button type="button" size="icon-sm" variant="ghost"
-                aria-label={t("networkFlows.lanes.adoptOrphan", { id: flowId })} onClick={() => onAdoptFlow(flowId)}>
-                <Plus className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-          ) : null}
+          )}
+        </div>
+        <div data-slot="flow-compact-summary" className="col-span-full flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 pl-5 text-xs text-muted @min-[43rem]/flow-ledger:hidden">
+          <span className="min-w-0 break-words">{t("networkFlows.detail.sourceLabel")} · {sourceSummary}</span>
+          <span className="min-w-0 break-words">{t("networkFlows.detail.exitLabel")} · {exitSummary}</span>
+          {(ruleCount > 0 || !dnsReady) && <span>{ruleSummary}</span>}
         </div>
       </header>
 
       <div id={panelId} hidden={!expanded}>
-        {expanded ? (
-          <div className="@container/lane border-t border-hairline">
-            <div className="grid divide-y divide-hairline @min-[50rem]/lane:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_minmax(0,1.15fr)] @min-[50rem]/lane:divide-x @min-[50rem]/lane:divide-y-0">
-              <section className="min-w-0 space-y-2 px-3 py-2">
-                <h4 className="text-xs font-medium text-muted">{t("networkFlows.lanes.colInbound")}</h4>
-                {lane.matches.length ? (
-                  <ChipOverflow maxVisible={2} items={lane.matches.map(({ mode }, index) => ({
-                    key: String(index),
-                    content: <Badge variant="neutral" size="sm">{flowMatchLabel(mode, contextIndex)}</Badge>,
-                  }))} />
-                ) : <p className="text-xs text-muted">{t(state === "default" ? "networkFlows.lanes.defaultInboundHint"
-                  : state === "unknown" ? "networkFlows.lanes.orphanDesc" : "networkFlows.lanes.inboundEmpty")}</p>}
-              </section>
-              <section className="min-w-0 px-3 pt-2">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
-                  <h4 className="text-xs font-medium text-muted">{t("networkFlows.lanes.colDestinations")}</h4>
-                  {dnsLink}
-                </div>
-                {lane.destinations.length === 0 && (
-                  <p className="py-1 text-xs text-muted">{t("networkFlows.lanes.dstEmpty")}</p>
+        {expanded && (
+          <div className="border-t border-hairline">
+            <div className="grid gap-4 px-4 py-4 sm:px-5">
+              <section className="grid min-w-0 gap-1 text-xs">
+                <h4 className="font-semibold text-ink">{t("networkFlows.detail.sourceLabel")}</h4>
+                {state === "default"
+                  ? <p className="text-muted">{t("networkFlows.lanes.defaultInboundHint")}</p>
+                  : <p data-slot="flow-ingress-summary" className="flex flex-wrap gap-x-3 gap-y-1 text-muted">
+                      <span>{t("networkFlows.detail.directMatches", { count: lane.matches.length })}</span>
+                      <span>{dnsReady ? t("networkFlows.detail.dnsIncoming", { count: activeDns.length })
+                        : t("networkFlows.detail.dnsIncomingUnknown")}{dnsOrigins.length > 0
+                        ? ` · ${t("networkFlows.detail.incomingOrigins", { names: dnsOrigins.map((id) => flowNames.get(id) ?? `#${id}`).join(" · ") })}`
+                        : ""}</span>
+                      <span>{t("networkFlows.detail.ipIncoming", { count: activeIp.length })}</span>
+                    </p>}
+                {dnsReady && state !== "default" && lane.matches.length === 0 && incoming.length === 0 && (
+                  <p className="text-muted">{t("networkFlows.detail.noIngress")}</p>
                 )}
-                {verdictDnsPriorities && [...verdictDnsPriorities].map((priority) => (
-                  <Link key={priority} to={`/network/dns?flow=${flowId}&priority=${priority}`}
-                    data-verdict-rule-hit="" className="block bg-accent-soft py-1.5 text-xs font-medium text-accent hover:underline">
-                    {t("networkFlows.workbench.matchedDnsRule", { priority })}
-                  </Link>
-                ))}
-                <ol className="divide-y divide-hairline">
-                  {lane.destinations.map((rule) => {
-                    const title = rule.remark.trim() || t("networkFlows.lanes.unnamedRule");
-                    const hit = rule.enable && verdictMatchedPriorities?.has(rule.index);
-                    const sources = rule.source.map((src) => formatSource(src, t("networkFlows.dstModal.portAny")));
+                {lane.matches.length > 0 && <ChipOverflow maxVisible={4} items={lane.matches.map(({ mode }, index) => ({
+                  key: String(index),
+                  content: <Badge variant="neutral" size="sm"><span className="max-w-48 truncate">{flowMatchLabel(mode, contextIndex)}</span></Badge>,
+                }))} />}
+                {incoming.length > 0 && (
+                  <ul className="flex flex-wrap gap-1">
+                    {incoming.map((ref) => (
+                      <li key={ref.ruleKey}>
+                        <Button type="button" size="xs" variant="ghost" data-action="locate-redirect-source"
+                          onClick={() => onLocateFlow(ref.sourceFlowId, flowId, undefined, ref.ruleKey)}>
+                          <span className="max-w-56 truncate">{t("networkFlows.detail.incomingRule", {
+                            kind: t(`networkFlows.detail.${ref.kind}`), index: ref.ruleIndex,
+                            source: flowNames.get(ref.sourceFlowId) ?? `#${ref.sourceFlowId}`,
+                          })}</span>
+                          {!ref.enabled && <span className="text-muted">{t("status.disabled")}</span>}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section className="grid min-w-0 gap-1.5 text-xs">
+                <h4 className="font-semibold text-ink">{t("networkFlows.detail.configuredExit")}</h4>
+                {state === "blocked" ? (
+                  <p data-slot="lane-blocked-exit" className="flex items-center gap-1.5 text-dns-block">
+                    <Ban className="size-3.5 shrink-0" aria-hidden="true" />{t("networkFlows.lanes.blockedExitTitle")}
+                  </p>
+                ) : state === "default" ? (
+                  <>
+                    <p className="text-muted">{t("networkFlows.detail.systemExit")}</p>
+                    {defaultExits.length === 0 && <p className="text-muted">
+                      {t(routingRead ? "networkFlows.detail.noDefaultRoute" : "networkFlows.detail.route.read_failed")}
+                    </p>}
+                    {defaultExits.map((exit) => (
+                      <div key={exit.exitKey} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="break-all font-medium">{exit.label}</span>
+                        <FamilyRoutes exit={exit} />
+                      </div>
+                    ))}
+                  </>
+                ) : allocations.length ? (
+                  <div data-slot={allocations.length === 1 ? "lane-single-exit" : mode === "failover" ? "lane-failover-exits" : "lane-weighted-exits"}>
+                    {allocations.length > 1 && (
+                      <div className="mb-1 grid max-w-80 gap-1 text-muted">
+                        <p>{balanceLabel}</p>
+                        {mode !== "failover" && shares.length > 1 && <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-subtle" aria-hidden="true">
+                          {shares.map((exit, index) => <span key={exit.exitKey} className={index % 2 === 0 ? "bg-accent" : "bg-upload"}
+                            style={{ width: `${exit.sharePct}%` }} />)}
+                        </div>}
+                      </div>
+                    )}
+                    <ul className="divide-y divide-hairline">
+                      {allocations.map((exit) => {
+                        const reading = crossbarByKey.get(exit.exitKey);
+                        return (
+                          <li key={exit.exitKey} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                            <span className="break-all font-medium">{exit.label}</span>
+                            {exit.excluded ? <span className="text-muted">{t("networkFlows.lanes.excludedTarget")}</span>
+                              : allocations.length > 1 && <span className="font-mono text-muted">
+                                  {mode === "failover" ? t("networkFlows.detail.exitPriority", { rank: exit.failoverRank }) : `${exit.sharePct}%`}
+                                </span>}
+                            {reading && <FamilyRoutes exit={reading} />}
+                            {exit.shaper?.enable && <span className="font-mono text-muted">{`CAKE · ↑${formatKbpsRate(exit.shaper.egress_kbps)}`}</span>}
+                            {exit.kind === "interface" && <Button type="button" variant="ghost" size="icon-xs"
+                              aria-label={t("networkFlows.crossbar.shaperConfigure")} onClick={() => onEditShaper(exit.id)}>
+                              <Pencil className="size-3" aria-hidden="true" />
+                            </Button>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : <p className="text-muted">{exitSummary}</p>}
+              </section>
+            </div>
+
+            <section className="border-t border-hairline px-4 py-3 sm:px-5">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                <h4 className="text-xs font-semibold">{t("networkFlows.detail.relatedRules")}</h4>
+                <span className="text-xs text-muted">{ruleSummary}</span>
+              </div>
+              {dnsRead !== "ready" && <p className="mt-1 text-xs text-muted">{t(`networkFlows.detail.dnsRead.${dnsRead}`)}</p>}
+              {state === "default" && lane.destinations.length === 0 ? (
+                <p className="mt-1 text-xs text-muted">{t(dnsRules.length
+                  ? "networkFlows.detail.defaultWithDns" : "networkFlows.detail.noIpExceptions", {
+                    count: dnsRules.length,
+                    redirects: dnsRules.filter((rule) => rule.enable && rule.mark.action.t === "redirect" && rule.mark.flow_id !== flowId).length,
+                  })}</p>
+              ) : ruleCount === 0 && dnsRead === "ready" && (
+                <p className="mt-1 text-xs text-muted">{t("networkFlows.detail.noRules")}</p>
+              )}
+              {ruleCount > 0 && (
+                <ol className="mt-1 divide-y divide-hairline">
+                  {dnsRules.map((rule) => {
+                    const key = dnsFlowRuleKey(rule);
+                    const hit = rule.enable && verdictDnsPriorities?.has(rule.index);
+                    const params = new URLSearchParams({ flow: String(flowId), ...(rule.id ? { edit: rule.id } : { priority: String(rule.index) }) });
+                    const match = rule.source.map((source) => source.t === "geo_key" ? `${source.name} / ${source.key}` : source.value)
+                      .join(` ${t("networkFlows.lanes.or")} `) || t("networkFlows.detail.allDomains");
                     return (
-                      <li key={dstRuleKey(rule)} data-slot="dst-ip-rule-row" data-rule-index={rule.index} data-verdict-rule-hit={hit || undefined}
-                        className={cn("grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(5.2rem,29%)_auto] items-center gap-2 py-1.5", hit && "bg-accent-soft")}>
-                        <div className="min-w-0">
-                          <button type="button" onClick={() => onEditDstRule(rule)}
-                            className="flex w-full cursor-pointer items-baseline gap-1 truncate text-left text-xs font-medium text-ink outline-accent hover:text-accent focus-visible:outline-2">
-                            <span className="shrink-0 font-mono text-muted">{`#${rule.index}`}</span>
-                            <span className="truncate">{title}</span>
-                          </button>
-                          <Tooltip content={sources.length > 0 ? sources.join(` ${t("networkFlows.lanes.or")} `) : t("networkFlows.lanes.emptySource")}>
-                            <p className="truncate text-[0.6875rem] text-muted">
-                              {sources.length > 0 ? sources.join(` ${t("networkFlows.lanes.or")} `) : t("networkFlows.lanes.emptySource")}
-                            </p>
-                          </Tooltip>
+                      <li key={key} tabIndex={-1} data-rule-key={key} data-slot="flow-dns-rule-row" data-rule-index={rule.index}
+                        data-verdict-rule-hit={hit || undefined} className={cn(ruleRowClass, anchorClass, (hit || locatedRuleKey === key) && "bg-accent-soft")}>
+                        {ruleContent("dns", rule.index, rule.name.trim() || t("networkFlows.lanes.unnamedRule"), match)}
+                        <div className={actionClass}>{ruleAction(rule.mark, key)}</div>
+                        <div className={ruleControlsClass}>
+                          <span className="text-xs text-muted">{t(rule.enable ? "networkFlows.detail.enabled" : "status.disabled")}</span>
+                          <Button asChild size="icon-sm" variant="ghost" aria-label={t("networkFlows.detail.editDnsRule")}>
+                            <Link to={`/network/dns?${params}`}><Pencil className="size-3.5" aria-hidden="true" /></Link>
+                          </Button>
                         </div>
-                        <div className="min-w-0 text-[0.6875rem] text-muted">
-                          {renderAction(rule)}
-                          {rule.qos && rule.qos !== "best_effort" ? (
-                            <span>{t(rule.qos === "bulk" ? "networkFlows.lanes.qosBulk" : rule.qos === "video"
-                              ? "networkFlows.lanes.qosVideo" : "networkFlows.lanes.qosVoice")}</span>
-                          ) : null}
+                      </li>
+                    );
+                  })}
+                  {lane.destinations.map((rule) => {
+                    const key = dstRuleKey(rule);
+                    const hit = rule.enable && verdictMatchedPriorities?.has(rule.index);
+                    const sources = rule.source.map((source) => formatIpSource(source, t("networkFlows.dstModal.portAny")));
+                    return (
+                      <li key={key} tabIndex={-1} data-rule-key={key} data-slot="dst-ip-rule-row" data-rule-index={rule.index}
+                        data-verdict-rule-hit={hit || undefined} className={cn(ruleRowClass, anchorClass, (hit || locatedRuleKey === key) && "bg-accent-soft")}>
+                        {ruleContent("destination", rule.index, rule.remark.trim() || t("networkFlows.lanes.unnamedRule"),
+                          sources.join(` ${t("networkFlows.lanes.or")} `) || t("networkFlows.lanes.emptySource"))}
+                        <div className={actionClass}>
+                          {ruleAction(rule.mark, key)}
+                          {rule.qos && rule.qos !== "best_effort" && <span>{t(rule.qos === "bulk" ? "networkFlows.lanes.qosBulk"
+                            : rule.qos === "video" ? "networkFlows.lanes.qosVideo" : "networkFlows.lanes.qosVoice")}</span>}
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className={ruleControlsClass}>
                           <Switch size="sm" checked={rule.enable} disabled={busyRuleId === rule.id}
                             aria-label={t(rule.enable ? "networkFlows.lanes.toggleRuleDisable" : "networkFlows.lanes.toggleRuleEnable")}
                             onCheckedChange={() => onToggleDstRule(rule)} />
                           <RowActionMenu label={t("networkFlows.lanes.ruleActions")} items={[
                             { id: "edit", label: t("networkFlows.lanes.editRule"), icon: Pencil, onSelect: () => onEditDstRule(rule) },
-                            { id: "delete", label: t("networkFlows.lanes.deleteRule"), icon: Trash2, tone: "danger",
-                              onSelect: () => setRuleToDelete(rule) },
+                            { id: "delete", label: t("networkFlows.lanes.deleteRule"), icon: Trash2, tone: "danger", onSelect: () => setRuleToDelete(rule) },
                           ]} />
                         </div>
                       </li>
                     );
                   })}
                 </ol>
-                {state !== "unknown" ? (
-                  <Button type="button" variant="ghost" size="xs" onClick={() => onAddDstRule(flowId)}>
-                    <Plus className="size-3" aria-hidden="true" />{t("networkFlows.lanes.addDstRule")}
-                  </Button>
-                ) : null}
-              </section>
-              <section className="min-w-0 space-y-1.5 px-3 py-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h4 className="text-xs font-medium text-muted">{t("networkFlows.lanes.colExits")}</h4>
-                  {flow && state !== "blocked" ? <Badge variant="neutral" size="sm">{balanceLabel}</Badge> : null}
-                </div>
-                {state === "blocked" ? (
-                  <p data-slot="lane-blocked-exit" className="flex items-center gap-1.5 text-xs text-dns-block">
-                    <Ban className="size-3.5 shrink-0" aria-hidden="true" />{t("networkFlows.lanes.blockedExitTitle")}
-                  </p>
-                ) : state === "default" ? (
-                  <>
-                    <ChipOverflow maxVisible={2} selectedKey={selectedExitKey ?? undefined} items={defaultExits.map((exit) => ({
-                      key: exit.exitKey,
-                      content: <Button type="button" variant="ghost" size="xs" onClick={() => onSelectExitKey(exit.exitKey)}
-                        aria-pressed={selectedExitKey === exit.exitKey}>{exit.label}</Button>,
-                    }))} />
-                    <p className="text-xs text-muted">{t("networkFlows.lanes.defaultExitHint")}</p>
-                  </>
-                ) : allocations.length > 0 ? (
-                  <div data-slot={mode === "failover" ? "lane-failover-exits" : "lane-weighted-exits"}>
-                    {mode !== "failover" && shares.length > 0 ? (
-                      <div className="mb-1 flex h-1.5 overflow-hidden rounded-full bg-surface-subtle" aria-hidden="true">
-                        {shares.map((exit, idx) => <span key={exit.exitKey} className={colorForShare(idx)}
-                          style={{ width: `${exit.sharePct}%` }} />)}
-                      </div>
-                    ) : null}
-                    {mode === "failover" ? <p className="mb-1 text-[0.6875rem] text-muted">{t("networkFlows.flowModal.priority")}</p> : null}
-                    <ol>
-                      {allocations.map((exit, idx) => (
-                        <li key={exit.exitKey} className="flex min-w-0 items-center gap-1">
-                          <button type="button" aria-pressed={selectedExitKey === exit.exitKey}
-                            onClick={() => onSelectExitKey(exit.exitKey)}
-                            className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-badge px-1 text-left text-xs text-ink outline-accent hover:bg-surface-subtle focus-visible:outline-2">
-                            {exit.failoverRank !== null ? <span className="font-mono text-muted">{exit.failoverRank}</span>
-                              : mode !== "failover" && !exit.excluded ? <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", colorForShare(shares.indexOf(exit)))} /> : null}
-                            <span className="min-w-0 flex-1 truncate">{exit.label}</span>
-                            <span className="shrink-0 font-mono text-[0.6875rem] text-muted">{exit.excluded
-                              ? t("networkFlows.lanes.excludedTarget")
-                              : mode === "failover" ? exit.weight : `${exit.sharePct}%`}</span>
-                            {exit.shaper?.enable && idx < 2 ? <span className="shrink-0 text-[0.625rem] text-muted">
-                              {`↑${formatKbpsRate(exit.shaper.egress_kbps)}`}
-                            </span> : null}
-                          </button>
-                          {exit.kind === "interface" && (
-                            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("networkFlows.crossbar.shaperConfigure")}
-                              onClick={() => onEditShaper(exit.id)}>
-                              <Pencil className="size-3.5" aria-hidden="true" />
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ) : null}
-              </section>
-            </div>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                {!missing && <Button type="button" variant="ghost" size="xs" onClick={() => onAddDstRule(flowId)}>
+                  <Plus className="size-3.5" aria-hidden="true" />{t("networkFlows.lanes.addDstRule")}
+                </Button>}
+                <Button asChild variant="ghost" size="xs" data-slot="flow-dns-link">
+                  <Link to={dnsLink}>{t("networkFlows.detail.manageDns")}</Link>
+                </Button>
+                {missing && flowId <= 255 && dnsRead !== "loading" && <Button type="button" size="xs" variant="secondary"
+                  onClick={() => onAdoptFlow(flowId)}>
+                  <Plus className="size-3.5" aria-hidden="true" />{t("networkFlows.lanes.adoptOrphan", { id: flowId })}
+                </Button>}
+              </div>
+            </section>
           </div>
-        ) : null}
+        )}
       </div>
       <ConfirmDialog open={ruleToDelete !== null} onOpenChange={(open) => { if (!open) setRuleToDelete(null); }}
         title={t("networkFlows.lanes.deleteRuleTitle")}

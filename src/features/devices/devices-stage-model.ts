@@ -41,6 +41,7 @@ interface DevicesStageSummary {
   onlineCount: number;
   measuredOnlineCount: number;
   totalDownloadBps: number | null;
+  totalUploadBps: number | null;
 }
 
 /**
@@ -248,6 +249,7 @@ export function summarizeDevicesStage(
   let onlineCount = 0;
   let measuredOnlineCount = 0;
   let totalDownloadBps = 0;
+  let totalUploadBps = 0;
 
   for (const row of rows) {
     if (!row.online) continue;
@@ -255,8 +257,13 @@ export function summarizeDevicesStage(
     if (trafficAvailable && row.downloadBps !== null) {
       measuredOnlineCount++;
       totalDownloadBps += row.downloadBps;
+      totalUploadBps += row.uploadBps ?? 0;
     }
   }
 
-  return { onlineCount, measuredOnlineCount, totalDownloadBps: measuredOnlineCount ? totalDownloadBps : null };
+  return {
+    onlineCount, measuredOnlineCount,
+    totalDownloadBps: measuredOnlineCount ? totalDownloadBps : null,
+    totalUploadBps: measuredOnlineCount ? totalUploadBps : null,
+  };
 }

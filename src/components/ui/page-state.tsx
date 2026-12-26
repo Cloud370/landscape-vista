@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Card } from "./card";
+import { Skeleton } from "./workbench-skeleton";
 
 interface PageStateCardProps {
   kind: "loading" | "error";
@@ -30,7 +31,11 @@ export function PageStateCard({
     >
       <Card>
         {kind === "loading" ? (
-          <p className="py-12 text-center text-xs text-muted">{description}</p>
+          <div role="status" aria-label={description} className="grid gap-4 py-3">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-3/4" />
+          </div>
         ) : (
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             {title ? <p className="text-sm font-semibold text-ink">{title}</p> : null}

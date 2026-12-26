@@ -1,13 +1,12 @@
 /* global document */
 import { createElement as h, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { createRoot } from "react-dom/client";
 import { setAppLocale } from "../../src/i18n/index.ts";
 import "../../src/index.css";
 import "../../src/lib/theme/palettes.css";
 import { CellOverflow } from "../../src/components/ui/cells/cell-overflow.tsx";
 import { ChipOverflow } from "../../src/components/ui/chip-overflow.tsx";
-import { LiveLock } from "../../src/components/ui/data-view/live-lock.tsx";
+import { SortMenu } from "../../src/components/ui/data-view/sort-menu.tsx";
 import { QuerySearch } from "../../src/components/ui/data-view/search-field.tsx";
 import { ModalDialog } from "../../src/components/ui/dialog.tsx";
 import { RowActionMenu } from "../../src/components/ui/row-action-menu.tsx";
@@ -22,10 +21,11 @@ const options = ["Alpha", "Beta", "Gamma"].map((label) => ({ label, value: label
 const chips = ["First", "Second", "Third", "Selected"].map((content) => ({ key: content, content }));
 
 function WorkbenchFixture() {
-  const { t } = useTranslation();
   const [view, setView] = useState("Rules");
   const [scope, setScope] = useState("0");
-  const [count, setCount] = useState(-1);
+  const [paused, setPaused] = useState(false);
+  const [sort, setSort] = useState({ key: "alpha", dir: "desc" });
+  const sortOptions = [{ key: "alpha", label: "Alpha" }, { key: "beta", label: "Beta" }];
   const views = ["Rules", "Routes", "Peers", "Logs"].map((label) => ({ label, value: label }));
   const scopes = Array.from({ length: 12 }, (_, index) => ({
     value: String(index),
@@ -38,22 +38,20 @@ function WorkbenchFixture() {
     h("div", { className: "flex flex-wrap gap-2" },
       ...["en-US", "zh-CN"].map((locale) =>
         h("button", { key: locale, onClick: () => setAppLocale(locale) }, locale)),
-      ...[-1, 0, 1, 99, 140].map((count) =>
-        h("button", { key: count, onClick: () => setCount(count) }, `State ${count}`)),
+
     ),
     h(WorkbenchBar, {
       views: h(WorkbenchViewTabs, { label: "Views", items: views, value: view, onChange: setView }),
       scope: h(ScopePicker, { label: "Scope", options: scopes, value: scope, onChange: setScope }),
-      liveLock: h(LiveLock, {
-        isFrozen: count >= 0,
-        manualPaused: count >= 0,
-        pendingReorderCount: count,
-        liveLabel: t("collection.live"),
-        frozenLabel: t("collection.frozen"),
-        pendingLabel: (displayCount) => t("collection.pendingUpdates", { displayCount }),
-        tooltip: "Order",
-        onToggleManual: () => setCount(count < 0 ? 0 : -1),
-        onApplyOrder: () => setCount(0),
+      tools: h(SortMenu, {
+        sort,
+        options: sortOptions,
+        onSort: (key) => setSort({ key, dir: key === sort.key && sort.dir === "asc" ? "desc" : "asc" }),
+        liveLock: {
+          manualPaused: paused,
+          toggleManualLock: () => setPaused(!paused),
+          applyPendingOrder: () => {},
+        },
       }),
     }),
   );

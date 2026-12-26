@@ -459,6 +459,10 @@ export const OBSERVE_ROUTES = [
 
 export const ALL_SECTIONS: readonly VistaSectionMeta[] = [...TOP_ROUTES, ...OBSERVE_ROUTES];
 
+export function defaultSectionPath(section: VistaSectionMeta) {
+  return section.subRoutes?.[0]?.path ?? section.path;
+}
+
 type RegisteredSection = (typeof TOP_ROUTES)[number] | (typeof OBSERVE_ROUTES)[number];
 export type ReachableRoutePath = RegisteredSection extends infer S
   ? S extends { readonly subRoutes: readonly (infer Sub)[] }

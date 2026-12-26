@@ -17,12 +17,14 @@ function enabledItems(menu: HTMLElement) {
   return Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
 }
 
-export function RowActionMenu({ label, items, icon: Icon = Ellipsis, caption, disabled = false }: {
+export function RowActionMenu({ label, items, icon: Icon = Ellipsis, caption, disabled = false, primary = false, action }: {
   label: string;
   items: readonly RowActionItem[];
   icon?: LucideIcon;
   caption?: string;
   disabled?: boolean;
+  primary?: boolean;
+  action?: string;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -44,8 +46,9 @@ export function RowActionMenu({ label, items, icon: Icon = Ellipsis, caption, di
       <Button
         ref={trigger}
         type="button"
-        variant={caption ? "secondary" : "ghost"}
-        size={caption ? "xs" : "icon-sm"}
+        variant={primary ? "primary" : caption ? "secondary" : "ghost"}
+        size={primary ? "sm" : caption ? "xs" : "icon-sm"}
+        data-action={action}
         disabled={disabled}
         aria-label={label}
         aria-haspopup="menu"

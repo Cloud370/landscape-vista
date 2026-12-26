@@ -35,7 +35,7 @@ const ddnsIpv6 = "col-start-2 row-start-2 min-w-0 @min-[38rem]:col-start-4 @min-
 const certColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[2fr_0.65fr_0.8fr_0.7fr_1fr_5rem]";
 const settingsColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_1fr_6.5rem]";
 const providerColumns = "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @min-[38rem]:grid-cols-[1.7fr_1fr_1fr_6.5rem]";
-const grid = "grid w-full min-w-0 items-center gap-x-3";
+const grid = "grid w-full min-w-0 items-center gap-x-3 px-4 sm:px-5";
 const row = "gap-y-1 py-1.5 text-[13px] @min-[44rem]:py-0";
 const wider = "hidden @min-[66rem]:block";
 const desktop = "hidden @min-[38rem]:block";
@@ -353,7 +353,7 @@ export function LedgerCreate({ view, disabled, onCreate }: { view: EditorKind | 
   const { t } = useTranslation();
   const add = t("domains.new");
   if (view === "coverage") {
-    return <RowActionMenu label={add} icon={Plus} disabled={disabled} items={
+    return <RowActionMenu primary caption={add} label={add} icon={Plus} disabled={disabled} items={
       (["ddns", "certificates", "providers", "accounts"] as const).map((kind) => ({
         id: kind, label: t(`domains.create.${kind}`), onSelect: () => onCreate(kind),
       }))
@@ -361,6 +361,6 @@ export function LedgerCreate({ view, disabled, onCreate }: { view: EditorKind | 
   }
   return <Tooltip content={t(`domains.create.${view}`)}><Button type="button" size="sm" variant="primary" disabled={disabled} aria-label={t(`domains.create.${view}`)} onClick={() => onCreate(view)}>
     <Plus className="size-3.5" aria-hidden="true" />
-    <span className="hidden @min-[62rem]/workbench-bar:inline">{t(`domains.create.${view}`)}</span>
+    {t(`domains.create.${view}`)}
   </Button></Tooltip>;
 }

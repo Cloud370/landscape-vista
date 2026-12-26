@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Tooltip } from "@/components/ui/tooltip";
 import { WorkbenchBar, WorkbenchViewTabs } from "@/components/ui/workbench-bar";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import type { DnsFlowLane, DnsWorkbenchSummary } from "./dns-workbench-model";
@@ -81,63 +80,39 @@ export function DnsWorkbenchBar({
               ? `${t(`networkDns.tabs.${value}`)} (${counts[value]})`
               : t(`networkDns.tabs.${value}`),
           }))} />}
-        scope={desktopBar && view === "pipeline" ? flowPicker : undefined}
-        search={desktopBar && view === "pipeline" ? ruleSearch : undefined}
-        meta={(
-          <div data-slot="dns-service-status" data-service-state={service.state} className="flex items-center gap-1.5">
-            <Tooltip content={t("networkDns.workbench.serviceStatus", { status })}>
-              <span className="inline-flex items-center gap-1.5" aria-label={t("networkDns.workbench.serviceStatus", { status })}>
-                <StatusDot size="sm" tone={service.tone} hollow={service.state === "unknown" || service.state === "idle"} />
-                <span className="hidden lg:inline">{t("networkDns.workbench.serviceStatus", { status })}</span>
-              </span>
-            </Tooltip>
-            <span className="hidden 2xl:inline">
-              <GuideHoverCard topic="dnsRouting" facts={[
-                { label: t("networkDns.service.label"), value: status },
-                { label: t("networkDns.kpi.activeRules"), value: ratio },
-                { label: t("networkDns.kpi.upstreams"), value: String(summary.upstreamsCount) },
-              ]} />
-            </span>
-          </div>
-        )}
-        actions={(
-          <>
-            <Tooltip content={t("networkDns.probe.label")}>
-              <Button type="button" variant={probeOpen ? "subtle" : "ghost"} size="icon-sm"
-                aria-label={t("networkDns.probe.label")} aria-expanded={probeOpen} onClick={onProbe}>
-                <Radar className="size-3.5" aria-hidden="true" />
-              </Button>
-            </Tooltip>
-            {desktopBar && (
-              <Tooltip content={t("networkDns.cache.title")}>
-                <Button type="button" variant="ghost" size="icon-sm" data-action="open-dns-cache"
-                  aria-label={t("networkDns.cache.title")} onClick={onCache}>
-                  <Database className="size-3.5" aria-hidden="true" />
-                </Button>
-              </Tooltip>
-            )}
-            <Tooltip content={createLabel}>
-              <Button type="button" variant="primary" size={desktopBar ? "sm" : "icon"} aria-label={createLabel} onClick={onCreate}>
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span className="hidden lg:inline">{createLabel}</span>
-              </Button>
-            </Tooltip>
-            <RowActionMenu label={t("networkDns.workbench.more")} items={[
-              ...(!desktopBar ? [{ id: "cache", icon: Database, label: t("networkDns.cache.title"), onSelect: onCache }] : []),
-              { id: "start", icon: Play, label: t("networkDns.service.start"), disabled: serviceBusy || !service.canStart, onSelect: onStart },
-              { id: "stop", icon: Square, label: t("networkDns.service.stop"), disabled: serviceBusy || !service.canStop,
-                onSelect: () => setConfirmStop(true) },
-              { id: "refresh", icon: RefreshCw, label: t("networkDns.refresh"), disabled: fetching, onSelect: onRefresh },
-            ]} />
-          </>
-        )}
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic="dnsRouting" facts={[]}>{t("networkDns.title")}</GuideHoverCard>
+        </h1>}
+        headingMeta={<div data-slot="dns-service-status" data-service-state={service.state} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5">
+            <StatusDot size="sm" tone={service.tone} hollow={service.state === "unknown" || service.state === "idle"} />
+            {t("networkDns.workbench.serviceStatus", { status })}
+          </span>
+          <span>{t("networkDns.kpi.activeRules")} {ratio}</span>
+          <span>{t("networkDns.kpi.upstreams")} {summary.upstreamsCount}</span>
+        </div>}
+        scope={view === "pipeline" ? flowPicker : undefined}
+        search={view === "pipeline" ? ruleSearch : undefined}
+        tools={<>
+          <Button type="button" variant={probeOpen ? "subtle" : "secondary"} size="sm" aria-expanded={probeOpen} onClick={onProbe}>
+            <Radar className="size-3.5" aria-hidden="true" />{t("networkDns.probe.label")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" data-action="open-dns-cache" onClick={onCache}>
+            <Database className="size-3.5" aria-hidden="true" />{t("networkDns.cache.title")}
+          </Button>
+        </>}
+        actions={<>
+          <Button type="button" variant="primary" size="sm" onClick={onCreate}>
+            <Plus className="size-3.5" aria-hidden="true" />{createLabel}
+          </Button>
+          <RowActionMenu label={t("networkDns.workbench.more")} items={[
+            { id: "start", icon: Play, label: t("networkDns.service.start"), disabled: serviceBusy || !service.canStart, onSelect: onStart },
+            { id: "stop", icon: Square, label: t("networkDns.service.stop"), disabled: serviceBusy || !service.canStop,
+              onSelect: () => setConfirmStop(true) },
+            { id: "refresh", icon: RefreshCw, label: t("networkDns.refresh"), disabled: fetching, onSelect: onRefresh },
+          ]} />
+        </>}
       />
-      {!desktopBar && view === "pipeline" && (
-        <div className="grid grid-cols-[minmax(0,44%)_minmax(0,1fr)] items-center gap-2 border-b border-hairline py-1.5">
-          {flowPicker}
-          {ruleSearch}
-        </div>
-      )}
       <ConfirmDialog open={confirmStop} onOpenChange={setConfirmStop}
         title={t("networkDns.service.stopConfirmTitle")} description={t("networkDns.service.stopConfirmDesc")}
         confirmLabel={t("networkDns.service.stopConfirmAction")} onConfirm={onStop} />

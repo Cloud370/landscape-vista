@@ -153,7 +153,7 @@ export function GeoSourceCard({
       data-matched={isMatched ? "true" : undefined}
       data-health={health}
       className={cn(
-        "min-w-0 transition-colors",
+        "min-w-0 scroll-mt-[calc(var(--workspace-content-top)+0.75rem)] transition-colors",
         isMatched ? "bg-accent-soft/35" : "hover:bg-surface-subtle/45",
       )}
     >

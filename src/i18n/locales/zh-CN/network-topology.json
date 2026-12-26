@@ -47,6 +47,7 @@
       "wanRunning": "{{count}} 运行中"
     },
     "caller": {
+      "outsidePath": "此节点不在已识别的管理路径上",
       "criticalBadge": "当前管理链路",
       "highBadge": "可能为当前管理口",
       "unknownBadge": "未识别当前管理入口",
@@ -88,7 +89,7 @@
         "memberTagged": "Tagged 干道",
         "vlanParent": "VLAN 父接口",
         "controller": "网桥成员",
-        "callerPath": "管理链路",
+        "callerPath": "当前管理链路",
         "link": "接口连接",
         "tagged": "VLAN 标记"
       },

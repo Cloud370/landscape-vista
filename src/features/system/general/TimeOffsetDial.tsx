@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/workbench-skeleton";
 import { FormError } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -238,13 +239,13 @@ export function TimeOffsetDial({
 
   if (isPending && !status) {
     return (
-      <div
+      <div role="status" aria-label={t("about.loading")}
         className={cn(
           "text-xs text-muted",
           variant === "inline" && "border-b border-hairline bg-surface-subtle/45 px-4 py-3.5 sm:px-5",
         )}
       >
-        {t("about.loading")}
+        <Skeleton size="field" className="w-full max-w-64" />
       </div>
     );
   }

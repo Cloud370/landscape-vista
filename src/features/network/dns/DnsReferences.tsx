@@ -72,14 +72,14 @@ export function DnsReferences({ reference, desktop, onClose, onRule, onUpstream 
   );
 
   return desktop ? (
-    <aside aria-label={title}>
-      <header className="flex min-h-8 items-center justify-between gap-2 border-b border-hairline pl-3">
+    <aside aria-label={title} className="flex max-h-[calc(var(--workspace-height)-2rem)] min-h-0 flex-col">
+      <header className="flex min-h-8 shrink-0 items-center justify-between gap-2 border-b border-hairline pl-3">
         <h2 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{title}</h2>
         <Button type="button" size="icon-sm" variant="ghost" aria-label={t("networkDns.workbench.closeInspector")} onClick={onClose}>
           <X className="size-3.5" aria-hidden="true" />
         </Button>
       </header>
-      <div className="p-3">{body}</div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-3">{body}</div>
     </aside>
   ) : (
     <ResponsiveDrawer open onOpenChange={(open) => { if (!open) onClose(); }} variant="sheet"

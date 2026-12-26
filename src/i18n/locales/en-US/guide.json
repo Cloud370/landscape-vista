@@ -124,10 +124,10 @@
     "copied": "Copied",
     "copyManually": "Select and copy link",
     "flowSwimlanes": {
-      "title": "Policy flows and 3-step path",
-      "description": "Each flow routes traffic in three steps: who enters, destination exceptions, and which exit it takes.",
+      "title": "Routing channels",
+      "description": "A routing channel groups entry matches, DNS and destination IP rules, and configured exits.",
       "detail": "Evaluation order: Sources enter a flow first, destination rules match by lowest index, then traffic leaves via configured exits.\nPrecedence & redirect: Equal priorities resolve Port > DNS > IP; Redirect sends traffic straight to the target flow's exits without re-running its rules.\nDelete & empty exits: Deleting a flow cascades its DNS and destination IP rules; a custom flow with no exits explicitly drops traffic.",
-      "tip": "Open the top Verdict Probe to trace how a specific client and destination resolve without changing live state."
+      "tip": "Choose Test routing to check which rule and exit a client or destination would use."
     },
     "cakeEgressShaper": {
       "title": "CAKE egress shaper",

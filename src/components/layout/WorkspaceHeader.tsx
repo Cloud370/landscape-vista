@@ -51,8 +51,9 @@ export function useWorkspaceWanStatus(summary?: OverviewShellSummary) {
   return { statusVariant, statusText };
 }
 
-export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace, sidebarToggle }: {
+export function WorkspaceHeader({ summary, pending, versionPill, onCommand, onTrace, sidebarToggle }: {
   summary?: OverviewShellSummary;
+  pending?: boolean;
   versionPill?: ReactNode;
   onCommand: () => void;
   onTrace: () => void;
@@ -70,7 +71,11 @@ export function WorkspaceHeader({ summary, versionPill, onCommand, onTrace, side
       : null;
 
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-6">
+    <header className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-hairline glass-surface px-3 md:px-4 xl:px-6">
+      {pending && (
+        <div data-slot="workspace-route-progress" role="progressbar" aria-label={t("nav.loadingPage")}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-accent/30 motion-safe:animate-pulse" />
+      )}
       {/* Mobile Brand */}
       <NavLink to="/" className="flex min-w-0 items-center gap-2 md:hidden">
         <VistaLogo className="h-5 w-5 shrink-0" />

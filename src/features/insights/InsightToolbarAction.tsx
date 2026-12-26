@@ -8,13 +8,15 @@ type ActionProps = Pick<ComponentProps<typeof Button>, "onClick" | "disabled" | 
   label: string;
   "data-action"?: string;
   spinning?: boolean;
+  visibleLabel?: boolean;
 };
 
-export function InsightToolbarAction({ icon: Icon, label, spinning, ...props }: ActionProps) {
+export function InsightToolbarAction({ icon: Icon, label, spinning, visibleLabel, ...props }: ActionProps) {
   return (
     <Tooltip content={label}>
-      <Button type="button" variant={props["aria-expanded"] ? "subtle" : "ghost"} size="icon-sm" aria-label={label} {...props}>
+      <Button type="button" variant={props["aria-expanded"] ? "subtle" : "ghost"} size={visibleLabel ? "sm" : "icon-sm"} aria-label={label} {...props}>
         <Icon className={spinning ? "size-4 motion-safe:animate-spin" : "size-4"} strokeWidth={1.75} aria-hidden="true" />
+        {visibleLabel && label}
       </Button>
     </Tooltip>
   );

@@ -1,5 +1,6 @@
+import { RefreshButton } from "@/components/ui/refresh-button";
 import { useMemo, useState, type ComponentProps } from "react";
-import { AlertTriangle, CircleAlert, RefreshCw } from "lucide-react";
+import { AlertTriangle, CircleAlert } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
@@ -9,8 +10,6 @@ import type { ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
 import { normalizeIp } from "@/lib/domain/flow-identity";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { formatBitRateInline, formatNumber } from "@/lib/utils";
-import type { VistaSectionMeta } from "@/router/routes";
-import { InsightToolbarAction } from "../InsightToolbarAction";
 import { ConnectionDetailModal } from "./ConnectionDetailModal";
 import { HistoryConnectionsView } from "./HistoryConnectionsView";
 import { IfaceStatsView } from "./IfaceStatsView";
@@ -39,7 +38,7 @@ type SelectedConnectionRef =
   | { kind: "live"; id: string; fallback: LiveConnectionRow }
   | { kind: "history"; row: HistoryConnectionRow };
 
-export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta }) {
+export function ConnectionsWorkbench() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -168,7 +167,7 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
       if (activeTab === "history") setHistoryFilters(historyFilters, end, preservedExact);
       else setIpHistoryAnchorMs(end);
     }
-    vm.refreshActive(refreshWindow);
+    return vm.refreshActive(refreshWindow);
   };
 
   const summary = vm.liveSummary;
@@ -176,8 +175,7 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
     <WorkbenchViewTabs label={t("connections.tabsLabel")} items={tabOptions} value={activeTab} onChange={handleTabChange} />
   );
   const refresh = (
-    <InsightToolbarAction icon={RefreshCw} label={t("connections.refresh")}
-      data-action="refresh-connections" disabled={vm.isFetchingActive} spinning={vm.isFetchingActive} onClick={handleRefresh} />
+    <RefreshButton label={t("connections.refresh")} action="refresh-connections" onRefresh={handleRefresh} />
   );
   const liveSummary = summary && (
     <GuideHoverCard topic="connectionsLive" facts={[
@@ -196,13 +194,14 @@ export function ConnectionsWorkbench({ section }: { section: VistaSectionMeta })
     </div>
   ) : null;
   const renderBar = ({ actions, ...controls }: ComponentProps<typeof WorkbenchBar> = {}) => (
-    <WorkbenchBar views={views} {...controls} actions={<>{actions}{refresh}</>} />
+    <WorkbenchBar heading={<h1 className="text-sm font-semibold text-ink">{t("connections.title")}</h1>}
+      views={views} {...controls} actions={<>{actions}{refresh}</>} />
   );
   const matchedDevice = (address: string) => vm.deviceTargetByIp.get(normalizeIp(address));
 
   return (
     <section data-slot="connections-workbench" aria-busy={vm.isFetchingActive}>
-      <WorkspaceFrame section={section} bar={vm.collectorDisabled ? renderBar() : undefined}>
+      <WorkspaceFrame bar={vm.collectorDisabled ? renderBar() : undefined}>
         {vm.collectorDisabled ? (
           <div
             data-slot="connections-collector-disabled"

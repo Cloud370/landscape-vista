@@ -94,8 +94,8 @@
         "showMoreBatch": "再显示 {{next}} 条（共 {{total}} 条）",
         "showLess": "收起"
       },
-      "showDiagram": "展开流量图",
-      "hideDiagram": "收起流量图"
+      "showDiagram": "流量图",
+      "hideDiagram": "列表"
     }
   },
   "memory": {

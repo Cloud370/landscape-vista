@@ -8,6 +8,7 @@ import { TruncateMiddle } from "@/components/ui/cells/truncate-middle";
 import { ActiveFilterBar } from "@/components/ui/data-view/active-filters";
 import { EmptyResult } from "@/components/ui/data-view/empty";
 import { DataList } from "@/components/ui/data-view/list";
+import { SortMenu } from "@/components/ui/data-view/sort-menu";
 import { DataTable } from "@/components/ui/data-view/table";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
 import { MeterBar } from "@/components/ui/meter-bar";
@@ -15,6 +16,7 @@ import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { Input } from "@/components/ui/input";
 import { ScopePicker } from "@/components/ui/scope-picker";
 import type { WorkbenchBar } from "@/components/ui/workbench-bar";
+import { LedgerSkeleton } from "@/components/ui/workbench-skeleton";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ConnectGlobalStats, ConnectSortKey, SortOrder } from "@/lib/api/insights-meta";
 import type { ActiveCondition, SortSpec } from "@/lib/domain/collection";
@@ -234,6 +236,10 @@ export function HistoryConnectionsView({
     shownCount: rows?.length ?? 0,
   });
   const sortSpec: SortSpec = { key: sort.key, dir: sort.order };
+  const sortOptions = columns.flatMap(({ sortKey, label }) => sortKey ? [{
+    key: sortKey,
+    label: sortKey === "port" ? t("connections.history.filterSrcPort") : label,
+  }] : []);
 
   // Honest router-wide persisted byte split (never fabricated from the current 50-row page).
   const globalDl = globalStats ? formatCompactBytes(globalStats.total_ingress_bytes) : null;
@@ -252,24 +258,25 @@ export function HistoryConnectionsView({
         scope: <ScopePicker label={t("connections.history.rangeLabel")} value={filters.range}
           options={rangeOptions} onChange={(range) => onChangeFilters({ ...filters, range })} />,
         search: (
-          <div className="flex min-w-0 items-center gap-1">
-            <form className="min-w-0 flex-1" onSubmit={handleApply}>
-              <Input ref={searchRef} value={draft.srcIp} placeholder={t("connections.history.srcIpPlaceholder")}
-                aria-label={t("connections.history.filterSrcIp")}
-                leading={<Search className="size-3.5" aria-hidden="true" />}
-                trailing={<kbd aria-hidden="true" className="font-mono text-xs">{"/"}</kbd>}
-                onChange={(event) => setDraft({ ...draft, srcIp: event.target.value })} />
-            </form>
-            <HistoryFilterBar t={t} draft={draft} flows={flows} onDraftChange={setDraft}
-              onApply={() => handleApply()} onReset={handleReset} onDiscard={() => setDraft(filters)} />
-          </div>
+          <form onSubmit={handleApply}>
+            <Input ref={searchRef} value={draft.srcIp} placeholder={t("connections.history.srcIpPlaceholder")}
+              aria-label={t("connections.history.filterSrcIp")}
+              leading={<Search className="size-3.5" aria-hidden="true" />}
+              trailing={<kbd aria-hidden="true" className="font-mono text-xs">{"/"}</kbd>}
+              onChange={(event) => setDraft({ ...draft, srcIp: event.target.value })} />
+          </form>
         ),
+        tools: <>
+          <HistoryFilterBar t={t} draft={draft} flows={flows} onDraftChange={setDraft}
+            onApply={() => handleApply()} onReset={handleReset} onDiscard={() => setDraft(filters)} />
+          <SortMenu sort={sortSpec} options={sortOptions} onSort={handleToggleSort} />
+        </>,
         actions: <>
           <GuideHoverCard topic="connectionHistory" facts={[
             { label: t("connections.history.rangeLabel"), value: `${new Date(Math.max(0, anchorMs - HISTORY_RANGE_MS[filters.range])).toLocaleString(i18n.language)} → ${new Date(anchorMs).toLocaleString(i18n.language)}` },
             { label: t("connections.history.persistedCountLabel"), value: globalStats ? formatNumber(globalStats.total_connect_count) : "--" },
           ]} />
-          {globalStats && <InsightToolbarAction icon={Network} label={t("connections.scatter.analysis")}
+          {globalStats && <InsightToolbarAction visibleLabel icon={Network} label={t("connections.scatter.analysis")}
             aria-expanded={showAnalysis} aria-controls="history-volume-panel" onClick={() => setShowAnalysis(!showAnalysis)} />}
         </>,
       })}
@@ -342,7 +349,7 @@ export function HistoryConnectionsView({
         )}
         <InsightsLedger label={t("connections.tabs.history")}>
       {isLoading ? (
-        <p className="py-12 text-center text-xs text-muted">{t("common.loading")}</p>
+        <LedgerSkeleton label={t("common.loading")} />
       ) : isError ? (
         <div className="py-10 text-center text-xs text-muted">
           <p className="font-medium text-ink">{t("connections.loadErrorTitle")}</p>

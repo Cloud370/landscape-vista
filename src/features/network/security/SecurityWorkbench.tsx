@@ -9,10 +9,9 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceFrame } from "@/components/layout/WorkspaceFrame";
-import type { VistaSectionMeta } from "@/router/routes";
 import { Button } from "@/components/ui/button";
 import { GuideHoverCard } from "@/components/ui/guide-hover-card";
-import { ModalDialog } from "@/components/ui/dialog";
+import { RowActionMenu } from "@/components/ui/row-action-menu";
 import { Input } from "@/components/ui/input";
 import { LedgerFrame } from "@/components/ui/ledger-frame";
 import { ScopePicker, type ScopePickerOption } from "@/components/ui/scope-picker";
@@ -62,7 +61,7 @@ type ActiveEditor =
   | { kind: "nat6"; original: StaticNatMappingV6Config | null }
   | { kind: "blacklist"; original: FirewallBlacklistConfig | null };
 
-export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
+export function SecurityWorkbench() {
   const { t } = useTranslation();
   const { notify } = useToast();
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -79,7 +78,6 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
   } = useSecurityData();
 
   const sessionRef = useRef(0);
-  const [createPickerOpen, setCreatePickerOpen] = useState(false);
   const [allPortsOnly, setAllPortsOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<SecurityTabId>("all");
   const [search, setSearch] = useState("");
@@ -358,7 +356,6 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
   }
 
   function createRule(kind: Exclude<SecurityTabId, "all">) {
-    setCreatePickerOpen(false);
     setEditor({ kind, original: null });
   }
 
@@ -367,33 +364,35 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
     { kind: "nat6", icon: DoorOpen, label: t("networkSecurity.stage.natV6Label") },
     { kind: "blacklist", icon: ShieldBan, label: t("networkSecurity.stage.blacklistLabel") },
   ] as const;
-  const createLabel = t(activeTab === "all" ? "networkSecurity.addRule" : activeTab === "nat4" ? "networkSecurity.addNatV4"
-    : activeTab === "nat6" ? "networkSecurity.addNatV6" : "networkSecurity.addBlacklist");
+  const createLabel = t("networkSecurity.addRule");
+  const activeRuleCount = stageSummary
+    ? stageSummary.activeNatV4Rules + stageSummary.activeNatV6Rules + stageSummary.activeBlacklistRules
+    : null;
   const searchLabel = t("networkSecurity.search.placeholder");
 
   return (
-    <WorkspaceFrame section={section} bar={
+    <WorkspaceFrame bar={
       <WorkbenchBar
         views={<WorkbenchViewTabs label={t("networkSecurity.tabs.ariaLabel")} value={activeTab} onChange={handleSelectTab}
           items={SECURITY_TABS.map((value) => ({
             value, label: desktop && bundle ? `${t(`networkSecurity.tabs.${value}`)} (${counts[value]})` : t(`networkSecurity.tabs.${value}`),
           }))} />}
-        scope={<ScopePicker label={t("networkSecurity.stage.targetsTitle")} value={allPortsOnly ? "all-ports" : effectiveTargetKey ?? "all"}
+        scope={activeTab !== "blacklist" && <ScopePicker label={t("networkSecurity.stage.targetsTitle")} value={allPortsOnly ? "all-ports" : effectiveTargetKey ?? "all"}
           options={targetOptions} all={{ value: "all", label: t("networkSecurity.stage.clearTargetFilter") }}
-          disabled={activeTab === "blacklist"} onChange={selectScope} />}
+          onChange={selectScope} />}
         search={<Input ref={searchInputRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
           value={search} onChange={(event) => setSearch(event.target.value)}
           leading={<Search className="size-3.5 shrink-0" aria-hidden="true" />}
           trailing={<kbd aria-hidden="true" className="hidden font-mono text-xs sm:inline">{"/"}</kbd>} />}
-        meta={
-          <span className="hidden lg:inline-flex">
-            <GuideHoverCard topic="staticNatExposure" facts={stageSummary ? [
-              { label: t("networkSecurity.stage.natV4Label"), value: `${stageSummary.activeNatV4Rules}/${counts.nat4}` },
-              { label: t("networkSecurity.stage.natV6Label"), value: `${stageSummary.activeNatV6Rules}/${counts.nat6}` },
-              { label: t("networkSecurity.stage.blacklistLabel"), value: `${stageSummary.activeBlacklistRules}/${counts.blacklist}` },
-            ] : []} />
-          </span>
-        }
+        heading={<h1 className="text-sm font-semibold text-ink">
+          <GuideHoverCard topic="staticNatExposure" facts={[]}>{t("networkSecurity.title")}</GuideHoverCard>
+        </h1>}
+        headingMeta={activeRuleCount !== null && <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <span>{t("networkSecurity.stage.activeRules", { count: activeRuleCount })}</span>
+          {allPortsCount > 0 && <span className="font-medium text-warn">
+            {t("networkSecurity.stage.natV6AllAlert", { count: allPortsCount })}
+          </span>}
+        </div>}
         actions={
           <>
             <Tooltip content={t("networkSecurity.refresh")}>
@@ -402,16 +401,9 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
                 <RefreshCw className="size-3.5" aria-hidden="true" />
               </Button>
             </Tooltip>
-            <Tooltip content={createLabel}>
-              <Button type="button" variant="primary" size={desktop ? "sm" : "icon"} aria-label={createLabel}
-                data-action="primary-add-security" disabled={!bundle}
-                aria-haspopup={activeTab === "all" ? "dialog" : undefined}
-                aria-expanded={activeTab === "all" ? createPickerOpen : undefined}
-                onClick={() => activeTab === "all" ? setCreatePickerOpen(true) : createRule(activeTab)}>
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">{createLabel}</span>
-              </Button>
-            </Tooltip>
+            <RowActionMenu label={createLabel} caption={createLabel} icon={Plus} primary
+              action="primary-add-security" disabled={!bundle}
+              items={createOptions.map(({ kind, icon, label }) => ({ id: kind, icon, label, onSelect: () => createRule(kind) }))} />
           </>
         }
       />
@@ -472,18 +464,6 @@ export function SecurityWorkbench({ section }: { section: VistaSectionMeta }) {
           ))}
         </LedgerFrame>
       </div>
-
-      <ModalDialog open={createPickerOpen} onOpenChange={setCreatePickerOpen} size="compact"
-        title={t("networkSecurity.addRule")} closeLabel={t("forms.cancel")}>
-        <div className="grid gap-2 pt-2">
-          {createOptions.map(({ kind, icon: Icon, label }) => (
-            <Button key={kind} type="button" size="lg" onClick={() => createRule(kind)}>
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
-            </Button>
-          ))}
-        </div>
-      </ModalDialog>
 
       <NatV4EditorModal
         open={editor.kind === "nat4"}

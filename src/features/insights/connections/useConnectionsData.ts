@@ -266,24 +266,26 @@ export function useConnectionsData(options: {
   }
 
   function refreshActive(windowChanged = false) {
+    const requests: Promise<unknown>[] = [];
     if (system.capabilities === null || contextQuery.isError) {
       system.refresh();
-      void contextQuery.refetch();
+      requests.push(contextQuery.refetch());
     }
-    void metricStatusQuery.refetch();
+    requests.push(metricStatusQuery.refetch());
     if (options.activeTab === "live") {
-      if (connectionsEnabled) void liveConnectionsQuery.refetch();
-      if (historyQueryEnabled) void globalStatsQuery.refetch();
+      if (connectionsEnabled) requests.push(liveConnectionsQuery.refetch());
+      if (historyQueryEnabled) requests.push(globalStatsQuery.refetch());
     } else if (options.activeTab === "history") {
       if (historyQueryEnabled) {
-        if (!windowChanged) void historyQuery.refetch();
-        void globalStatsQuery.refetch();
+        if (!windowChanged) requests.push(historyQuery.refetch());
+        requests.push(globalStatsQuery.refetch());
       }
     } else if (options.activeTab === "ip") {
-      if (!windowChanged) void ipStatsQuery.refetch();
+      if (!windowChanged) requests.push(ipStatsQuery.refetch());
     } else if (connectionsEnabled) {
-      void ifaceStatsQuery.refetch();
+      requests.push(ifaceStatsQuery.refetch());
     }
+    return Promise.all(requests);
   }
 
   return {
@@ -304,7 +306,7 @@ export function useConnectionsData(options: {
     historyRows,
     historyTotal: historyQuery.data?.total ?? 0,
     historySubstringBleed: historyQuery.data?.substringBleed ?? false,
-    historyLoading: historyState === "available" && (historyQuery.isPending || historyQuery.isPlaceholderData),
+    historyLoading: historyState === "available" && historyQuery.isPending && !historyQuery.data,
     historyFetching: historyQuery.isFetching,
     historyError: historyState === "available" && historyQuery.isError,
     effectiveIpScope,
